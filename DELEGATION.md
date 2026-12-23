@@ -290,7 +290,7 @@ Know where the time goes and what already exists, before writing anything big. [
 ### WP-011 First look at the fast compilers
 
 **Depends on** [WP-002](#wp-002-workloads-and-edits-pinned), [WP-004](#wp-004-tuned-stock-recipe)
-**Area** benchmarks · **Size** M · **Useful to know** Rust, careful comparison · [14 tasks](CHECKLIST.md#wp-011-first-look-at-the-fast-compilers)
+**Area** benchmarks · **Size** M · **Useful to know** Rust, careful comparison · [15 tasks](CHECKLIST.md#wp-011-first-look-at-the-fast-compilers)
 
 **Why.** Several projects say they rebuild between 2 and 83 times faster, with figures of their own and mostly from Linux. The few independent reports we found, one of them on a Mac, are much less kind. The main idea of this project depends on how fast and how right they are on a Mac.
 

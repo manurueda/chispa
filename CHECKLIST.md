@@ -1,6 +1,6 @@
 # Checklist
 
-Everything there is to do, in small steps: **63 packages, 628 tasks.** This is the detail. For what each package is for, when it is finished and how to take it, read [DELEGATION.md](DELEGATION.md).
+Everything there is to do, in small steps: **63 packages, 629 tasks.** This is the detail. For what each package is for, when it is finished and how to take it, read [DELEGATION.md](DELEGATION.md).
 
 ## How to use it
 
@@ -16,7 +16,7 @@ Everything there is to do, in small steps: **63 packages, 628 tasks.** This is t
 
 | Phase | What for | Packages | Tasks |
 |---|---|---|---|
-| [Phase 0: Measure](#phase-0-measure) | Know where the time goes and what already exists, before writing anything big. | 12 | 146 |
+| [Phase 0: Measure](#phase-0-measure) | Know where the time goes and what already exists, before writing anything big. | 12 | 147 |
 | [Phase 1: Share](#phase-1-share) | Several agents on one Mac without fighting: adopt a shared cache, prove it, and fill its gaps. | 7 | 80 |
 | [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | The heart of the project: a provisional answer from a fast engine, confirmed by stock rustc. | 12 | 123 |
 | [Phase 3: Generate](#phase-3-generate) | Generate code faster, by helping Cranelift and TPDE on Apple silicon. | 9 | 81 |
@@ -186,16 +186,17 @@ Know where the time goes and what already exists, before writing anything big.
 - [ ] **011.2** Read the independent benchmark that already exists, and reuse its method where it fits
 - [ ] **011.3** Choose twenty popular crates with good tests, small and large
 - [ ] **011.4** Build and test each one with stock Rust, as the reference
-- [ ] **011.5** Do the same with Ohm and with Forge, which keep rustc's front end
+- [ ] **011.5** Do the same with Ohm and with Forge, which keep rustc's front end. Take a version of Forge later than 0.2.3, which can generate wrong code on Apple silicon
 - [ ] **011.6** Do the same with rustc and Cranelift
 - [ ] **011.7** Do the same with Blaze
 - [ ] **011.8** Decide whether rustd deserves the time, since nobody seems to maintain it
-- [ ] **011.9** Apply edits E1 to E9 and measure the time to a verdict
-- [ ] **011.10** Feed each engine the programs that rustc's own tests expect to be refused, and count the ones it accepts
-- [ ] **011.11** Record memory and disk used, with one worktree and with four
-- [ ] **011.12** Classify every difference: too permissive, too strict, wrong behaviour, not supported
-- [ ] **011.13** Report wrong results to their authors
-- [ ] **011.14** Publish the report with the date and versions in the title
+- [ ] **011.9** Build twice with nothing changed, and list what each engine rebuilds anyway
+- [ ] **011.10** Apply edits E1 to E9 and measure the time to a verdict
+- [ ] **011.11** Feed each engine the programs that rustc's own tests expect to be refused, and count the ones it accepts
+- [ ] **011.12** Record memory and disk used, with one worktree and with four
+- [ ] **011.13** Classify every difference: too permissive, too strict, wrong behaviour, not supported
+- [ ] **011.14** Report wrong results to their authors
+- [ ] **011.15** Publish the report with the date and versions in the title
 
 ### WP-012 What we reuse from Blaze and others
 
