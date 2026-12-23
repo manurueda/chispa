@@ -52,7 +52,17 @@ We have **no timings of our own yet**. Phase 0 starts them.
 | By default sccache does not cache what needs a linker, nor merges identical compiles in flight | code | [Its documentation](https://github.com/mozilla/sccache/blob/v0.22.0/docs/Rust.md), [request](https://github.com/mozilla/sccache/issues/2702) |
 | mbx predicted 9 GB for each of four links that needed 15, on Windows | published | [mbx#1339](https://github.com/jdx/mr-boxington/issues/1339) |
 | A remote cache let authors of pull requests poison it (not a Rust tool) | published | [CVE-2025-36852](https://nvd.nist.gov/vuln/detail/CVE-2025-36852) |
-| A cache cut processor time from 20.3 to 8.0 hours and waiting only from 76 to 73 minutes | published | [The mitts project](https://mittsbuild.com/the-hundred/) |
+| In kache 2.5.1, once a crate has been edited, the compiles that follow take no permit. Fixed in its code, not released. | code | [Limits](https://github.com/kunobi-ninja/kache/blob/v2.5.1/docs/how-it-works/limits.mdx), [kache#2318](https://github.com/kunobi-ninja/kache/pull/2318) |
+| On a Mac, a test restored by kache read the files of another worktree in silence. Fixed. | published | [kache#1914](https://github.com/kunobi-ninja/kache/issues/1914) |
+| kache could restore text from a build script that mixes the new path with values computed from the old one, and the program is wrong with no error. Fixed on 15 December, after version 2.5.1. | published | [kache#2225](https://github.com/kunobi-ninja/kache/issues/2225) |
+| Low-priority compiles held kache's permits and the ones somebody was waiting for took 30 minutes to start. Fixed. | published | [kache#1771](https://github.com/kunobi-ninja/kache/issues/1771) |
+| With mbx 2.5.1, two worktrees with macros of their own that share a store can stop compiling. Visible, not silent. Fixed in its code, not released. | published | [mbx#1317](https://github.com/jdx/mr-boxington/issues/1317), [mbx#1329](https://github.com/jdx/mr-boxington/pull/1329) |
+| sccache documents two cases in which it gives an old result | code | [Its documentation](https://github.com/mozilla/sccache/blob/v0.22.0/docs/Rust.md) |
+| If mbx cannot reach its pool, it compiles without a permit: "the pool is a courtesy, never a dependency" | code | [Scheduler](https://github.com/jdx/mr-boxington/blob/v2.5.1/crates/mbx/src/scheduler.rs) |
+| Corgi compiles on a Mac inside a sandbox that denies by default, keeps the tests that passed, and shares the processor among its own processes if asked | code | [Sandbox](https://github.com/zed-industries/corgi/blob/main/src/sandbox/macos.rs), [README](https://github.com/zed-industries/corgi), [capacity](https://github.com/zed-industries/corgi/blob/main/src/build/capacity.rs) |
+| The first edit in a new worktree took 1.15 to 5.14 times as long as Cargo with kache 2.2.0, and 1.20 to 3.22 with mbx, on Linux | claimed | [Trucker, a competitor](https://github.com/alfredjeanlab/trucker#trucker-vs-alternatives) |
+| Building 100 projects in 12 worktrees at once on an M2 Ultra: 76 minutes with Cargo, 73 with sccache, 13 with Mitts. Processor: 20.3, 8.0 and 2.7 hours. | claimed | [Mitts, by its author](https://github.com/alex09x/mitts#performance) |
+| Five agents testing at once on a 14-core Mac: without a limit 39 to 45 s and every run of one tool failed; with a queue 39 to 40 s and all passed; with four processes each and no queue, 36 s and all passed (JavaScript) | claimed | [loadmaster, by its author](https://github.com/ktanaka101/loadmaster) |
 
 ## Fast compilers
 

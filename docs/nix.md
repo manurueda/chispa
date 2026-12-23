@@ -32,7 +32,7 @@ Nix builds in units that start from nothing: *"derivations do not allow [any sta
 
 That is why people who use Nix for Rust open its shell and run `cargo` inside. crate2nix, the fastest of those three, says it plainly: ["Local dev unchanged"](https://github.com/nix-community/crate2nix). The wait stays the same.
 
-Sharing between worktrees is a job for the shared cache, also inside Nix. One team that runs agents in worktrees with a Nix shell [added kache](https://github.com/myuron/kugutsu/issues/135) to it: a second worktree went from about 125 s to between 21 and 31.
+Sharing between worktrees is a job for the shared cache, also inside Nix. One team that runs agents in worktrees with a Nix shell [added kache](https://github.com/myuron/kugutsu/issues/135) to it: on Linux, a second worktree went from about 125 s to between 21 and 31.
 
 ## Place by place
 

@@ -1,6 +1,6 @@
 # Checklist
 
-Everything there is to do, in small steps: **63 packages, 617 tasks.** This is the detail. For what each package is for, when it is finished and how to take it, read [DELEGATION.md](DELEGATION.md).
+Everything there is to do, in small steps: **63 packages, 625 tasks.** This is the detail. For what each package is for, when it is finished and how to take it, read [DELEGATION.md](DELEGATION.md).
 
 ## How to use it
 
@@ -17,8 +17,8 @@ Everything there is to do, in small steps: **63 packages, 617 tasks.** This is t
 | Phase | What for | Packages | Tasks |
 |---|---|---|---|
 | [Phase 0: Measure](#phase-0-measure) | Know where the time goes and what already exists, before writing anything big. | 12 | 146 |
-| [Phase 1: Share](#phase-1-share) | Several agents on one Mac without fighting: adopt a shared cache, prove it, and fill its gaps. | 7 | 75 |
-| [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | The heart of the project: a provisional answer from a fast engine, confirmed by stock rustc. | 12 | 118 |
+| [Phase 1: Share](#phase-1-share) | Several agents on one Mac without fighting: adopt a shared cache, prove it, and fill its gaps. | 7 | 80 |
+| [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | The heart of the project: a provisional answer from a fast engine, confirmed by stock rustc. | 12 | 121 |
 | [Phase 3: Generate](#phase-3-generate) | Generate code faster, by helping Cranelift and TPDE on Apple silicon. | 9 | 80 |
 | [Phase 4: Patch](#phase-4-patch) | Link less, link faster, then patch the program instead of building it again. | 7 | 67 |
 | [Phase 5: Remember](#phase-5-remember) | Less repeated work in rustc's front end, together with the people who own it. | 7 | 56 |
@@ -222,12 +222,13 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 - [ ] **101.3** Check mbx against the list
 - [ ] **101.4** Check sccache against the list
 - [ ] **101.5** Check Ohm against the list, and whether its sharing works together with kache or replaces it
-- [ ] **101.6** Check what Cargo's own shared storage does today and what its design plans
-- [ ] **101.7** Note licence, activity, number of maintainers and what happens if the project stops
-- [ ] **101.8** Send each project our findings and correct what we got wrong
-- [ ] **101.9** Write the setup guide for several agents on one Mac
-- [ ] **101.10** Write the exit guide: how to remove it and be sure nothing is left
-- [ ] **101.11** Record the choice, and the conditions that would reverse it
+- [ ] **101.6** Check Corgi and Mitts, which replace Cargo for building, and trucker and crateshare, which carry the incremental state to a new worktree
+- [ ] **101.7** Check what Cargo's own shared storage does today and what its design plans
+- [ ] **101.8** Note licence, activity, number of maintainers and what happens if the project stops
+- [ ] **101.9** Send each project our findings and correct what we got wrong
+- [ ] **101.10** Write the setup guide for several agents on one Mac
+- [ ] **101.11** Write the exit guide: how to remove it and be sure nothing is left
+- [ ] **101.12** Record the choice, and the conditions that would reverse it
 
 ### WP-102 Benchmark with several agents at once
 
@@ -239,26 +240,28 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 - [ ] **102.6** Record how long each request waits and why
 - [ ] **102.7** Compare every result with a clean build and count wrong ones
 - [ ] **102.8** Measure fresh worktrees: time and disk for each extra one
-- [ ] **102.9** Measure what happens when one client starts a huge link
-- [ ] **102.10** Measure recovery after killing clients and the daemon
-- [ ] **102.11** Have the maintainers review the setups
-- [ ] **102.12** Publish data, method and conclusions
+- [ ] **102.9** Measure the first and the second edit in a new worktree apart from the rest: some caches make the first one slower
+- [ ] **102.10** Measure what happens when one client starts a huge link
+- [ ] **102.11** Measure recovery after killing clients and the daemon
+- [ ] **102.12** Have the maintainers review the setups
+- [ ] **102.13** Publish data, method and conclusions
 
 ### WP-103 Observed inputs on macOS
 
 - [ ] **103.1** Write a fixture of misbehaving macros and build scripts, one per kind of hidden input
 - [ ] **103.2** Study how Blaze does it: the sandbox, the small library it inserts, and its kinds of read (file, state, listing, absent)
-- [ ] **103.3** Prototype interposing the file and environment functions of libc in rustc
-- [ ] **103.4** Record successful reads, failed lookups and directory listings
-- [ ] **103.5** Record environment reads made by macros, which never appear in dep-info
-- [ ] **103.6** Follow child processes, and list which ones cannot be followed
-- [ ] **103.7** Compare what was observed with what dep-info says, on real projects
-- [ ] **103.8** Publish the list of popular crates that read undeclared inputs
-- [ ] **103.9** Measure the overhead per compile
-- [ ] **103.10** Prototype denying undeclared reads to build scripts with a sandbox profile
-- [ ] **103.11** Decide what to do when something cannot be observed: do not share, or share only in the same worktree
-- [ ] **103.12** Write the proposal and discuss it with the cache projects
-- [ ] **103.13** Offer the finding upstream as an argument for declared macro inputs
+- [ ] **103.3** Study how Corgi does it with stock rustc: which reads it grants, which projects it breaks, and what they had to declare
+- [ ] **103.4** Prototype interposing the file and environment functions of libc in rustc
+- [ ] **103.5** Record successful reads, failed lookups and directory listings
+- [ ] **103.6** Record environment reads made by macros, which never appear in dep-info
+- [ ] **103.7** Follow child processes, and list which ones cannot be followed
+- [ ] **103.8** Compare what was observed with what dep-info says, on real projects
+- [ ] **103.9** Publish the list of popular crates that read undeclared inputs
+- [ ] **103.10** Measure the overhead per compile
+- [ ] **103.11** Prototype denying undeclared reads to build scripts with a sandbox profile
+- [ ] **103.12** Decide what to do when something cannot be observed: do not share, or share only in the same worktree
+- [ ] **103.13** Write the proposal and discuss it with the cache projects
+- [ ] **103.14** Offer the finding upstream as an argument for declared macro inputs
 
 ### WP-104 The referee
 
@@ -279,15 +282,17 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 ### WP-105 One pool of threads for the whole Mac
 
 - [ ] **105.1** Count runnable threads with several agents today, as evidence that the problem exists
-- [ ] **105.2** Study the existing shared jobservers and why each one is limited
-- [ ] **105.3** Test that Cargo and rustc behave with an inherited named-pipe jobserver on macOS
-- [ ] **105.4** Give each client its own channel, so that its tokens can be written off when it dies
-- [ ] **105.5** Reserve a minimum per client so that nobody starves
-- [ ] **105.6** Favour the client a person is waiting for
-- [ ] **105.7** Check interaction with the parallel front end of rustc
-- [ ] **105.8** Check native build scripts that call `make` or `cmake`
-- [ ] **105.9** Measure one, four and eight clients with and without it
-- [ ] **105.10** Propose it to the recommended cache instead of shipping a separate daemon
+- [ ] **105.2** Study the existing shared jobservers and why each one is limited. Corgi and Mitts have one for their own processes
+- [ ] **105.3** Try `mbx reserve` around test programs, simulators and other languages, and note what it does not cover
+- [ ] **105.4** Find out which programs a build starts without going through Cargo, and bring them in
+- [ ] **105.5** Test that Cargo and rustc behave with an inherited named-pipe jobserver on macOS
+- [ ] **105.6** Give each client its own channel, so that its tokens can be written off when it dies
+- [ ] **105.7** Reserve a minimum per client so that nobody starves
+- [ ] **105.8** Favour the client a person is waiting for
+- [ ] **105.9** Check interaction with the parallel front end of rustc
+- [ ] **105.10** Check native build scripts that call `make` or `cmake`
+- [ ] **105.11** Measure one, four and eight clients with and without it
+- [ ] **105.12** Propose it to the recommended cache instead of shipping a separate daemon
 
 ### WP-106 First launch without the queue
 
@@ -449,14 +454,17 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 ### WP-211 Run only the tests that matter
 
 - [ ] **211.1** Start with the simple rule: tests of crates that depend on the edited one
-- [ ] **211.2** Study the rule Blaze uses: a test may be skipped if all the code it can reach is unchanged and it touches nothing outside
-- [ ] **211.3** Record which functions each test runs, with coverage counters
-- [ ] **211.4** Record which files and variables each test reads
-- [ ] **211.5** Select by function, and compare with the simple rule
-- [ ] **211.6** Always select tests that failed last time
-- [ ] **211.7** Replay history and count the tests that would have been missed
-- [ ] **211.8** Use the engine's own selection when it has one, and check it
-- [ ] **211.9** Explain every skipped test in `chispa explain`
+- [ ] **211.2** Study how Corgi remembers the tests that passed, and what it counts as unchanged
+- [ ] **211.3** Remember which tests passed with exactly the same program, arguments and files, and do not run those again
+- [ ] **211.4** List the slowest tests of each workload: a few often take most of the time, and making them faster helps every run
+- [ ] **211.5** Study the rule Blaze uses: a test may be skipped if all the code it can reach is unchanged and it touches nothing outside
+- [ ] **211.6** Record which functions each test runs, with coverage counters
+- [ ] **211.7** Record which files and variables each test reads
+- [ ] **211.8** Select by function, and compare with the simple rule
+- [ ] **211.9** Always select tests that failed last time
+- [ ] **211.10** Replay history and count the tests that would have been missed
+- [ ] **211.11** Use the engine's own selection when it has one, and check it
+- [ ] **211.12** Explain every skipped test in `chispa explain`
 
 ### WP-212 Phase 2 trial and decision
 

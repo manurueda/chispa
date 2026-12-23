@@ -65,6 +65,7 @@ The first draft of this project planned to write most of this table. Looking at 
 |---|---|---|---|
 | [kache](https://github.com/kunobi-ninja/kache) | Shares compiled crates between worktrees, compiles each thing once, limits jobs by memory | Adopt, and fill its gaps ([WP-101](../../DELEGATION.md#wp-101-choose-and-adopt-a-shared-cache)) | Apache-2.0 |
 | [mbx](https://github.com/jdx/mr-boxington) | The same, without a resident process | Second option | MIT |
+| [Corgi](https://github.com/zed-industries/corgi), [Mitts](https://github.com/alex09x/mitts) | Replace Cargo for building: one cache for the whole Mac and one limit for their own processes. Corgi also refuses undeclared reads and does not repeat tests that passed. | Compare with the two above. [What each adds](sharing.md#what-we-need-from-this-layer). | MIT; MIT or Apache-2.0 |
 | [Ohm](https://github.com/astral-experiments/ohm) | A fork of rustc and Cargo, by Astral, that repeats less after each edit and shares work between worktrees | The first fast engine to try, and a source of ideas for the [front end](front-end.md) | MIT or Apache-2.0 |
 | [Forge](https://github.com/0xtlt/forge) | A new back end for rustc, with a shared cache | Fast engine | MIT or Apache-2.0 |
 | [Blaze](https://github.com/indexable-inc/blaze) | A new Rust compiler, very fast by its own account | Fast engine. Several of its parts too: [our analysis](../blaze.md) | MIT or Apache-2.0 |

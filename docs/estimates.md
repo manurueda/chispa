@@ -99,7 +99,9 @@ Medium project.
 | Fresh worktree, with it | 4 / **10** / 35 s | Published: 14 s, same source |
 | Work done in an ordinary hour, against tuned | 1.3 / **2.4** / 4.5 times | Assumes 17 edits, 2 branch updates and half a cold build per agent and hour |
 
-A warning from elsewhere: one project cut the processor time of its builds [from 20.3 to 8.0 hours with a cache, and the waiting time only from 76 to 73 minutes](https://mittsbuild.com/the-hundred/). Published. Saving work is not the same as saving time.
+A warning from elsewhere: in one test on a Mac, sccache cut the processor time [from 20.3 to 8.0 hours, and the waiting time only from 76 to 73 minutes](https://github.com/alex09x/mitts#performance). Mitts, the tool of the person who ran the test, got 2.7 hours and 13 minutes. Saving work is not the same as saving time, and how it is saved matters.
+
+This table does not count [the first edit in a new worktree](architecture/sharing.md#the-first-edit-in-a-new-worktree), which some caches make slower.
 
 ## What confirming costs
 

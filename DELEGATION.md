@@ -330,7 +330,7 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 ### WP-101 Choose and adopt a shared cache
 
 **Depends on** [WP-004](#wp-004-tuned-stock-recipe), [WP-007](#wp-007-how-much-work-do-worktrees-share)
-**Area** cache · **Size** M · **Useful to know** Rust, careful comparison · [11 tasks](CHECKLIST.md#wp-101-choose-and-adopt-a-shared-cache)
+**Area** cache · **Size** M · **Useful to know** Rust, careful comparison · [12 tasks](CHECKLIST.md#wp-101-choose-and-adopt-a-shared-cache)
 
 **Why.** Open source tools already share artifacts between worktrees on macOS. kache compiles each thing once and limits jobs by memory. Ohm, a fork of the Rust toolchain, shares dependencies and copies the state of a build into a new worktree. Writing another would waste a year.
 
@@ -348,7 +348,7 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 ### WP-102 Benchmark with several agents at once
 
 **Depends on** [WP-003](#wp-003-benchmark-harness), [WP-008](#wp-008-traces-of-real-agent-sessions), [WP-101](#wp-101-choose-and-adopt-a-shared-cache)
-**Area** benchmarks · **Size** L · **Useful to know** Statistics, Rust, macOS · [12 tasks](CHECKLIST.md#wp-102-benchmark-with-several-agents-at-once)
+**Area** benchmarks · **Size** L · **Useful to know** Statistics, Rust, macOS · [13 tasks](CHECKLIST.md#wp-102-benchmark-with-several-agents-at-once)
 
 **Why.** We found no independent measurement of two to eight agents building on one Mac that looks at both memory and wrong results. It is the experiment that everybody in this space needs.
 
@@ -366,9 +366,9 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 ### WP-103 Observed inputs on macOS
 
 **Depends on** [WP-012](#wp-012-what-we-reuse-from-blaze-and-others), [WP-101](#wp-101-choose-and-adopt-a-shared-cache)
-**Area** cache · **Size** L · **Useful to know** Systems programming, dynamic linking · [13 tasks](CHECKLIST.md#wp-103-observed-inputs-on-macos)
+**Area** cache · **Size** L · **Useful to know** Systems programming, dynamic linking · [14 tasks](CHECKLIST.md#wp-103-observed-inputs-on-macos)
 
-**Why.** On macOS none of the shared caches knows which files and variables a compile really reads. They trust what rustc and Cargo report, and macros can read things that neither reports. That is how caches go stale. Blaze has an answer for its own compiler: refuse everything that was not granted. We want it for stock rustc.
+**Why.** On macOS the caches that keep Cargo do not know which files and variables a compile really reads. They trust what rustc and Cargo report, and macros can read things that neither reports. That is how caches go stale. Blaze and Corgi have an answer: refuse everything that was not granted. It needs a list of what to grant. We want that list to write itself, for stock rustc and Cargo.
 
 **Deliver.** A library that records the files, directory lookups and environment variables a rustc process and its macros touch, and a proposal to feed them to an existing cache.
 
@@ -403,11 +403,11 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 ### WP-105 One pool of threads for the whole Mac
 
 **Depends on** [WP-101](#wp-101-choose-and-adopt-a-shared-cache), [WP-102](#wp-102-benchmark-with-several-agents-at-once)
-**Area** cache · **Size** M · **Useful to know** Rust, process control · [10 tasks](CHECKLIST.md#wp-105-one-pool-of-threads-for-the-whole-mac)
+**Area** cache · **Size** M · **Useful to know** Rust, process control · [12 tasks](CHECKLIST.md#wp-105-one-pool-of-threads-for-the-whole-mac)
 
-**Why.** A cache can limit how many compilers run, but each Cargo still gives its compilers as many threads as the machine has cores. With eight agents that is eight machines' worth of threads.
+**Why.** A cache can limit how many compilers run, but each Cargo still gives its compilers as many threads as the machine has cores. With eight agents that is eight machines' worth of threads. Tests and other programs come on top, and a limit that only some obey makes those wait for the others.
 
-**Deliver.** A shared jobserver that several Cargo processes join, tested together with the recommended cache.
+**Deliver.** One limit for the whole Mac that Cargo, the tests and other heavy programs share, tested together with the recommended cache.
 
 **Done when**
 - With eight clients the number of runnable compiler threads stays near the number of cores.
@@ -641,11 +641,11 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 ### WP-211 Run only the tests that matter
 
 **Depends on** [WP-012](#wp-012-what-we-reuse-from-blaze-and-others), [WP-103](#wp-103-observed-inputs-on-macos), [WP-204](#wp-204-the-chispa-command-and-its-daemon)
-**Area** verdicts · **Size** L · **Useful to know** Rust, program analysis · [9 tasks](CHECKLIST.md#wp-211-run-only-the-tests-that-matter)
+**Area** verdicts · **Size** L · **Useful to know** Rust, program analysis · [12 tasks](CHECKLIST.md#wp-211-run-only-the-tests-that-matter)
 
-**Why.** Once compiling is fast, running every test is what people wait for.
+**Why.** In projects with heavy tests, running them can already cost more than building them, and no compiler helps with that. Once compiling is fast, it is what everybody waits for.
 
-**Deliver.** A selection of the tests an edit can affect, used only for provisional answers. Confirmation still runs everything.
+**Deliver.** Two ways to run fewer tests, used only for provisional answers: skip those that the edit cannot affect, and those that already passed with the same program and the same files. Confirmation still runs everything.
 
 **Done when**
 - On replayed history, the selection never missed a test that failed.
