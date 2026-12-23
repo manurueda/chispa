@@ -94,9 +94,9 @@ The line that saves most time is *tried and discarded*.
 |---|---|
 | [Phase 0: Measure](#phase-0-measure) | [001](#wp-001-rust-workspace-and-continuous-integration), [002](#wp-002-workloads-and-edits-pinned), [003](#wp-003-benchmark-harness), [004](#wp-004-tuned-stock-recipe), [005](#wp-005-floors-of-the-operating-system), [006](#wp-006-baselines-of-the-public-workloads), [007](#wp-007-how-much-work-do-worktrees-share), [008](#wp-008-traces-of-real-agent-sessions), [009](#wp-009-upstream-map), [010](#wp-010-phase-0-report-and-decision), [011](#wp-011-first-look-at-the-fast-compilers), [012](#wp-012-what-we-reuse-from-blaze-and-others) |
 | [Phase 1: Share](#phase-1-share) | [101](#wp-101-choose-and-adopt-a-shared-cache), [102](#wp-102-benchmark-with-several-agents-at-once), [103](#wp-103-observed-inputs-on-macos), [104](#wp-104-the-referee), [105](#wp-105-one-pool-of-threads-for-the-whole-mac), [106](#wp-106-first-launch-without-the-queue), [107](#wp-107-phase-1-trial-and-decision) |
-| [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | [201](#wp-201-rfc-what-a-verdict-is), [202](#wp-202-engine-interface-with-stock-cargo-as-the-first-engine), [203](#wp-203-snapshots-and-shadow-copies), [204](#wp-204-the-chispa-command-and-its-daemon), [205](#wp-205-confirm-at-the-right-moment), [206](#wp-206-contradictions), [207](#wp-207-adapter-rustc-with-cranelift), [208](#wp-208-adapter-blaze), [209](#wp-209-adapter-rustd), [210](#wp-210-made-for-agents), [211](#wp-211-run-only-the-tests-that-matter), [212](#wp-212-phase-2-trial-and-decision) |
+| [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | [201](#wp-201-rfc-what-a-verdict-is), [202](#wp-202-engine-interface-with-stock-cargo-as-the-first-engine), [203](#wp-203-snapshots-and-shadow-copies), [204](#wp-204-the-chispa-command-and-its-daemon), [205](#wp-205-confirm-at-the-right-moment), [206](#wp-206-contradictions), [207](#wp-207-adapter-ohm-forge-and-cranelift), [208](#wp-208-adapter-blaze), [209](#wp-209-adapter-rustd), [210](#wp-210-made-for-agents), [211](#wp-211-run-only-the-tests-that-matter), [212](#wp-212-phase-2-trial-and-decision) |
 | [Phase 3: Generate](#phase-3-generate) | [301](#wp-301-back-ends-compared-on-apple-silicon), [302](#wp-302-cranelift-panics-that-clean-up-on-apple-silicon), [303](#wp-303-tpde-on-mach-o), [304](#wp-304-two-back-ends-in-one-program), [305](#wp-305-random-programs-against-every-back-end), [306](#wp-306-debug-information-you-can-use), [307](#wp-307-reuse-machine-code-function-by-function), [308](#wp-308-study-straight-from-mir-to-arm64), [309](#wp-309-phase-3-decision) |
-| [Phase 4: Patch](#phase-4-patch) | [401](#wp-401-link-less), [402](#wp-402-linkers-that-work-on-a-mac), [403](#wp-403-image-checker), [404](#wp-404-patch-instead-of-link), [405](#wp-405-unwinding-debugging-and-signing-a-patched-image), [406](#wp-406-tests-in-a-process-that-is-already-running), [407](#wp-407-phase-4-decision) |
+| [Phase 4: Patch](#phase-4-patch) | [401](#wp-401-link-less), [402](#wp-402-linkers-that-work-on-a-mac), [403](#wp-403-image-checker), [404](#wp-404-patch-instead-of-link), [405](#wp-405-unwinding-debugging-and-signing-a-patched-image), [406](#wp-406-one-test-program-instead-of-thirty), [407](#wp-407-phase-4-decision) |
 | [Phase 5: Remember](#phase-5-remember) | [501](#wp-501-where-the-front-end-spends-an-edit), [502](#wp-502-help-finish-relink-dont-rebuild), [503](#wp-503-a-compiler-that-is-already-warm), [504](#wp-504-remember-what-macros-produced), [505](#wp-505-what-keeps-rustc-from-staying-alive), [506](#wp-506-one-brain-for-the-editor-and-the-build), [507](#wp-507-phase-5-decision) |
 | [Phase 6: Research](#phase-6-research) | [601](#wp-601-when-does-an-accelerator-pay), [602](#wp-602-flat-data-and-vector-instructions), [603](#wp-603-predict-what-a-compile-will-need) |
 | [Always on](#always-on) | [901](#wp-901-threat-model-and-security-tests), [902](#wp-902-compatibility-and-upstream-drift), [903](#wp-903-continuous-tracking-of-speed-and-correctness), [904](#wp-904-community-and-onboarding), [905](#wp-905-releases-and-versions), [906](#wp-906-evidence-upkeep) |
@@ -144,7 +144,7 @@ Know where the time goes and what already exists, before writing anything big. [
 ### WP-003 Benchmark harness
 
 **Depends on** [WP-001](#wp-001-rust-workspace-and-continuous-integration), [WP-002](#wp-002-workloads-and-edits-pinned)
-**Area** benchmarks · **Size** L · **Useful to know** Rust, statistics, macOS process APIs · [19 tasks](CHECKLIST.md#wp-003-benchmark-harness)
+**Area** benchmarks · **Size** L · **Useful to know** Rust, statistics, macOS process APIs · [20 tasks](CHECKLIST.md#wp-003-benchmark-harness)
 
 **Why.** Hand-made timings are how projects like this fool themselves. The harness applies the protocol so that nobody has to remember it.
 
@@ -199,7 +199,7 @@ Know where the time goes and what already exists, before writing anything big. [
 ### WP-006 Baselines of the public workloads
 
 **Depends on** [WP-003](#wp-003-benchmark-harness), [WP-004](#wp-004-tuned-stock-recipe), [WP-005](#wp-005-floors-of-the-operating-system)
-**Area** benchmarks · **Size** M · **Useful to know** Statistics, clear writing · [11 tasks](CHECKLIST.md#wp-006-baselines-of-the-public-workloads)
+**Area** benchmarks · **Size** M · **Useful to know** Statistics, clear writing · [12 tasks](CHECKLIST.md#wp-006-baselines-of-the-public-workloads)
 
 **Why.** It answers the question the whole plan rests on: where does the time go?
 
@@ -207,6 +207,7 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Done when**
 - The report names the three largest costs for a small edit in each workload.
+- It says how much of the processor time goes to building and how much to running the tests.
 - Medians, spread and raw data are published.
 - Every estimate it replaces is updated, saying how far off it was.
 
@@ -235,7 +236,7 @@ Know where the time goes and what already exists, before writing anything big. [
 ### WP-008 Traces of real agent sessions
 
 **Depends on** [WP-001](#wp-001-rust-workspace-and-continuous-integration)
-**Area** benchmarks · **Size** M · **Useful to know** Scripting, privacy awareness · [10 tasks](CHECKLIST.md#wp-008-traces-of-real-agent-sessions)
+**Area** benchmarks · **Size** M · **Useful to know** Scripting, privacy awareness · [11 tasks](CHECKLIST.md#wp-008-traces-of-real-agent-sessions)
 
 **Why.** Benchmarks that repeat one edit forever do not look like work. Recorded traces show how often agents build, what they changed, and how often they throw the result away.
 
@@ -289,11 +290,11 @@ Know where the time goes and what already exists, before writing anything big. [
 ### WP-011 First look at the fast compilers
 
 **Depends on** [WP-002](#wp-002-workloads-and-edits-pinned), [WP-004](#wp-004-tuned-stock-recipe)
-**Area** benchmarks · **Size** M · **Useful to know** Rust, careful comparison · [12 tasks](CHECKLIST.md#wp-011-first-look-at-the-fast-compilers)
+**Area** benchmarks · **Size** M · **Useful to know** Rust, careful comparison · [14 tasks](CHECKLIST.md#wp-011-first-look-at-the-fast-compilers)
 
-**Why.** Blaze and rustd say they answer in a fraction of a second, with figures measured by themselves and mostly on Linux. We found no independent measurement. The main idea of this project depends on how fast and how right they are on a Mac.
+**Why.** Several projects say they rebuild between 2 and 83 times faster, with figures of their own and mostly from Linux. The few independent reports we found, one of them on a Mac, are much less kind. The main idea of this project depends on how fast and how right they are on a Mac.
 
-**Deliver.** A field report on Apple silicon: what each fast engine builds, how long it takes against tuned stock Rust, and every time its answer differs from rustc's.
+**Deliver.** A field report on Apple silicon that answers three questions for each engine: what does it build, how often does it disagree with rustc, and would confirmation keep up with eight agents?
 
 **Done when**
 - Each engine has a result for the three public workloads and for twenty popular crates, including "does not build".
@@ -329,9 +330,9 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 ### WP-101 Choose and adopt a shared cache
 
 **Depends on** [WP-004](#wp-004-tuned-stock-recipe), [WP-007](#wp-007-how-much-work-do-worktrees-share)
-**Area** cache · **Size** M · **Useful to know** Rust, careful comparison · [10 tasks](CHECKLIST.md#wp-101-choose-and-adopt-a-shared-cache)
+**Area** cache · **Size** M · **Useful to know** Rust, careful comparison · [11 tasks](CHECKLIST.md#wp-101-choose-and-adopt-a-shared-cache)
 
-**Why.** At least one open source tool, kache, already shares artifacts between worktrees, compiles each thing once and limits jobs by memory on macOS. Writing another would waste a year.
+**Why.** Open source tools already share artifacts between worktrees on macOS. kache compiles each thing once and limits jobs by memory. Ohm, a fork of the Rust toolchain, shares dependencies and copies the state of a build into a new worktree. Writing another would waste a year.
 
 **Deliver.** A written comparison of the existing tools against our requirements, one recommendation, and a setup that several agents on one Mac can use today.
 
@@ -347,11 +348,11 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 ### WP-102 Benchmark with several agents at once
 
 **Depends on** [WP-003](#wp-003-benchmark-harness), [WP-008](#wp-008-traces-of-real-agent-sessions), [WP-101](#wp-101-choose-and-adopt-a-shared-cache)
-**Area** benchmarks · **Size** L · **Useful to know** Statistics, Rust, macOS · [11 tasks](CHECKLIST.md#wp-102-benchmark-with-several-agents-at-once)
+**Area** benchmarks · **Size** L · **Useful to know** Statistics, Rust, macOS · [12 tasks](CHECKLIST.md#wp-102-benchmark-with-several-agents-at-once)
 
 **Why.** We found no independent measurement of two to eight agents building on one Mac that looks at both memory and wrong results. It is the experiment that everybody in this space needs.
 
-**Deliver.** A reproducible comparison of the tuned setup alone, with kache, with mbx and with sccache, at 1, 2, 4 and 8 clients.
+**Deliver.** A reproducible comparison of the tuned setup alone, with kache, with mbx, with sccache and with Ohm, at 1, 2, 4 and 8 clients.
 
 **Done when**
 - Throughput, tail latency, peak memory, swap and wrong results are reported for each setup.
@@ -420,9 +421,9 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 ### WP-106 First launch without the queue
 
 **Depends on** [WP-005](#wp-005-floors-of-the-operating-system)
-**Area** image · **Size** M · **Useful to know** macOS security, documentation · [8 tasks](CHECKLIST.md#wp-106-first-launch-without-the-queue)
+**Area** image · **Size** M · **Useful to know** macOS security, documentation · [9 tasks](CHECKLIST.md#wp-106-first-launch-without-the-queue)
 
-**Why.** macOS scans a new executable the first time it runs, and published reports say the scanner works through them one at a time. Every test build creates new executables, so with several agents they may be queueing for the scanner without knowing it.
+**Why.** macOS checks every new executable the first time it runs. One careful report on macOS 27 measured about 80 ms plus 5 ms for each MB, so a program of 128 MB took 732 ms, and 14 ms with the terminal exempt. Another says that the scanner takes them one at a time. With several agents, their tests may be queueing without anybody noticing.
 
 **Deliver.** A measurement of the effect, a command that tells you whether your terminal is exempt, and guidance for agents, terminals and daemons.
 
@@ -496,7 +497,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 ### WP-203 Snapshots and shadow copies
 
 **Depends on** [WP-201](#wp-201-rfc-what-a-verdict-is)
-**Area** verdicts · **Size** L · **Useful to know** Rust, file systems, Git · [11 tasks](CHECKLIST.md#wp-203-snapshots-and-shadow-copies)
+**Area** verdicts · **Size** L · **Useful to know** Rust, file systems, Git · [12 tasks](CHECKLIST.md#wp-203-snapshots-and-shadow-copies)
 
 **Why.** A verdict that cannot say exactly which source it is about is worthless, and people do not stop typing while it is computed.
 
@@ -565,30 +566,30 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Start with** [verdicts.md § comparing two answers](docs/architecture/verdicts.md#comparing-two-answers), [correctness.md](docs/architecture/correctness.md)
 
-### WP-207 Adapter: rustc with Cranelift
+### WP-207 Adapter: Ohm, Forge and Cranelift
 
 **Depends on** [WP-202](#wp-202-engine-interface-with-stock-cargo-as-the-first-engine), [WP-011](#wp-011-first-look-at-the-fast-compilers)
-**Area** verdicts · **Size** M · **Useful to know** Rust, nightly toolchains · [8 tasks](CHECKLIST.md#wp-207-adapter-rustc-with-cranelift)
+**Area** verdicts · **Size** M · **Useful to know** Rust, custom toolchains · [11 tasks](CHECKLIST.md#wp-207-adapter-ohm-forge-and-cranelift)
 
-**Why.** It is the most conservative fast engine: the real front end, the real borrow checker, different code generation.
+**Why.** These engines keep rustc's own front end and borrow checker, so there are fewer ways for them to be wrong, and they can build almost anything that Cargo builds. Ohm and Forge have releases for Apple silicon. Ohm asks its users to take the normal toolchain as the source of truth, by hand. That is the job of this project.
 
-**Deliver.** An adapter that builds with Cranelift in its own target directory, and says when it cannot answer.
+**Deliver.** One adapter for every engine that Cargo can select as a toolchain, starting with Ohm, that says when it cannot answer.
 
 **Done when**
-- It passes the adapter test kit.
-- Crates that Cranelift cannot build are answered as *cannot tell*, not as failures.
-- Its speed against tuned stock is published for the three workloads.
+- It passes the adapter test kit with Ohm, Forge and Cranelift.
+- What an engine cannot build is answered as *cannot tell*, not as a failure.
+- The speed of each one against tuned stock is published for the three workloads.
 
-**Watch out.** It needs nightly, while the project may pin stable. Two compilers accept slightly different programs, so say which one answered.
+**Watch out.** Each one follows its own version of Rust, which may not be the one that the project pins. Two versions accept slightly different programs, so say which one answered.
 
-**Start with** [back-end.md](docs/architecture/back-end.md), [verdicts.md § engines](docs/architecture/verdicts.md#engines)
+**Start with** [verdicts.md § engines](docs/architecture/verdicts.md#engines), [evidence.md § fast compilers](docs/evidence.md#fast-compilers), [back-end.md](docs/architecture/back-end.md)
 
 ### WP-208 Adapter: Blaze
 
 **Depends on** [WP-202](#wp-202-engine-interface-with-stock-cargo-as-the-first-engine), [WP-011](#wp-011-first-look-at-the-fast-compilers)
-**Area** verdicts · **Size** M · **Useful to know** Rust, reading other people's documentation · [10 tasks](CHECKLIST.md#wp-208-adapter-blaze)
+**Area** verdicts · **Size** M · **Useful to know** Rust, reading other people's documentation · [11 tasks](CHECKLIST.md#wp-208-adapter-blaze)
 
-**Why.** It claims the largest gains, by far, and it is the least proven. That is exactly the kind of engine confirmation is for.
+**Why.** It claims the largest gains, by far, and it is the least proven, above all on a Mac. That is exactly the kind of engine confirmation is for.
 
 **Deliver.** An adapter for Blaze's published command line, with its limits translated into *cannot tell*.
 
@@ -657,7 +658,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 ### WP-212 Phase 2 trial and decision
 
-**Depends on** [WP-205](#wp-205-confirm-at-the-right-moment), [WP-206](#wp-206-contradictions), [WP-207](#wp-207-adapter-rustc-with-cranelift), [WP-208](#wp-208-adapter-blaze), [WP-210](#wp-210-made-for-agents)
+**Depends on** [WP-205](#wp-205-confirm-at-the-right-moment), [WP-206](#wp-206-contradictions), [WP-207](#wp-207-adapter-ohm-forge-and-cranelift), [WP-208](#wp-208-adapter-blaze), [WP-210](#wp-210-made-for-agents)
 **Area** foundations · **Size** S · **Useful to know** Judgement, clear writing · [8 tasks](CHECKLIST.md#wp-212-phase-2-trial-and-decision)
 
 **Why.** This is where the project's main idea is proven or abandoned.
@@ -680,9 +681,9 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon. [Gates and
 ### WP-301 Back ends compared on Apple silicon
 
 **Depends on** [WP-006](#wp-006-baselines-of-the-public-workloads)
-**Area** back end · **Size** M · **Useful to know** Rust, statistics · [9 tasks](CHECKLIST.md#wp-301-back-ends-compared-on-apple-silicon)
+**Area** back end · **Size** M · **Useful to know** Rust, statistics · [10 tasks](CHECKLIST.md#wp-301-back-ends-compared-on-apple-silicon)
 
-**Why.** Every published comparison of LLVM, Cranelift and TPDE that we found was made on Linux. On a Mac the linker, the debug information and the signature weigh differently, so the order may change.
+**Why.** Every published comparison of LLVM, Cranelift and TPDE that we found was made on Linux. On a Mac the linker, the debug information and the signature weigh differently, so the order may change. Forge, a newer one, reports its tests on a Mac and is not in any comparison we found.
 
 **Deliver.** A table for the three public workloads: compile time, link time, run time of the tests, memory and size, for each back end that works on macOS, against tuned stock.
 
@@ -848,7 +849,7 @@ Link less, link faster, then patch the program instead of building it again. [Ga
 **Depends on** [WP-005](#wp-005-floors-of-the-operating-system)
 **Area** image · **Size** M · **Useful to know** Rust, Cargo · [9 tasks](CHECKLIST.md#wp-401-link-less)
 
-**Why.** The cheapest link is the one that has little to do. Bevy tells its users to build the engine as a dynamic library and calls it the most effective way to shorten rebuilds. Any project could do the same with its dependencies.
+**Why.** The cheapest link is the one that has little to do. Bevy tells its users to build the engine as a dynamic library and calls it the most effective way to shorten rebuilds. It also helps with the first launch: in a published test on macOS 27, moving 150 MB from the program to a library that macOS already knew took it from 859 to 85 ms.
 
 **Deliver.** A way to put a project's dependencies in one dynamic library during development, without touching its manifests, and a measurement of what it saves.
 
@@ -933,23 +934,23 @@ Link less, link faster, then patch the program instead of building it again. [Ga
 
 **Start with** [image.md § what must stay true](docs/architecture/image.md#what-must-stay-true), [image.md § signature](docs/architecture/image.md#signature)
 
-### WP-406 Tests in a process that is already running
+### WP-406 One test program instead of thirty
 
-**Depends on** [WP-106](#wp-106-first-launch-without-the-queue), [WP-403](#wp-403-image-checker)
-**Area** image · **Size** L · **Useful to know** macOS, Rust, processes · [9 tasks](CHECKLIST.md#wp-406-tests-in-a-process-that-is-already-running)
+**Depends on** [WP-106](#wp-106-first-launch-without-the-queue)
+**Area** image · **Size** M · **Useful to know** Rust, Cargo · [9 tasks](CHECKLIST.md#wp-406-one-test-program-instead-of-thirty)
 
-**Why.** Each new test program pays for a launch and, the first time, for a malware scan. Loading only the new code into a process that is already running could avoid both, if it can be done without mixing the state of different runs.
+**Why.** Cargo builds one program for each file in `tests/`. Each one is linked, signed and, the first time it runs, checked by macOS. Thirty files pay for all of that thirty times.
 
-**Deliver.** A prototype of a test host that loads a library with the new tests, runs them in a fresh child process and reports results, with a measurement of what it saves.
+**Deliver.** A way to build a project's integration tests as a single program during development, without changing its files, and a measurement of what it saves.
 
 **Done when**
-- Results equal those of `cargo test` for the workloads, including tests that fail, panic or hang.
-- The saving is measured with the terminal exempt and not exempt.
-- Tests that cannot run this way are recognised and run normally.
+- The same tests give the same results as with `cargo test` on the workloads.
+- The saving is measured for linking and for first launches, with the terminal exempt and not exempt.
+- Projects where it cannot work are recognised and left alone.
 
-**Watch out.** Code from two versions in one process leads to nightmares. Use one fresh process per run, and only share what is loaded before.
+**Watch out.** Tests that share a program can disturb each other. Run each one in its own process, as nextest does.
 
-**Start with** [image.md § a resident test host](docs/architecture/image.md#a-resident-test-host)
+**Start with** [image.md § fewer new files](docs/architecture/image.md#fewer-new-files)
 
 ### WP-407 Phase 4 decision
 
@@ -996,7 +997,7 @@ Less repeated work in rustc's front end, together with the people who own it. [G
 **Depends on** [WP-009](#wp-009-upstream-map)
 **Area** front end · **Size** M · **Useful to know** Rust compiler, patience · [9 tasks](CHECKLIST.md#wp-502-help-finish-relink-dont-rebuild)
 
-**Why.** Today, changing the inside of a function rebuilds every crate that depends on yours. Upstream has a design and a draft to avoid it, stopped for lack of money and reviewers. It may be the best return on effort in this whole plan.
+**Why.** Today, changing the inside of a function rebuilds every crate that depends on yours. Upstream has a design and a draft to avoid it, stopped for lack of money and reviewers. Ohm, a fork, already does it, and says that one of its cases went from 4.93 to 2.16 seconds. It may be the best return on effort in this whole plan.
 
 **Deliver.** Whatever moves it forward: measurements, tests, review, funding, or parts of the implementation, agreed with its authors.
 

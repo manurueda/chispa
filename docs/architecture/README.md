@@ -18,7 +18,7 @@ flowchart TB
     L[("Ledger<br/>how often was each engine right?")]
   end
   subgraph engines["Engines: what we reuse"]
-    F["Fast<br/>Blaze, rustd, rustc with Cranelift"]
+    F["Fast<br/>Ohm, Forge, Blaze, rustc with Cranelift"]
     R["Stock rustc and Cargo"]
   end
   K[("Shared cache<br/>kache or another")]
@@ -65,8 +65,10 @@ The first draft of this project planned to write most of this table. Looking at 
 |---|---|---|---|
 | [kache](https://github.com/kunobi-ninja/kache) | Shares compiled crates between worktrees, compiles each thing once, limits jobs by memory | Adopt, and fill its gaps ([WP-101](../../DELEGATION.md#wp-101-choose-and-adopt-a-shared-cache)) | Apache-2.0 |
 | [mbx](https://github.com/jdx/mr-boxington) | The same, without a resident process | Second option | MIT |
+| [Ohm](https://github.com/astral-experiments/ohm) | A fork of rustc and Cargo, by Astral, that repeats less after each edit and shares work between worktrees | The first fast engine to try, and a source of ideas for the [front end](front-end.md) | MIT or Apache-2.0 |
+| [Forge](https://github.com/0xtlt/forge) | A new back end for rustc, with a shared cache | Fast engine | MIT or Apache-2.0 |
 | [Blaze](https://github.com/indexable-inc/blaze) | A new Rust compiler, very fast by its own account | Fast engine. Several of its parts too: [our analysis](../blaze.md) | MIT or Apache-2.0 |
-| [rustd](https://github.com/DioxusLabs/rustd) | A resident daemon that compiles only the functions that changed | Fast engine for building, if it is still maintained. It does not run tests yet. | MIT or Apache-2.0 |
+| [rustd](https://github.com/DioxusLabs/rustd) | A resident daemon that compiles only the functions that changed | Fast engine for building, if somebody maintains it again. It does not run tests yet. | MIT or Apache-2.0 |
 | [Cranelift for rustc](https://github.com/rust-lang/rustc_codegen_cranelift) | Generates code faster, with the real front end | Fast engine; fix its panics on macOS | MIT or Apache-2.0 |
 | [TPDE](https://github.com/tpde2/tpde) | Generates code faster still, on Linux | Help it reach macOS | Apache-2.0 with exception |
 | [Wild](https://github.com/wild-linker/wild) | A fast linker written in Rust | Help it finish macOS | MIT or Apache-2.0 |
@@ -74,7 +76,7 @@ The first draft of this project planned to write most of this table. Looking at 
 | [Rustlantis](https://github.com/cbeuw/rustlantis), [ABI Cafe](https://github.com/Gankra/abi-cafe) | Find wrong code in compilers | Run them on Apple silicon | See each project |
 | [Cargo](https://github.com/rust-lang/cargo/issues/5931) | Is designing a cache for the whole user account | Follow, help, and retire what it replaces | MIT or Apache-2.0 |
 
-**Not found in any of them:** a fast provisional answer that stock rustc confirms in the background, with contradictions reported. That is the gap.
+**Not found in any of them:** a fast provisional answer that stock rustc confirms in the background, with contradictions reported. That is the gap. Two projects did something close to it and removed it. [Why, and what we do differently](verdicts.md#others-have-tried).
 
 Apache-only code cannot simply be copied into a project that also offers the MIT licence, so improvements to kache go to kache. [What we reuse and how](../blaze.md#how-we-reuse) has the rules.
 
@@ -97,8 +99,8 @@ None exists yet. Each one arrives with the package that first needs it.
 
 1. You save a file. The daemon notices, or finds out when you ask.
 2. `chispa test` names the snapshot: `7f3a`.
-3. The ledger says that Blaze has agreed with rustc 412 times on this crate and never differed. Chispa asks Blaze.
-4. Blaze answers. Chispa checks that no file changed meanwhile, and prints *passed, provisional*. You go on.
+3. The ledger says that Ohm has agreed with rustc 412 times on this crate and never differed. Chispa asks Ohm.
+4. Ohm answers. Chispa checks that no file changed meanwhile, and prints *passed, provisional*. You go on.
 5. You stop typing for a few seconds. Chispa brings a shadow copy to `7f3a` and asks stock Cargo, through the shared cache, when memory allows.
 6. Cargo agrees. The verdict becomes *confirmed*, and the ledger counts 413. Your commit hook lets the commit through.
 

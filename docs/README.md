@@ -13,6 +13,7 @@ Start with the [presentation](https://manurueda.github.io/chispa/): it tells the
 | Know what could go wrong | [Risks](risks.md) |
 | Know why something is the way it is | [Decisions](decisions.md), [RFCs](rfcs/README.md) |
 | Know what we think of Blaze, and what we reuse | [Blaze](blaze.md) |
+| Know why we do not use Nix, and where it would fit | [Nix](nix.md) |
 | Measure something | [Benchmark protocol](benchmark-protocol.md), [experiments](../experiments/README.md) |
 | Look up a word | [Glossary](glossary.md) |
 

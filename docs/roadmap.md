@@ -35,10 +35,13 @@ By our [estimates](estimates.md#what-each-thing-would-cost), phases 0 to 2 are w
 | Worktrees repeat each other's work | At least half of the processor time of a fresh worktree is the same | 89% (77 to 97%) |
 | A fast engine works on a Mac | One of them builds and tests a public workload, three times sooner than the tuned recipe | Likely for small projects, unknown for large ones |
 | Not every edit needs confirming | At least three edits between two moments that matter | Unknown |
+| Building is what costs | More processor time goes to building the tests than to running them | Unknown. It depends on the project. |
 
 **Stop everything if** the tuned recipe alone gives an answer in under a second for a medium project. Publish it and go home happy.
 
 **Skip Phase 2 for now if** no fast engine can build any of the workloads on a Mac. The referee, the shared cache and the upstream work are still worth it.
+
+**Start with [running fewer tests](../DELEGATION.md#wp-211-run-only-the-tests-that-matter) if** running them costs more than building them. A compiler that took no time at all would not help those projects.
 
 ## Phase 1: Share
 

@@ -2,7 +2,7 @@
 
 After the compiler has done its part, somebody has to put the pieces together in one file, sign it, start it and run the tests. For a large project and a small edit these steps can take longer than compiling. On a Mac they have rules of their own.
 
-The work is Phase 4. The order matters: **link less, link faster, patch, and only then avoid launching.**
+The work is Phase 4. The order matters: **link less, make fewer new files, link faster, and only then patch.**
 
 ## Where the time goes
 
@@ -10,7 +10,7 @@ The work is Phase 4. The order matters: **link less, link faster, patch, and onl
 |---|---|---|
 | Link | Reads every object and library, places the code, resolves references, writes the tables | Size of the whole program, not of the edit |
 | Sign | A hash for every page of the file | Size of the program. [7 ms for 157 MB](https://github.com/rui314/mold/pull/1697) on an M5 Max: negligible |
-| First launch | macOS may scan a program it has never seen | Number of *new* programs |
+| First launch | macOS checks every program it has never seen | Number *and size* of new files |
 | Load | The system maps the file and adjusts pointers | Number of libraries and pointers |
 | Tests | Your code | |
 
@@ -18,7 +18,7 @@ The work is Phase 4. The order matters: **link less, link faster, patch, and onl
 
 The cheapest link has little to do. If the dependencies live in one dynamic library that rarely changes, each edit links only your code.
 
-Bevy tells its users to do exactly that, and calls it [the most impactful compilation time decrease](https://bevy.org/learn/quick-start/getting-started/setup/#dynamic-linking). It needs no new tools. What is missing is a way to do it for any project without editing its manifests, and an account of what breaks: duplicated statics, crates that cannot be dynamic libraries, different inlining. That is [WP-401](../../DELEGATION.md#wp-401-link-less), and it comes first because it may make the rest unnecessary.
+Bevy tells its users to do exactly that, and calls it [the most impactful compilation time decrease](https://bevy.org/learn/quick-start/getting-started/setup/#dynamic-linking). It needs no new tools, and it also makes the [first launch](#the-first-launch) shorter. What is missing is a way to do it for any project without editing its manifests, and an account of what breaks: duplicated statics, crates that cannot be dynamic libraries, different inlining. That is [WP-401](../../DELEGATION.md#wp-401-link-less), and it comes first because it may make the rest unnecessary.
 
 ## Linkers
 
@@ -71,7 +71,7 @@ flowchart TB
   Q -- "not a kind of change<br/>we understand" --> F
 ```
 
-There is another way to avoid a link: **layers.** Keep the dependencies in one library, the last full build of your code in another, and put only the changed functions in a third, tiny one. The program starts as a new process, and a table sends each call to the newest version. Nothing is patched, every file is signed normally and each test run starts clean. The price is a table on every call, and one more library for macOS to look at. WP-404 compares both before building either.
+There is another way to avoid a link: **layers.** Keep the dependencies in one library, the last full build of your code in another, and put only the changed functions in a third, tiny one. The program starts as a new process, and a table sends each call to the newest version. Nothing is patched, every file is signed normally and each test run starts clean. The price is a table on every call. macOS checks only the tiny library, because it already knows the others. [WP-404](../../DELEGATION.md#wp-404-patch-instead-of-link) compares both before building either.
 
 Rules for the design:
 
@@ -87,19 +87,31 @@ Every program on Apple silicon must be signed. A signature without identity is e
 
 ## The first launch
 
-The first time macOS sees a program it may scan it for malware. Published figures: build scripts took [0.48 to 3.88 seconds with the scan and 0.06 to 0.14 without](https://nnethercote.github.io/2025/09/04/faster-rust-builds-on-mac.html) on an Intel laptop from 2019; an empty program on an M2 took [about 180 ms the first time against 9](https://github.com/rust-lang/cargo/pull/15908).
+The first time macOS sees a program, it checks it for malware. The most careful public measurement we found is [the Vango project's](https://github.com/kixel-ai/rust2/blob/main/bench/build/README.md#macos-first-launch), on macOS 27.2.1 and an M5 Pro. It gives a simple rule: **about 80 ms, plus 5 ms for each MB.**
 
-The second source adds a detail that matters to us: the scanner works **one program at a time**. A Rust project with 30 test files produces 30 new programs per build. With several agents, they all wait in the same queue, and nothing on screen says so.
+| A new program | First launch | With the terminal exempt |
+|---|---|---|
+| Empty | 87 ms | 2 ms |
+| 150 MB | 895 ms | 5 ms |
+| A real one of 139 MB, with debug information | 792 ms | 14 ms |
+| A small one that uses 150 MB in a library macOS already knows | 85 ms | |
 
-There is an official way out, meant for developers: allow the terminal in *Privacy & Security → Developer Tools*. Programs started from it are not scanned. It is a security decision and belongs to you. `chispa doctor` will tell you which situation you are in; it will never change it. We have not found figures for macOS 26 or 27, so [WP-106](../../DELEGATION.md#wp-106-first-launch-without-the-queue) starts by measuring.
+Older reports point the same way: [0.48 to 3.88 s with the check and 0.06 to 0.14 without](https://nnethercote.github.io/2025/09/04/faster-rust-builds-on-mac.html) for build scripts on an Intel laptop, and [about 180 ms against 9](https://github.com/rust-lang/cargo/pull/15908) for an empty program on an M2. The second one adds a detail that matters to us: the scanner works **one program at a time**. With several agents, they all wait in the same queue, and nothing on screen says so.
 
-One consequence for our design: programs inherit the permission from whoever starts them. A daemon started by the system may not have it. So **tests are launched by the command you typed, never by the daemon.**
+There is an official way out, meant for developers: allow the terminal in *Privacy & Security → Developer Tools*. Programs started from it are not scanned. It is a security decision and belongs to you. `chispa doctor` will tell you which situation you are in; it will never change it.
 
-## A resident test host
+Do not assume that your agents are exempt because your terminal is. In the same report, an agent started by a background service paid the full price, even with its application on the list. Finding out who is really exempt is part of [WP-106](../../DELEGATION.md#wp-106-first-launch-without-the-queue).
 
-If launching is what hurts, stop launching: keep a process alive with the dependencies loaded, give it a small library with the new tests, and run them there. Tools for hot reloading already load new Rust code into a running program, [with limits](https://docs.rs/subsecond/latest/subsecond/): the layout of data cannot change.
+One consequence for our design: programs inherit the permission from whoever starts them, and a daemon started by the system may not have it. So **tests are launched by the command you typed, never by the daemon.**
 
-For tests we can do better than hot reloading, because no state has to survive. The host would load the dependencies once and copy itself for each run, so that every run starts clean. Whether macOS allows that safely, once frameworks are involved, is the first question of [WP-406](../../DELEGATION.md#wp-406-tests-in-a-process-that-is-already-running). It is the most speculative item in this phase.
+## Fewer new files
+
+macOS charges for each new file, so the best saving is not to make it.
+
+- **Dependencies in a library** that rarely changes. In the table above, 150 MB add about 800 ms inside the program and nothing in a library that macOS already knew. That is [WP-401](../../DELEGATION.md#wp-401-link-less), again.
+- **One test program instead of thirty.** Cargo builds a program for each file in `tests/`, and every one is linked, signed and checked. By the rule above, thirty new programs of 10 MB wait about 4 seconds if they are checked one at a time. This is arithmetic, not a measurement. Projects can join them by hand. When Cargo did it with its own tests, they compiled [three times faster and took five times less disk](https://matklad.github.io/2021/02/27/delete-cargo-integration-tests.html). [WP-406](../../DELEGATION.md#wp-406-one-test-program-instead-of-thirty) looks for a way to do it without touching the project.
+
+We had planned a third way: a process that stays alive and loads only the new tests. The Vango project measured that too, and it saves nothing. macOS checks a new library exactly like a new program. It is no longer in the plan.
 
 ## How it earns trust
 
@@ -112,5 +124,5 @@ For tests we can do better than hot reloading, because no state has to survive. 
 ## Open questions
 
 - How much does an edit spend linking and launching on a Mac, with the three workloads? See [estimates](../estimates.md).
-- Does the system scan libraries loaded into a running process?
+- How long is the queue when several agents launch new programs at once?
 - Would a permanent linker process gain anything over starting a fast one each time?

@@ -25,7 +25,7 @@ Four ways to repeat less, from the cheapest to the most ambitious. Each one is w
 
 | Step | Idea | What it avoids | State |
 |---|---|---|---|
-| 1 | **Stop changes at the crate's edge** | Rebuilding dependents | [Designed upstream](https://goals.rust-lang.org/2026/relink-dont-rebuild.html), waiting for money |
+| 1 | **Stop changes at the crate's edge** | Rebuilding dependents | [Designed upstream](https://goals.rust-lang.org/2026/relink-dont-rebuild.html), waiting for money. [Ohm](https://github.com/astral-experiments/ohm/blob/main/docs/optimizations.md), a fork, already does it. |
 | 2 | **Remember macro expansions** | Running macros again | Experimental upstream, for derives |
 | 3 | **A process that is already warm** | Starting and reading metadata | [Proposed upstream](https://github.com/rust-lang/compiler-team/issues/1059) on 15 December 2026 |
 | 4 | **Keep the whole state between edits** | Nearly everything in the table | Nobody has done it with rustc |
@@ -35,6 +35,8 @@ Four ways to repeat less, from the cheapest to the most ambitious. Each one is w
 Change the inside of a private function, and today every crate that depends on yours is built again. If rustc computed a hash of only what others can see, those crates would not need it. They would just be linked again.
 
 Upstream calls it *relink, don't rebuild*. It estimates gains between 6.7 and 34.7 times on some workspaces, [*calculated, not measured*](https://goals.rust-lang.org/2026/relink-dont-rebuild.html). There is a draft, and it is [blocked on funding](https://github.com/rust-lang/goals/issues/843#issuecomment-7012291062). We think it is the best use of anybody's time or money on this page, and [WP-502](../../DELEGATION.md#wp-502-help-finish-relink-dont-rebuild) is about helping its authors, not about doing it again.
+
+Ohm, a fork of the toolchain, [has a working version](https://github.com/astral-experiments/ohm/blob/main/docs/optimizations.md). In the case it publishes, an edit went from 4.93 to 2.16 seconds. Those are its authors' figures, and the same authors warn that Ohm ["may be unsound"](https://github.com/astral-experiments/ohm). It shows that the idea works and gives a second implementation to compare with. That is why Ohm is [the first engine we want to try](verdicts.md#which-one-first).
 
 The hard part is defining *what others can see*: generic functions, functions that may be inlined, constants, types hidden behind `impl Trait` and automatic traits all leak through the edge.
 

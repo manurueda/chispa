@@ -4,8 +4,9 @@ What could make this project fail, how we would notice, and what we would do. Or
 
 | | Risk | Early sign | What we do about it |
 |---|---|---|---|
-| R1 | **Confirming costs too much.** Eight agents may produce edits faster than 16 cores can confirm. | Confirmations pile up in the simulation of WP-205 | Confirm only what matters: before a commit, at pauses. Phase 0 measures it before we build it. |
-| R2 | **The fast engines do not work on a Mac,** or only for small projects | WP-011 finds that few public projects build | Skip Phase 2 for now. The referee and the shared cache do not depend on them. |
+| R1 | **Confirming costs too much.** Eight agents may produce edits faster than 16 cores can confirm. [Two projects](architecture/verdicts.md#others-have-tried) checked behind a fast answer and removed it, one of them because it cost more than checking first. | Confirmations pile up in the simulation of WP-205 | Confirm only what matters: before a commit, at pauses. Keep incremental state apart. Phase 0 measures it before we build it. |
+| R2 | **The fast engines do not work on a Mac,** or only for small projects. There are already [reports of it](blaze.md#on-a-mac-today). | WP-011 finds that few public projects build | Start with the engines that keep rustc's front end. If none works, skip Phase 2 for now. The referee and the shared cache do not depend on them. |
+| R13 | **Building is not what costs.** In projects with heavy tests, running them may cost more than compiling, and no compiler helps with that. | WP-006 separates both | Start with [running fewer tests](../DELEGATION.md#wp-211-run-only-the-tests-that-matter) |
 | R3 | **One of them becomes so good that nobody needs us** | Months without contradictions | Celebrate, publish the figures, move confirmation to CI. This is a good ending. |
 | R4 | **An engine disappears** or stops being about Rust. Both are young, and each depends on one person. | Silence in the repository, a change of licence or of direction | At least two engines behind the same interface. We never link their code. |
 | R5 | **Somebody trusts a provisional answer** and ships something broken | Agents that commit before confirmation in WP-210 | The state is in every message. The commit hook refuses. An alarm reaches whoever acted on it. |
@@ -17,10 +18,11 @@ What could make this project fail, how we would notice, and what we would do. Or
 | R11 | **We annoy upstream** with proposals they did not ask for | Unanswered pull requests | Ask first, offer small finished pieces, take no for an answer |
 | R12 | **The figures that justify the project are other people's,** and mostly from Linux | Phase 0 finds something else | Every figure has a label. The gates use our own measurements only. |
 
-## The three assumptions that hold everything up
+## The four assumptions that hold everything up
 
 If one of these is false, the plan changes completely, so Phase 0 tests them first:
 
 1. **Agents and people make several edits for each one that matters.** If every edit had to be confirmed, there would be nothing to save. *Nobody has measured it.* WP-008.
 2. **A fast engine is right most of the time on real code, on a Mac.** WP-011.
 3. **Worktrees repeat each other's work.** Published reports support it, on other people's projects. WP-007.
+4. **Building is most of what people wait for,** and not running the tests. It depends on the project. WP-006.

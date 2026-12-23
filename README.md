@@ -30,7 +30,7 @@ flowchart LR
 
 | We reuse | We write |
 |---|---|
-| Fast compilers: [Blaze](docs/blaze.md), rustc with Cranelift, others | The referee that finds where they are wrong |
+| Fast compilers: Ohm, Forge, [Blaze](docs/blaze.md), rustc with Cranelift | The referee that finds where they are wrong |
 | A shared cache: kache or another | The scheduler that decides what runs and when to confirm |
 | Cargo and rustc, untouched | The record of how often each engine was right |
 
@@ -46,7 +46,7 @@ We have not measured it. What we [expect](docs/estimates.md), from saving a file
 | Stock Rust, well tuned | 2.5 s | 1 to 6.5 |
 | Fast engine, provisional | 0.2 to 0.6 s | 0.06 to 2.5 |
 
-These are estimates. Replacing them with measurements is [Phase 0](docs/roadmap.md#phase-0-measure).
+These are estimates, and they leave out the time your tests take to run. Replacing them with measurements is [Phase 0](docs/roadmap.md#phase-0-measure).
 
 ## Take part
 

@@ -9,12 +9,27 @@ This page says what we found, why it does not make this project unnecessary, and
 | | |
 |---|---|
 | **Speed it claims** | ripgrep rebuilt in 62 ms after a one-function edit, against 1.18 s with Cargo. bevy in 884 ms against 22.81 s. |
-| **Measured where** | By its authors, on Linux with 16 ARM cores, in October, with an earlier version of the compiler. We found no figures for macOS and no independent ones. |
+| **Measured where** | By its authors, on Linux with 16 ARM cores, in October, with an earlier version of the compiler. For a Mac, see [below](#on-a-mac-today). |
+| **Memory it needs** | About 12 times that of Cargo at its peak, in its authors' own table for a Mac: 2.9 GB for ripgrep, 12.5 GB for nushell, 26.1 GB for bun |
 | **Runs on** | macOS on Apple silicon, Linux, and soon Windows |
 | **Licence** | MIT or Apache 2.0, the same as ours |
 | **Started** | October 2026. About 16,600 commits by one account, written with coding agents. |
-| **Written in** | Zig, since a second version replaced the first one, which was in Rust |
+| **Written in** | Zig. A first version in Rust still travels in each release, and answers what the new one cannot do yet. |
 | **Lists as *not yet*** | "Every crate", Windows, skipping tests in its releases, and "a stable language" |
+
+## On a Mac today
+
+This is what matters to us, and it is the least clear part.
+
+| Who measured | What | Result |
+|---|---|---|
+| Its authors, [in October](https://github.com/indexable-inc/blaze/blob/4d5d4804035d8fc79bece393f76215b61fb09262/docs/benchmarks.md), M5 Max, earlier version | One edit in ripgrep, fd, nushell and bun | 126, 109, 454 and 362 ms, against 993 ms, 630 ms, 1.81 s and 7.55 s with Cargo |
+| A user, [on 19 December](https://github.com/indexable-inc/blaze/issues/4503), M3 Pro | A project of nine crates | It "never finishes" |
+| The same user | One constant changed in a small test | 66 s, against 0.57 s with Cargo |
+| Its author, in answer, M5 Max | The same small test, two edits | 0.83 and 2.55 s. The project of nine crates is still to be checked. |
+| [Another project](https://github.com/kixel-ai/rust2/blob/main/bench/build/README.md), November, M5 Pro | Its own server | Does not build. Two of the errors are borrow errors that rustc does not report. |
+
+So on a Mac it goes from excellent to useless, depending on the project, and nobody can tell you in advance which one is yours. The issue is open and its author answers within days, so this table will age quickly. Finding out is the job of [WP-011](../DELEGATION.md#wp-011-first-look-at-the-fast-compilers).
 
 ## What it does well
 
@@ -28,11 +43,12 @@ This page says what we found, why it does not make this project unnecessary, and
 
 1. **It checks against its own version of the standard library,** and [ignores the version your project pins](https://github.com/indexable-inc/blaze/blob/main/packages/site-web/guides/toolchain.md). Its answer is about a slightly different Rust.
 2. **Its authors say to keep testing with rustc.** *"Keep testing with the project's own Rust toolchain in CI."* We agree, and we want that to happen on your machine, by itself, a few seconds after the fast answer.
-3. **It has given wrong results in silence.** [One case](https://github.com/indexable-inc/blaze/issues/906) kept an old closure after an edit; [another](https://github.com/indexable-inc/blaze/issues/5014) kept the old output of a build script on macOS. Both are fixed. Every compiler has had bugs like these, and only a comparison finds them.
-4. **It is becoming a language of its own.** The project [has decided](https://github.com/indexable-inc/blaze/blob/main/compiler/design/one-blaze.md) that `.bl` files are Blaze and `.rs` files are Rust. Rust support is there to stay for now, but it is not where the company is heading.
-5. **It depends on one person and one company,** both very active and both very young.
+3. **It accepts programs that rustc rejects.** Its new front end says nothing about [2,278 of the 21,146 errors](https://github.com/indexable-inc/blaze/pull/4799) that rustc reports in its own tests. Its authors publish the count and work on it.
+4. **It has given wrong results in silence.** [One case](https://github.com/indexable-inc/blaze/issues/906) kept an old closure after an edit; [another](https://github.com/indexable-inc/blaze/issues/5014) kept the old output of a build script on macOS. Both are fixed. Every compiler has had bugs like these, and only a comparison finds them.
+5. **It is becoming a language of its own.** The project [has decided](https://github.com/indexable-inc/blaze/blob/main/compiler/design/one-blaze.md) that `.bl` files are Blaze and `.rs` files are Rust. Rust support is there to stay for now, but it is not where the company is heading.
+6. **It depends on one person and one company,** both very active and both very young.
 
-Reasons 2 and 3 are what Chispa is for. The others are reasons not to depend on Blaze alone.
+Reasons 2, 3 and 4 are what Chispa is for. The others are reasons not to depend on Blaze alone.
 
 ## What we can reuse
 

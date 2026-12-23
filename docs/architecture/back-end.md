@@ -41,6 +41,10 @@ What stops people on a Mac is panics. The documentation lists unwinding on macOS
 
 A new design that generates code in very few passes, reading LLVM's representation directly. rustc gained [an option to use it](https://github.com/rust-lang/rust/pull/164108) in November 2026. It writes only the object format of Linux, though its authors' group keeps [an experimental branch for macOS](https://github.com/lingo-db/tpde/tree/macos-upstream-ready). [WP-303](../../DELEGATION.md#wp-303-tpde-on-mach-o) helps to finish it.
 
+### Forge
+
+A [new back end for rustc](https://github.com/0xtlt/forge), written for speed, that comes with a shared cache. On an M4 Pro it [passes 99.70% of the rustc tests that LLVM passes](https://github.com/0xtlt/forge/blob/main/docs/rustc-tests.md), by its own report. It is new and we have not run it. If it does what it says, it covers on a Mac what we wanted from TPDE, so [WP-301](../../DELEGATION.md#wp-301-back-ends-compared-on-apple-silicon) compares it with the others before anybody starts a port.
+
 ### A back end of our own
 
 The first draft of this project proposed one, from rustc's MIR straight to ARM64. By analogy with similar projects we estimate **12 to 60 person-months**. It would save only what is left after the two above, and somebody would have to maintain it for years.

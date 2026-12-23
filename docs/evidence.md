@@ -58,15 +58,36 @@ We have **no timings of our own yet**. Phase 0 starts them.
 
 | Claim | Label | Source |
 |---|---|---|
-| Blaze rebuilds ripgrep in 62 ms after a one-function edit (Cargo: 1.18 s), just in 43 ms (1.51 s), helix in 82 ms (6.84 s), nushell in 323 ms (7.20 s), bun in 486 ms (10.63 s) and bevy in 884 ms (22.81 s) | claimed | [Its README](https://github.com/indexable-inc/blaze). Linux on ARM64, 16 cores, October 2026, an earlier version of the compiler. |
+| **Ohm**, a fork of the Rust toolchain by Astral, replays recorded work sessions 2.30 times faster than stock Rust | claimed | [Its README](https://github.com/astral-experiments/ohm). Measured [on Linux x86-64](https://github.com/astral-experiments/ohm/blob/main/scripts/benchmark_results/sessions.json). |
+| Ohm does not rebuild dependents after a private change (4.93 to 2.16 s in one case), and gives a new worktree the state of another (23.95 to 3.59 s, on macOS) | claimed | [Its optimisations](https://github.com/astral-experiments/ohm/blob/main/docs/optimizations.md) |
+| Ohm "may be unsound". It asks to "use the normal Rust toolchain as the authoritative source of truth". | code | [README](https://github.com/astral-experiments/ohm), [architecture](https://github.com/astral-experiments/ohm/blob/main/docs/architecture.md) |
+| **Forge**, a back end for rustc with a shared cache, passes 99.70% of the rustc tests that LLVM passes, on an M4 Pro | claimed | [Its test report](https://github.com/0xtlt/forge/blob/main/docs/rustc-tests.md) |
+| **Blaze** rebuilds ripgrep in 62 ms after a one-function edit (Cargo: 1.18 s), just in 43 ms (1.51 s), helix in 82 ms (6.84 s), nushell in 323 ms (7.20 s), bun in 486 ms (10.63 s) and bevy in 884 ms (22.81 s) | claimed | [Its README](https://github.com/indexable-inc/blaze). Linux on ARM64, 16 cores, October 2026, an earlier version of the compiler. |
+| The same on a Mac: ripgrep 126 ms (993 ms), fd 109 (630), nushell 454 ms (1.81 s), bun 362 ms (7.55 s). Peak memory about 12 times that of Cargo: 2.9 GB for ripgrep, 12.5 for nushell, 26.1 for bun. | claimed | [Its benchmarks](https://github.com/indexable-inc/blaze/blob/4d5d4804035d8fc79bece393f76215b61fb09262/docs/benchmarks.md) of October. M5 Max, busy, median of three, an earlier version of the compiler. |
+| With a real project of nine crates, Blaze "never finishes on macOS". In a test crate, `blaze run` took 66 s after changing a constant, against 0.57 s with Cargo. | published | [blaze#4503](https://github.com/indexable-inc/blaze/issues/4503), an M3 Pro, 19 December 2026. Open. Its author has since measured 0.83 and 2.55 s for that crate on an M5 Max. |
+| Another real project stopped with 183 and 149 errors in two November versions of Blaze, on an M5 Pro | published | [Vango's benchmark](https://github.com/kixel-ai/rust2/blob/main/bench/build/README.md) |
+| Blaze's new front end says nothing about 2,278 of the 21,146 errors that rustc reports in its own tests | claimed | [blaze#4799](https://github.com/indexable-inc/blaze/pull/4799), 22 December 2026 |
 | Blaze lists "Every crate" under *Not yet*, and asks to "keep testing with the project's own Rust toolchain in CI" | code | [README](https://github.com/indexable-inc/blaze), [guide](https://github.com/indexable-inc/blaze/blob/main/packages/site-web/guides/toolchain.md) |
 | Blaze gave wrong results in silence after an edit to a closure (fixed) | published | [blaze#906](https://github.com/indexable-inc/blaze/issues/906) |
-| `rustd` on a Mac: ripgrep 0.40 s against 0.67 with LLVM, 2.08 against 1.43 with Cranelift; fd 0.24 against 0.42; hyperfine 0.34 against 0.35 | claimed | [Its documentation](https://github.com/DioxusLabs/rustd/blob/main/docs/cargo.md). One run each, on a virtual machine. |
-| `rustd` has no borrow checker, is pinned to Rust 1.99.0 and does not run tests yet. "It has been wrong: a fuzzer found twenty-one problems, most of them miscompiles." | code | [Its README](https://github.com/DioxusLabs/rustd#status) |
-| `rustd` has had no changes on its main branch since 21 October 2026. Its author wrote "tbd on maintaining it". | published | [Commits](https://github.com/DioxusLabs/rustd/commits/main), [comment](https://news.ycombinator.com/item?id=50473288) |
-| Nobody offers a fast provisional answer that stock rustc confirms in the background | | We searched and did not find one. That is not proof that it does not exist. |
+| **rustd** on a Mac: ripgrep 0.40 s against 0.67 with LLVM, 2.08 against 1.43 with Cranelift; fd 0.24 against 0.42; hyperfine 0.34 against 0.35 | claimed | [Its documentation](https://github.com/DioxusLabs/rustd/blob/main/docs/cargo.md). One run each, on a virtual machine. |
+| rustd has no borrow checker, is pinned to Rust 1.99.0 and does not run tests yet. "It has been wrong: a fuzzer found twenty-one problems, most of them miscompiles." | code | [Its README](https://github.com/DioxusLabs/rustd#status) |
+| rustd has had no changes on its main branch since 21 October 2026, and a report of wrong code has no answer since 11 December. Its author wrote "tbd on maintaining it". | published | [Commits](https://github.com/DioxusLabs/rustd/commits/main), [report](https://github.com/DioxusLabs/rustd/issues/29), [comment](https://news.ycombinator.com/item?id=50473288) |
 
 More about Blaze, and what we can take from it, in [our analysis](blaze.md).
+
+### Has somebody already done it?
+
+We looked for a tool that gives a fast provisional answer, confirms it with stock rustc in the background and reports contradictions. **We did not find one,** which is not proof that it does not exist. These came closest:
+
+| Project | What it did | What happened | Source |
+|---|---|---|---|
+| Vango | Ran tests first and finished rustc's analysis afterwards | Removed. It "could pass borrow-invalid code", and analysing afterwards "cost more than checking first". | [rust2#1934](https://github.com/kixel-ai/rust2/pull/1934) |
+| rustd | Ran `cargo check` beside every build | Removed, "so nothing competes with it for the CPU" | [Commit](https://github.com/DioxusLabs/rustd/commit/a8db50ab), [README](https://github.com/DioxusLabs/rustd#status) |
+| Relax | Checks borrows while the program already runs, with its own checker | Still does | [README](https://github.com/makepad/relax) |
+| Ohm | Asks people to check the final result with normal Rust | By hand | [Contributing](https://github.com/astral-experiments/ohm/blob/main/CONTRIBUTING.md) |
+| kache, mbx | Can compile again and compare with what the cache gave | For caches, when asked | [kache](https://github.com/kunobi-ninja/kache/blob/main/src/verify_compare.rs), [mbx](https://github.com/jdx/mr-boxington/blob/main/docs/how-it-works.md) |
+
+The first two are the best evidence against our idea. [What we do differently](architecture/verdicts.md#others-have-tried).
 
 ## Back ends
 
@@ -86,6 +107,9 @@ More about Blaze, and what we can take from it, in [our analysis](blaze.md).
 |---|---|---|
 | macOS scans a program the first time it runs. rustc's own tests went from 9 min 42 s to 3 min 33 s without it. | published | [Nicholas Nethercote](https://nnethercote.github.io/2025/09/04/faster-rust-builds-on-mac.html), September 2025 |
 | First launch of an empty program on an M2: about 180 ms with the scan, 9 without. The scanner takes one at a time. | published | [cargo#15908](https://github.com/rust-lang/cargo/pull/15908) |
+| On macOS 27.2.1 and an M5 Pro, the first launch costs about 80 ms plus 5 ms per MB: 86 ms for an empty program, 732 ms for a real one of 128 MB. With the terminal exempt, 14 ms. | published | [Vango's benchmark](https://github.com/kixel-ai/rust2/blob/main/bench/build/README.md#macos-first-launch), December 2026 |
+| Moving 150 MB from the program to a library that macOS already knew took the first launch from 859 to 85 ms. Loading new code into a process that was already running saved nothing. | published | The same |
+| An agent started by a background service was scanned even with its application exempt | published | The same |
 | The terminal can be exempted, and programs started from it inherit that | published | [nextest's guide](https://nexte.st/docs/installation/macos/) |
 | macOS remembers signatures by file, so a modified program must be a new file | code | [Apple](https://developer.apple.com/documentation/security/updating-mac-software) |
 | Hashing 157 MB to sign it takes 7 ms on an M5 Max | published | [mold#1697](https://github.com/rui314/mold/pull/1697) |
@@ -95,8 +119,6 @@ More about Blaze, and what we can take from it, in [our analysis](blaze.md).
 | Work with background priority stays on the efficiency cores | published | [Eclectic Light](https://eclecticlight.co/2025/05/09/what-is-quality-of-service-and-how-does-it-matter/) |
 | File events are advice and can be dropped | code | [Apple](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html) |
 | `sandbox-exec` is deprecated, and Bazel and Swift's package manager use it | code | [Bazel](https://bazel.build/docs/sandboxing), [SwiftPM](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/Basics/Sandbox.swift) |
-
-We found no figures for the first launch on macOS 26 or 27.
 
 ## Hardware
 

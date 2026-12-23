@@ -2,7 +2,7 @@
 
 This is the heart of the design. The other chapters make things faster; this one makes fast things usable.
 
-In late 2026 there are, for the first time, tools that answer in a fraction of a second whether a Rust change works. They are young. [Blaze](https://github.com/indexable-inc/blaze), a compiler written from scratch, tells its users to [keep running CI with the official toolchain](https://github.com/indexable-inc/blaze/blob/main/packages/site-web/guides/usage.md). [rustd](https://github.com/DioxusLabs/rustd), a resident daemon, [has no borrow checker and says that it has been wrong](https://github.com/DioxusLabs/rustd#status). They are right to say so. It leaves everybody with the same choice after each edit: wait for rustc, or hope.
+In late 2026 there are, for the first time, tools that promise to answer in a fraction of a second whether a Rust change works. They are young. [Ohm](https://github.com/astral-experiments/ohm), a fork of the toolchain, asks its users to take [the normal one as the source of truth](https://github.com/astral-experiments/ohm/blob/main/docs/architecture.md). [Blaze](https://github.com/indexable-inc/blaze), a compiler written from scratch, tells its users to [keep running CI with the official toolchain](https://github.com/indexable-inc/blaze/blob/main/packages/site-web/guides/usage.md). [rustd](https://github.com/DioxusLabs/rustd), a resident daemon, [has no borrow checker and says that it has been wrong](https://github.com/DioxusLabs/rustd#status). They are right to say so. It leaves everybody with the same choice after each edit: wait for rustc, or hope.
 
 Chispa removes the choice. **A fast engine answers first. Stock rustc confirms behind it. You always know which of the two you are looking at.**
 
@@ -61,7 +61,7 @@ V6 has a precedent that we can use: `blaze check` ends with status 2 when someth
 
 ## Snapshots
 
-A verdict is about one exact version of the source, so that version needs a name: a hash over the Git tree plus every modified and untracked file that is not ignored, the lockfile, the toolchain and the build configuration.
+A verdict is about one exact version of the source, so that version needs a name: a hash over the Git tree plus every modified and untracked file that is not ignored, the lockfile, the toolchain and the build configuration. The linker, the SDK and the oldest macOS supported are part of it: a different linker [has changed how tests end](../nix.md#place-by-place).
 
 Engines read the live directory, and people do not stop typing. So:
 
@@ -103,6 +103,8 @@ An engine is any program that can turn a snapshot into an answer. Chispa talks t
 | Engine | What it brings | What it says about itself |
 |---|---|---|
 | **Stock, tuned** | The baseline. Always available. Its answer is already confirmed. | |
+| **Ohm** | A fork of rustc and Cargo. The real front end and borrow checker. Does not rebuild crates that cannot see the change, and links again without compiling. | ["May be unsound."](https://github.com/astral-experiments/ohm) Its figures come from Linux. |
+| **Forge** | rustc with another back end, and a shared cache | Passes [99.70% of the rustc tests that LLVM passes](https://github.com/0xtlt/forge/blob/main/docs/rustc-tests.md), on an M4 Pro |
 | **rustc with Cranelift** | The real front end and borrow checker, faster code generation | Nightly. [No supported unwinding on macOS.](https://github.com/rust-lang/rustc_codegen_cranelift#not-yet-supported) |
 | **rustd** | Types, functions and code kept in memory, shared between worktrees | Prototype. No borrow checker. One Rust version. [Cannot run `cargo test` yet.](https://github.com/DioxusLabs/rustd#what-is-not-supported) |
 | **Blaze** | No rustc at all. Checks borrows. Skips tests that nothing affected, though [not yet in its releases](https://github.com/indexable-inc/blaze#not-yet). | Does not compile every crate yet |
@@ -117,6 +119,23 @@ An adapter answers four questions, as lines of JSON on standard output:
 ```
 
 Requirements for any engine: it can say "I cannot tell", it never modifies the source, it can be stopped at any moment, and it runs tests with no more permissions than Cargo would. What the engine keeps on disk or in memory is its own business, within the limits Chispa gives it.
+
+### Which one first
+
+**The ones that keep rustc's front end.** Ohm and Forge replace parts of the toolchain and leave names, types and borrows to rustc. They can be wrong in fewer ways, they build almost anything that Cargo builds, and confirming them less often is reasonable. Blaze promises much more speed and has much more to prove. An adapter costs little, so the order is about where to look first, not about choosing one.
+
+## Others have tried
+
+We are not the first to think of checking behind a fast answer. Two projects did something similar and took it out. Their reasons are the best criticism of this design that we know:
+
+| Who | What they did | Why they stopped | What is different here |
+|---|---|---|---|
+| [Vango](https://github.com/kixel-ai/rust2/pull/1934) | Ran the tests while rustc had still not finished its analysis | It "could pass borrow-invalid code". Analysing afterwards "disabled incremental reuse and cost more than checking first". | The answer is labelled as provisional and cannot be committed. The confirmation runs in a copy with its own incremental state, and only for some edits. |
+| [rustd](https://github.com/DioxusLabs/rustd/commit/a8db50ab) | Ran `cargo check` beside every build | It competed for the processor with the build somebody was waiting for | Confirmations wait for a pause, one at a time and with lower priority |
+
+If those differences turn out not to be enough, they were right, and [our gate](../roadmap.md#phase-2-answer-fast-confirm-behind) should say so.
+
+Two more do part of it. [Ohm](https://github.com/astral-experiments/ohm/blob/main/CONTRIBUTING.md) asks people to check the final result with normal Rust, by hand. [kache](https://github.com/kunobi-ninja/kache/blob/main/src/verify_compare.rs) and [mbx](https://github.com/jdx/mr-boxington/blob/main/docs/how-it-works.md) can compile again and compare with what their cache gave, when asked.
 
 ## Comparing two answers
 
