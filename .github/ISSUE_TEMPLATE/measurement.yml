@@ -1,0 +1,40 @@
+name: Measurement
+description: You measured something this project cares about and want to share the raw result.
+labels: ["type: measurement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Results that contradict our estimates are the most valuable ones. The method is in [docs/benchmark-protocol.md](https://github.com/manurueda/chispa/blob/main/docs/benchmark-protocol.md).
+  - type: input
+    id: question
+    attributes:
+      label: The question it answers
+      placeholder: How long does the first launch of a fresh binary take?
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Machine and versions
+      description: Chip, cores, memory, macOS, Xcode, rustc, Cargo, power source, what else was running. Remove serial numbers, user names and private paths.
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: Commands and number of runs
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: raw
+    attributes:
+      label: Raw results
+      description: Every sample, not only the median. Attach a file if it is long.
+    validations:
+      required: true
+  - type: textarea
+    id: reading
+    attributes:
+      label: What you conclude, and what you do not

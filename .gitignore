@@ -1,0 +1,16 @@
+# Rust
+/target
+**/*.rs.bk
+
+# Python
+__pycache__/
+
+# macOS
+.DS_Store
+
+# The private draft that this project grew from
+/Rust_Silicon_Compiler_Blueprint.pdf
+
+# Local work that should never be published
+/private/
+*.local.*

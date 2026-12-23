@@ -1,0 +1,30 @@
+name: Design challenge
+description: You think a part of the design is wrong, missing something, or already solved elsewhere.
+labels: ["type: design"]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Which part
+      description: A link to the document and section, or to a slide of the presentation.
+    validations:
+      required: true
+  - type: textarea
+    id: claim
+    attributes:
+      label: What is wrong or missing
+      description: One claim, as concrete as you can. "This breaks when..." is ideal.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: How we could check it
+      description: A source, a counterexample, or the cheapest experiment that would settle it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternative
+    attributes:
+      label: What you would do instead
+      description: Optional. "I do not know, but not this" is a valid answer.

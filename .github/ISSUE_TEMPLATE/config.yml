@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or half-formed idea
+    url: https://github.com/manurueda/chispa/discussions
+    about: Ask here. If it took you half an hour to find out, our docs are wrong and we want to know.
+  - name: Security problem
+    url: https://github.com/manurueda/chispa/security/advisories/new
+    about: Report it privately, please.

@@ -1,0 +1,32 @@
+name: Work package
+description: Open the issue for a package in DELEGATION.md, or propose a new one.
+labels: ["type: package"]
+body:
+  - type: input
+    id: number
+    attributes:
+      label: Package
+      description: Its number in DELEGATION.md (WP-104), or "new".
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: For a new package. What gets faster, safer or clearer, and for whom.
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: For a new package. Conditions somebody else could check without asking you.
+  - type: textarea
+    id: plan
+    attributes:
+      label: Your plan, if you are taking it
+      description: Three lines. What you will change, how you will prove it works, what you are unsure about.
+  - type: checkboxes
+    id: claim
+    attributes:
+      label: Claim
+      options:
+        - label: I am taking this package. If I go quiet for 14 days, somebody else can have it.

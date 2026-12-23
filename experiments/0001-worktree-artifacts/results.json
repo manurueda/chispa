@@ -1,0 +1,3116 @@
+{
+ "stable": {
+  "rustc": "rustc 1.93.1 (01f6ddf75 2026-02-11)\nbinary: rustc\ncommit-hash: 01f6ddf7588f42ae2d7eb0a2f21d44e8e96674cf\ncommit-date: 2026-02-11\nhost: aarch64-apple-darwin\nrelease: 1.93.1\nLLVM version: 21.1.8",
+  "cargo": "cargo 1.93.1 (083ac5135 2025-12-15)",
+  "conditions": {
+   "dev (Cargo default)": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "dev, no incremental": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "dev, no incremental, no debug info": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "dev, remapped root": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "dev, no incremental, remapped root": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "dev, no incremental, path-neutral": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "release": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "release, path-neutral": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ]
+   }
+  },
+  "clones": {
+   "cloned target": {
+    "fresh": [
+     "anyhow",
+     "indoc",
+     "itoa"
+    ],
+    "recompiled": [
+     "app",
+     "generated",
+     "here",
+     "leaf",
+     "mid",
+     "tool"
+    ],
+    "reasons": [
+     "app: the dependency here was rebuilt",
+     "generated: the file `generated/build.rs` has changed (1798047469.765004000s, 1s after last build at 1798047468.279302163s)",
+     "here: the file `here/src/lib.rs` has changed (1798047469.765094000s, 467548978ns after last build at 1798047469.297545022s)",
+     "leaf: the file `leaf/src/lib.rs` has changed (1798047469.764889000s, 1s after last build at 1798047468.595196668s)",
+     "mid: the dependency leaf was rebuilt",
+     "tool: the dependency leaf was rebuilt"
+    ],
+    "manifest_dir_in_binary": "tree B (right)"
+   },
+   "cloned target, source mtimes copied": {
+    "fresh": [
+     "anyhow",
+     "app",
+     "generated",
+     "here",
+     "indoc",
+     "itoa",
+     "leaf",
+     "mid",
+     "tool"
+    ],
+    "recompiled": [],
+    "reasons": [],
+    "manifest_dir_in_binary": "tree A (WRONG)"
+   },
+   "cloned target, -Zchecksum-freshness": {
+    "fresh": [
+     "anyhow",
+     "here",
+     "indoc",
+     "itoa",
+     "leaf",
+     "mid"
+    ],
+    "recompiled": [
+     "app",
+     "generated",
+     "tool"
+    ],
+    "reasons": [
+     "app: the dependency generated was rebuilt",
+     "generated: the file `generated/build.rs` has changed (1798047473.593653000s, 1s after last build at 1798047472.451554822s)",
+     "tool: the dependency generated was rebuilt"
+    ],
+    "manifest_dir_in_binary": "tree A (WRONG)"
+   }
+  }
+ },
+ "1.96.0": {
+  "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)\nbinary: rustc\ncommit-hash: ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96\ncommit-date: 2026-05-25\nhost: aarch64-apple-darwin\nrelease: 1.96.0\nLLVM version: 22.1.2",
+  "cargo": "cargo 1.96.0 (30a34c682 2026-05-25)",
+  "conditions": {
+   "dev (Cargo default)": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "dev, no incremental": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "dev, no incremental, no debug info": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "dev, remapped root": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "dev, no incremental, remapped root": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "dev, no incremental, path-neutral": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "release": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "content differs",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ]
+   },
+   "release, path-neutral": {
+    "same_tree_rebuilt": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ],
+    "other_tree": [
+     {
+      "crate": "app",
+      "kind": "bin",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "anyhow",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "generated",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "generated",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rlib",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "here",
+      "kind": "rmeta",
+      "state": "content differs",
+      "origin": "workspace"
+     },
+     {
+      "crate": "indoc",
+      "kind": "dylib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "itoa",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "registry"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "leaf",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rlib",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "mid",
+      "kind": "rmeta",
+      "state": "identical",
+      "origin": "workspace"
+     },
+     {
+      "crate": "tool",
+      "kind": "bin",
+      "state": "identical",
+      "origin": "workspace"
+     }
+    ]
+   }
+  },
+  "clones": {
+   "cloned target": {
+    "fresh": [
+     "anyhow",
+     "indoc",
+     "itoa"
+    ],
+    "recompiled": [
+     "app",
+     "generated",
+     "here",
+     "leaf",
+     "mid",
+     "tool"
+    ],
+    "reasons": [
+     "app: the dependency `here` was rebuilt",
+     "generated: the file `generated/build.rs` has changed (1798047484.122255000s, 2s after last build at 1798047482.640525587s)",
+     "here: the file `here/src/lib.rs` has changed (1798047484.122763000s, 1s after last build at 1798047483.500798341s)",
+     "leaf: the file `leaf/src/lib.rs` has changed (1798047484.121984000s, 2s after last build at 1798047482.977043117s)",
+     "mid: the dependency `leaf` was rebuilt",
+     "tool: the dependency `leaf` was rebuilt"
+    ],
+    "manifest_dir_in_binary": "tree B (right)"
+   },
+   "cloned target, source mtimes copied": {
+    "fresh": [
+     "anyhow",
+     "app",
+     "generated",
+     "here",
+     "indoc",
+     "itoa",
+     "leaf",
+     "mid",
+     "tool"
+    ],
+    "recompiled": [],
+    "reasons": [],
+    "manifest_dir_in_binary": "tree A (WRONG)"
+   },
+   "cloned target, -Zchecksum-freshness": {
+    "fresh": [
+     "anyhow",
+     "here",
+     "indoc",
+     "itoa",
+     "leaf",
+     "mid"
+    ],
+    "recompiled": [
+     "app",
+     "generated",
+     "tool"
+    ],
+    "reasons": [
+     "app: the dependency `generated` was rebuilt",
+     "generated: the file `generated/build.rs` has changed (1798047487.615100000s, 1s after last build at 1798047486.405393036s)",
+     "tool: the dependency `generated` was rebuilt"
+    ],
+    "manifest_dir_in_binary": "tree A (WRONG)"
+   }
+  }
+ }
+}

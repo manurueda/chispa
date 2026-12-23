@@ -1,0 +1,21 @@
+name: Problem
+description: Something in the repository is wrong or broken, including the documentation.
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you saw
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to see it
+      description: A link, or the steps. Remove private paths and names.
