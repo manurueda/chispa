@@ -103,8 +103,8 @@ An engine is any program that can turn a snapshot into an answer. Chispa talks t
 | Engine | What it brings | What it says about itself |
 |---|---|---|
 | **Stock, tuned** | The baseline. Always available. Its answer is already confirmed. | |
-| **Ohm** | A fork of rustc and Cargo. The real front end and borrow checker. Does not rebuild crates that cannot see the change, and links again without compiling. | ["May be unsound."](https://github.com/astral-experiments/ohm) Its figures come from Linux. |
-| **Forge** | rustc with another back end, and a shared cache | Passes [99.70% of the rustc tests that LLVM passes](https://github.com/0xtlt/forge/blob/main/docs/rustc-tests.md), on an M4 Pro |
+| **Ohm** | A fork of rustc and Cargo. The real front end and borrow checker. Does not rebuild crates that cannot see the change, and links again without compiling. | ["May be unsound."](https://github.com/astral-experiments/ohm) It has given [wrong answers](https://github.com/astral-experiments/ohm-rust/issues/475). Its figures come from Linux. |
+| **Forge** | rustc with another back end, and a shared cache | Passes [99.53% of the rustc tests that LLVM passes](https://github.com/0xtlt/forge/blob/main/docs/rustc-tests.md), on an M4 Pro. The released version can generate [wrong code on Apple silicon](https://github.com/0xtlt/forge/pull/1746). |
 | **rustc with Cranelift** | The real front end and borrow checker, faster code generation | Nightly. [No supported unwinding on macOS.](https://github.com/rust-lang/rustc_codegen_cranelift#not-yet-supported) |
 | **rustd** | Types, functions and code kept in memory, shared between worktrees | Prototype. No borrow checker. One Rust version. [Cannot run `cargo test` yet.](https://github.com/DioxusLabs/rustd#what-is-not-supported) |
 | **Blaze** | No rustc at all. Checks borrows. Skips tests that nothing affected, though [not yet in its releases](https://github.com/indexable-inc/blaze#not-yet). | Does not compile every crate yet |
@@ -122,7 +122,7 @@ Requirements for any engine: it can say "I cannot tell", it never modifies the s
 
 ### Which one first
 
-**The ones that keep rustc's front end.** Ohm and Forge replace parts of the toolchain and leave names, types and borrows to rustc. They can be wrong in fewer ways, they build almost anything that Cargo builds, and confirming them less often is reasonable. Blaze promises much more speed and has much more to prove. An adapter costs little, so the order is about where to look first, not about choosing one.
+**The ones that keep rustc's front end.** Ohm and Forge replace parts of the toolchain and leave names, types and borrows to rustc. They can be wrong in fewer ways, and they build almost anything that Cargo builds. Fewer is not none. The released Forge can generate [wrong code on Apple silicon](https://github.com/0xtlt/forge/pull/1746), and Ohm has made [a type error disappear](https://github.com/astral-experiments/ohm-cargo/issues/673). So they earn less confirmation like everybody else: with the ledger. Blaze promises much more speed and has much more to prove. An adapter costs little, so the order is about where to look first, not about choosing one.
 
 ## Others have tried
 

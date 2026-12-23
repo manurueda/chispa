@@ -569,9 +569,9 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 ### WP-207 Adapter: Ohm, Forge and Cranelift
 
 **Depends on** [WP-202](#wp-202-engine-interface-with-stock-cargo-as-the-first-engine), [WP-011](#wp-011-first-look-at-the-fast-compilers)
-**Area** verdicts · **Size** M · **Useful to know** Rust, custom toolchains · [11 tasks](CHECKLIST.md#wp-207-adapter-ohm-forge-and-cranelift)
+**Area** verdicts · **Size** M · **Useful to know** Rust, custom toolchains · [13 tasks](CHECKLIST.md#wp-207-adapter-ohm-forge-and-cranelift)
 
-**Why.** These engines keep rustc's own front end and borrow checker, so there are fewer ways for them to be wrong, and they can build almost anything that Cargo builds. Ohm and Forge have releases for Apple silicon. Ohm asks its users to take the normal toolchain as the source of truth, by hand. That is the job of this project.
+**Why.** These engines keep rustc's own front end and borrow checker, so there are fewer ways for them to be wrong, and they can build almost anything that Cargo builds. Fewer is not none: both Ohm and Forge have given wrong results. Both have releases for Apple silicon. Ohm asks its users to take the normal toolchain as the source of truth, by hand. That is the job of this project.
 
 **Deliver.** One adapter for every engine that Cargo can select as a toolchain, starting with Ohm, that says when it cannot answer.
 
@@ -699,7 +699,7 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon. [Gates and
 ### WP-302 Cranelift: panics that clean up on Apple silicon
 
 **Depends on** [WP-301](#wp-301-back-ends-compared-on-apple-silicon)
-**Area** back end · **Size** L · **Useful to know** Compilers, exception handling, arm64 · [11 tasks](CHECKLIST.md#wp-302-cranelift-panics-that-clean-up-on-apple-silicon)
+**Area** back end · **Size** L · **Useful to know** Compilers, exception handling, arm64 · [12 tasks](CHECKLIST.md#wp-302-cranelift-panics-that-clean-up-on-apple-silicon)
 
 **Why.** With Cranelift on Apple silicon a panic can skip destructors, and tests that expect a panic do not work normally. That rules it out for many projects, whatever its speed.
 

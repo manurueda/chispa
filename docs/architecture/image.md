@@ -113,6 +113,8 @@ macOS charges for each new file, so the best saving is not to make it.
 
 We had planned a third way: a process that stays alive and loads only the new tests. The Vango project measured that too, and it saves nothing. macOS checks a new library exactly like a new program. It is no longer in the plan.
 
+Even a build that changes nothing makes a new file today. On a Mac, Cargo copies the finished program again, and macOS [checks it again](https://github.com/rust-lang/cargo/issues/17467): about 130 ms for a tiny one. Cargo [stopped copying](https://github.com/rust-lang/cargo/pull/17847) in December, and it should reach stable Rust with 1.102, in February 2027. Test programs were never copied, so nothing changes for them.
+
 ## How it earns trust
 
 1. **The checker,** on every image, against the table above.

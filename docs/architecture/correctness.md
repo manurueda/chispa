@@ -4,7 +4,7 @@ A fast build that is occasionally wrong is worse than a slow one, because people
 
 ## What "right" means
 
-The **oracle** is a clean build of the same snapshot with stock rustc. It is right by definition, including when rustc has a bug. A result of ours is right when it is equivalent to the oracle's at the strictest level that applies:
+The **oracle** is a clean build of the same snapshot with stock rustc, in the version your project pins. It is right by definition, including when rustc has a bug. A result of ours is right when it is equivalent to the oracle's at the strictest level that applies:
 
 | Level | Compares | Applies to |
 |---|---|---|
@@ -13,6 +13,10 @@ The **oracle** is a clean build of the same snapshot with stock rustc. It is rig
 | **L3 Same behaviour** | Exit status, test verdicts, diagnostics, exported symbols | Output of a different back end or optimisation tier |
 
 L1 cannot be demanded everywhere. In [experiment 0001](../../experiments/0001-worktree-artifacts/README.md), two incremental builds of the same tree gave object files with the same contents and different names.
+
+rustc does have bugs. From 1.94 to 1.96.0 it [compiled some safe code wrongly](https://github.com/rust-lang/rust/issues/158206) when optimising, and our confirmation would have said that all was well. So `chispa doctor` warns when your version has a known one.
+
+Two more traps when comparing. An engine that follows another version of Rust may disagree without anybody being wrong, and more so from 1.102, which [changes the trait solver](https://github.com/rust-lang/rust/pull/164209). And rustc's parallel front end [may give the same errors in another order](https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/), so diagnostics are compared as a set.
 
 L3 compares only programs whose behaviour is defined. If a program has undefined behaviour, two correct compilers may disagree and neither is wrong.
 

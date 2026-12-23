@@ -33,7 +33,7 @@ So on a Mac it goes from excellent to useless, depending on the project, and nob
 
 ## What it does well
 
-- **It admits what it cannot do.** `blaze check` ends with status 2 when something could not be checked, instead of saying yes or no. Few tools are that honest, and our design depends on it.
+- **It admits what it cannot do.** `blaze check` ends with status 2 when something could not be checked, instead of saying yes or no. Few tools are that honest, and our design depends on it. It is not perfect: until 21 December, `blaze test` could [report as passed a test whose macro had failed](https://github.com/indexable-inc/blaze/issues/3347).
 - **It compares itself with rustc, constantly.** It runs the tests of popular crates with both compilers, and feeds itself the programs that rustc's own tests expect to be refused.
 - **It keeps results by function,** and worktrees share them without a resident process.
 - **It repeats a test only if something it can reach has changed.** This works in its latest code and not yet in its releases.

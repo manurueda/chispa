@@ -22,20 +22,20 @@ So the first task, [WP-301](../../DELEGATION.md#wp-301-back-ends-compared-on-app
 
 ## The candidates
 
-| | LLVM | Cranelift | TPDE | Our own |
-|---|---|---|---|---|
-| Works with rustc on arm64 macOS | Yes | Nightly | No, Linux only | |
-| Panics that clean up | Yes | [Not on macOS](https://github.com/rust-lang/rustc_codegen_cranelift#not-yet-supported) | On Linux | |
-| Line numbers | Yes | Yes | No | |
-| Variables in the debugger | Yes | No | No | |
-| Vector instructions, inline assembly | Yes | Partly | Falls back to LLVM | |
-| People behind it | Many | [One main author](https://github.com/rust-lang/rustc_codegen_cranelift/graphs/contributors) | [Two](https://github.com/tpde2/tpde/graphs/contributors) | None |
+| | LLVM | Cranelift | Forge | TPDE | Our own |
+|---|---|---|---|---|---|
+| Works with rustc on arm64 macOS | Yes | Nightly | Yes, with [known wrong code](#forge) | No, Linux only | |
+| Panics that clean up | Yes | [Not on macOS](https://github.com/rust-lang/rustc_codegen_cranelift#not-yet-supported), with [a fix open](https://github.com/rust-lang/rustc_codegen_cranelift/pull/1716) | To check | On Linux | |
+| Line numbers | Yes | Yes | To check | No | |
+| Variables in the debugger | Yes | No | To check | No | |
+| Vector instructions, inline assembly | Yes | Partly | [Mostly, by its own tests](https://github.com/0xtlt/forge/blob/main/docs/rustc-tests.md) | Falls back to LLVM | |
+| People behind it | Many | [One main author](https://github.com/rust-lang/rustc_codegen_cranelift/graphs/contributors) | [One main author](https://github.com/0xtlt/forge/graphs/contributors) | [Two](https://github.com/tpde2/tpde/graphs/contributors) | None |
 
 ### Cranelift
 
 The most mature option: it ships with nightly Rust for Apple silicon. Upstream measured a real incremental build of a large project [5% faster without debug information and 12% faster with line tables](https://goals.rust-lang.org/2026/improve-cg_clif-performance.html), on a 16-core machine.
 
-What stops people on a Mac is panics. The documentation lists unwinding on macOS as unsupported, and an open issue says that [panics can skip destructors](https://github.com/rust-lang/rustc_codegen_cranelift/issues/1721). Tests that expect a panic need a process each. [WP-302](../../DELEGATION.md#wp-302-cranelift-panics-that-clean-up-on-apple-silicon) starts by making that failure loud, and then fixes it.
+What stops people on a Mac is panics. The documentation lists unwinding on macOS as unsupported, and an open issue says that [panics can skip destructors](https://github.com/rust-lang/rustc_codegen_cranelift/issues/1721). Tests that expect a panic need a process each. [A fix](https://github.com/rust-lang/rustc_codegen_cranelift/pull/1716) has been waiting for review since October. [brrrlift](https://github.com/tinkworks/brrrlift) already hands out Cranelift with panics working on Apple silicon, for stable Rust 1.99.1 and 1.100.1, under a licence that is not open source. So [WP-302](../../DELEGATION.md#wp-302-cranelift-panics-that-clean-up-on-apple-silicon) starts by testing that fix and helping it in.
 
 ### TPDE
 
@@ -43,7 +43,11 @@ A new design that generates code in very few passes, reading LLVM's representati
 
 ### Forge
 
-A [new back end for rustc](https://github.com/0xtlt/forge), written for speed, that comes with a shared cache. On an M4 Pro it [passes 99.70% of the rustc tests that LLVM passes](https://github.com/0xtlt/forge/blob/main/docs/rustc-tests.md), by its own report. It is new and we have not run it. If it does what it says, it covers on a Mac what we wanted from TPDE, so [WP-301](../../DELEGATION.md#wp-301-back-ends-compared-on-apple-silicon) compares it with the others before anybody starts a port.
+A [new back end for rustc](https://github.com/0xtlt/forge), written for speed, that comes with a shared cache. On an M4 Pro it [passes 99.53% of the rustc tests that LLVM passes](https://github.com/0xtlt/forge/blob/main/docs/rustc-tests.md), by its own report. It is new and we have not run it.
+
+Two warnings. Version 0.2.3 can generate [wrong code on Apple silicon](https://github.com/0xtlt/forge/pull/1746), also from [safe Rust in a debug build](https://github.com/0xtlt/forge/pull/1687); both are fixed and not released. And it [does not speed up a debug edit](https://github.com/0xtlt/forge/blob/main/docs/benchmarks.md): 0.423 and 0.420 seconds in ripgrep. The gain is in builds from nothing and with `--release`, where the same edit goes from 3.021 to 0.809.
+
+If that improves, it covers on a Mac what we wanted from TPDE, so [WP-301](../../DELEGATION.md#wp-301-back-ends-compared-on-apple-silicon) compares it with the others before anybody starts a port.
 
 ### A back end of our own
 
@@ -103,4 +107,4 @@ A back end that generates wrong code once in a million functions is worse than a
 
 - What share of a real edit is code generation on an M-series chip? Everybody quotes Linux.
 - Is debug information more expensive than code?
-- Would smaller groups of functions gain more than any cache?
+- Would better groups of functions gain more than any cache? A first hint says that it may: placing part of the `async` code better took one edit of a real project [from 7.2 to 5.1 seconds](https://github.com/rust-lang/rust/pull/167776#issuecomment-7992975305), without full debug information.

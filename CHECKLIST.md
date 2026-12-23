@@ -1,6 +1,6 @@
 # Checklist
 
-Everything there is to do, in small steps: **63 packages, 625 tasks.** This is the detail. For what each package is for, when it is finished and how to take it, read [DELEGATION.md](DELEGATION.md).
+Everything there is to do, in small steps: **63 packages, 628 tasks.** This is the detail. For what each package is for, when it is finished and how to take it, read [DELEGATION.md](DELEGATION.md).
 
 ## How to use it
 
@@ -18,8 +18,8 @@ Everything there is to do, in small steps: **63 packages, 625 tasks.** This is t
 |---|---|---|---|
 | [Phase 0: Measure](#phase-0-measure) | Know where the time goes and what already exists, before writing anything big. | 12 | 146 |
 | [Phase 1: Share](#phase-1-share) | Several agents on one Mac without fighting: adopt a shared cache, prove it, and fill its gaps. | 7 | 80 |
-| [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | The heart of the project: a provisional answer from a fast engine, confirmed by stock rustc. | 12 | 121 |
-| [Phase 3: Generate](#phase-3-generate) | Generate code faster, by helping Cranelift and TPDE on Apple silicon. | 9 | 80 |
+| [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | The heart of the project: a provisional answer from a fast engine, confirmed by stock rustc. | 12 | 123 |
+| [Phase 3: Generate](#phase-3-generate) | Generate code faster, by helping Cranelift and TPDE on Apple silicon. | 9 | 81 |
 | [Phase 4: Patch](#phase-4-patch) | Link less, link faster, then patch the program instead of building it again. | 7 | 67 |
 | [Phase 5: Remember](#phase-5-remember) | Less repeated work in rustc's front end, together with the people who own it. | 7 | 56 |
 | [Phase 6: Research](#phase-6-research) | The rest of the chip. Nothing waits for this. | 3 | 18 |
@@ -270,7 +270,7 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 - [ ] **104.3** Implement the edit operators, including the ones that shadow a file or change only an undeclared input
 - [ ] **104.4** Generate sequences at random and from Git history
 - [ ] **104.5** Compare at levels L1, L2 and L3, choosing the strictest that applies
-- [ ] **104.6** Compare diagnostics and exit codes, not only artifacts
+- [ ] **104.6** Compare diagnostics and exit codes, not only artifacts. Diagnostics as a set: the parallel front end may change their order
 - [ ] **104.7** Shrink failing sequences automatically
 - [ ] **104.8** Inject faults: kill, full disk, flipped bits, simultaneous builds
 - [ ] **104.9** Reproduce known bugs from the evidence page to validate the referee
@@ -368,7 +368,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 - [ ] **204.6** Show the state of each verdict in a way that cannot be overlooked
 - [ ] **204.7** Fall back to plain Cargo when anything of ours fails, and say so once
 - [ ] **204.8** Add `chispa explain`: why this engine, why this wait, what was compared
-- [ ] **204.9** Add `chispa doctor`: tools found, versions, exemptions, disk, a linker or SDK that is not Apple's, common problems
+- [ ] **204.9** Add `chispa doctor`: tools found, versions, exemptions, disk, a linker or SDK that is not Apple's, a version of Rust known to compile wrongly, common problems
 - [ ] **204.10** Pass through arguments for test filters, features, packages and targets
 - [ ] **204.11** Measure what the command adds to a build that has nothing to do
 - [ ] **204.12** Write install and uninstall instructions, and test both
@@ -403,16 +403,18 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 ### WP-207 Adapter: Ohm, Forge and Cranelift
 
 - [ ] **207.1** Write down which versions of Rust each engine supports, and what to do when the project pins another
-- [ ] **207.2** Start with Ohm: select it, run it, and map its messages
-- [ ] **207.3** Compare it with its own optimisations turned off, to know which part was wrong when something is
-- [ ] **207.4** Do the same with Forge
-- [ ] **207.5** Do the same with Cranelift: recognise tests that need unwinding, unsupported intrinsics and assembly, and leave them to rustc
-- [ ] **207.6** Give each engine its own target directory
-- [ ] **207.7** Decide how often to confirm an engine that keeps rustc's borrow checker
-- [ ] **207.8** Pass the test kit with the three
-- [ ] **207.9** Measure against tuned stock
-- [ ] **207.10** Show the results to their authors before publishing them
-- [ ] **207.11** Document when each one is worth using
+- [ ] **207.2** Ask each engine which version it really used, and record that one: Forge may ignore `rust-toolchain.toml`
+- [ ] **207.3** Check on Apple silicon that a build with nothing changed rebuilds nothing, also with crates that contain assembly
+- [ ] **207.4** Start with Ohm: select it, run it, and map its messages
+- [ ] **207.5** Compare it with its own optimisations turned off, to know which part was wrong when something is
+- [ ] **207.6** Do the same with Forge
+- [ ] **207.7** Do the same with Cranelift: recognise tests that need unwinding, unsupported intrinsics and assembly, and leave them to rustc
+- [ ] **207.8** Give each engine its own target directory
+- [ ] **207.9** Start confirming these engines as often as any other, and let the ledger lower it
+- [ ] **207.10** Pass the test kit with the three
+- [ ] **207.11** Measure against tuned stock
+- [ ] **207.12** Show the results to their authors before publishing them
+- [ ] **207.13** Document when each one is worth using
 
 ### WP-208 Adapter: Blaze
 
@@ -496,17 +498,18 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon.
 
 ### WP-302 Cranelift: panics that clean up on Apple silicon
 
-- [ ] **302.1** Read the open issues, and ask the maintainer what is missing and what would be welcome
-- [ ] **302.2** Write the smallest programs that show each failure
-- [ ] **302.3** Propose that unsupported unwinding stops the program with a message
-- [ ] **302.4** Emit unwind tables in the form that macOS expects
-- [ ] **302.5** Register or link them so that the system's unwinder finds them
-- [ ] **302.6** Generate cleanup code for destructors
-- [ ] **302.7** Test panics that cross functions compiled by LLVM and by Cranelift, in both directions
-- [ ] **302.8** Test panics inside destructors, across threads and through foreign functions
-- [ ] **302.9** Enable the tests that upstream skips on macOS
-- [ ] **302.10** Measure what the tables cost in time and size
-- [ ] **302.11** Update the documentation upstream
+- [ ] **302.1** Read the fix that is waiting for review since October (rustc_codegen_cranelift pull request 1716), test it on a Mac and tell its author what you found
+- [ ] **302.2** Read the open issues, and ask the maintainer what is missing and what would be welcome
+- [ ] **302.3** Write the smallest programs that show each failure
+- [ ] **302.4** Propose that unsupported unwinding stops the program with a message
+- [ ] **302.5** Emit unwind tables in the form that macOS expects
+- [ ] **302.6** Register or link them so that the system's unwinder finds them
+- [ ] **302.7** Generate cleanup code for destructors
+- [ ] **302.8** Test panics that cross functions compiled by LLVM and by Cranelift, in both directions
+- [ ] **302.9** Test panics inside destructors, across threads and through foreign functions
+- [ ] **302.10** Enable the tests that upstream skips on macOS
+- [ ] **302.11** Measure what the tables cost in time and size
+- [ ] **302.12** Update the documentation upstream
 
 ### WP-303 TPDE on Mach-O
 
