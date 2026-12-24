@@ -1,0 +1,106 @@
+name: rust
+
+# On the standard machines for public repositories, which cost nothing. Linux has 4 cores and 16 GB of memory, and macOS
+# 3 cores (M1) and 7 GB. Only 5 with macOS run at the same time, so that is how many jobs need one, and what each of them
+# does takes about as long. https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Who pushes again to a pull request does not wait for what was there before. On main every commit has its own answer.
+concurrency:
+  group: rust-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  lints:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # rustup reads the version from rust-toolchain.toml.
+      - name: Versions
+        run: rustup show active-toolchain || rustup toolchain install; rustc -vV; cargo -V; git --version
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lints
+        run: cargo --config .github/cargo.toml clippy --workspace --all-targets --locked -- -D warnings
+      - name: Links in the comments
+        env:
+          RUSTDOCFLAGS: -D warnings -A rustdoc::private-intra-doc-links
+        run: cargo --config .github/cargo.toml doc --workspace --no-deps --document-private-items --locked
+
+  tests:
+    name: tests (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+            of: --workspace
+            has-older: true
+          - name: cache
+            os: macos-latest
+            of: -p chispa-cache
+            has-older: true
+          - name: command
+            os: macos-latest
+            of: -p chispa -p chispa-engine
+          - name: referee
+            os: macos-latest
+            of: -p chispa-referee
+            has-oldest: true
+          # Whatever the others leave, so that a new crate is in one of them without anybody thinking of it.
+          - name: rest
+            os: macos-latest
+            of: --workspace --exclude chispa-cache --exclude chispa --exclude chispa-engine --exclude chispa-referee
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Versions
+        run: rustup show active-toolchain || rustup toolchain install; rustc -vV; cargo -V; git --version; df -h .
+      # One with the old layout of the target directory, for tests/older.rs of chispa-cache. Without it they fail here.
+      - name: An older version of Rust
+        if: matrix.has-older
+        run: rustup toolchain install 1.96.0 --profile minimal --component clippy
+      - name: Compile
+        run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-run
+      - name: Tests
+        run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-fail-fast
+      # What it can do less than the later ones is in docs/architecture/sharing.md. Elsewhere it shares almost nothing.
+      - name: Tests of the cache with the oldest version that it knows
+        if: matrix.has-oldest && !cancelled()
+        env:
+          CHISPA_OLDER_RUST: 1.78.0
+        run: |
+          rustup toolchain install "$CHISPA_OLDER_RUST" --profile minimal --component clippy
+          cargo --config .github/cargo.toml test -p chispa-cache --locked --no-fail-fast --test older -- \
+            --skip relink --skip resume --skip start --skip says_in_all --skip file_that_is_not_there \
+            --skip crate_cc --skip names_a_header
+      - name: Room that is left
+        if: always()
+        run: df -h .; du -sh target
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Licences, known vulnerabilities and where dependencies come from
+        uses: EmbarkStudios/cargo-deny-action@v2
