@@ -10,9 +10,9 @@ Words this project uses with a precise meaning. If a document uses one different
 | **Provisional** | A verdict given by a fast engine and not yet confirmed. Enough to go on working, not enough to commit. |
 | **Confirmed** | A verdict that stock rustc agrees with, on the same snapshot. |
 | **Contradicted** | A verdict that stock rustc disagrees with. |
-| **Engine** | Any program that can turn a snapshot into an answer: Ohm, Forge, Blaze, rustc with Cranelift, or stock Cargo. |
-| **Adapter** | The small program that lets Chispa talk to one engine. |
-| **Ledger** | The record of how often each engine agreed with rustc, for each crate. |
+| **Engine** | Anything that can turn a snapshot into an answer: stock Cargo, our own `quick`, Ohm, Forge, Blaze or rustc with Cranelift. |
+| **Adapter** | What lets Chispa talk to one engine: a few lines inside Chispa, or [a small program](adding-an-engine.md) beside it. |
+| **Ledger** | The record of how often each engine agreed with rustc, for each repository. |
 | **Referee** | The tool that replays edits through an engine or a cache, looking for answers that differ from a clean build. |
 | **Shadow copy** | A second copy of a worktree where confirmations run without disturbing you. |
 | **Stock rustc** | The version that the project pins, unmodified, with any settings that rustc itself offers. |
@@ -25,7 +25,9 @@ Words this project uses with a precise meaning. If a document uses one different
 | **Path-neutral** | Compiled so that the worktree's location does not appear in the output. |
 | **Single flight** | When several clients ask for the same task at the same time, it runs once and everybody gets the result. |
 | **Admission** | Deciding whether a ready task may start now, given free memory and cores. |
-| **Trust domain** | A set of worktrees allowed to use each other's results. Code you are only reviewing lives in a different one. |
+| **Permit** | What a compiler holds while it runs, so that all the builds of the machine together fit in it. |
+| **Relink** | Linking the programs again after an edit that other crates cannot see, without compiling those crates. |
+| **Under review** | A worktree with the code of somebody else. It takes what the others have compiled, and they get nothing from it. |
 | **Oracle** | A clean build of the same snapshot with stock rustc. It is right by definition. |
 | **Gate** | The written condition for leaving a phase. |
 | **Stop condition** | The written condition for abandoning one. |

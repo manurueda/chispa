@@ -43,7 +43,7 @@ Sharing between worktrees is a job for the shared cache, also inside Nix. One te
 | **The judge**: referee, confirmations, clean builds | No | It would judge with another linker, and results differ. In one project, [every panic ended the whole test program](https://github.com/pina-rs/pina/pull/451) until it went back to Apple's. |
 | **The benchmark** | No | The same reason. Inside its Nix shell, one of Blaze's edits took [1,000 ms instead of 12](https://github.com/indexable-inc/blaze/issues/30), because of one variable that the shell sets. |
 | **Continuous integration** | No | It would test a setup that our users do not have |
-| **Shared cache** | No | kache and others do it. We take [ideas](#ideas-worth-taking). |
+| **Shared cache** | No | [Ours](architecture/sharing.md) needs nothing installed. We take [ideas](#ideas-worth-taking). |
 | **Contributors' machines** | Optional | Useful for those who already have it. rustup stays the documented way. |
 
 What others did: [rustc](https://github.com/rust-lang/rust/tree/main/src/tools/nix-dev-shell), [Zed](https://github.com/zed-industries/zed/blob/main/flake.nix), [Wild](https://github.com/wild-linker/wild/blob/main/nix/nix.md) and [kache](https://github.com/kunobi-ninja/kache/blob/main/flake.nix) offer a shell and do not require it. [Typst removed its own](https://github.com/typst/typst/pull/7512) in January 2026, because "you're switching out `cargo` for `nix`" and it "requires frequent attention". [Blaze removed its own](https://github.com/indexable-inc/blaze/pull/4940) the day we wrote this.
@@ -62,8 +62,8 @@ Nix has thought for twenty years about when a result can be reused. These are ru
 
 Some people will run Chispa inside a Nix shell anyway, and they would get verdicts about a different linker without knowing. So, before anything else:
 
-- every measurement and every verdict records the linker and its version, the SDK and the oldest macOS it builds for ([WP-003](../DELEGATION.md#wp-003-benchmark-harness), [WP-203](../DELEGATION.md#wp-203-snapshots-and-shadow-copies));
-- `chispa doctor` says so when the linker or the SDK are not Apple's ([WP-204](../DELEGATION.md#wp-204-the-chispa-command-and-its-daemon)).
+- every measurement and every verdict records the linker and its version, the SDK and the oldest macOS it builds for ([WP-003](../DELEGATION.md#wp-003-benchmark-harness), [WP-203](../DELEGATION.md#wp-203-snapshots-and-shadow-copies)). *Today measurements do. A verdict only counts where all of that is the same, but it does not say what it was;*
+- `chispa doctor` says so when the linker or the SDK are not Apple's ([WP-204](../DELEGATION.md#wp-204-the-chispa-command)). *It does.*
 
 It is useful with or without Nix, and undoing it is reverting one change.
 

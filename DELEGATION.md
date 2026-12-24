@@ -45,6 +45,8 @@ These depend on nothing that is still missing:
 
 `python3 scripts/check_docs.py --list-ready` prints this list from the current state of the checklist.
 
+**If you would rather finish something than start it:** much of phases 1 and 2 was written in two days, on 23 and 24 December 2026, before the measurements of Phase 0. Those packages say what there is under *So far*. Their open tasks in the [checklist](CHECKLIST.md) say what is missing, and you can take one without waiting for the packages that come before.
+
 **If you only have an afternoon:** take one task instead of a package. 002.1, 009.1 and 012.1 can each be done alone, by reading.
 
 ## Giving work to somebody else
@@ -93,8 +95,8 @@ The line that saves most time is *tried and discarded*.
 | Phase | Packages |
 |---|---|
 | [Phase 0: Measure](#phase-0-measure) | [001](#wp-001-rust-workspace-and-continuous-integration), [002](#wp-002-workloads-and-edits-pinned), [003](#wp-003-benchmark-harness), [004](#wp-004-tuned-stock-recipe), [005](#wp-005-floors-of-the-operating-system), [006](#wp-006-baselines-of-the-public-workloads), [007](#wp-007-how-much-work-do-worktrees-share), [008](#wp-008-traces-of-real-agent-sessions), [009](#wp-009-upstream-map), [010](#wp-010-phase-0-report-and-decision), [011](#wp-011-first-look-at-the-fast-compilers), [012](#wp-012-what-we-reuse-from-blaze-and-others) |
-| [Phase 1: Share](#phase-1-share) | [101](#wp-101-choose-and-adopt-a-shared-cache), [102](#wp-102-benchmark-with-several-agents-at-once), [103](#wp-103-observed-inputs-on-macos), [104](#wp-104-the-referee), [105](#wp-105-one-pool-of-threads-for-the-whole-mac), [106](#wp-106-first-launch-without-the-queue), [107](#wp-107-phase-1-trial-and-decision) |
-| [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | [201](#wp-201-rfc-what-a-verdict-is), [202](#wp-202-engine-interface-with-stock-cargo-as-the-first-engine), [203](#wp-203-snapshots-and-shadow-copies), [204](#wp-204-the-chispa-command-and-its-daemon), [205](#wp-205-confirm-at-the-right-moment), [206](#wp-206-contradictions), [207](#wp-207-adapter-ohm-forge-and-cranelift), [208](#wp-208-adapter-blaze), [209](#wp-209-adapter-rustd), [210](#wp-210-made-for-agents), [211](#wp-211-run-only-the-tests-that-matter), [212](#wp-212-phase-2-trial-and-decision) |
+| [Phase 1: Share](#phase-1-share) | [101](#wp-101-a-shared-cache), [102](#wp-102-benchmark-with-several-agents-at-once), [103](#wp-103-observed-inputs-on-macos), [104](#wp-104-the-referee), [105](#wp-105-one-pool-of-threads-for-the-whole-mac), [106](#wp-106-first-launch-without-the-queue), [107](#wp-107-phase-1-trial-and-decision) |
+| [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | [201](#wp-201-rfc-what-a-verdict-is), [202](#wp-202-engine-interface-with-stock-cargo-as-the-first-engine), [203](#wp-203-snapshots-and-shadow-copies), [204](#wp-204-the-chispa-command), [205](#wp-205-confirm-at-the-right-moment), [206](#wp-206-contradictions), [207](#wp-207-adapter-ohm-forge-and-cranelift), [208](#wp-208-adapter-blaze), [209](#wp-209-adapter-rustd), [210](#wp-210-made-for-agents), [211](#wp-211-run-only-the-tests-that-matter), [212](#wp-212-phase-2-trial-and-decision) |
 | [Phase 3: Generate](#phase-3-generate) | [301](#wp-301-back-ends-compared-on-apple-silicon), [302](#wp-302-cranelift-panics-that-clean-up-on-apple-silicon), [303](#wp-303-tpde-on-mach-o), [304](#wp-304-two-back-ends-in-one-program), [305](#wp-305-random-programs-against-every-back-end), [306](#wp-306-debug-information-you-can-use), [307](#wp-307-reuse-machine-code-function-by-function), [308](#wp-308-study-straight-from-mir-to-arm64), [309](#wp-309-phase-3-decision) |
 | [Phase 4: Patch](#phase-4-patch) | [401](#wp-401-link-less), [402](#wp-402-linkers-that-work-on-a-mac), [403](#wp-403-image-checker), [404](#wp-404-patch-instead-of-link), [405](#wp-405-unwinding-debugging-and-signing-a-patched-image), [406](#wp-406-one-test-program-instead-of-thirty), [407](#wp-407-phase-4-decision) |
 | [Phase 5: Remember](#phase-5-remember) | [501](#wp-501-where-the-front-end-spends-an-edit), [502](#wp-502-help-finish-relink-dont-rebuild), [503](#wp-503-a-compiler-that-is-already-warm), [504](#wp-504-remember-what-macros-produced), [505](#wp-505-what-keeps-rustc-from-staying-alive), [506](#wp-506-one-brain-for-the-editor-and-the-build), [507](#wp-507-phase-5-decision) |
@@ -110,7 +112,9 @@ Know where the time goes and what already exists, before writing anything big. [
 **Depends on** nothing
 **Area** foundations · **Size** S · **Useful to know** Rust, GitHub Actions · [12 tasks](CHECKLIST.md#wp-001-rust-workspace-and-continuous-integration)
 
-**Why.** Every later package needs a place to put code and a machine that checks it. There is no Rust code in the repository yet.
+**Why.** Every later package needs a place to put code and a machine that checks it.
+
+**So far.** The workspace, its lints and the checks are written. The checks have never run on GitHub, and nobody from outside has gone through the whole path.
 
 **Deliver.** A Cargo workspace with the first crate that WP-003 needs, a pinned toolchain, and checks that run on every pull request on both Linux and macOS.
 
@@ -119,7 +123,7 @@ Know where the time goes and what already exists, before writing anything big. [
 - A pull request that breaks formatting, lints, tests or the documentation check turns red.
 - The macOS job runs on Apple silicon and prints the machine it ran on.
 
-**Watch out.** Create only the crate WP-003 needs. The other crates in the architecture arrive with the package that first uses them, so nobody maintains empty shells.
+**Watch out.** A crate arrives with the package that first uses it, so that nobody maintains empty shells.
 
 **Start with** [docs/architecture/README.md § crates](docs/architecture/README.md#crates), [CONTRIBUTING.md § code](CONTRIBUTING.md#code)
 
@@ -147,6 +151,8 @@ Know where the time goes and what already exists, before writing anything big. [
 **Area** benchmarks · **Size** L · **Useful to know** Rust, statistics, macOS process APIs · [20 tasks](CHECKLIST.md#wp-003-benchmark-harness)
 
 **Why.** Hand-made timings are how projects like this fool themselves. The harness applies the protocol so that nobody has to remember it.
+
+**So far.** [`chispa-bench`](crates/chispa-bench/src/lib.rs) does all of it, with tests, and has measured nothing yet. It needs the workloads of WP-002 and a quiet Mac.
 
 **Deliver.** `chispa-bench`: a program that runs a scenario under several setups in randomised blocks, checks the results are right, and writes raw samples and a report.
 
@@ -240,6 +246,8 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Why.** Benchmarks that repeat one edit forever do not look like work. Recorded traces show how often agents build, what they changed, and how often they throw the result away.
 
+**So far.** There is [a format](crates/chispa-bench/src/trace.rs) where a name or a path has no place to go. Nobody has recorded anything.
+
 **Deliver.** A recorder, a format with no private content, and at least three published traces.
 
 **Done when**
@@ -312,6 +320,8 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Why.** Blaze is open source and has already solved several problems of this plan on macOS: running tests in a sandbox, knowing what a build script reads, comparing itself with rustc, reducing failures. Every piece we reuse is one that we do not write, or maintain alone.
 
+**So far.** One piece of code is in use, [from mbx](crates/chispa-cache/src/mach/README.md), with its licence. Its authors do not know yet, and [our own rule](docs/blaze.md#how-we-reuse) is to ask first.
+
 **Deliver.** A decision for each candidate piece: use the program, copy the code, copy the idea, or leave it. With its licence, its owner and the package that will use it.
 
 **Done when**
@@ -325,21 +335,23 @@ Know where the time goes and what already exists, before writing anything big. [
 
 ## Phase 1: Share
 
-Several agents on one Mac without fighting: adopt a shared cache, prove it, and fill its gaps. [Gates and stop conditions](docs/roadmap.md#phase-1-share).
+Several agents on one Mac without fighting: a shared cache, proof that it is right, and what it still lacks. [Gates and stop conditions](docs/roadmap.md#phase-1-share).
 
-### WP-101 Choose and adopt a shared cache
+### WP-101 A shared cache
 
 **Depends on** [WP-004](#wp-004-tuned-stock-recipe), [WP-007](#wp-007-how-much-work-do-worktrees-share)
-**Area** cache · **Size** M · **Useful to know** Rust, careful comparison · [12 tasks](CHECKLIST.md#wp-101-choose-and-adopt-a-shared-cache)
+**Area** cache · **Size** M · **Useful to know** Rust, careful comparison · [20 tasks](CHECKLIST.md#wp-101-a-shared-cache)
 
-**Why.** Open source tools already share artifacts between worktrees on macOS. kache compiles each thing once and limits jobs by memory. Ohm, a fork of the Rust toolchain, shares dependencies and copies the state of a build into a new worktree. Writing another would waste a year.
+**Why.** Every new worktree compiles what the others have already compiled. Open source tools prevent that on macOS: kache, mbx and Ohm, among others. We have written our own anyway, [for these reasons](docs/decisions.md). So we owe everybody an honest comparison.
 
-**Deliver.** A written comparison of the existing tools against our requirements, one recommendation, and a setup that several agents on one Mac can use today.
+**So far.** [`chispa-cache`](crates/chispa-cache/src/lib.rs) works in its tests and in this repository. Nobody has tried it on a large project, and the comparison has not started.
+
+**Deliver.** A cache that several agents on one Mac can use every day, and a written comparison of the existing tools, ours included, against the same requirements.
 
 **Done when**
 - Every requirement in the architecture has a verdict per tool, with a link to code or a test.
-- The recommended setup works for the three public workloads.
-- The page says what would make us switch or build our own.
+- Ours works for the three public workloads.
+- The page says what would make us drop ours and adopt another.
 
 **Watch out.** Check claims in the code or with a test, not in the README. Tell the maintainers what you found before publishing it.
 
@@ -347,30 +359,32 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 
 ### WP-102 Benchmark with several agents at once
 
-**Depends on** [WP-003](#wp-003-benchmark-harness), [WP-008](#wp-008-traces-of-real-agent-sessions), [WP-101](#wp-101-choose-and-adopt-a-shared-cache)
+**Depends on** [WP-003](#wp-003-benchmark-harness), [WP-008](#wp-008-traces-of-real-agent-sessions), [WP-101](#wp-101-a-shared-cache)
 **Area** benchmarks · **Size** L · **Useful to know** Statistics, Rust, macOS · [13 tasks](CHECKLIST.md#wp-102-benchmark-with-several-agents-at-once)
 
 **Why.** We found no independent measurement of two to eight agents building on one Mac that looks at both memory and wrong results. It is the experiment that everybody in this space needs.
 
-**Deliver.** A reproducible comparison of the tuned setup alone, with kache, with mbx, with sccache and with Ohm, at 1, 2, 4 and 8 clients.
+**Deliver.** A reproducible comparison of the tuned setup alone, with our cache, with kache, with mbx, with sccache and with Ohm, at 1, 2, 4 and 8 clients.
 
 **Done when**
 - Throughput, tail latency, peak memory, swap and wrong results are reported for each setup.
 - The maintainers of each tool have reviewed their configuration before publication.
 - Anybody with the same Mac can reproduce it with one command.
 
-**Watch out.** Give every tool its best configuration. A benchmark that its losers can dismiss is worthless.
+**Watch out.** Give every tool its best configuration. A benchmark that its losers can dismiss is worthless, and more so now that one of the tools is ours.
 
 **Start with** [benchmark-protocol.md § several clients at once](docs/benchmark-protocol.md#several-clients-at-once)
 
 ### WP-103 Observed inputs on macOS
 
-**Depends on** [WP-012](#wp-012-what-we-reuse-from-blaze-and-others), [WP-101](#wp-101-choose-and-adopt-a-shared-cache)
+**Depends on** [WP-012](#wp-012-what-we-reuse-from-blaze-and-others), [WP-101](#wp-101-a-shared-cache)
 **Area** cache · **Size** L · **Useful to know** Systems programming, dynamic linking · [14 tasks](CHECKLIST.md#wp-103-observed-inputs-on-macos)
 
-**Why.** On macOS the caches that keep Cargo do not know which files and variables a compile really reads. They trust what rustc and Cargo report, and macros can read things that neither reports. That is how caches go stale. Blaze and Corgi have an answer: refuse everything that was not granted. It needs a list of what to grant. We want that list to write itself, for stock rustc and Cargo.
+**Why.** The caches that keep Cargo trust what rustc and Cargo report, and macros can read files and variables that neither reports. That is how caches go stale. Blaze and Corgi have an answer: refuse everything that was not granted. It needs a list of what to grant. We want that list to write itself, for stock rustc and Cargo.
 
-**Deliver.** A library that records the files, directory lookups and environment variables a rustc process and its macros touch, and a proposal to feed them to an existing cache.
+**So far.** On Macs with Apple processors, our cache puts [a small library](crates/chispa-witness/src/lib.rs) into rustc that writes down what macros look at. What it cannot follow is not shared. [Another one](crates/chispa-cache/watcher/lib.rs) does the same for the build scripts of downloaded packages, and [answers for some of the programs](docs/architecture/sharing.md#what-build-scripts-do) that they start. There is a test for each kind of hidden input, also for [those that nobody notices](crates/chispa-cache/src/lib.rs). Nobody has measured what it costs.
+
+**Deliver.** A library that records the files, directory lookups and environment variables a rustc process and its macros touch, and a proposal for the caches that do not have one.
 
 **Done when**
 - It catches a macro that reads an undeclared file, an undeclared variable and a missing file.
@@ -385,9 +399,11 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 ### WP-104 The referee
 
 **Depends on** [WP-002](#wp-002-workloads-and-edits-pinned)
-**Area** correctness · **Size** L · **Useful to know** Rust, testing, scripting · [13 tasks](CHECKLIST.md#wp-104-the-referee)
+**Area** correctness · **Size** L · **Useful to know** Rust, testing, scripting · [14 tasks](CHECKLIST.md#wp-104-the-referee)
 
 **Why.** Every cache and every fast compiler we looked at has shipped at least one bug that gave a wrong result in silence. A tool that finds them automatically helps all of them, and it is worth having even if nothing else in this plan is ever built.
+
+**So far.** [It works](crates/chispa-referee/README.md): it finds the flaws that we put in a cache on purpose, shrinks the steps and writes how to repeat them. It has looked at stock Cargo and at our cache, and not at the caches or the engines of others. A reviewer found ten wrong results in our cache that it had not found. We put them back one at a time, and now it [finds nine of them](crates/chispa-referee/README.md#what-it-finds-and-how-fast). It also found three more that nobody had seen.
 
 **Deliver.** `chispa-referee`: a program that replays sequences of edits through any engine, cache or incremental setup, compares every answer with a clean build by stock rustc, and reduces what differs.
 
@@ -402,12 +418,14 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 
 ### WP-105 One pool of threads for the whole Mac
 
-**Depends on** [WP-101](#wp-101-choose-and-adopt-a-shared-cache), [WP-102](#wp-102-benchmark-with-several-agents-at-once)
+**Depends on** [WP-101](#wp-101-a-shared-cache), [WP-102](#wp-102-benchmark-with-several-agents-at-once)
 **Area** cache · **Size** M · **Useful to know** Rust, process control · [12 tasks](CHECKLIST.md#wp-105-one-pool-of-threads-for-the-whole-mac)
 
 **Why.** A cache can limit how many compilers run, but each Cargo still gives its compilers as many threads as the machine has cores. With eight agents that is eight machines' worth of threads. Tests and other programs come on top, and a limit that only some obey makes those wait for the others.
 
-**Deliver.** One limit for the whole Mac that Cargo, the tests and other heavy programs share, tested together with the recommended cache.
+**So far.** [`chispa-permits`](crates/chispa-permits/src/lib.rs) gives every compiler its turn, by cores and by memory. It is not the single pool of the title: we tried that, and a Cargo that is killed takes tokens with it. Test programs do not ask for a turn: [we tried it, and it cost more than it saved](docs/architecture/sharing.md#why-tests-do-not-ask).
+
+**Deliver.** One limit for the whole Mac that Cargo, the tests and other heavy programs share, tested together with our cache.
 
 **Done when**
 - With eight clients the number of runnable compiler threads stays near the number of cores.
@@ -425,7 +443,9 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 
 **Why.** macOS checks every new executable the first time it runs. One careful report on macOS 27 measured about 80 ms plus 5 ms for each MB, so a program of 128 MB took 732 ms, and 14 ms with the terminal exempt. Another says that the scanner takes them one at a time. With several agents, their tests may be queueing without anybody noticing.
 
-**Deliver.** A measurement of the effect, a command that tells you whether your terminal is exempt, and guidance for agents, terminals and daemons.
+**So far.** `chispa doctor` asks macOS whether your terminal is exempt. Nobody has checked its answer in every terminal, or measured anything.
+
+**Deliver.** A measurement of the effect, a command that tells you whether your terminal is exempt, and guidance for agents, terminals and services.
 
 **Done when**
 - The effect is measured with 1, 2, 4 and 8 parallel launches, exempt and not.
@@ -465,6 +485,8 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Why.** Everything in this phase depends on what *provisional*, *confirmed* and *contradicted* mean exactly. Changing it later would break every program that relies on it.
 
+**So far.** There is [a draft](docs/rfcs/0000-what-a-verdict-is.md), and the code follows it. Nobody else has read it.
+
 **Deliver.** An accepted RFC with the states, the rules V1 to V7, the JSON that carries them and what each state allows.
 
 **Done when**
@@ -482,6 +504,8 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 **Area** verdicts · **Size** M · **Useful to know** Rust · [9 tasks](CHECKLIST.md#wp-202-engine-interface-with-stock-cargo-as-the-first-engine)
 
 **Why.** If the interface works for plain Cargo, everything else can be built and tested before any fast engine is involved.
+
+**So far.** [The draft](docs/rfcs/0000-engine-interface.md), the types, the kit, the adapter for stock Cargo and [the guide](docs/adding-an-engine.md) are there. They have not met the public workloads.
 
 **Deliver.** The `chispa-engine` crate: the interface, a test kit that any adapter must pass, and an adapter for tuned stock Cargo.
 
@@ -501,6 +525,8 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Why.** A verdict that cannot say exactly which source it is about is worthless, and people do not stop typing while it is computed.
 
+**So far.** [`chispa-snapshot`](crates/chispa-snapshot/src/lib.rs) does it. Nobody has measured how long it takes in a large project.
+
 **Deliver.** The `chispa-snapshot` crate: names a snapshot in milliseconds, notices changes during a run, and keeps a shadow copy where confirmations can work in peace.
 
 **Done when**
@@ -512,30 +538,34 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Start with** [verdicts.md § snapshots](docs/architecture/verdicts.md#snapshots)
 
-### WP-204 The `chispa` command and its daemon
+### WP-204 The `chispa` command
 
 **Depends on** [WP-202](#wp-202-engine-interface-with-stock-cargo-as-the-first-engine), [WP-203](#wp-203-snapshots-and-shadow-copies)
-**Area** verdicts · **Size** L · **Useful to know** Rust, process design · [12 tasks](CHECKLIST.md#wp-204-the-chispa-command-and-its-daemon)
+**Area** verdicts · **Size** L · **Useful to know** Rust, process design · [12 tasks](CHECKLIST.md#wp-204-the-chispa-command)
 
 **Why.** It is the first thing people will touch. It has to be useful with stock Cargo alone and invisible when it fails.
 
-**Deliver.** `chispa test`, `chispa check`, `chispa status` and `chispa wait`, with a daemon per user that starts when needed and leaves when idle.
+**So far.** [The command](crates/chispa/src/lib.rs) works and has [a draft](docs/rfcs/0000-command-line.md). The plan had a daemon for each user, and [there is none](docs/decisions.md).
+
+**Deliver.** `chispa test`, `chispa check`, `chispa status` and `chispa wait`, and a process that confirms behind and ends when nothing is left to confirm.
 
 **Done when**
 - With only the stock engine, results and exit codes equal Cargo's.
-- Killing the daemon at any moment never changes a result or corrupts the state.
+- Killing whoever confirms behind, at any moment, never changes a result or corrupts the state.
 - Uninstalling leaves the project and the system as they were.
 
-**Watch out.** Keep the daemon small. It schedules and remembers. It does not compile, and it does not hold anything that cannot be rebuilt.
+**Watch out.** Keep what runs behind small. It decides when to confirm and asks stock Cargo. It does not hold anything that cannot be found out again.
 
 **Start with** [verdicts.md](docs/architecture/verdicts.md), [docs/architecture/README.md § crates](docs/architecture/README.md#crates)
 
 ### WP-205 Confirm at the right moment
 
-**Depends on** [WP-204](#wp-204-the-chispa-command-and-its-daemon)
+**Depends on** [WP-204](#wp-204-the-chispa-command)
 **Area** verdicts · **Size** L · **Useful to know** Rust, scheduling · [10 tasks](CHECKLIST.md#wp-205-confirm-at-the-right-moment)
 
 **Why.** Confirm too much and the Mac drowns. Confirm too little and people build on sand. This package holds the economics of the whole idea.
+
+**So far.** [The rules](crates/chispa-verdict/src/policy.rs) work. Their numbers come from a simulation with invented sessions, so they are guesses until WP-008 has real ones.
 
 **Deliver.** A scheduler that confirms the newest snapshot of each worktree when it matters, within a budget.
 
@@ -550,12 +580,14 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 ### WP-206 Contradictions
 
-**Depends on** [WP-204](#wp-204-the-chispa-command-and-its-daemon)
+**Depends on** [WP-204](#wp-204-the-chispa-command)
 **Area** correctness · **Size** L · **Useful to know** Compilers, testing · [11 tasks](CHECKLIST.md#wp-206-contradictions)
 
 **Why.** A contradiction is the most valuable thing this project produces: a bug in a compiler, with a way to reproduce it, found on real code.
 
-**Deliver.** Comparison of two answers, a ledger of trust per engine and crate, and a report that an engine's authors can act on.
+**So far.** Two answers are compared, trust is counted for each repository, and there is a report, with a smaller command that shows the same if there is one. It has only seen engines that we made wrong on purpose.
+
+**Deliver.** Comparison of two answers, a ledger of trust per engine and repository, and a report that an engine's authors can act on.
 
 **Done when**
 - Injected faults of each kind are classified correctly.
@@ -572,6 +604,8 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 **Area** verdicts · **Size** M · **Useful to know** Rust, custom toolchains · [13 tasks](CHECKLIST.md#wp-207-adapter-ohm-forge-and-cranelift)
 
 **Why.** These engines keep rustc's own front end and borrow checker, so there are fewer ways for them to be wrong, and they can build almost anything that Cargo builds. Fewer is not none: both Ohm and Forge have given wrong results. Both have releases for Apple silicon. Ohm asks its users to take the normal toolchain as the source of truth, by hand. That is the job of this project.
+
+**So far.** There is [an adapter](crates/chispa-engine/src/cargo/mod.rs) for the three, written from their documentation and code. Nobody has run it with any of them.
 
 **Deliver.** One adapter for every engine that Cargo can select as a toolchain, starting with Ohm, that says when it cannot answer.
 
@@ -622,10 +656,12 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 ### WP-210 Made for agents
 
-**Depends on** [WP-204](#wp-204-the-chispa-command-and-its-daemon), [WP-205](#wp-205-confirm-at-the-right-moment)
+**Depends on** [WP-204](#wp-204-the-chispa-command), [WP-205](#wp-205-confirm-at-the-right-moment)
 **Area** verdicts · **Size** M · **Useful to know** Coding agents, interface design · [9 tasks](CHECKLIST.md#wp-210-made-for-agents)
 
 **Why.** Agents build far more often than people, act on whatever they read, and do not notice that something felt odd.
+
+**So far.** There are JSON answers, `chispa wait`, the guard and [some instructions](README.md#with-coding-agents). Nobody has watched an agent use them.
 
 **Deliver.** A stable output for programs, a server that agents can use directly, a commit guard, and instructions tested with several agents.
 
@@ -640,10 +676,12 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 ### WP-211 Run only the tests that matter
 
-**Depends on** [WP-012](#wp-012-what-we-reuse-from-blaze-and-others), [WP-103](#wp-103-observed-inputs-on-macos), [WP-204](#wp-204-the-chispa-command-and-its-daemon)
+**Depends on** [WP-012](#wp-012-what-we-reuse-from-blaze-and-others), [WP-103](#wp-103-observed-inputs-on-macos), [WP-204](#wp-204-the-chispa-command)
 **Area** verdicts · **Size** L · **Useful to know** Rust, program analysis · [12 tasks](CHECKLIST.md#wp-211-run-only-the-tests-that-matter)
 
 **Why.** In projects with heavy tests, running them can already cost more than building them, and no compiler helps with that. Once compiling is fast, it is what everybody waits for.
+
+**So far.** Our engine [`quick`](crates/chispa-engine/src/quick/mod.rs) does the second of the two below, for whole test programs. If one function changes, all the tests of its program run.
 
 **Deliver.** Two ways to run fewer tests, used only for provisional answers: skip those that the edit cannot affect, and those that already passed with the same program and the same files. Confirmation still runs everything.
 
@@ -851,6 +889,8 @@ Link less, link faster, then patch the program instead of building it again. [Ga
 
 **Why.** The cheapest link is the one that has little to do. Bevy tells its users to build the engine as a dynamic library and calls it the most effective way to shorten rebuilds. It also helps with the first launch: in a published test on macOS 27, moving 150 MB from the program to a library that macOS already knew took it from 859 to 85 ms.
 
+**So far.** [`chispa-link`](crates/chispa-link/src/lib.rs) does it below rustc, for the fast answers of `quick`. [How it works](docs/rfcs/0000-shared-cache.md#linking-without-the-compiler). There is no benchmark yet, and it has not been tried on the three public workloads.
+
 **Deliver.** A way to put a project's dependencies in one dynamic library during development, without touching its manifests, and a measurement of what it saves.
 
 **Done when**
@@ -885,7 +925,9 @@ Link less, link faster, then patch the program instead of building it again. [Ga
 **Depends on** [WP-001](#wp-001-rust-workspace-and-continuous-integration)
 **Area** image · **Size** M · **Useful to know** Object files, Rust · [12 tasks](CHECKLIST.md#wp-403-image-checker)
 
-**Why.** Before anybody patches a program in place, somebody has to be able to say whether the result is still a valid program. This tool is useful to every linker project, starting today.
+**Why.** Before anybody patches a program in place, somebody has to be able to say whether the result is still a valid program. This tool is useful to every linker project.
+
+**So far.** [`chispa-image`](crates/chispa-image/src/lib.rs) works, and has [a draft](docs/rfcs/0000-image-checker.md). Only its author has read it, and no linker project has tried it.
 
 **Deliver.** `chispa-image`: a library and command that read a Mach-O file, verify it, and compare two of them at the level of symbols and code.
 
@@ -998,6 +1040,8 @@ Less repeated work in rustc's front end, together with the people who own it. [G
 **Area** front end · **Size** M · **Useful to know** Rust compiler, patience · [9 tasks](CHECKLIST.md#wp-502-help-finish-relink-dont-rebuild)
 
 **Why.** Today, changing the inside of a function rebuilds every crate that depends on yours. Upstream has a design and a draft to avoid it, stopped for lack of money and reviewers. Ohm, a fork, already does it, and says that one of its cases went from 4.93 to 2.16 seconds. It may be the best return on effort in this whole plan.
+
+**So far.** For provisional answers, Chispa [reads the source](docs/rfcs/0000-shared-cache.md#what-an-edit-does-not-change-for-others) to guess what rustc could say for sure. That is a stopgap, and it should go when this is done.
 
 **Deliver.** Whatever moves it forward: measurements, tests, review, funding, or parts of the implementation, agreed with its authors.
 
@@ -1147,7 +1191,7 @@ The rest of the chip. Nothing waits for this. [Gates and stop conditions](docs/r
 
 **Why.** A scheduler that knows how much memory and time a job will take can fill the machine without choking it. Existing caches remember the last peak of each crate. Can a small model on the processor do better?
 
-**Deliver.** A comparison of simple predictors on recorded builds, and the best one offered to the cache we adopted.
+**Deliver.** A comparison of simple predictors on recorded builds, and the best one in our permits and offered to the other caches.
 
 **Done when**
 - The error of each predictor is known, especially when it is too low.
@@ -1169,6 +1213,8 @@ Work that never belongs to one phase.
 
 **Why.** A shared cache hands compiled code from one worktree to another, and Chispa runs the tests of branches that nobody has read yet. A mistake here turns one bad dependency into everybody's problem.
 
+**So far.** The threat model says which of [its rules](docs/architecture/untrusted-code.md#rules) are not kept yet. [Damaged files](crates/chispa-vandal/src/lib.rs), edited verdicts and [links that lead somewhere else](docs/architecture/untrusted-code.md#links-and-odd-names-in-a-worktree) have their tests, and so has a worktree [under review](docs/architecture/untrusted-code.md#worktrees-under-review), also for what it can still do.
+
 **Deliver.** A threat model that is kept up to date, and a test for every promise it makes.
 
 **Done when**
@@ -1182,7 +1228,7 @@ Work that never belongs to one phase.
 
 ### WP-902 Compatibility and upstream drift
 
-**Depends on** [WP-101](#wp-101-choose-and-adopt-a-shared-cache)
+**Depends on** [WP-101](#wp-101-a-shared-cache)
 **Area** correctness · **Size** M · **Useful to know** Rust releases, automation · [9 tasks](CHECKLIST.md#wp-902-compatibility-and-upstream-drift)
 
 **Why.** Rust ships every six weeks, nightly changes every day and the fast engines change several times a day. Anything that sits between them breaks quietly.
@@ -1236,8 +1282,8 @@ Work that never belongs to one phase.
 
 ### WP-905 Releases and versions
 
-**Depends on** [WP-204](#wp-204-the-chispa-command-and-its-daemon)
-**Area** foundations · **Size** S · **Useful to know** Release engineering · [9 tasks](CHECKLIST.md#wp-905-releases-and-versions)
+**Depends on** [WP-204](#wp-204-the-chispa-command)
+**Area** foundations · **Size** S · **Useful to know** Release engineering · [10 tasks](CHECKLIST.md#wp-905-releases-and-versions)
 
 **Why.** People will put this between their editor and their compiler. They need to know what they are installing and how to leave.
 
@@ -1248,7 +1294,7 @@ Work that never belongs to one phase.
 - The binaries are signed, notarised and have published hashes.
 - Upgrading and downgrading keep or discard old verdicts correctly.
 
-**Watch out.** The protocol and the stored verdicts have their own versions. An old daemon must never read newer data.
+**Watch out.** The messages, the stored verdicts and the cache have versions of their own. An old program must leave alone what a newer one has written.
 
 **Start with** [verdicts.md](docs/architecture/verdicts.md), [GOVERNANCE.md](GOVERNANCE.md)
 

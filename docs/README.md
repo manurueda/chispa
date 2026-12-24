@@ -7,6 +7,8 @@ Start with the [presentation](https://manurueda.github.io/chispa/): it tells the
 | Understand the idea | [Fast answers, confirmed](architecture/verdicts.md) |
 | See how the parts fit together | [Architecture](architecture/README.md) |
 | Do something | [Work you can take](../DELEGATION.md), then the [checklist](../CHECKLIST.md) |
+| Add an engine | [Adding an engine](adding-an-engine.md) |
+| Know with which versions and machines it works | [What is supported](supported.md) |
 | Know in what order, and when to stop | [Roadmap](roadmap.md) |
 | Know how much faster it could be | [Estimates](estimates.md) |
 | Check a figure | [Evidence](evidence.md) |

@@ -24,6 +24,8 @@ flowchart LR
 
 By our [estimates](estimates.md#what-each-thing-would-cost), phases 0 to 2 are within reach of a few volunteers. Phases 3 to 5 are contributions to projects that already exist.
 
+**We have not kept to the order.** Much of the code of phases 1 and 2 was written on 23 and 24 December 2026, before Phase 0 had measured anything. No gate has been passed, and none has moved. If the measurements say that a phase should not have started, its code goes.
+
 ## Phase 0: Measure
 
 **Start:** now.

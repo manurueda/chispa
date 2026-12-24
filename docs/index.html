@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chispa: fast Rust answers you can trust, on a Mac</title>
-<meta name="description" content="A plan for near-instant Rust builds on Apple silicon: a fast compiler answers first, stock rustc confirms behind it.">
+<meta name="description" content="Fast Rust answers on Apple silicon: a fast engine answers first, and stock rustc confirms behind it.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M18 2L6 18h8l-2 12 14-18h-9z' fill='%23e76624'/></svg>">
 <style>
 :root {
@@ -161,9 +161,9 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <g fill="none" stroke="#338ced" stroke-width="2" opacity=".75"><circle cx="330" cy="208" r="150" stroke-dasharray="3 9"/><circle cx="330" cy="208" r="186" stroke-dasharray="1 13"/></g>
 </svg>
   <div class="frame" style="position:relative">
-    <p class="src">Open source project · design stage · December 2026</p>
+    <p class="src">Open source project · first version · December 2026</p>
     <div><h1>Chispa</h1><p>Fast Rust answers you can trust, on a Mac</p></div>
-    <p class="src">Sources: public documents, code and benchmarks, listed in <a href="#a14">the appendix</a> and in <a href="https://github.com/manurueda/chispa/blob/main/docs/evidence.md">the evidence record</a>. Nothing here has been built yet.</p>
+    <p class="src">Sources: public documents, code and benchmarks, listed in <a href="#a14">the appendix</a> and in <a href="https://github.com/manurueda/chispa/blob/main/docs/evidence.md">the evidence record</a>. A first version works. It has not been tried on large projects, and nobody has measured it.</p>
   </div>
 </section>
 <section class="slide" id="summary" aria-label="A fast compiler answers first, stock Rust confirms behind it, and you always know which one is speaking">
@@ -185,8 +185,8 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <rect class="bx hot" x="415" y="58" width="160" height="70" rx="8"/><text class="h mid" x="495.0" y="88">Fast engine</text><text class="s mid" x="495.0" y="110">provisional</text>
   <path class="ln hotl" d="M575 93L601 93" marker-end="url(#ah)"/>
   <rect class="bx blue" x="605" y="58" width="160" height="70" rx="8"/><text class="h mid" x="685.0" y="88">Stock rustc</text><text class="s mid" x="685.0" y="110">confirms</text>
-  <text class="s" x="415" y="162">We reuse compilers and caches.</text>
-  <text class="s" x="415" y="186">We write what decides whom to trust.</text>
+  <text class="s" x="415" y="162">We reuse compilers. We write a cache,</text>
+  <text class="s" x="415" y="186">and what decides whom to trust.</text>
   <text class="h" x="830" y="20">The plan</text>
   <path class="ln" d="M830 36H1180"/>
   <circle class="dot" cx="844" cy="74" r="12"/><text class="dt" x="844" y="78.5">1</text>
@@ -207,7 +207,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <text class="s" x="976" y="396">edits need confirming</text>
 </svg></div>
     </div>
-    <div class="foot"><span>Every figure is an estimate until Phase 0 measures it.</span><span><span class="ref">Appendix <a href="#a1">A1</a>, <a href="#a4">A4</a></span> <span class="n">2</span></span></div>
+    <div class="foot"><span>Every figure is an estimate until Phase 0 measures it. Today the fast engine is our own: stock Rust, with less to do.</span><span><span class="ref">Appendix <a href="#a1">A1</a>, <a href="#a4">A4</a></span> <span class="n">2</span></span></div>
   </div>
 </section>
 <section class="slide" id="mac" aria-label="Several agents building at once take a Mac to its limit">
@@ -309,10 +309,10 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="foot"><span>Best case for the whole wait if a stage took no time at all. Medium project.</span><span><span class="ref">Appendix <a href="#a1">A1</a></span> <span class="n">6</span></span></div>
   </div>
 </section>
-<section class="slide" id="exists" aria-label="In 2026 others solved the parts. The piece that joins them is missing">
+<section class="slide" id="exists" aria-label="In 2026 others solved the parts. Nobody had joined them">
   <div class="frame">
     <div class="top"><span>What exists</span><span class="tag published">Published by others</span></div>
-    <h2>In 2026 others solved the parts. The piece that joins them is missing</h2>
+    <h2>In 2026 others solved the parts. Nobody had joined them</h2>
     <div class="rule"></div>
     <div class="body">
 <div class="scroll"><table class=""><thead><tr><th></th><th>Fast after an edit</th><th>Shares between worktrees</th><th>Works on macOS</th><th>Finds its own mistakes with rustc</th></tr></thead><tbody>
@@ -323,10 +323,10 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td><b>rustd</b> · resident daemon</td><td><span class="yes"> yes</span></td><td><span class="yes"> yes</span></td><td><span class="part"> partly</span></td><td><span class="no"> no</span></td></tr>
 <tr><td><b>rustc + Cranelift</b></td><td><span class="part"> partly</span></td><td><span class="no"> no</span></td><td><span class="part"> partly</span></td><td><span class="no"> no</span></td></tr>
 <tr><td><b>Wild</b> · linker</td><td><span class="part"> partly</span></td><td><span class="no"> no</span></td><td><span class="part"> partly</span></td><td><span class="no"> no</span></td></tr>
-<tr class=hot><td><b>Chispa</b></td><td>reuses them</td><td>reuses them</td><td>from day one</td><td><span class="yes"> on your code, all the time</span></td></tr>
+<tr class=hot><td><b>Chispa</b></td><td><span class="part"> partly, until it uses these</span></td><td><span class="yes"> yes</span></td><td><span class="yes"> yes</span></td><td><span class="yes"> on your code, all the time</span></td></tr>
 </tbody></table></div>
     </div>
-    <div class="foot"><span>Read in the documents and code of each project on 23 December 2026. Not run by us. Chispa: planned.</span><span><span class="ref">Appendix <a href="#a8">A8</a></span> <span class="n">7</span></span></div>
+    <div class="foot"><span>The others: read in their documents and code on 23 December 2026, not run by us. Chispa: its first version, on small projects.</span><span><span class="ref">Appendix <a href="#a8">A8</a></span> <span class="n">7</span></span></div>
   </div>
 </section>
 <section class="slide" id="blaze" aria-label="Blaze says it rebuilds 19 to 83 times faster than Cargo">
@@ -393,7 +393,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="body">
 <div class="scroll"><table class=""><thead><tr><th>Who</th><th>What they did</th><th>Why they stopped</th><th>What we do differently</th></tr></thead><tbody>
 <tr><td><b>Vango</b></td><td>Tests first, rustc’s analysis after</td><td>It “could pass borrow-invalid code” and cost more</td><td>The answer is provisional and cannot be committed</td></tr>
-<tr><td><b>rustd</b></td><td><code>cargo check</code> beside every build</td><td>It competed for the processor</td><td>Confirm in pauses, one at a time, not every edit</td></tr>
+<tr><td><b>rustd</b></td><td><code>cargo check</code> beside every build</td><td>It competed for the processor</td><td>Confirm in pauses, few at a time, not every edit</td></tr>
 </tbody></table></div><div class="take">If that is not enough, they were right, and our gate will say so</div>
     </div>
     <div class="foot"><span><a href="https://github.com/kixel-ai/rust2/pull/1934">Vango, change 1934</a>. <a href="https://github.com/DioxusLabs/rustd/commit/a8db50ab">rustd, commit a8db50ab</a>.</span><span> <span class="n">12</span></span></div>
@@ -401,7 +401,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 </section>
 <section class="slide" id="idea" aria-label="Chispa gives the fast answer now and the sure answer seconds later">
   <div class="frame">
-    <div class="top"><span>The idea</span><span class="tag proposal">Proposal</span></div>
+    <div class="top"><span>The idea</span><span class="tag proposal">First version</span></div>
     <h2>Chispa gives the fast answer now and the sure answer seconds later</h2>
     <div class="rule"></div>
     <div class="body">
@@ -419,7 +419,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <path class="ln" d="M110 76L110 126" marker-end="url(#a)"/>
   <rect class="bx " x="30" y="130" width="160" height="70" rx="8"/><text class="h mid" x="110.0" y="160">Snapshot</text><text class="s mid" x="110.0" y="182">7f3a</text>
   <path class="ln hotl" d="M190 165L246 165" marker-end="url(#ah)"/>
-  <rect class="bx hot" x="250" y="130" width="190" height="70" rx="8"/><text class="h mid" x="345.0" y="160">Fast engine</text><text class="s mid" x="345.0" y="182">Ohm, Blaze or another</text>
+  <rect class="bx hot" x="250" y="130" width="190" height="70" rx="8"/><text class="h mid" x="345.0" y="160">Fast engine</text><text class="s mid" x="345.0" y="182">ours, Ohm or another</text>
   <path class="ln hotl" d="M440 165L496 165" marker-end="url(#ah)"/>
   <rect class="bx hot" x="500" y="130" width="190" height="70" rx="8"/><text class="h mid" x="595.0" y="160">Passed</text><text class="s mid" x="595.0" y="182">provisional</text>
   <path class="ln" d="M595 130L595 80" marker-end="url(#a)"/>
@@ -429,7 +429,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <path class="ln" d="M760 305L856 305" marker-end="url(#a)"/>
   <rect class="bx blue" x="860" y="270" width="200" height="70" rx="8"/><text class="h mid" x="960.0" y="300">Confirmed</text><text class="s mid" x="960.0" y="322">you may commit</text>
   <path class="ln dash" d="M720 270V165H856" marker-end="url(#a)"/>
-  <rect class="bx ghost" x="860" y="130" width="200" height="70" rx="8"/><text class="h mid" x="960.0" y="160">Contradicted</text><text class="s mid" x="960.0" y="182">you know at once</text>
+  <rect class="bx ghost" x="860" y="130" width="200" height="70" rx="8"/><text class="h mid" x="960.0" y="160">Contradicted</text><text class="s mid" x="960.0" y="182">you hear it next time</text>
   <text class="q mid" x="806" y="157">or</text>
   <circle class="dot" cx="30" cy="10" r="12"/><text class="dt" x="30" y="14.5">1</text>
   <circle class="dot" cx="250" cy="130" r="12"/><text class="dt" x="250" y="134.5">2</text>
@@ -443,7 +443,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 </section>
 <section class="slide" id="states" aria-label="A provisional answer lets you go on. Only a confirmed one lets you commit">
   <div class="frame">
-    <div class="top"><span>The idea</span><span class="tag proposal">Proposal</span></div>
+    <div class="top"><span>The idea</span><span class="tag proposal">First version</span></div>
     <h2>A provisional answer lets you go on. Only a confirmed one lets you commit</h2>
     <div class="rule"></div>
     <div class="body">
@@ -475,20 +475,20 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="foot"><span>Processor seconds per edit, medium project, likely values. Confirming less often means finding mistakes later.</span><span><span class="ref">Appendix <a href="#a4">A4</a></span> <span class="n">15</span></span></div>
   </div>
 </section>
-<section class="slide" id="architecture" aria-label="Chispa is a thin layer: compilers and caches are reused, not written">
+<section class="slide" id="architecture" aria-label="Chispa decides whom to trust, and shares the work. The compilers belong to others">
   <div class="frame">
-    <div class="top"><span>The idea</span><span class="tag proposal">Proposal</span></div>
-    <h2>Chispa is a thin layer: compilers and caches are reused, not written</h2>
+    <div class="top"><span>The idea</span><span class="tag proposal">First version</span></div>
+    <h2>Chispa decides whom to trust, and shares the work. The compilers belong to others</h2>
     <div class="rule"></div>
     <div class="body">
-<div class="scroll"><svg class="d" viewBox="-14 -14 1208 498" role="img" aria-label="Architecture: clients, Chispa, reused engines and cache, and the referee">
+<div class="scroll"><svg class="d" viewBox="-14 -14 1208 498" role="img" aria-label="Architecture: clients, what decides, what does the work, and the referee">
   <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8c8c8c"/></marker><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#e76624"/></marker></defs>
   <rect class="bx " x="0" y="50" width="150" height="54" rx="8"/><text class="h mid" x="75.0" y="82">You</text>
   <rect class="bx " x="0" y="122" width="150" height="54" rx="8"/><text class="h mid" x="75.0" y="154">Agent 1</text>
   <rect class="bx " x="0" y="194" width="150" height="54" rx="8"/><text class="h mid" x="75.0" y="226">Agent 2</text>
   <path class="ln" d="M150 149L206 149" marker-end="url(#a)"/>
   <rect class="bx" x="210" y="0" width="440" height="372" rx="12" style="stroke:#e76624"/>
-  <text class="h" x="234" y="34">Chispa: what we write</text>
+  <text class="h" x="234" y="34">What decides</text>
   <rect class="bx " x="230" y="56" width="190" height="72" rx="8"/><text class="h mid" x="325.0" y="88">Snapshots</text><text class="s mid" x="325.0" y="110">which exact source?</text>
   <rect class="bx " x="446" y="56" width="186" height="72" rx="8"/><text class="h mid" x="539.0" y="88">Scheduler</text><text class="s mid" x="539.0" y="110">what now, what waits?</text>
   <path class="ln" d="M420 92L442 92" marker-end="url(#a)"/>
@@ -499,10 +499,10 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <text class="q" x="600" y="160">whom</text>
   <text class="q" x="600" y="178">to trust</text>
   <rect class="bx" x="750" y="0" width="430" height="372" rx="12" style="stroke:#338ced"/>
-  <text class="h" x="774" y="34">What we reuse</text>
-  <rect class="bx " x="770" y="56" width="390" height="72" rx="8"/><text class="h mid" x="965.0" y="88">Fast engines</text><text class="s mid" x="965.0" y="110">Ohm · Forge · Blaze · Cranelift</text>
+  <text class="h" x="774" y="34">What does the work</text>
+  <rect class="bx " x="770" y="56" width="390" height="72" rx="8"/><text class="h mid" x="965.0" y="88">Fast engines</text><text class="s mid" x="965.0" y="110">ours, quick. Later Ohm, Forge, Blaze</text>
   <rect class="bx blue" x="770" y="164" width="390" height="72" rx="8"/><text class="h mid" x="965.0" y="196">Stock Cargo and rustc</text><text class="s mid" x="965.0" y="218">the version your project pins</text>
-  <rect class="bx " x="770" y="274" width="390" height="76" rx="8"/><text class="h mid" x="965.0" y="308">Shared cache</text><text class="s mid" x="965.0" y="330">kache or another</text>
+  <rect class="bx " x="770" y="274" width="390" height="76" rx="8"/><text class="h mid" x="965.0" y="308">Shared cache</text><text class="s mid" x="965.0" y="330">ours, for all the worktrees</text>
   <path class="ln hotl" d="M632 78L766 78" marker-end="url(#ah)"/><text class="q mid" x="700" y="70">first</text>
   <path class="ln" d="M632 108H678V182H766" marker-end="url(#a)"/>
   <text class="q" x="686" y="154">behind</text>
@@ -514,7 +514,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <circle class="dot" cx="210" cy="402" r="12"/><text class="dt" x="210" y="406.5">3</text>
 </svg></div>
     </div>
-    <div class="foot"><span>Detail in <a href="https://github.com/manurueda/chispa/blob/main/docs/architecture/README.md">the architecture</a>, with a chapter for each part.</span><span><span class="ref">Appendix <a href="#a8">A8</a></span> <span class="n">16</span></span></div>
+    <div class="foot"><span>It works today, except the engines of others: nobody has run them under Chispa. Detail in <a href="https://github.com/manurueda/chispa/blob/main/docs/architecture/README.md">the architecture</a>.</span><span><span class="ref">Appendix <a href="#a8">A8</a></span> <span class="n">16</span></span></div>
   </div>
 </section>
 <section class="slide" id="sharing" aria-label="Two worktrees can share 12 of 15 artifacts instead of 4">
@@ -528,7 +528,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <div class="r"><span class="k">Without paths inside</span><span class="t"><span class="b hot" style="--v:12" data-tip="Paths remapped, linker debug map stripped, fixed name for macro libraries"></span><span class="v">12 of 15</span></span></div>
 </div><div class="cols two top-align">
 <div><h3>The other three</h3><p class="note">Really are different: that program prints its own folder</p></div>
-<div><h3>What we do</h3><p class="note">Adopt a cache that does this. Not write one.</p></div>
+<div><h3>What we do</h3><p class="note">A cache of our own does this, since 24 December 2026</p></div>
 </div>
     </div>
     <div class="foot"><span>Six small crates and three dependencies, compared byte by byte, macOS 27.</span><span><span class="ref">Appendix <a href="#a6">A6</a></span> <span class="n">17</span></span></div>
@@ -545,14 +545,14 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td><b>mbx</b></td><td class="r">0.09 to 0.73</td><td class="r"><b class="sp">1.20 to 3.22</b></td><td class="r">0.99 to 1.29</td></tr>
 <tr><td><b>sccache</b></td><td class="r">0.73 to 1.05</td><td class="r">0.93 to 1.14</td><td class="r">0.91 to 1.01</td></tr>
 <tr><td><b>trucker</b>, carries rustc’s state</td><td class="r">0.05 to 0.15</td><td class="r">0.96 to 1.18</td><td class="r">0.96 to 1.08</td></tr>
-</tbody></table></div><div class="take">It is how an agent starts: open a worktree, change a line. We measure it apart</div>
+</tbody></table></div><div class="take">It is how an agent starts: open a worktree, change a line. So ours carries the state too</div>
     </div>
     <div class="foot"><span><a href="https://github.com/alfredjeanlab/trucker#trucker-vs-alternatives">Test by trucker’s author</a>, a competitor. Four projects, Linux. Newer kache also <a href="https://github.com/kunobi-ninja/kache/blob/v2.5.1/docs/getting-started/mutation-testing.mdx#incremental-seeds-between-worktrees">carries the state</a>, it says.</span><span><span class="ref">Appendix <a href="#a8">A8</a></span> <span class="n">18</span></span></div>
   </div>
 </section>
 <section class="slide" id="referee" aria-label="The referee comes first: it finds wrong answers in any compiler or cache">
   <div class="frame">
-    <div class="top"><span>The idea</span><span class="tag proposal">Proposal</span></div>
+    <div class="top"><span>The idea</span><span class="tag proposal">First version</span></div>
     <h2>The referee comes first: it finds wrong answers in any compiler or cache</h2>
     <div class="rule"></div>
     <div class="body">
@@ -577,7 +577,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <circle class="dot" cx="500" cy="264" r="12"/><text class="dt" x="500" y="268.5">3</text>
   <circle class="dot" cx="820" cy="140" r="12"/><text class="dt" x="820" y="144.5">4</text>
   <circle class="dot" cx="1006" cy="236" r="12"/><text class="dt" x="1006" y="240.5">5</text>
-  <text class="s" x="0" y="414">Useful to every cache and compiler, even if nothing else in this plan is built</text>
+  <text class="s" x="0" y="414">Useful to every cache and compiler, even without the rest of this plan</text>
 </svg></div>
     </div>
     <div class="foot"><span>Package <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-104-the-referee">WP-104</a>. Every cache and fast compiler we studied has given a wrong result at least once.</span><span><span class="ref">Appendix <a href="#a14">A14</a></span> <span class="n">19</span></span></div>
@@ -696,7 +696,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <div class="bars" style="--max:300;--k:34%">
   <div class="r"><span class="k">Trust layer (Phase 2)</span><span class="t"><span class="b hot" style="--v:9" data-tip="Range 4 to 18. Nothing similar to compare with."></span><span class="v">9</span></span></div>
   <div class="r"><span class="k">Referee and checks</span><span class="t"><span class="b hot" style="--v:6" data-tip="Range 2 to 12"></span><span class="v">6</span></span></div>
-  <div class="r"><span class="k">Our own cache</span><span class="t"><span class="b " style="--v:14" data-tip="Range 8 to 24"></span><span class="v">14 · exists</span></span></div>
+  <div class="r"><span class="k">Our own cache</span><span class="t"><span class="b hot" style="--v:14" data-tip="Range 8 to 24"></span><span class="v">14</span></span></div>
   <div class="r"><span class="k">Our own back end</span><span class="t"><span class="b " style="--v:30" data-tip="Range 12 to 60"></span><span class="v">30</span></span></div>
   <div class="r"><span class="k">A rustc that stays alive</span><span class="t"><span class="b " style="--v:36" data-tip="Range 12 to 72"></span><span class="v">36</span></span></div>
   <div class="r"><span class="k">A front end from scratch</span><span class="t"><span class="b " style="--v:300" data-tip="Range 120 to 600"></span><span class="v">300</span></span></div>
@@ -747,10 +747,10 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td><b>Fast compilers do not work on a Mac</b></td><td>Few projects build in Phase 0</td><td>Keep the referee and the cache</td></tr>
 <tr><td><b>Running the tests costs more than building</b></td><td>Phase 0 measures both apart</td><td>Run fewer tests first</td></tr>
 <tr><td><b>Somebody trusts a provisional answer</b></td><td>Agents commit before time</td><td>The commit hook refuses</td></tr>
-<tr><td><b>Too much plan, too little done</b></td><td>Two months without code</td><td>Phase 0 first; delete the rest</td></tr>
+<tr><td><b>Our own cache gives a wrong result</b></td><td>The referee sees it. A confirmation does not</td><td>Share nothing that it does not understand</td></tr>
 </tbody></table></div>
     </div>
-    <div class="foot"><span>Thirteen risks in <a href="https://github.com/manurueda/chispa/blob/main/docs/risks.md">the record</a>.</span><span> <span class="n">28</span></span></div>
+    <div class="foot"><span>Fifteen risks in <a href="https://github.com/manurueda/chispa/blob/main/docs/risks.md">the record</a>.</span><span> <span class="n">28</span></span></div>
   </div>
 </section>
 <section class="slide" id="how" aria-label="Anybody, or any agent, can take a piece of work without asking us anything">
@@ -824,16 +824,16 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="foot"><span>Everything labelled estimated, modelled, target or proposal is a hypothesis.</span><span><span class="ref">Appendix <a href="#a3">A3</a></span> <span class="n">31</span></span></div>
   </div>
 </section>
-<section class="slide" id="next" aria-label="Next: measure, try the fast compilers on a Mac, and build the referee">
+<section class="slide" id="next" aria-label="Next: measure, try it on large projects, and connect the fast compilers">
   <div class="frame">
     <div class="top"><span>Next steps</span></div>
-    <h2>Next: measure, try the fast compilers on a Mac, and build the referee</h2>
+    <h2>Next: measure, try it on large projects, and connect the fast compilers</h2>
     <div class="rule"></div>
     <div class="body">
 <div class="cols three top-align">
-<div><h3><span class="num">1</span> Measure</h3><p class="note">Workloads, edits and a benchmark that anybody can repeat</p></div>
-<div><h3><span class="num">2</span> Try</h3><p class="note">Ohm, Forge and Blaze on real projects, on a Mac</p></div>
-<div><h3><span class="num">3</span> Judge</h3><p class="note">The referee, useful to everybody from the first day</p></div>
+<div><h3><span class="num">1</span> Measure</h3><p class="note">The benchmark is written. It needs workloads, edits and a quiet Mac</p></div>
+<div><h3><span class="num">2</span> Try</h3><p class="note">The cache, the first engine and the referee, on large public projects</p></div>
+<div><h3><span class="num">3</span> Connect</h3><p class="note">Ohm, Forge and Blaze, on a Mac, with rustc behind</p></div>
 </div>
 <div class="take">Tell us where we are wrong. It has never been cheaper. <a href="https://github.com/manurueda/chispa/issues/new?template=design-challenge.yml">Challenge the design</a></div>
     </div>
@@ -934,8 +934,8 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td>Benchmark</td><td>1 / <b>2</b> / 4</td><td>Yes</td></tr>
 <tr><td>Referee and other checks</td><td>2 / <b>6</b> / 12, then upkeep</td><td>Yes</td></tr>
 <tr><td>Trust layer (Phase 2)</td><td>4 / <b>9</b> / 18, nothing to compare with</td><td>Yes</td></tr>
-<tr><td>Improve an existing cache</td><td>2 / <b>5</b> / 10</td><td>Yes</td></tr>
-<tr><td>Our own cache and coordinator</td><td>8 / <b>14</b> / 24</td><td>No: it exists</td></tr>
+<tr><td>Improve an existing cache</td><td>2 / <b>5</b> / 10</td><td>Only what we learn with ours</td></tr>
+<tr><td>Our own cache and coordinator</td><td>8 / <b>14</b> / 24</td><td>Yes, since 23 December 2026</td></tr>
 <tr><td>TPDE on macOS</td><td>3 / <b>6</b> / 12</td><td>First steps, upstream</td></tr>
 <tr><td>Cranelift: panics, debugging, vectors</td><td>4 / <b>8</b> / 16</td><td>First steps, upstream</td></tr>
 <tr><td>Incremental linking on macOS, inside Wild</td><td>6 / <b>12</b> / 24</td><td>Prototype, upstream</td></tr>
@@ -995,8 +995,8 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="rule"></div>
     <div class="body">
 <div class="scroll"><table class="dense"><thead><tr><th>Project</th><th>What it does</th><th>How we use it</th><th>Licence</th></tr></thead><tbody>
-<tr><td><a href="https://github.com/kunobi-ninja/kache">kache</a></td><td>Shares crates between worktrees, compiles each once, limits memory</td><td>Adopt and improve there</td><td>Apache-2.0</td></tr>
-<tr><td><a href="https://github.com/jdx/mr-boxington">mbx</a></td><td>The same, without a resident process</td><td>Second option</td><td>MIT</td></tr>
+<tr><td><a href="https://github.com/kunobi-ninja/kache">kache</a></td><td>Shares crates between worktrees, compiles each once, limits memory</td><td>Compare it with ours, and improve it there</td><td>Apache-2.0</td></tr>
+<tr><td><a href="https://github.com/jdx/mr-boxington">mbx</a></td><td>The same, without a resident process</td><td>The same. A piece of ours comes from it</td><td>MIT</td></tr>
 <tr><td><a href="https://github.com/zed-industries/corgi">Corgi</a>, <a href="https://github.com/alex09x/mitts">Mitts</a></td><td>Replace Cargo for building: one cache and one limit for the Mac</td><td>Compare with the two above</td><td>MIT; MIT or Apache-2.0</td></tr>
 <tr><td><a href="https://github.com/astral-experiments/ohm">Ohm</a></td><td>Fork of rustc and Cargo that does less after each edit</td><td>First fast engine to try</td><td>MIT or Apache-2.0</td></tr>
 <tr><td><a href="https://github.com/0xtlt/forge">Forge</a></td><td>Another back end for rustc, and a shared cache</td><td>Fast engine</td><td>MIT or Apache-2.0</td></tr>
@@ -1035,16 +1035,16 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="foot"><span>Read at commit c7b822d. WP-012 confirms each decision and asks its authors first. <a href="https://github.com/manurueda/chispa/blob/main/docs/blaze.md">Analysis</a>.</span><span> <span class="n">A9</span></span></div>
   </div>
 </section>
-<section class="slide appendix" id="a10" aria-label="The 63 packages and their 629 tasks">
+<section class="slide appendix" id="a10" aria-label="The 63 packages and their 637 tasks">
   <div class="frame">
     <div class="top"><span>Appendix</span></div>
-    <h2>The 63 packages and their 629 tasks</h2>
+    <h2>The 63 packages and their 637 tasks</h2>
     <div class="rule"></div>
     <div class="body">
 <div class="scroll"><table class="dense tiny"><thead><tr><th>Phase</th><th>Packages</th><th class="r">Tasks</th></tr></thead><tbody>
 <tr><td><b>0. Measure</b></td><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-001-rust-workspace-and-continuous-integration">001</a> Rust workspace and continuous integration · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-002-workloads-and-edits-pinned">002</a> Workloads and edits, pinned · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-003-benchmark-harness">003</a> Benchmark harness · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-004-tuned-stock-recipe">004</a> Tuned stock recipe · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-005-floors-of-the-operating-system">005</a> Floors of the operating system · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-006-baselines-of-the-public-workloads">006</a> Baselines of the public workloads · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-007-how-much-work-do-worktrees-share">007</a> How much work do worktrees share? · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-008-traces-of-real-agent-sessions">008</a> Traces of real agent sessions · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-009-upstream-map">009</a> Upstream map · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-010-phase-0-report-and-decision">010</a> Phase 0 report and decision · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-011-first-look-at-the-fast-compilers">011</a> First look at the fast compilers · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-012-what-we-reuse-from-blaze-and-others">012</a> What we reuse from Blaze and others</td><td class="r">147</td></tr>
-<tr><td><b>1. Share</b></td><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-101-choose-and-adopt-a-shared-cache">101</a> Choose and adopt a shared cache · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-102-benchmark-with-several-agents-at-once">102</a> Benchmark with several agents at once · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-103-observed-inputs-on-macos">103</a> Observed inputs on macOS · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-104-the-referee">104</a> The referee · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-105-one-pool-of-threads-for-the-whole-mac">105</a> One pool of threads for the whole Mac · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-106-first-launch-without-the-queue">106</a> First launch without the queue · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-107-phase-1-trial-and-decision">107</a> Phase 1 trial and decision</td><td class="r">80</td></tr>
-<tr><td><b>2. Answer fast, confirm behind</b></td><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-201-rfc-what-a-verdict-is">201</a> RFC: what a verdict is · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-202-engine-interface-with-stock-cargo-as-the-first-engine">202</a> Engine interface, with stock Cargo as the first engine · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-203-snapshots-and-shadow-copies">203</a> Snapshots and shadow copies · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-204-the-chispa-command-and-its-daemon">204</a> The chispa command and its daemon · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-205-confirm-at-the-right-moment">205</a> Confirm at the right moment · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-206-contradictions">206</a> Contradictions · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-207-adapter-ohm-forge-and-cranelift">207</a> Adapter: Ohm, Forge and Cranelift · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-208-adapter-blaze">208</a> Adapter: Blaze · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-209-adapter-rustd">209</a> Adapter: rustd · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-210-made-for-agents">210</a> Made for agents · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-211-run-only-the-tests-that-matter">211</a> Run only the tests that matter · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-212-phase-2-trial-and-decision">212</a> Phase 2 trial and decision</td><td class="r">123</td></tr>
+<tr><td><b>1. Share</b></td><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-101-a-shared-cache">101</a> A shared cache · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-102-benchmark-with-several-agents-at-once">102</a> Benchmark with several agents at once · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-103-observed-inputs-on-macos">103</a> Observed inputs on macOS · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-104-the-referee">104</a> The referee · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-105-one-pool-of-threads-for-the-whole-mac">105</a> One pool of threads for the whole Mac · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-106-first-launch-without-the-queue">106</a> First launch without the queue · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-107-phase-1-trial-and-decision">107</a> Phase 1 trial and decision</td><td class="r">88</td></tr>
+<tr><td><b>2. Answer fast, confirm behind</b></td><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-201-rfc-what-a-verdict-is">201</a> RFC: what a verdict is · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-202-engine-interface-with-stock-cargo-as-the-first-engine">202</a> Engine interface, with stock Cargo as the first engine · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-203-snapshots-and-shadow-copies">203</a> Snapshots and shadow copies · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-204-the-chispa-command">204</a> The chispa command · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-205-confirm-at-the-right-moment">205</a> Confirm at the right moment · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-206-contradictions">206</a> Contradictions · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-207-adapter-ohm-forge-and-cranelift">207</a> Adapter: Ohm, Forge and Cranelift · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-208-adapter-blaze">208</a> Adapter: Blaze · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-209-adapter-rustd">209</a> Adapter: rustd · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-210-made-for-agents">210</a> Made for agents · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-211-run-only-the-tests-that-matter">211</a> Run only the tests that matter · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-212-phase-2-trial-and-decision">212</a> Phase 2 trial and decision</td><td class="r">123</td></tr>
 <tr><td><b>3. Generate</b></td><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-301-back-ends-compared-on-apple-silicon">301</a> Back ends compared on Apple silicon · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-302-cranelift-panics-that-clean-up-on-apple-silicon">302</a> Cranelift: panics that clean up on Apple silicon · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-303-tpde-on-mach-o">303</a> TPDE on Mach-O · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-304-two-back-ends-in-one-program">304</a> Two back ends in one program · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-305-random-programs-against-every-back-end">305</a> Random programs against every back end · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-306-debug-information-you-can-use">306</a> Debug information you can use · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-307-reuse-machine-code-function-by-function">307</a> Reuse machine code function by function · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-308-study-straight-from-mir-to-arm64">308</a> Study: straight from MIR to ARM64 · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-309-phase-3-decision">309</a> Phase 3 decision</td><td class="r">81</td></tr>
 <tr><td><b>4. Patch</b></td><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-401-link-less">401</a> Link less · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-402-linkers-that-work-on-a-mac">402</a> Linkers that work on a Mac · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-403-image-checker">403</a> Image checker · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-404-patch-instead-of-link">404</a> Patch instead of link · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-405-unwinding-debugging-and-signing-a-patched-image">405</a> Unwinding, debugging and signing a patched image · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-406-one-test-program-instead-of-thirty">406</a> One test program instead of thirty · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-407-phase-4-decision">407</a> Phase 4 decision</td><td class="r">67</td></tr>
 <tr><td><b>5. Remember</b></td><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-501-where-the-front-end-spends-an-edit">501</a> Where the front end spends an edit · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-502-help-finish-relink-dont-rebuild">502</a> Help finish “relink, don't rebuild” · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-503-a-compiler-that-is-already-warm">503</a> A compiler that is already warm · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-504-remember-what-macros-produced">504</a> Remember what macros produced · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-505-what-keeps-rustc-from-staying-alive">505</a> What keeps rustc from staying alive · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-506-one-brain-for-the-editor-and-the-build">506</a> One brain for the editor and the build · <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-507-phase-5-decision">507</a> Phase 5 decision</td><td class="r">56</td></tr>
@@ -1086,7 +1086,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td>The judge: referee, confirmations</td><td><span class="no"> no</span></td><td>Another linker. In one project every panic ended the whole test program</td></tr>
 <tr><td>The benchmark</td><td><span class="no"> no</span></td><td>In its Nix shell an edit with Blaze took 1,000 ms instead of 12</td></tr>
 <tr><td>Continuous integration</td><td><span class="no"> no</span></td><td>It would test a setup that our users do not have</td></tr>
-<tr><td>The shared cache</td><td><span class="no"> no</span></td><td>kache does it. We take the ideas</td></tr>
+<tr><td>The shared cache</td><td><span class="no"> no</span></td><td>Ours needs nothing installed. We take the ideas</td></tr>
 <tr><td>Contributors’ machines</td><td><span class="yes"> optional</span></td><td>If one of them keeps it working. rustup stays the documented way</td></tr>
 </tbody></table></div><div class="cols two top-align">
 <div><h3>Who offers it, without requiring it</h3><p class="note">rustc, Zed, Wild, kache</p></div>
@@ -1106,7 +1106,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td>Cranelift is 10 to 15% faster</td><td>Those are instructions executed. In the comparison it links, instructions drop by almost 30% and waiting by about 10.5%.</td></tr>
 <tr><td>A new linker and back end made ripgrep 25% faster</td><td>True, but <a href="https://technop.org/blog/tpde/">most of it</a> came from better parallelism in rustc. TPDE adds about 9%.</td></tr>
 <tr><td>gccrs compiled a library in three minutes</td><td>Its public figures contradict each other, so we do not use them</td></tr>
-<tr><td>A coordinator for several worktrees had to be written</td><td>It exists: kache and mbx</td></tr>
+<tr><td>A coordinator for several worktrees had to be written</td><td>It existed: kache and mbx. We wrote ours later, for other reasons</td></tr>
 <tr><td>Incremental signing would save time</td><td>Signing the whole program takes milliseconds</td></tr>
 <tr><td>Compilers on the GPU show the way</td><td>They compile a toy language, or neural networks</td></tr>
 </tbody></table></div><div class="take">None of the times in that draft had been measured on macOS</div>
@@ -1150,7 +1150,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <a href="#where"><b>5</b><span>More than half of the wait is rustc reading and checking code again</span></a>
 <a href="#ceiling"><b>6</b><span>Making one stage free is not enough: the best case is 2.2 times faster</span></a>
 <h4>What exists</h4>
-<a href="#exists"><b>7</b><span>In 2026 others solved the parts. The piece that joins them is missing</span></a>
+<a href="#exists"><b>7</b><span>In 2026 others solved the parts. Nobody had joined them</span></a>
 <a href="#blaze"><b>8</b><span>Blaze says it rebuilds 19 to 83 times faster than Cargo</span></a>
 <a href="#blazemac"><b>9</b><span>On a Mac, the same compiler goes from a tenth of a second to never finishing</span></a>
 <a href="#trust"><b>10</b><span>The fast compilers ask you not to trust them yet</span></a>
@@ -1160,7 +1160,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <a href="#idea"><b>13</b><span>Chispa gives the fast answer now and the sure answer seconds later</span></a>
 <a href="#states"><b>14</b><span>A provisional answer lets you go on. Only a confirmed one lets you commit</span></a>
 <a href="#confirm"><b>15</b><span>Confirming every edit costs more than today. One in five costs half</span></a>
-<a href="#architecture"><b>16</b><span>Chispa is a thin layer: compilers and caches are reused, not written</span></a>
+<a href="#architecture"><b>16</b><span>Chispa decides whom to trust, and shares the work. The compilers belong to others</span></a>
 <a href="#sharing"><b>17</b><span>Two worktrees can share 12 of 15 artifacts instead of 4</span></a>
 <a href="#firstedit"><b>18</b><span>A shared cache can make the first edit in a new worktree slower</span></a>
 <a href="#referee"><b>19</b><span>The referee comes first: it finds wrong answers in any compiler or cache</span></a>
@@ -1181,7 +1181,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <h4>Limits</h4>
 <a href="#limits"><b>31</b><span>Six guesses hold the plan up, and Phase 0 tests them first</span></a>
 <h4>Next steps</h4>
-<a href="#next"><b>32</b><span>Next: measure, try the fast compilers on a Mac, and build the referee</span></a>
+<a href="#next"><b>32</b><span>Next: measure, try it on large projects, and connect the fast compilers</span></a>
 <h4>Appendix</h4>
 <a href="#a1"><b>A1</b><span>One edit, stage by stage, in a medium project</span></a>
 <a href="#a2"><b>A2</b><span>From saving to a running test, for three sizes of project</span></a>
@@ -1192,7 +1192,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <a href="#a7"><b>A7</b><span>What the fast compilers say about themselves, in full</span></a>
 <a href="#a8"><b>A8</b><span>What exists and how we use it</span></a>
 <a href="#a9"><b>A9</b><span>The pieces of Blaze that we looked at</span></a>
-<a href="#a10"><b>A10</b><span>The 63 packages and their 629 tasks</span></a>
+<a href="#a10"><b>A10</b><span>The 63 packages and their 637 tasks</span></a>
 <a href="#a11"><b>A11</b><span>Gates and reasons to stop, phase by phase</span></a>
 <a href="#a12"><b>A12</b><span>Nix would bring another linker, so it only fits on contributors’ machines</span></a>
 <a href="#a13"><b>A13</b><span>What the first draft of this project got wrong</span></a>

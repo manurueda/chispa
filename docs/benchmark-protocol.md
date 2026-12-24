@@ -1,6 +1,8 @@
 # Benchmark protocol
 
-How Chispa measures, so that two people on two machines can disagree about a conclusion but not about what was done. Nothing in this project has been timed yet; this is the method every future timing has to follow.
+How Chispa measures, so that two people on two machines can disagree about a conclusion but not about what was done. [`chispa-bench`](../crates/chispa-bench/src/lib.rs) applies all of it, so that nobody has to remember it.
+
+**Nothing in this project has been measured this way yet.** The few timings of ours in these documents were taken on a busy Mac. They are [indications](../CONTRIBUTING.md#rules-for-claims-and-numbers), and support no claim.
 
 ## Start with the decision
 
@@ -28,9 +30,9 @@ The S1 recipe is a deliverable of its own (WP-004), because it is useful to anyb
 |---|---|---|---|
 | **Edit-to-verdict latency** | The edited file is closed or renamed into place | The requested test process exits with a verdict valid for that exact source | The thing a developer or an agent waits for |
 | **Build latency** | The build command starts | It exits | Comparable with other people's numbers |
-| **CPU seconds per successful build** | User plus system time of every process the build caused, including our daemon's share | | What limits several agents at once |
+| **CPU seconds per successful build** | User plus system time of every process the build caused, including what goes on behind when it has ended | | What limits several agents at once |
 | **Successful builds per minute** | Over a fixed window, at 1, 2, 4 and 8 clients | | Throughput |
-| **Peak footprint** | Highest sum of physical footprint over the build's process tree and the daemon | | What decides how many jobs fit |
+| **Peak footprint** | Highest sum of physical footprint over the build's process tree and whatever works for it behind | | What decides how many jobs fit |
 | **Bytes kept per snapshot** | Growth of store plus target directories per additional worktree | | What fills the disk |
 | **Wrong results** | Any artifact or verdict that differs from a clean build | | Must be zero. One is a stop-the-line event |
 
@@ -101,7 +103,7 @@ A loop that starts the next build only when the previous one ends hides queueing
 
 ## What gets recorded
 
-One JSON object per sample, one file per run, committed next to the experiment that uses it:
+One file per run, committed next to the experiment that uses it. Its first line is a header, and then there is one JSON object per sample. [`results.rs`](../crates/chispa-bench/src/results.rs) has all the fields. These are the main ones:
 
 ```json
 {
@@ -112,7 +114,7 @@ One JSON object per sample, one file per run, committed next to the experiment t
 }
 ```
 
-The environment goes in a header object: chip, core counts, memory, macOS and Xcode versions, linker version, `rustc -vV`, `cargo -V`, flags and profile, linker and debug-info settings, power source, free disk, and the harness commit. Serial numbers, user names, host names and home paths are never recorded.
+The header has the question, the setups and the environment: chip, core counts, memory, macOS and Xcode versions, linker version, `rustc -vV`, `cargo -V`, flags and profile, linker and debug-info settings, power source, free disk, and the harness commit. Serial numbers, user names, host names and home paths are never recorded.
 
 ## Publishing a result
 

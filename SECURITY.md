@@ -1,6 +1,6 @@
 # Security
 
-Chispa is at the design stage and has no released software. The design still matters for security, because Chispa will run code from branches that nobody has reviewed, recommend a cache that hands compiled code from one worktree to another, and tell people when something is safe to commit.
+Chispa has code since December 2026, and nothing released yet. It matters for security, because it runs code from branches that nobody has reviewed, has a cache that hands compiled code from one worktree to another, and tells people when something is safe to commit.
 
 ## Reporting a problem
 
@@ -14,9 +14,9 @@ Reports about the design count as much as reports about code. In particular:
 
 - a way for one worktree, project or user to make another one run or link something it did not compile;
 - a way to make Chispa say *confirmed* about something that stock rustc did not confirm;
-- a way to make the cache we recommend reuse a result that does not match its inputs;
+- a way to make our cache reuse a result that does not match its inputs;
 - a build script or procedural macro reaching something the design says it cannot reach;
-- another user of the same Mac reading from, or talking to, somebody else's daemon;
+- another user of the same Mac reading what Chispa keeps of somebody, or leaving something there for it to run;
 - a secret (an environment variable, a path, a token) ending up in a stored verdict, a log or a report.
 
 ## What the design does and does not promise

@@ -2,7 +2,7 @@
 
 *When may a result computed somewhere else be used here?* Everything in Chispa that saves work depends on answering that question correctly. Too strict, and nothing is ever reused. Too loose, and somebody runs code they did not write.
 
-This page describes the rules. For whole compiler invocations, existing caches already implement most of them ([sharing](sharing.md)); we use the rules to judge those tools and to find what they miss. For anything smaller than an invocation, nobody has done it for Rust yet, and these are the rules we would build on.
+This page describes the rules. For whole compiler invocations, [our shared cache](sharing.md) goes by them, and other caches by most of them. For anything smaller than an invocation, nobody has done it for Rust yet, and these are the rules we would build on.
 
 ## Identity is not equality
 
@@ -25,7 +25,7 @@ Identity has to survive edits, or we cannot say what a new version replaces. The
 | **Native libraries** | Search paths and link arguments | [A stale linked program](https://github.com/forge-ci/zccache/issues/2212) |
 | **Anything a macro or build script reads by itself** | Only if it declares it, or if we watch it happen | [Old database migrations compiled into a new program](https://github.com/intent-hq/intentd/pull/3876) |
 
-The last row is the open problem, and the reason for package WP-103. See [untrusted code](untrusted-code.md#watching-what-a-compile-reads).
+The last row is the open problem, and the reason for package WP-103. On Macs with Apple processors our cache watches what macros read, and what the build scripts of downloaded packages do. [Those that it cannot follow](sharing.md#what-build-scripts-do) run in every worktree, and only what they leave there counts. See [untrusted code](untrusted-code.md#watching-what-a-compile-reads).
 
 **The rule for the unknown:** a compiler flag, an environment variable or a kind of input that we do not recognise makes the task unshareable. It never gets ignored.
 
@@ -88,15 +88,19 @@ Two worktrees have different directories, and compilers like writing directories
 | Object file paths in the linker's debug map | `-oso_prefix <worktree>/` |
 | Output path inside a procedural macro's library | A fixed `-install_name` |
 
-It has a price: panics and debuggers now show `/workspace/leaf/src/lib.rs`. A terminal cannot open that, and `lldb` needs `settings set target.source-map /workspace <worktree>`. Whatever tool we recommend has to set that up, or people will rightly turn it off.
+It has a price: panics and debuggers now show `/workspace/leaf/src/lib.rs`. A terminal cannot open that, and `lldb` needs `settings set target.source-map /workspace <worktree>`. People would rightly turn that off.
 
-Two upstream developments matter here. Cargo's `trim-paths` profile option [becomes stable in 1.101](https://doc.rust-lang.org/nightly/cargo/reference/profiles.html#trim-paths) and does the first row officially. And rustc throws away its whole incremental state when the working directory or the remapping flags change, so *incremental* state cannot travel between worktrees without the nightly [`-Zremap-cwd-prefix`](https://doc.rust-lang.org/nightly/unstable-book/compiler-flags/remap-cwd-prefix.html).
+So our cache does it in another way. It uses only the first flag, and writes a dot in the place of the worktree. A panic shows the path that it would show without the cache, and a debugger looks for the sources from the directory where it was started. For the other two rows it needs no flag. In a program or a test that goes to another worktree, it writes the names that the objects have there. The path inside a macro's library stays as it was, because nobody reads it.
+
+Two upstream developments matter here. Cargo's `trim-paths` profile option [becomes stable in 1.101](https://doc.rust-lang.org/nightly/cargo/reference/profiles.html#trim-paths) and does the first row officially. And rustc throws away its whole incremental state when the working directory or the remapping flags change, so *incremental* state does not travel between worktrees by itself. There are [three ways around that](sharing.md#the-first-edit-in-a-new-worktree), and one of them is ours.
 
 ## Stopping early
 
 If a recomputed result is equal to the old one, nothing that depends on it needs to run. With keys made of content hashes this happens by itself: the dependents' keys do not change, so they are found in the store. Cargo alone [does not do it](https://github.com/rust-lang/cargo/issues/17439).
 
 For the crate you are editing it hardly helps, though, because in practice any edit to a crate changes its metadata, and so every dependent rebuilds. The real fix is a hash of the crate's *interface* that ignores private bodies. Upstream calls it [*relink, don't rebuild*](https://goals.rust-lang.org/2026/relink-dont-rebuild.html): there is a draft, it is waiting for funding, and it is one of the best places for this project to help (WP-502).
+
+Meanwhile we do something like it from outside, and only for [provisional answers](../decisions.md). `chispa-edge` reads in the source what a crate shows to others, without rustc. If an edit did not change that, the crates above go on seeing the metadata that they had, with the new code, and only the programs are linked again. If it only changed a comment or the unit tests, the library stays as it was. It can be wrong in ways that [the crate lists](../../crates/chispa-edge/src/lib.rs), so what comes out is never used to confirm anything.
 
 ## Below the crate
 
@@ -124,5 +128,5 @@ Any change to what a key contains needs an [RFC](../rfcs/README.md), including c
 ## Open questions
 
 - How often do popular crates read things nobody declares? Unknown until WP-007 and WP-103.
-- Does hashing every input on every lookup cost more than it saves on large workspaces? File identity (inode, size, time) can avoid most of it, with well-known races.
-- Can debug information use relative paths, so that remapping has no visible cost?
+- Does looking at every input on every lookup cost more than it saves on large workspaces? Our cache goes by the inode, the size and the times of a file that it has seen before, which avoids most of the hashing. Nobody has measured it on a large one.
+- Our debug information has relative paths. Which tools do not find the sources because of that?
