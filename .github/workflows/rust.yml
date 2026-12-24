@@ -1,0 +1,128 @@
+name: rust
+
+# On the standard machines for public repositories, which cost nothing. 20 jobs run at the same time for a whole account,
+# and those with Linux start in seconds. Only 5 of the 20 can have macOS, and they can wait for a quarter of an hour. So all
+# the tests run on Linux first, and a Mac is only asked for when they have passed. What is only for macOS is linted on
+# Linux too. https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Who pushes again to a pull request does not wait for what was there before. On main every commit has its own answer.
+concurrency:
+  group: rust-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  lints:
+    name: lints (${{ matrix.for }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - for: Linux
+            target: x86_64-unknown-linux-gnu
+          - for: macOS
+            target: aarch64-apple-darwin
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Only what is for macOS looks at these.
+      CC_aarch64_apple_darwin: ${{ github.workspace }}/.github/pretend.sh
+      AR_aarch64_apple_darwin: ${{ github.workspace }}/.github/pretend.sh
+      CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER: ${{ github.workspace }}/.github/pretend.sh
+      SDKROOT: ${{ github.workspace }}/.github
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # rustup reads the version from rust-toolchain.toml.
+      - name: Versions
+        run: rustup show active-toolchain || rustup toolchain install; rustup target add ${{ matrix.target }}; rustc -vV; cargo -V
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lints
+        run: >
+          cargo --config .github/cargo.toml clippy --workspace --all-targets --locked --target ${{ matrix.target }}
+          -- -D warnings
+      - name: Links in the comments
+        env:
+          RUSTDOCFLAGS: -D warnings -A rustdoc::private-intra-doc-links
+        run: >
+          cargo --config .github/cargo.toml doc --workspace --no-deps --document-private-items --locked
+          --target ${{ matrix.target }}
+
+  linux:
+    name: ${{ matrix.part }} (Linux)
+    strategy: &parts
+      fail-fast: false
+      matrix:
+        include:
+          - part: cache
+            of: -p chispa-cache -p chispa-link
+            # One with the old layout of the target directory, for tests/older.rs of the cache. Without it they fail here.
+            older: 1.96.0
+          - part: command
+            of: -p chispa -p chispa-engine
+          - part: referee
+            of: -p chispa-referee
+          # Whatever the others leave, so that a new crate is in one of them without anybody thinking of it.
+          - part: rest
+            of: >-
+              --workspace --exclude chispa-cache --exclude chispa-link --exclude chispa --exclude chispa-engine
+              --exclude chispa-referee
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps: &tests
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Versions
+        run: rustup show active-toolchain || rustup toolchain install; rustc -vV; cargo -V; git --version; df -h .
+      - name: An older version of Rust
+        if: matrix.older
+        run: rustup toolchain install ${{ matrix.older }} --profile minimal --component clippy
+      - name: Compile
+        run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-run
+      - name: Tests
+        run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-fail-fast
+      - name: Room that is left
+        if: always()
+        run: df -h .; du -sh target
+
+  mac:
+    name: ${{ matrix.part }} (macOS)
+    needs: [lints, linux]
+    strategy: *parts
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps: *tests
+
+  # What it can do less than the later ones is in docs/architecture/sharing.md. Elsewhere it shares almost nothing.
+  older:
+    name: cache with Rust ${{ matrix.rust }} (macOS)
+    needs: [lints, linux]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rust: 1.78.0
+          - rust: 1.93.1
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - run: exit 1
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Licences, known vulnerabilities and where dependencies come from
+        uses: EmbarkStudios/cargo-deny-action@v2

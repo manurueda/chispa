@@ -1,0 +1,37 @@
+name: try
+
+# Somebody wants the answer of these machines for some work that is not ready for a pull request.
+on:
+  push:
+    branches: ["try/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  job-0:
+    name: "everything on a Mac with Intel"
+    runs-on: macos-15-intel
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain || rustup toolchain install; rustc -vV; cargo -V
+      - run: rustup toolchain install 1.96.0 --profile minimal --component clippy
+      - run: echo "CHISPA_OLDER_RUST=1.96.0" >> "$GITHUB_ENV"
+      - name: "everything on a Mac with Intel"
+        run: |
+          mkdir -p out
+          cargo --config .github/cargo.toml test --workspace --locked --no-fail-fast
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: out-0
+          path: out
+          if-no-files-found: ignore
+          retention-days: 2

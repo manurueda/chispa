@@ -1,0 +1,113 @@
+name: referee
+
+# Looks every night for a wrong answer of the shared cache, each time with other edits. A failure means that a build
+# with the cache is not what a clean build gives. The report has all that is needed to repeat it.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: The first seed. Without it, one that depends on the date.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  # What hunts is compiled once for each system, because the profile for releases takes minutes and there are ten hunts.
+  programs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: cargo build --release --locked -p chispa-cache -p chispa-referee
+      - uses: actions/upload-artifact@v7
+        with:
+          name: programs-${{ matrix.os }}
+          path: |
+            target/release/chispa-rustc
+            target/release/chispa-referee
+          retention-days: 3
+
+  # Whoever hunts has to be able to find something.
+  mistakes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: It still finds the mistakes that we put there
+        run: cargo test --locked -p chispa-referee -- --ignored
+
+  # Only 5 machines with macOS run at the same time, so these take turns.
+  hunt:
+    needs: programs
+    strategy:
+      fail-fast: false
+      matrix:
+        # Five seeds in a row have every place where a worktree can be.
+        seed: [0, 1, 2, 3, 4]
+        cache: [usual, incremental]
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: programs-${{ matrix.os }}
+          path: target/release
+      # The programs come without the permission to run, and rustup brings the compiler the first time that somebody asks.
+      - name: Versions
+        run: chmod +x target/release/chispa-*; rustup show active-toolchain || rustup toolchain install; rustc -vV
+      - name: Hunt
+        env:
+          SEED: ${{ inputs.seed }}
+          PLUS: ${{ matrix.seed }}
+          # Cargo builds incrementally if nobody says anything, and with this the cache keeps what rustc remembers even
+          # of a crate as small as ours.
+          INCREMENTAL: ${{ matrix.cache == 'incremental' && '1' || '0' }}
+          # Only macOS lets us fill a disk without being root.
+          WITHOUT: ${{ matrix.os == 'ubuntu-latest' && 'full-disk' || '' }}
+        # These differences are known: crates/chispa-referee/README.md.
+        run: |
+          first="${SEED:-$(date +%Y%m%d)0}"
+          seed="$((first + PLUS))"
+          mkdir -p reports
+          cat > cache.json <<END
+          {
+            "name": "cache",
+            "env": {
+              "RUSTC_WRAPPER": "$PWD/target/release/chispa-rustc",
+              "CARGO_INCREMENTAL": "$INCREMENTAL",
+              "CHISPA_SESSION_COST": "0"
+            },
+            "known": [
+              "bytes libmacros", "bytes /app", "bytes /tool", "bytes libwords", "bytes /fetched/ build_script_build"
+            ]
+          }
+          END
+          target/release/chispa-referee run --system cache.json --without "$WITHOUT" --seed "$seed" --steps 40 \
+            --out "reports/referee-$seed.json"
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-${{ matrix.os }}-${{ matrix.cache }}-${{ matrix.seed }}
+          path: reports
+          if-no-files-found: ignore

@@ -1,11 +1,11 @@
 # Checklist
 
-Everything there is to do, in small steps: **63 packages, 629 tasks.** This is the detail. For what each package is for, when it is finished and how to take it, read [DELEGATION.md](DELEGATION.md).
+Everything there is to do, in small steps: **63 packages, 637 tasks.** This is the detail. For what each package is for, when it is finished and how to take it, read [DELEGATION.md](DELEGATION.md).
 
 ## How to use it
 
 - A task is about a day of somebody's attention or less. If it turns out bigger, split it in the pull request.
-- Tick a box in the same pull request that finishes the task: `- [x]`.
+- Tick a box in the same pull request that finishes the task: `- [x]`. If something is missing it stays open, with a word about what.
 - Numbers never change. A task that stops making sense is ticked and marked *dropped*, with the reason.
 - New tasks go at the end of their package, with the next number.
 - Later phases are a best guess. Each phase ends by [rewriting the next one](docs/roadmap.md) with what was learned.
@@ -17,7 +17,7 @@ Everything there is to do, in small steps: **63 packages, 629 tasks.** This is t
 | Phase | What for | Packages | Tasks |
 |---|---|---|---|
 | [Phase 0: Measure](#phase-0-measure) | Know where the time goes and what already exists, before writing anything big. | 12 | 147 |
-| [Phase 1: Share](#phase-1-share) | Several agents on one Mac without fighting: adopt a shared cache, prove it, and fill its gaps. | 7 | 80 |
+| [Phase 1: Share](#phase-1-share) | Several agents on one Mac without fighting: a shared cache, proof that it is right, and what it still lacks. | 7 | 88 |
 | [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | The heart of the project: a provisional answer from a fast engine, confirmed by stock rustc. | 12 | 123 |
 | [Phase 3: Generate](#phase-3-generate) | Generate code faster, by helping Cranelift and TPDE on Apple silicon. | 9 | 81 |
 | [Phase 4: Patch](#phase-4-patch) | Link less, link faster, then patch the program instead of building it again. | 7 | 67 |
@@ -34,14 +34,14 @@ Know where the time goes and what already exists, before writing anything big.
 - [x] **001.1** Create the public repository with licences, conduct, governance and security policy
 - [x] **001.2** Write the presentation, the architecture, the roadmap and this plan
 - [x] **001.3** Add issue forms, a pull request template and a check for links and task numbers
-- [ ] **001.4** Add `Cargo.toml` with a workspace, shared lints (`unsafe_op_in_unsafe_fn`, `missing_docs` on public crates) and release settings
-- [ ] **001.5** Pin the toolchain in `rust-toolchain.toml` and write down the policy for moving it
-- [ ] **001.6** Add the first crate, `chispa-bench`, as a library plus a thin binary
-- [ ] **001.7** Add a job for `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` on Linux
-- [ ] **001.8** Add the same job on an Apple silicon runner
-- [ ] **001.9** Add `cargo deny` for licences and advisories, with the allowed licences listed
+- [x] **001.4** Add `Cargo.toml` with a workspace, shared lints (`unsafe_op_in_unsafe_fn`, `missing_docs` on public crates) and release settings
+- [x] **001.5** Pin the toolchain in `rust-toolchain.toml` and write down the policy for moving it
+- [x] **001.6** Add the first crate, `chispa-bench`, as a library plus a thin binary
+- [ ] **001.7** Add a job for `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` on Linux. *Written, and it has never run.*
+- [ ] **001.8** Add the same job on an Apple silicon runner. *Written, and it has never run.*
+- [ ] **001.9** Add `cargo deny` for licences and advisories, with the allowed licences listed. *Written, and it has never run.*
 - [ ] **001.10** Protect `main`: pull requests only, green checks required, no force pushes
-- [ ] **001.11** Document the development setup in `CONTRIBUTING.md`: tools, versions, first command
+- [x] **001.11** Document the development setup in `CONTRIBUTING.md`: tools, versions, first command
 - [ ] **001.12** Check the whole path as an outsider: fork, change a line, open a pull request, see it go green
 
 ### WP-002 Workloads and edits, pinned
@@ -61,26 +61,26 @@ Know where the time goes and what already exists, before writing anything big.
 
 ### WP-003 Benchmark harness
 
-- [ ] **003.1** Define the scenario file: workload, edit, mode, setups, number of blocks
-- [ ] **003.2** Capture the environment header, and prove with a test that no serial number, user name or home path gets in
-- [ ] **003.3** Record the linker and its version, the SDK and the oldest macOS supported, and mark results made with a linker that is not Apple's
-- [ ] **003.4** Refuse to start when the load average, low power mode or battery make results meaningless; add `--noisy`
-- [ ] **003.5** Own the target directories: create, clean and delete them itself, never the user's
-- [ ] **003.6** Run setups in randomised blocks with a recorded seed
-- [ ] **003.7** Measure wall, user and system time over the whole process tree, including daemons
-- [ ] **003.8** Sample the physical footprint of the process tree and keep the peak
-- [ ] **003.9** Record swap, compressor and thermal state before and after each sample
-- [ ] **003.10** Apply and revert edit patches, restoring timestamps the way an editor would leave them
-- [ ] **003.11** Time first and second launch of the produced test binary separately
-- [ ] **003.12** Implement closed-loop clients with think time taken from a trace
-- [ ] **003.13** Implement open-loop arrivals on a schedule
-- [ ] **003.14** Compare each result with a clean build and mark wrong ones
-- [ ] **003.15** Write one JSON object per sample, with a schema and a version
-- [ ] **003.16** Compute medians, interquartile ranges and bootstrap intervals over blocks
-- [ ] **003.17** Render a report with every sample plotted and the table behind it
-- [ ] **003.18** Test the statistics on synthetic data with a known answer
-- [ ] **003.19** Handle interruption, a failed build and a full disk without losing earlier samples
-- [ ] **003.20** Measure and document the harness's own overhead
+- [x] **003.1** Define the scenario file: workload, edit, mode, setups, number of blocks
+- [x] **003.2** Capture the environment header, and prove with a test that no serial number, user name or home path gets in
+- [x] **003.3** Record the linker and its version, the SDK and the oldest macOS supported, and mark results made with a linker that is not Apple's
+- [x] **003.4** Refuse to start when the load average, low power mode or battery make results meaningless; add `--noisy`
+- [x] **003.5** Own the target directories: create, clean and delete them itself, never the user's
+- [x] **003.6** Run setups in randomised blocks with a recorded seed
+- [x] **003.7** Measure wall, user and system time over the whole process tree, including daemons
+- [x] **003.8** Sample the physical footprint of the process tree and keep the peak
+- [x] **003.9** Record swap, compressor and thermal state before and after each sample
+- [x] **003.10** Apply and revert edit patches, restoring timestamps the way an editor would leave them
+- [x] **003.11** Time first and second launch of the produced test binary separately
+- [x] **003.12** Implement closed-loop clients with think time taken from a trace
+- [x] **003.13** Implement open-loop arrivals on a schedule
+- [x] **003.14** Compare each result with a clean build and mark wrong ones
+- [x] **003.15** Write one JSON object per sample, with a schema and a version
+- [x] **003.16** Compute medians, interquartile ranges and bootstrap intervals over blocks
+- [x] **003.17** Render a report with every sample plotted and the table behind it
+- [x] **003.18** Test the statistics on synthetic data with a known answer
+- [x] **003.19** Handle interruption, a failed build and a full disk without losing earlier samples
+- [ ] **003.20** Measure and document the harness's own overhead. *Each run measures it. There is no figure yet from a quiet machine.*
 
 ### WP-004 Tuned stock recipe
 
@@ -146,7 +146,7 @@ Know where the time goes and what already exists, before writing anything big.
 ### WP-008 Traces of real agent sessions
 
 - [ ] **008.1** Look at the sessions that Ohm replays in its benchmark, and reuse their format if it fits
-- [ ] **008.2** Define the trace format: time, client, kind of edit, size, crate index, command, result
+- [x] **008.2** Define the trace format: time, client, kind of edit, size, crate index, command, result
 - [ ] **008.3** Write the recorder as a wrapper, with an obvious on and off switch
 - [ ] **008.4** Write the redaction step and its tests
 - [ ] **008.5** Record people working alone
@@ -214,9 +214,9 @@ Know where the time goes and what already exists, before writing anything big.
 
 ## Phase 1: Share
 
-Several agents on one Mac without fighting: adopt a shared cache, prove it, and fill its gaps.
+Several agents on one Mac without fighting: a shared cache, proof that it is right, and what it still lacks.
 
-### WP-101 Choose and adopt a shared cache
+### WP-101 A shared cache
 
 - [ ] **101.1** Turn the requirements of the sharing layer into a list of yes-or-no checks
 - [ ] **101.2** Check kache against the list
@@ -227,9 +227,18 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 - [ ] **101.7** Check what Cargo's own shared storage does today and what its design plans
 - [ ] **101.8** Note licence, activity, number of maintainers and what happens if the project stops
 - [ ] **101.9** Send each project our findings and correct what we got wrong
-- [ ] **101.10** Write the setup guide for several agents on one Mac
-- [ ] **101.11** Write the exit guide: how to remove it and be sure nothing is left
-- [ ] **101.12** Record the choice, and the conditions that would reverse it
+- [ ] **101.10** Write the setup guide for several agents on one Mac. *The [README](README.md#with-coding-agents) has the short version.*
+- [x] **101.11** Write the exit guide: how to remove it and be sure nothing is left
+- [x] **101.12** Record the choice, and the conditions that would reverse it
+- [x] **101.13** Write the store: private, with every file whole or absent and checked before it is used, and with a limit
+- [x] **101.14** Write what takes the place of rustc: the same results in every worktree, and one compile for all who want the same
+- [x] **101.15** Start the first edit in a new worktree from what rustc remembers in another one
+- [x] **101.21** For a fast answer, compile only the crate that was edited, and link without rustc, also in a worktree where nobody has built anything
+- [x] **101.16** Keep the worktrees under review apart from the others
+- [ ] **101.17** Share programs, macros and build scripts on Linux too. *With Cargo older than 1.100 they are shared on Macs.*
+- [ ] **101.18** Try it on large public projects
+- [x] **101.19** Compile again some of what a confirmation takes from the cache, chosen at random, and compare. *One in a hundred. [What it does not check](docs/architecture/correctness.md#shadow-checks)*
+- [x] **101.20** Test that removing it leaves nothing behind. *[The test](crates/chispa/tests/leaving.rs) runs what the README says, also while something works behind. On a Mac, and with the program in a directory of its own instead of the one of `cargo install`.*
 
 ### WP-102 Benchmark with several agents at once
 
@@ -243,67 +252,68 @@ Several agents on one Mac without fighting: adopt a shared cache, prove it, and 
 - [ ] **102.8** Measure fresh worktrees: time and disk for each extra one
 - [ ] **102.9** Measure the first and the second edit in a new worktree apart from the rest: some caches make the first one slower
 - [ ] **102.10** Measure what happens when one client starts a huge link
-- [ ] **102.11** Measure recovery after killing clients and the daemon
+- [ ] **102.11** Measure recovery after killing clients, and whoever confirms behind
 - [ ] **102.12** Have the maintainers review the setups
 - [ ] **102.13** Publish data, method and conclusions
 
 ### WP-103 Observed inputs on macOS
 
-- [ ] **103.1** Write a fixture of misbehaving macros and build scripts, one per kind of hidden input
+- [x] **103.1** Write a fixture of misbehaving macros and build scripts, one per kind of hidden input. *They are in [`macros.rs`](crates/chispa-cache/tests/cargo/macros.rs), [`scripts.rs`](crates/chispa-cache/tests/cargo/scripts.rs) and [`hidden.rs`](crates/chispa-cache/tests/cargo/scripts/hidden.rs), with the kinds that we do not notice.*
 - [ ] **103.2** Study how Blaze does it: the sandbox, the small library it inserts, and its kinds of read (file, state, listing, absent)
 - [ ] **103.3** Study how Corgi does it with stock rustc: which reads it grants, which projects it breaks, and what they had to declare
-- [ ] **103.4** Prototype interposing the file and environment functions of libc in rustc
-- [ ] **103.5** Record successful reads, failed lookups and directory listings
-- [ ] **103.6** Record environment reads made by macros, which never appear in dep-info
-- [ ] **103.7** Follow child processes, and list which ones cannot be followed
+- [x] **103.4** Prototype interposing the file and environment functions of libc in rustc
+- [x] **103.5** Record successful reads, failed lookups and directory listings
+- [x] **103.6** Record environment reads made by macros, which never appear in dep-info
+- [ ] **103.7** Follow child processes, and list which ones cannot be followed. *What a macro makes after it starts a program is not shared. For build scripts there is [a list](docs/architecture/sharing.md#what-build-scripts-do), made from what the scripts of 60 packages do.*
 - [ ] **103.8** Compare what was observed with what dep-info says, on real projects
 - [ ] **103.9** Publish the list of popular crates that read undeclared inputs
 - [ ] **103.10** Measure the overhead per compile
 - [ ] **103.11** Prototype denying undeclared reads to build scripts with a sandbox profile
-- [ ] **103.12** Decide what to do when something cannot be observed: do not share, or share only in the same worktree
+- [x] **103.12** Decide what to do when something cannot be observed: do not share, or share only in the same worktree
 - [ ] **103.13** Write the proposal and discuss it with the cache projects
 - [ ] **103.14** Offer the finding upstream as an argument for declared macro inputs
 
 ### WP-104 The referee
 
-- [ ] **104.1** Define the interface to a system under test: build, test, clean, version
+- [x] **104.1** Define the interface to a system under test: build, test, clean, version
 - [ ] **104.2** Read the comparison tools inside Blaze, and take over what is not tied to its compiler
-- [ ] **104.3** Implement the edit operators, including the ones that shadow a file or change only an undeclared input
-- [ ] **104.4** Generate sequences at random and from Git history
-- [ ] **104.5** Compare at levels L1, L2 and L3, choosing the strictest that applies
-- [ ] **104.6** Compare diagnostics and exit codes, not only artifacts. Diagnostics as a set: the parallel front end may change their order
-- [ ] **104.7** Shrink failing sequences automatically
-- [ ] **104.8** Inject faults: kill, full disk, flipped bits, simultaneous builds
+- [x] **104.3** Implement the edit operators, including the ones that shadow a file or change only an undeclared input
+- [x] **104.4** Generate sequences at random and from Git history
+- [ ] **104.5** Compare at levels L1, L2 and L3, choosing the strictest that applies. *By behaviour, and by bytes where they mean something. Not symbol by symbol.*
+- [x] **104.6** Compare diagnostics and exit codes, not only artifacts. Diagnostics as a set: the parallel front end may change their order
+- [x] **104.7** Shrink failing sequences automatically
+- [x] **104.8** Inject faults: kill, full disk, flipped bits, simultaneous builds
 - [ ] **104.9** Reproduce known bugs from the evidence page to validate the referee
-- [ ] **104.10** Run it against stock incremental rustc as a control
-- [ ] **104.11** Run it against the recommended cache
-- [ ] **104.12** Automate nightly runs in CI
-- [ ] **104.13** Write how to add a new system to the referee
+- [x] **104.10** Run it against stock incremental rustc as a control
+- [x] **104.11** Run it against our shared cache. *It finds [four differences, all of them in the bytes and all known](crates/chispa-referee/README.md#what).*
+- [ ] **104.12** Automate nightly runs in CI. *[It is written](.github/workflows/referee.yml), and it has not run yet.*
+- [x] **104.13** Write how to add a new system to the referee
+- [ ] **104.14** Put the wrong results that a reviewer found by hand back into our cache, one at a time, and measure how long the referee takes to find each. *It finds nine of the ten with one step each, and [the table](crates/chispa-referee/README.md#what-it-finds-and-how-fast) says why it cannot find the other one. How long a hunt takes to get there by chance is not measured for all of them yet.*
 
 ### WP-105 One pool of threads for the whole Mac
 
 - [ ] **105.1** Count runnable threads with several agents today, as evidence that the problem exists
 - [ ] **105.2** Study the existing shared jobservers and why each one is limited. Corgi and Mitts have one for their own processes
 - [ ] **105.3** Try `mbx reserve` around test programs, simulators and other languages, and note what it does not cover
-- [ ] **105.4** Find out which programs a build starts without going through Cargo, and bring them in
-- [ ] **105.5** Test that Cargo and rustc behave with an inherited named-pipe jobserver on macOS
-- [ ] **105.6** Give each client its own channel, so that its tokens can be written off when it dies
-- [ ] **105.7** Reserve a minimum per client so that nobody starves
-- [ ] **105.8** Favour the client a person is waiting for
+- [ ] **105.4** Find out which programs a build starts without going through Cargo, and bring them in. *Test programs and documentation tests ask for no permit, [on purpose](docs/architecture/sharing.md#why-tests-do-not-ask). Nobody has looked yet at what build scripts run.*
+- [x] **105.5** Test that Cargo and rustc behave with an inherited named-pipe jobserver on macOS. *It [is not safe](docs/architecture/sharing.md#threads).*
+- [x] **105.6** Give each client its own channel, so that its tokens can be written off when it dies
+- [x] **105.7** Reserve a minimum per client so that nobody starves
+- [x] **105.8** Favour the client a person is waiting for
 - [ ] **105.9** Check interaction with the parallel front end of rustc
 - [ ] **105.10** Check native build scripts that call `make` or `cmake`
 - [ ] **105.11** Measure one, four and eight clients with and without it
-- [ ] **105.12** Propose it to the recommended cache instead of shipping a separate daemon
+- [x] **105.12** Propose it to the recommended cache instead of shipping a separate daemon. *Dropped: it is part of our own cache, and there is no daemon ([D21 and D22](docs/decisions.md)).*
 
 ### WP-106 First launch without the queue
 
 - [ ] **106.1** Repeat the published measurement on another Mac, with its own script
 - [ ] **106.2** Measure first launches in parallel, with and without the exemption
-- [ ] **106.3** Find how a process can tell whether it is exempt
+- [x] **106.3** Find how a process can tell whether it is exempt
 - [ ] **106.4** Find which parent processes pass the exemption on: terminals, `tmux`, editors, agents, launchd
 - [ ] **106.5** Find out why an agent started by a background service was not exempt in the published report
 - [ ] **106.6** Measure whether copying or cloning a scanned binary triggers a new scan
-- [ ] **106.7** Write `chispa doctor` with this check first
+- [x] **106.7** Write `chispa doctor` with this check first
 - [ ] **106.8** Write the guidance, including the risks
 - [ ] **106.9** Offer the finding to Cargo and to the agents' projects
 
@@ -323,81 +333,81 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 ### WP-201 RFC: what a verdict is
 
-- [ ] **201.1** Write the state machine with every transition and its cause
-- [ ] **201.2** Define which builds count as stock rustc, including the shared cache and tuned settings
-- [ ] **201.3** Define equality of two results: tests by name, errors by code and place, exit status
-- [ ] **201.4** Define how unstable tests are recognised and what they do to a verdict
-- [ ] **201.5** Write the JSON messages, with versions and room to grow
-- [ ] **201.6** Write twenty example situations with their right classification
-- [ ] **201.7** Decide what a missing or late confirmation means for a commit
+- [x] **201.1** Write the state machine with every transition and its cause
+- [x] **201.2** Define which builds count as stock rustc, including the shared cache and tuned settings
+- [x] **201.3** Define equality of two results: tests by name, errors by code and place, exit status
+- [x] **201.4** Define how unstable tests are recognised and what they do to a verdict
+- [x] **201.5** Write the JSON messages, with versions and room to grow
+- [x] **201.6** Write twenty example situations with their right classification
+- [x] **201.7** Decide what a missing or late confirmation means for a commit
 - [ ] **201.8** Hold the comment period and record the decision
 
 ### WP-202 Engine interface, with stock Cargo as the first engine
 
 - [ ] **202.1** Compare what stock Cargo, rustc with Cranelift, rustd and Blaze accept and print
-- [ ] **202.2** Write the RFC of the interface: describe, answer, cannot tell, stop
-- [ ] **202.3** Implement the types and the line-by-line JSON transport
-- [ ] **202.4** Implement the stock adapter for check, test and build
-- [ ] **202.5** Read test results without depending on unstable output formats, or say which ones and why
-- [ ] **202.6** Stop an engine and everything it started, without leaving orphans
-- [ ] **202.7** Pass limits: threads, memory, time
-- [ ] **202.8** Write the test kit: rules, fixtures and a fake engine that misbehaves on request
-- [ ] **202.9** Write the guide *Adding an engine*
+- [x] **202.2** Write the RFC of the interface: describe, answer, cannot tell, stop. *A draft, which nobody has discussed yet.*
+- [x] **202.3** Implement the types and the line-by-line JSON transport
+- [x] **202.4** Implement the stock adapter for check, test and build
+- [x] **202.5** Read test results without depending on unstable output formats, or say which ones and why
+- [x] **202.6** Stop an engine and everything it started, without leaving orphans
+- [x] **202.7** Pass limits: threads, memory, time. *Only threads. [Nobody could use the others](docs/rfcs/0000-engine-interface.md#what-we-considered-instead).*
+- [x] **202.8** Write the test kit: rules, fixtures and a fake engine that misbehaves on request
+- [x] **202.9** Write the guide *Adding an engine*
 
 ### WP-203 Snapshots and shadow copies
 
-- [ ] **203.1** Define what is in a snapshot: tracked, modified, untracked, ignored, submodules, symbolic links
-- [ ] **203.2** Include the linker, the SDK and the variables that change the result, such as `MACOSX_DEPLOYMENT_TARGET`
-- [ ] **203.3** Name a snapshot from Git's own index where possible, hashing only what changed
-- [ ] **203.4** Watch for file events, and look at everything again when the system says it lost some
-- [ ] **203.5** Detect changes during a run by comparing file states before and after
-- [ ] **203.6** Create the shadow copy with copy-on-write clones, file by file
-- [ ] **203.7** Update it to a snapshot changing only what differs, including deletions and permissions
-- [ ] **203.8** Check that Cargo in the shadow copy rebuilds what it should and nothing else
-- [ ] **203.9** Handle paths: `CARGO_MANIFEST_DIR`, relative path dependencies outside the worktree, absolute paths in tests
-- [ ] **203.10** Handle renames, branch switches and interrupted Git operations
-- [ ] **203.11** Test on a volume without copy-on-write
-- [ ] **203.12** Limit the disk used by shadow copies and clean up after deleted worktrees
+- [x] **203.1** Define what is in a snapshot: tracked, modified, untracked, ignored, submodules, symbolic links
+- [x] **203.2** Include the linker, the SDK and the variables that change the result, such as `MACOSX_DEPLOYMENT_TARGET`
+- [x] **203.3** Name a snapshot from Git's own index where possible, hashing only what changed
+- [x] **203.4** Watch for file events, and look at everything again when the system says it lost some. *Dropped: every command looks at all the files, so nobody has to watch ([D22](docs/decisions.md)).*
+- [x] **203.5** Detect changes during a run by comparing file states before and after
+- [x] **203.6** Create the shadow copy with copy-on-write clones, file by file
+- [x] **203.7** Update it to a snapshot changing only what differs, including deletions and permissions
+- [x] **203.8** Check that Cargo in the shadow copy rebuilds what it should and nothing else
+- [x] **203.9** Handle paths: `CARGO_MANIFEST_DIR`, relative path dependencies outside the worktree, absolute paths in tests
+- [x] **203.10** Handle renames, branch switches and interrupted Git operations
+- [x] **203.11** Test on a volume without copy-on-write. *With disk images, which are only made when somebody asks: `cargo test -p chispa-snapshot volumes -- --ignored`, and the same for `chispa-store`.*
+- [x] **203.12** Limit the disk used by shadow copies and clean up after deleted worktrees. *Together with what `quick` builds: [50 GB](docs/rfcs/0000-command-line.md#how-much-room-it-takes), and what was used longest ago goes first.*
 
-### WP-204 The `chispa` command and its daemon
+### WP-204 The `chispa` command
 
-- [ ] **204.1** Design the command line in an RFC, with output for people and for programs
-- [ ] **204.2** Start the daemon on demand, one per user, and end it when idle
-- [ ] **204.3** Restrict the socket to its owner and check who is calling
-- [ ] **204.4** Agree on versions between client and daemon; replace an old daemon cleanly
-- [ ] **204.5** Record verdicts so that each one is complete or absent
-- [ ] **204.6** Show the state of each verdict in a way that cannot be overlooked
-- [ ] **204.7** Fall back to plain Cargo when anything of ours fails, and say so once
-- [ ] **204.8** Add `chispa explain`: why this engine, why this wait, what was compared
-- [ ] **204.9** Add `chispa doctor`: tools found, versions, exemptions, disk, a linker or SDK that is not Apple's, a version of Rust known to compile wrongly, common problems
-- [ ] **204.10** Pass through arguments for test filters, features, packages and targets
+- [x] **204.1** Design the command line in an RFC, with output for people and for programs. *A draft, which nobody has discussed yet.*
+- [x] **204.2** Start the daemon on demand, one per user, and end it when idle. *Dropped: there is no daemon ([D22](docs/decisions.md)).*
+- [x] **204.3** Restrict the socket to its owner and check who is calling. *Dropped: there is no socket ([D22](docs/decisions.md)).*
+- [x] **204.4** Agree on versions between client and daemon; replace an old daemon cleanly. *Dropped: there is no daemon to agree with ([D22](docs/decisions.md)).*
+- [x] **204.5** Record verdicts so that each one is complete or absent
+- [x] **204.6** Show the state of each verdict in a way that cannot be overlooked
+- [x] **204.7** Fall back to plain Cargo when anything of ours fails, and say so once
+- [x] **204.8** Add `chispa explain`: why this engine, why this wait, what was compared
+- [x] **204.9** Add `chispa doctor`: tools found, versions, exemptions, disk, a linker or SDK that is not Apple's, a version of Rust known to compile wrongly, common problems
+- [x] **204.10** Pass through arguments for test filters, features, packages and targets
 - [ ] **204.11** Measure what the command adds to a build that has nothing to do
-- [ ] **204.12** Write install and uninstall instructions, and test both
+- [x] **204.12** Write install and uninstall instructions, and test both
 
 ### WP-205 Confirm at the right moment
 
-- [ ] **205.1** Implement the triggers: request, pause, checkpoint, age, risk, history
-- [ ] **205.2** Keep only the newest snapshot of each worktree in the queue
-- [ ] **205.3** Cancel a confirmation that was overtaken, unless it is nearly done
-- [ ] **205.4** Give priority to answers somebody is waiting for
-- [ ] **205.5** Limit simultaneous confirmations by memory and by observed pressure
-- [ ] **205.6** Let a fast answer interrupt or slow down a running confirmation
-- [ ] **205.7** Simulate policies on recorded traces before trying them on people
-- [ ] **205.8** Pick defaults from the simulation, and explain them in the documentation
-- [ ] **205.9** Report the cost: CPU spent confirming, and what it found
+- [x] **205.1** Implement the triggers: request, pause, checkpoint, age, risk, history. *The checkpoint is `chispa wait --timeout 0`.*
+- [x] **205.2** Keep only the newest snapshot of each worktree in the queue
+- [x] **205.3** Cancel a confirmation that was overtaken, unless it is nearly done
+- [x] **205.4** Give priority to answers somebody is waiting for
+- [x] **205.5** Limit simultaneous confirmations by memory and by observed pressure. *[The rules](docs/architecture/verdicts.md#sharing-one-machine) are simple and their numbers are guesses.*
+- [x] **205.6** Let a fast answer interrupt or slow down a running confirmation
+- [ ] **205.7** Simulate policies on recorded traces before trying them on people. *The simulation exists. Its traces are invented.*
+- [ ] **205.8** Pick defaults from the simulation, and explain them in the documentation. *Picked with those traces, so they are a guess.*
+- [x] **205.9** Report the cost: CPU spent confirming, and what it found. *`chispa engines` adds it up for the last 30 days, and `chispa explain` says it for each answer.*
 - [ ] **205.10** Test sleep, wake, battery and low power mode
 
 ### WP-206 Contradictions
 
-- [ ] **206.1** Match tests by name between two runs, including generated names
-- [ ] **206.2** Match compiler errors by code and place, accepting different words
-- [ ] **206.3** Detect unstable tests by repeating, and remember them
-- [ ] **206.4** Classify: too permissive, too strict, different behaviour, not comparable
-- [ ] **206.5** Implement the ledger, with counts and an upper limit for the error rate
-- [ ] **206.6** Lower or raise the frequency of confirmation from the ledger
-- [ ] **206.7** Stop using an engine for a crate after a contradiction, until it is resolved or updated
-- [ ] **206.8** Reduce a failing case automatically where possible
-- [ ] **206.9** Write the report with a preview and a list of everything it contains
+- [x] **206.1** Match tests by name between two runs, including generated names
+- [x] **206.2** Match compiler errors by code and place, accepting different words
+- [x] **206.3** Detect unstable tests by repeating, and remember them
+- [x] **206.4** Classify: too permissive, too strict, different behaviour, not comparable
+- [x] **206.5** Implement the ledger, with counts and an upper limit for the error rate
+- [x] **206.6** Lower or raise the frequency of confirmation from the ledger
+- [x] **206.7** Stop using an engine for a crate after a contradiction, until it is resolved or updated. *We do it for the whole repository.*
+- [x] **206.8** Reduce a failing case automatically where possible. *The command, not the source.*
+- [x] **206.9** Write the report with a preview and a list of everything it contains
 - [ ] **206.10** Agree with each engine's authors on how they want to receive them
 - [ ] **206.11** Publish an anonymous summary of trust, for those who opt in
 
@@ -406,12 +416,12 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 - [ ] **207.1** Write down which versions of Rust each engine supports, and what to do when the project pins another
 - [ ] **207.2** Ask each engine which version it really used, and record that one: Forge may ignore `rust-toolchain.toml`
 - [ ] **207.3** Check on Apple silicon that a build with nothing changed rebuilds nothing, also with crates that contain assembly
-- [ ] **207.4** Start with Ohm: select it, run it, and map its messages
+- [ ] **207.4** Start with Ohm: select it, run it, and map its messages. *There is an adapter. Nobody has run it with the real one.*
 - [ ] **207.5** Compare it with its own optimisations turned off, to know which part was wrong when something is
-- [ ] **207.6** Do the same with Forge
-- [ ] **207.7** Do the same with Cranelift: recognise tests that need unwinding, unsupported intrinsics and assembly, and leave them to rustc
-- [ ] **207.8** Give each engine its own target directory
-- [ ] **207.9** Start confirming these engines as often as any other, and let the ledger lower it
+- [ ] **207.6** Do the same with Forge. *There is an adapter, only for `check`. Nobody has run it with the real one.*
+- [ ] **207.7** Do the same with Cranelift: recognise tests that need unwinding, unsupported intrinsics and assembly, and leave them to rustc. *There is an adapter. Nobody has run it with the real one.*
+- [x] **207.8** Give each engine its own target directory. *[Where they are](docs/rfcs/0000-command-line.md#where-it-keeps-things). Only stock builds where `cargo` does.*
+- [ ] **207.9** Start confirming these engines as often as any other, and let the ledger lower it. *The rules are the same for all of them. Nobody has run these.*
 - [ ] **207.10** Pass the test kit with the three
 - [ ] **207.11** Measure against tuned stock
 - [ ] **207.12** Show the results to their authors before publishing them
@@ -444,30 +454,30 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 ### WP-210 Made for agents
 
-- [ ] **210.1** Freeze the JSON output with a version and a compatibility promise
-- [ ] **210.2** Implement `chispa wait --confirmed` with a time limit
-- [ ] **210.3** Implement `chispa guard` as a commit hook, with an explicit way to override it that leaves a trace
+- [ ] **210.1** Freeze the JSON output with a version and a compatibility promise. *The messages have a version, and no promise.*
+- [x] **210.2** Implement `chispa wait --confirmed` with a time limit. *It is `chispa wait --timeout SECONDS`, and it always confirms.*
+- [x] **210.3** Implement `chispa guard` as a commit hook, with an explicit way to override it that leaves a trace. *The way is `git commit --no-verify`, and `chispa explain` lists those commits.*
 - [ ] **210.4** Offer the same operations through the Model Context Protocol
-- [ ] **210.5** Deliver late contradictions with the next answer
-- [ ] **210.6** Write the instructions for agents, and test them with at least three
+- [x] **210.5** Deliver late contradictions with the next answer
+- [ ] **210.6** Write the instructions for agents, and test them with at least three. *Written, in the [README](README.md#with-coding-agents). Not tested.*
 - [ ] **210.7** Measure how agents behave: builds per step, waiting, ignored warnings
 - [ ] **210.8** Shorten the output: agents pay for every word they read
-- [ ] **210.9** Recognise worktrees made by agents, and clean up after them
+- [ ] **210.9** Recognise worktrees made by agents, and clean up after them. *What is ours about a worktree goes with it, or when there is no room. The worktree itself stays, because [nothing says that nobody wants it](docs/rfcs/0000-command-line.md#how-much-room-it-takes).*
 
 ### WP-211 Run only the tests that matter
 
-- [ ] **211.1** Start with the simple rule: tests of crates that depend on the edited one
+- [x] **211.1** Start with the simple rule: tests of crates that depend on the edited one
 - [ ] **211.2** Study how Corgi remembers the tests that passed, and what it counts as unchanged
-- [ ] **211.3** Remember which tests passed with exactly the same program, arguments and files, and do not run those again
+- [x] **211.3** Remember which tests passed with exactly the same program, arguments and files, and do not run those again
 - [ ] **211.4** List the slowest tests of each workload: a few often take most of the time, and making them faster helps every run
 - [ ] **211.5** Study the rule Blaze uses: a test may be skipped if all the code it can reach is unchanged and it touches nothing outside
 - [ ] **211.6** Record which functions each test runs, with coverage counters
-- [ ] **211.7** Record which files and variables each test reads
+- [x] **211.7** Record which files and variables each test program reads (on Macs with Apple processors)
 - [ ] **211.8** Select by function, and compare with the simple rule
-- [ ] **211.9** Always select tests that failed last time
+- [x] **211.9** Always select tests that failed last time
 - [ ] **211.10** Replay history and count the tests that would have been missed
 - [ ] **211.11** Use the engine's own selection when it has one, and check it
-- [ ] **211.12** Explain every skipped test in `chispa explain`
+- [x] **211.12** Explain every skipped test in `chispa explain`
 
 ### WP-212 Phase 2 trial and decision
 
@@ -599,13 +609,13 @@ Link less, link faster, then patch the program instead of building it again.
 ### WP-401 Link less
 
 - [ ] **401.1** Write down how Bevy does it, and what breaks
-- [ ] **401.2** Generate the wrapper crate automatically from the dependency list
-- [ ] **401.3** Handle duplicated statics, thread-locals and allocators
-- [ ] **401.4** Handle crates that cannot be dynamic libraries
-- [ ] **401.5** Set library paths so that tests and programs find it
+- [x] **401.2** Generate the wrapper crate automatically from the dependency list. *There is no such crate: [`chispa-link`](crates/chispa-link/src/lib.rs) puts together the object files that rustc has made.*
+- [x] **401.3** Handle duplicated statics, thread-locals and allocators
+- [x] **401.4** Handle crates that cannot be dynamic libraries. *They do not have to be.*
+- [x] **401.5** Set library paths so that tests and programs find it
 - [ ] **401.6** Measure link time, launch time and size
 - [ ] **401.7** Measure how often the library must be rebuilt in real histories
-- [ ] **401.8** Check the interaction with the shared cache
+- [x] **401.8** Check the interaction with the shared cache. *It is part of it.*
 - [ ] **401.9** Document it as part of the tuned recipe
 
 ### WP-402 Linkers that work on a Mac
@@ -623,17 +633,17 @@ Link less, link faster, then patch the program instead of building it again.
 
 ### WP-403 Image checker
 
-- [ ] **403.1** Read headers, segments, symbols, relocations and fixups with an existing library where possible
-- [ ] **403.2** Collect the rules from the loader's source and from the writers of Blaze, Wild and mold
-- [ ] **403.3** Check order, alignment and permissions of segments
-- [ ] **403.4** Check branch ranges and extension thunks
-- [ ] **403.5** Check unwind tables: sorted, complete, pointing at functions
-- [ ] **403.6** Check the exports, the symbol table groups and the string table
-- [ ] **403.7** Check the signature page by page
-- [ ] **403.8** Check the debug map against object files
-- [ ] **403.9** Compare two images function by function, ignoring addresses
-- [ ] **403.10** Write broken files for each rule
-- [ ] **403.11** Fuzz the reader: it must never crash on a bad file
+- [x] **403.1** Read headers, segments, symbols, relocations and fixups with an existing library where possible
+- [ ] **403.2** Collect the rules from the loader's source and from the writers of Blaze, Wild and mold. *From the sources of Apple and LLVM. Those of Blaze, Wild and mold have not been read.*
+- [x] **403.3** Check order, alignment and permissions of segments
+- [x] **403.4** Check branch ranges and extension thunks
+- [x] **403.5** Check unwind tables: sorted, complete, pointing at functions
+- [x] **403.6** Check the exports, the symbol table groups and the string table
+- [x] **403.7** Check the signature page by page
+- [x] **403.8** Check the debug map against object files
+- [x] **403.9** Compare two images function by function, ignoring addresses
+- [x] **403.10** Write broken files for each rule
+- [x] **403.11** Fuzz the reader: it must never crash on a bad file
 - [ ] **403.12** Offer it to the linker projects
 
 ### WP-404 Patch instead of link
@@ -803,29 +813,29 @@ Work that never belongs to one phase.
 ### WP-901 Threat model and security tests
 
 - [ ] **901.1** Review the threat model with somebody outside the project
-- [ ] **901.2** Test that another user of the Mac cannot talk to the daemon or read what it stores
-- [ ] **901.3** Test whether a worktree under review can publish to the shared cache, and say so clearly if it can
-- [ ] **901.4** Test that a damaged artifact is detected before use in the recommended cache
-- [ ] **901.5** Test that a stored verdict cannot be forged or moved to another snapshot unnoticed
-- [ ] **901.6** Test that secrets in the environment never reach a stored verdict, a log or a report
-- [ ] **901.7** Fuzz everything that reads data from outside: the protocol, stored verdicts, answers of engines
-- [ ] **901.8** Try to escape the build-script sandbox: files, network, child processes, the daemon's own socket
-- [ ] **901.9** Test symbolic links, hard links and path tricks inside a worktree
+- [x] **901.2** Test that another user of the Mac cannot read what Chispa stores
+- [x] **901.3** Test whether a worktree under review can publish to the shared cache, and say so clearly if it can. *A build does not since there is `chispa review`. Code that looks for the cache can, and [the documents say so](docs/architecture/untrusted-code.md#worktrees-under-review).*
+- [x] **901.4** Test that a damaged artifact is detected before use in the shared cache
+- [x] **901.5** Test that a stored verdict cannot be forged or moved to another snapshot unnoticed
+- [x] **901.6** Test that secrets in the environment never reach a stored verdict, a log or a report
+- [x] **901.7** Fuzz everything that reads data from outside: stored verdicts, answers of engines, what is in the store and next to the programs, and what Cargo, rustc and Git say. *Each reader has a test with [damaged files](crates/chispa-vandal/src/lib.rs)*
+- [ ] **901.8** Try to escape the build-script sandbox: files, network, child processes, the shared store
+- [x] **901.9** Test symbolic links, hard links and path tricks inside a worktree. *[What happens with each one](docs/architecture/untrusted-code.md#links-and-odd-names-in-a-worktree)*
 - [ ] **901.10** Write the procedure for a security release
 - [ ] **901.11** Turn on private reporting, secret scanning and dependency alerts in the repository
 - [ ] **901.12** Repeat the review before every release that changes a boundary
 
 ### WP-902 Compatibility and upstream drift
 
-- [ ] **902.1** Define what *supported* means for rustc, Cargo, macOS, Xcode and chips
+- [x] **902.1** Define what *supported* means for rustc, Cargo, macOS, Xcode and chips. *[The definition and the table](docs/supported.md). A test compares its numbers with the code.*
 - [ ] **902.2** Run the smoke suite on the current stable, beta and nightly every week
 - [ ] **902.3** Run it when a new Xcode or macOS version appears
-- [ ] **902.4** Detect unknown compiler versions at run time and bypass
+- [x] **902.4** Detect unknown compiler versions at run time and bypass. *Then each part [does without what it knows by heart](docs/rfcs/0000-command-line.md#with-a-rust-that-we-do-not-know), and `chispa doctor` says it.*
 - [ ] **902.5** Pin the version of each engine and cache, and test a new one before recommending it
 - [ ] **902.6** Track changes to Cargo's build directory layout, which is not a stable interface
 - [ ] **902.7** Publish the table, with the date of each check
 - [ ] **902.8** Test the most used Cargo tools: nextest, clippy, Miri, rust-analyzer, cross-compiling to iOS
-- [ ] **902.9** Write the deprecation policy for old toolchains
+- [x] **902.9** Write the deprecation policy for old toolchains. *[It is here](docs/supported.md#when-we-leave-an-old-version). Nobody has used it yet.*
 
 ### WP-903 Continuous tracking of speed and correctness
 
@@ -860,11 +870,12 @@ Work that never belongs to one phase.
 - [ ] **905.2** Automate builds for Apple silicon in CI
 - [ ] **905.3** Sign and notarise the binaries
 - [ ] **905.4** Publish hashes and build provenance
-- [ ] **905.5** Test upgrade and downgrade while the daemon is running
-- [ ] **905.6** Keep a changelog written for users
-- [ ] **905.7** Write the rollback procedure and rehearse it once
+- [x] **905.5** Test upgrade and downgrade while somebody confirms behind. *[The tests](crates/chispa/tests/versions.rs) play the other version, because there is only one yet. When there are two, they should run both.*
+- [x] **905.6** Keep a changelog written for users. *[This one](CHANGELOG.md). Nothing has been released yet.*
+- [x] **905.7** Write the rollback procedure and rehearse it once. *[The steps](README.md#going-back-to-an-older-version), and a test that follows them. With the first two versions, somebody should do it by hand.*
 - [ ] **905.8** Decide where it is distributed: GitHub, Homebrew, crates.io
 - [ ] **905.9** Define a release checklist with the correctness gates
+- [x] **905.10** Let a signed program put its next version in its own place. *[How, and whom it believes](docs/rfcs/0000-updates.md). Somebody should try it with the first two releases.*
 
 ### WP-906 Evidence upkeep
 

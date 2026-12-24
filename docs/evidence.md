@@ -19,7 +19,7 @@ Estimates and models live in [their own page](estimates.md). If something here i
 | A cloned target directory whose timestamps are kept can produce a program with the other worktree's path | [Experiment 0001](../experiments/0001-worktree-artifacts/README.md#cloning-a-warm-target-directory-into-the-new-worktree) |
 | One look at a Mac with several agents working: 9 `cargo` and 27 `rustc` alive, load average 123 on 16 cores, 10 GB compressed, 6.0 of 7.0 GB of swap in use | A single observation on an M3 Max with 48 GB, 23 December 2026, 18:32. It shows that it happens, not how often. |
 
-We have **no timings of our own yet**. Phase 0 starts them.
+We have **no measured timings of our own yet**. Phase 0 starts them. The few that these documents give are [indications](../CONTRIBUTING.md#rules-for-claims-and-numbers), and none is on this page.
 
 ## Rust and Cargo
 
@@ -74,7 +74,7 @@ We have **no timings of our own yet**. Phase 0 starts them.
 | **Ohm**, a fork of the Rust toolchain by Astral, replays recorded work sessions 2.30 times faster than stock Rust | claimed | [Its README](https://github.com/astral-experiments/ohm). Measured [on Linux x86-64](https://github.com/astral-experiments/ohm/blob/main/scripts/benchmark_results/sessions.json). |
 | With that optimisation off and on, Ohm takes 4.93 and 2.16 s to check a dependent after a private change. With and without the state of another worktree, its first build on a Mac takes 3.59 and 23.95 s. This compares Ohm with itself, not with Rust. | claimed | [Its optimisations](https://github.com/astral-experiments/ohm/blob/main/docs/optimizations.md) |
 | Ohm "may be unsound". It asks to "use the normal Rust toolchain as the authoritative source of truth". | code | [README](https://github.com/astral-experiments/ohm), [architecture](https://github.com/astral-experiments/ohm/blob/main/docs/architecture.md) |
-| Ohm has given wrong answers with rustc's own front end: a program that prints 2 instead of 1, and a type error that disappears. Its authors wrote both reports. | published | [ohm-rust#475](https://github.com/astral-experiments/ohm-rust/issues/475), [ohm-cargo#673](https://github.com/astral-experiments/ohm-cargo/issues/673) |
+| Ohm has given wrong answers with rustc's own front end: a program that prints 2 instead of 1, and a type error that disappears. Its authors wrote both reports, and both are open. The source of release 1.100.0-18 has a patch for each, and nobody has run it to check. | published | [ohm-rust#475](https://github.com/astral-experiments/ohm-rust/issues/475), [ohm-cargo#673](https://github.com/astral-experiments/ohm-cargo/issues/673) |
 | Ohm always rebuilds the crates whose assembly it does not recognise. In October it learned `libm`, `zeroize` and `num-bigint` on Intel, and `zmij` and `zlib-rs` on ARM. | code | [ohm#216](https://github.com/astral-experiments/ohm/pull/216), [ohm-rust#755](https://github.com/astral-experiments/ohm-rust/pull/755) |
 | **Forge**, a back end for rustc with a shared cache, passes 99.53% of the rustc tests that LLVM passes, on an M4 Pro | claimed | [Its test report](https://github.com/0xtlt/forge/blob/main/docs/rustc-tests.md) |
 | The released Forge (0.2.3) can generate wrong code on Apple silicon, also from safe Rust in debug builds. Fixed on 20 and 22 December, not released. | published | [forge#1687](https://github.com/0xtlt/forge/pull/1687), [forge#1746](https://github.com/0xtlt/forge/pull/1746) |
@@ -158,7 +158,7 @@ Chispa began as a private document that planned a new compiler back end and a lo
 | Cranelift is 10 to 15% faster | Those are *instructions executed*. In the comparison it links, the waiting time improves by about 10.5% where instructions drop by almost 30%. |
 | A new linker and back end made ripgrep 25% faster | True, but [most of it](https://technop.org/blog/tpde/) came from better parallelism in rustc. TPDE adds about 9%. |
 | gccrs compiled a library in three minutes | Its public figures contradict each other, so we do not use them |
-| A coordinator for several worktrees had to be written | [It exists](architecture/sharing.md) |
+| A coordinator for several worktrees had to be written | [It existed](architecture/sharing.md#the-other-tools). We wrote ours later, [for other reasons](decisions.md). |
 | Incremental signing would save time | Signing the whole program takes milliseconds |
 | Research compilers on the GPU and the Neural Engine show the way | They compile a toy language, or neural networks |
 

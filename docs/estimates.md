@@ -140,8 +140,8 @@ Person-months, by comparison with similar projects, assuming that coding agents 
 |---|---|---|
 | Benchmark harness | 1 / **2** / 4 | Yes |
 | Referee and other checks | 2 / **6** / 12, and then upkeep | Yes |
-| Improve an existing cache | 2 / **5** / 10 | Yes |
-| Write our own cache and coordinator | 8 / **14** / 24 | No: it exists |
+| Improve an existing cache | 2 / **5** / 10 | Only what we learn with ours, offered there |
+| Write our own cache and coordinator | 8 / **14** / 24 | Yes, [since 23 December 2026](decisions.md). Before, no: it existed. |
 | TPDE on macOS | 3 / **6** / 12 | Its first steps, upstream |
 | Cranelift: panics, debugging, vector instructions | 4 / **8** / 16 | Its first steps, upstream |
 | Incremental linking on macOS, inside Wild | 6 / **12** / 24 | Prototype, upstream |
@@ -153,6 +153,8 @@ Person-months, by comparison with similar projects, assuming that coding agents 
 Some of the comparisons behind it: Apple support in LLD took [about 18 months](https://discourse.llvm.org/t/contributing-lld-for-mach-o/54629) with two main authors. Wild needed seven months to [link itself on a Mac](https://github.com/wild-linker/wild/releases/tag/0.11.0), with three. The upstream goal for Cranelift asks for [$65,000 for four person-months](https://goals.rust-lang.org/2026/improve-cg_clif-performance.html). gccrs planned three weeks for name resolution and [needed nearly three years](https://lwn.net/Articles/1095553/).
 
 The verdict layer (Phase 2) has nothing similar to compare with. We guess 4 / **9** / 18.
+
+Coding agents wrote a first version of the harness, the referee, the cache and the verdict layer in two days, on 23 and 24 December 2026. That does not replace these figures. They are for something that has been tried on real projects and measured, and none of the four has.
 
 ## The ones most likely to be wrong
 

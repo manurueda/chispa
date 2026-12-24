@@ -18,7 +18,11 @@ The work is Phase 4. The order matters: **link less, make fewer new files, link 
 
 The cheapest link has little to do. If the dependencies live in one dynamic library that rarely changes, each edit links only your code.
 
-Bevy tells its users to do exactly that, and calls it [the most impactful compilation time decrease](https://bevy.org/learn/quick-start/getting-started/setup/#dynamic-linking). It needs no new tools, and it also makes the [first launch](#the-first-launch) shorter. What is missing is a way to do it for any project without editing its manifests, and an account of what breaks: duplicated statics, crates that cannot be dynamic libraries, different inlining. That is [WP-401](../../DELEGATION.md#wp-401-link-less), and it comes first because it may make the rest unnecessary.
+Bevy tells its users to do exactly that, and calls it [the most impactful compilation time decrease](https://bevy.org/learn/quick-start/getting-started/setup/#dynamic-linking). It needs no new tools, and it also makes the [first launch](#the-first-launch) shorter. What was missing is a way to do it for any project without editing its manifests, and an account of what breaks: duplicated statics, crates that cannot be dynamic libraries, different inlining. That is [WP-401](../../DELEGATION.md#wp-401-link-less), and it comes first because it may make the rest unnecessary.
+
+[`chispa-link`](../../crates/chispa-link/src/lib.rs) does it below rustc, with the object files that it has already made. So nothing is compiled in another way, and no crate has to be able to be a dynamic library. The part that nobody edits is linked once, and [`quick`](verdicts.md#which-one-first) uses it for all the programs of all the worktrees that have the same dependencies. If one of its rules is not met, the program is linked in one piece. rustc does not even run for a program whose own code is the same: [how that works](../rfcs/0000-shared-cache.md#linking-without-the-compiler).
+
+It is only for provisional answers. What stock Rust confirms is linked as always.
 
 ## Linkers
 
@@ -48,7 +52,7 @@ A Mach-O file is a set of tables that describe each other. Whoever writes or pat
 | Identifier | Changes when the content changes | Crash reports and debuggers mix up versions |
 | Signature | Every page matches its hash | The system kills the program |
 
-`chispa-image` ([WP-403](../../DELEGATION.md#wp-403-image-checker)) checks these rules on any file, whoever wrote it. We build it before patching anything, and it is useful to every linker project as it is.
+[`chispa-image`](../../crates/chispa-image/src/lib.rs) ([WP-403](../../DELEGATION.md#wp-403-image-checker)) checks these rules on any file for arm64, whoever wrote it, and compares two of them function by function. It comes before patching anything, and it is useful to every linker project as it is. What it does not understand it reports as *not checked*, never as right. [What it covers and what it does not](../rfcs/0000-image-checker.md) is a draft.
 
 The format of adjusted pointers depends on the oldest macOS version that the program supports. Rust's default, 11.0, produces the older format. From 12.0 on, the newer one, which is harder to patch: the existing tools that patch Mach-O files [fall back to a full link](https://github.com/DioxusLabs/rustd/blob/main/docs/platforms.md) in that case.
 
@@ -98,11 +102,11 @@ The first time macOS sees a program, it checks it for malware. The most careful 
 
 Older reports point the same way: [0.48 to 3.88 s with the check and 0.06 to 0.14 without](https://nnethercote.github.io/2025/09/04/faster-rust-builds-on-mac.html) for build scripts on an Intel laptop, and [about 180 ms against 9](https://github.com/rust-lang/cargo/pull/15908) for an empty program on an M2. The second one adds a detail that matters to us: the scanner works **one program at a time**. With several agents, they all wait in the same queue, and nothing on screen says so.
 
-There is an official way out, meant for developers: allow the terminal in *Privacy & Security → Developer Tools*. Programs started from it are not scanned. It is a security decision and belongs to you. `chispa doctor` will tell you which situation you are in; it will never change it.
+There is an official way out, meant for developers: allow the terminal in *Privacy & Security → Developer Tools*. Programs started from it are not scanned. It is a security decision and belongs to you. `chispa doctor` tells you which situation you are in; it will never change it.
 
 Do not assume that your agents are exempt because your terminal is. In the same report, an agent started by a background service paid the full price, even with its application on the list. Finding out who is really exempt is part of [WP-106](../../DELEGATION.md#wp-106-first-launch-without-the-queue).
 
-One consequence for our design: programs inherit the permission from whoever starts them, and a daemon started by the system may not have it. So **tests are launched by the command you typed, never by the daemon.**
+One consequence for our design: programs inherit the permission from whoever starts them, and a daemon started by the system may not have it. So **the tests that you wait for are launched by the command you typed.** Those of a confirmation run behind, from a process that your command left there. Nobody has checked yet which permissions macOS gives it.
 
 ## Fewer new files
 

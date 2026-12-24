@@ -1,0 +1,5 @@
+[workspace]
+members = ["app", "tool"]
+# In some layouts it is next to the workspace, and not inside.
+exclude = ["outside"]
+resolver = "2"

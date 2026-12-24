@@ -1,0 +1,15 @@
+//! A package that Cargo has downloaded, so nobody edits it. What can be stale is what its script did.
+
+include!(concat!(env!("OUT_DIR"), "/variables.rs"));
+
+/// Where the script worked. Every worktree has its own place for that.
+pub const WORKED_IN: &str = env!("WORKED_IN");
+
+extern "C" {
+    static FETCHED: [u8; 4];
+}
+
+pub fn flags() -> &'static str {
+    // SAFETY: the library always has four digits there, and nobody writes them.
+    std::str::from_utf8(unsafe { &*std::ptr::addr_of!(FETCHED) }).unwrap()
+}

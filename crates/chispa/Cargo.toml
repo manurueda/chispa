@@ -1,0 +1,31 @@
+[package]
+name = "chispa"
+description = "Fast Rust answers you can trust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Names what must not say who somebody is, such as the path of a worktree.
+blake3.workspace = true
+chispa-cache.workspace = true
+chispa-engine.workspace = true
+chispa-permits.workspace = true
+chispa-process.workspace = true
+chispa-snapshot.workspace = true
+chispa-update.workspace = true
+chispa-verdict.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The standard library cannot say that a directory is not for the backups, as Cargo does, nor who we are.
+rustix = { version = "1.1.7", features = ["fs", "process"] }
+
+[dev-dependencies]
+chispa-vandal.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

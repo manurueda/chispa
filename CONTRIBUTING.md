@@ -1,11 +1,12 @@
 # Contributing to Chispa
 
-Chispa is at the design stage: there is no compiler to run yet. That makes this the cheapest moment to change its mind, and the most useful contributions right now are arguments, measurements and small, well-bounded pieces of work.
+Chispa is very young: the first version works, and nobody has tried it on a large project yet. That makes this a cheap moment to change its mind, and the most useful contributions right now are projects where it gives a wrong answer, measurements, arguments and small, well-bounded pieces of work.
 
 ## Three ways to help
 
 | You have | Do this |
 |---|---|
+| A Rust project | [Try Chispa on it](README.md#try-it) and tell us what went wrong. `chispa explain` and `chispa cache` say why things happened. |
 | An hour | Read the [presentation](https://manurueda.github.io/chispa/) and open a [design challenge](https://github.com/manurueda/chispa/issues/new/choose) about the part you believe least. |
 | A few evenings | Take a work package from [DELEGATION.md](DELEGATION.md). Each one says why it exists, what to deliver and how you know you are done. |
 | A quiet Apple Silicon Mac | Run one of the planned measurements and share the raw numbers, including the ones that contradict us. |
@@ -28,7 +29,7 @@ If you have to stop halfway, leave a [handoff note](DELEGATION.md#handing-work-o
 Most changes only need a pull request. These need a short design document in [`docs/rfcs/`](docs/rfcs/) before code, because undoing them later is expensive or dangerous:
 
 - what a verdict means, or when it may be called confirmed;
-- the interface between Chispa and its engines, or between the command and its daemon;
+- the interface between Chispa and its engines;
 - anything that decides whether an earlier result may be reused;
 - the rules that the image checker enforces;
 - a trust boundary: who may write what, and which code runs with which permissions;
@@ -49,16 +50,31 @@ This project lives or dies by honest numbers, so every figure in the repository 
 | **estimated** | A judgement with a range and a reason. |
 | **target** | What we want. Not evidence of anything. |
 
+A timing that did not follow the protocol below is none of these. We call it an **indication**, say how it was taken, and prove nothing with it.
+
 A pull request that claims to make something faster needs measurements that follow the [benchmark protocol](docs/benchmark-protocol.md), against a *tuned* stock setup. Beating an untuned baseline does not count.
 
 ## Code
 
-There is no Rust code yet; [WP-001](DELEGATION.md#wp-001-rust-workspace-and-continuous-integration) creates the workspace. From then on:
+You need Git and rustup, which installs the version of Rust in [`rust-toolchain.toml`](rust-toolchain.toml) by itself. On a Mac you also need the Command Line Tools: `xcode-select --install`.
 
-- `cargo fmt`, `cargo clippy -- -D warnings` and the tests pass before review.
+```sh
+cargo build
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
+```
+
+Most tests are quick. Those that start Cargo and rustc on small projects of their own take longer and keep the machine busy. To work on one crate, `cargo test -p chispa-store`. To leave room for other things, add `-j 4`. The tests work in temporary directories, so they do not touch the Chispa that you use. Some need a Mac, or one with an Apple processor, and say so elsewhere. A few take minutes or mount disk images, so they only run with `cargo test -- --ignored`.
+
+[The architecture](docs/architecture/README.md) has a table with what each crate does, and the first lines of each crate say how it works. If you change the shared cache, read *For whoever changes it* in [its documentation](crates/chispa-cache/src/lib.rs), and run [the referee](crates/chispa-referee/README.md) against your version.
+
+- The four commands above pass before review. The same checks run on every pull request.
+- The links in the comments lead somewhere. Every pull request is checked with `RUSTDOCFLAGS="-D warnings -A rustdoc::private-intra-doc-links" cargo doc --no-deps --document-private-items`.
 - Every `unsafe` block has a `// SAFETY:` comment that a reviewer can check.
 - Chispa never breaks a build. If anything of ours fails, plain Cargo runs.
 - An integrity error (a wrong hash, a truncated file, a missing input) always means doing the work again, never "probably fine".
+- Whoever writes a reader of something that comes from outside also gives it damaged files, with [`chispa-vandal`](crates/chispa-vandal/src/lib.rs). `CHISPA_VANDAL=200000 cargo test damaged` tries a hundred times more of them than usual.
 - New dependencies need a sentence in the pull request saying why the standard library is not enough.
 - Prefer improving another project over carrying a private patch. See [upstream first](GOVERNANCE.md#upstream-first).
 - Code copied from another project goes in its own directory, with its notice, the commit it came from and the reason. See [how we reuse](docs/blaze.md#how-we-reuse).
@@ -67,6 +83,7 @@ There is no Rust code yet; [WP-001](DELEGATION.md#wp-001-rust-workspace-and-cont
 
 - One place per fact. Link to it instead of repeating it.
 - Say what is true now, and mark what is planned as planned.
+- If somebody who uses Chispa can notice your change, say it in the [changelog](CHANGELOG.md#how-we-write-this).
 - Run `python3 scripts/check_docs.py` before pushing. It takes under a second and checks links, task numbers and dependencies between packages. The same check runs on every pull request.
 
 ## Work done with AI assistants

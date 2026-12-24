@@ -1,0 +1,36 @@
+//! The `chispa` command.
+
+pub mod ahead;
+pub mod answers;
+pub mod ask;
+pub mod behind;
+pub mod cache;
+pub mod cleaning;
+pub mod cli;
+pub mod confirm;
+pub mod confirmer;
+pub mod desk;
+pub mod diary;
+pub mod doctor;
+pub mod engines;
+pub mod explain;
+pub mod guard;
+pub mod home;
+pub mod hook;
+pub mod known;
+pub mod mistakes;
+pub mod past;
+pub mod place;
+pub mod plain;
+pub mod queue;
+pub mod reducer;
+pub mod reserve;
+pub mod review;
+pub mod room;
+pub mod sharing;
+pub mod show;
+pub mod standing;
+pub mod surroundings;
+pub mod temporary;
+pub mod updates;
+pub mod voice;

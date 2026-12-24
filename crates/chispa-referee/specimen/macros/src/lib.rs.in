@@ -1,0 +1,81 @@
+//! Macros that do what macros should not do, and tell nobody.
+
+use std::fs::File;
+use std::path::PathBuf;
+use std::time::Duration;
+use std::{env, fs, thread};
+
+use proc_macro::{Literal, TokenStream, TokenTree};
+
+fn package() -> PathBuf {
+    env::var_os("CARGO_MANIFEST_DIR").unwrap().into()
+}
+
+fn text(input: TokenStream) -> String {
+    input.to_string().trim_matches('"').into()
+}
+
+fn string(text: &str) -> TokenStream {
+    TokenTree::from(Literal::string(text.trim())).into()
+}
+
+/// What a file of the package says, or that there is none.
+#[proc_macro]
+pub fn read_quietly(input: TokenStream) -> TokenStream {
+    let content = fs::read_to_string(package().join(text(input)));
+    string(content.as_deref().unwrap_or("absent"))
+}
+
+/// What a variable of the environment says, or that there is none.
+#[proc_macro]
+pub fn variable_quietly(input: TokenStream) -> TokenStream {
+    string(env::var(text(input)).as_deref().unwrap_or("unset"))
+}
+
+/// The names of the files in a folder of the package and what they say, as `include_dir` has them.
+#[proc_macro]
+pub fn folder_quietly(input: TokenStream) -> TokenStream {
+    let files = fs::read_dir(package().join(text(input))).unwrap().map(|it| it.unwrap().path());
+    let mut files: Vec<_> = files.map(|it| format!("{:?} says {}", it.file_name(), fs::read_to_string(&it).unwrap())).collect();
+    files.sort();
+    string(&files.concat().replace('\n', ", "))
+}
+
+/// What the first file with this name says, from the package upwards, as `dotenvy` looks for `.env`.
+#[proc_macro]
+pub fn find_quietly(input: TokenStream) -> TokenStream {
+    let name = text(input);
+    let found = package().ancestors().find_map(|folder| fs::read_to_string(folder.join(&name)).ok());
+    string(found.as_deref().unwrap_or("absent"))
+}
+
+/// Includes, by its whole path, the first file with this name from the package upwards. Then rustc says so.
+#[proc_macro]
+pub fn include_from_above(input: TokenStream) -> TokenStream {
+    let name = text(input);
+    let found = package().ancestors().map(|folder| folder.join(&name)).find(|it| it.exists()).unwrap();
+    format!("include_str!({found:?})").parse().unwrap()
+}
+
+/// Waits, if asked to, when the compiler has read this crate and not done anything with it yet. Only one of them does:
+/// if somebody is waiting already, the next one goes on.
+///
+/// It only locks files that are always there. If it wrote one, or looked for one that goes, a cache that sees what macros
+/// do would not keep what comes out, and then it could not keep it under a wrong name either.
+#[proc_macro]
+pub fn pause(_: TokenStream) -> TokenStream {
+    let file = |name: &str| File::open(package().with_file_name("pause").join(name)).unwrap();
+    let (here, until) = (file("here.txt"), file("until.txt"));
+    // Whoever looks whether somebody is here has it too, but only for a moment.
+    let is_the_first = (0..50).any(|_| {
+        let is_free = here.try_lock().is_ok();
+        if !is_free {
+            thread::sleep(Duration::from_millis(1));
+        }
+        is_free
+    });
+    if is_the_first {
+        until.lock_shared().unwrap();
+    }
+    TokenStream::new()
+}

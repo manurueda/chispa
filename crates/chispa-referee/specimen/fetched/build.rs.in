@@ -1,0 +1,40 @@
+//! What the scripts of downloaded packages do: they look at their environment, have a library in C compiled and write
+//! some code.
+
+use std::path::Path;
+use std::process::Command;
+use std::{env, fs};
+
+fn main() {
+    let variable = |name: &str| env::var(name).unwrap_or_default();
+    // Nobody is told that this one matters.
+    let quiet = variable("REFEREE_QUIET_FETCHED");
+    for name in ["REFEREE_FETCHED", "CFLAGS"] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
+    let out = variable("OUT_DIR");
+    let variables = [variable("REFEREE_FETCHED"), quiet];
+    let code = format!("pub const VARIABLES: [&str; 2] = {variables:?};\n");
+    fs::write(Path::new(&out).join("variables.rs"), code).unwrap();
+    compile(Path::new(&out), &variable("CFLAGS"));
+    println!("cargo:rustc-env=WORKED_IN={out}");
+}
+
+/// As the crate `cc` does it.
+fn compile(out: &Path, flags: &str) {
+    let (object, library) = (out.join("number.o"), out.join("libfetched.a"));
+    let _ = fs::remove_file(&library);
+    let mut cc = Command::new("cc");
+    cc.args(["-O0", "-fPIC", "-I", "native"]).args(flags.split_whitespace());
+    run(cc.arg("-o").arg(&object).args(["-c", "native/number.c"]));
+    run(Command::new("ar").arg("cq").arg(&library).arg(&object));
+    run(Command::new("ar").arg("s").arg(&library));
+    println!("cargo:rustc-link-lib=static=fetched");
+    println!("cargo:rustc-link-search=native={}", out.display());
+}
+
+fn run(command: &mut Command) {
+    // Apple's `ar` writes the time in the archive if nobody says this.
+    let status = command.env("ZERO_AR_DATE", "1").status();
+    assert!(status.unwrap().success(), "{command:?}");
+}

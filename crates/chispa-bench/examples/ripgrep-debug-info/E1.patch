@@ -1,0 +1,13 @@
+diff --git a/crates/core/main.rs b/crates/core/main.rs
+index 64f35ce..5b0fe6f 100644
+--- a/crates/core/main.rs
++++ b/crates/core/main.rs
+@@ -332,7 +332,7 @@ fn types(args: &HiArgs) -> anyhow::Result<ExitCode> {
+     for def in args.types().definitions() {
+         count += 1;
+         stdout.write_all(def.name().as_bytes())?;
+-        stdout.write_all(b": ")?;
++        stdout.write_all(b": 4242 ")?;
+ 
+         let mut first = true;
+         for glob in def.globs() {
