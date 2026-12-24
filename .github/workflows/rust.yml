@@ -1,8 +1,9 @@
 name: rust
 
-# On the standard machines for public repositories, which cost nothing. Linux has 4 cores and 16 GB of memory, and macOS
-# 3 cores (M1) and 7 GB. Only 5 with macOS run at the same time, so that is how many jobs need one, and what each of them
-# does takes about as long. https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+# On the standard machines for public repositories, which cost nothing. 20 jobs run at the same time for a whole account,
+# and those with Linux start in seconds. Only 5 of the 20 can have macOS, and they can wait for a quarter of an hour. So all
+# the tests run on Linux first, and a Mac is only asked for when they have passed. What is only for macOS is linted on
+# Linux too. https://docs.github.com/en/actions/reference/runners/github-hosted-runners
 on:
   pull_request:
   push:
@@ -18,82 +19,98 @@ concurrency:
 
 jobs:
   lints:
+    name: lints (${{ matrix.for }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - for: Linux
+            target: x86_64-unknown-linux-gnu
+          - for: macOS
+            target: aarch64-apple-darwin
+    runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Only what is for macOS looks at these.
+      CC_aarch64_apple_darwin: ${{ github.workspace }}/.github/pretend.sh
+      AR_aarch64_apple_darwin: ${{ github.workspace }}/.github/pretend.sh
+      CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER: ${{ github.workspace }}/.github/pretend.sh
+      SDKROOT: ${{ github.workspace }}/.github
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # rustup reads the version from rust-toolchain.toml.
       - name: Versions
-        run: rustup show active-toolchain || rustup toolchain install; rustc -vV; cargo -V; git --version
+        run: rustup show active-toolchain || rustup toolchain install; rustup target add ${{ matrix.target }}; rustc -vV; cargo -V
       - name: Format
         run: cargo fmt --all --check
       - name: Lints
-        run: cargo --config .github/cargo.toml clippy --workspace --all-targets --locked -- -D warnings
+        run: >
+          cargo --config .github/cargo.toml clippy --workspace --all-targets --locked --target ${{ matrix.target }}
+          -- -D warnings
       - name: Links in the comments
         env:
           RUSTDOCFLAGS: -D warnings -A rustdoc::private-intra-doc-links
-        run: cargo --config .github/cargo.toml doc --workspace --no-deps --document-private-items --locked
+        run: >
+          cargo --config .github/cargo.toml doc --workspace --no-deps --document-private-items --locked
+          --target ${{ matrix.target }}
 
-  tests:
-    name: tests (${{ matrix.name }})
+  linux:
+    name: ${{ matrix.part }} (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
+      matrix: &parts
         include:
-          - name: Linux
-            os: ubuntu-latest
-            of: --workspace
-            has-older: true
-          - name: cache
-            os: macos-latest
-            of: -p chispa-cache
-            has-older: true
-          - name: command
-            os: macos-latest
-            of: -p chispa -p chispa-engine
-          - name: referee
-            os: macos-latest
+          # With an older version its tests run once more. 1.96 has the old layout of the target directory, and
+          # docs/architecture/sharing.md says what the others lack.
+          - part: cache
+            of: -p chispa-cache -p chispa-link
+            older: 1.96.0
+          - part: cache with Rust 1.93
+            of: -p chispa-cache --test older
+            older: 1.93.1
+          - part: cache with Rust 1.78
+            of: -p chispa-cache --test older
+            older: 1.78.0
+          - part: referee
             of: -p chispa-referee
-            has-oldest: true
           # Whatever the others leave, so that a new crate is in one of them without anybody thinking of it.
-          - name: rest
-            os: macos-latest
-            of: --workspace --exclude chispa-cache --exclude chispa --exclude chispa-engine --exclude chispa-referee
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    steps:
+          - part: the rest
+            of: --workspace --exclude chispa-cache --exclude chispa-link --exclude chispa-referee
+    steps: &tests
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Versions
         run: rustup show active-toolchain || rustup toolchain install; rustc -vV; cargo -V; git --version; df -h .
-      # One with the old layout of the target directory, for tests/older.rs of chispa-cache. Without it they fail here.
       - name: An older version of Rust
-        if: matrix.has-older
-        run: rustup toolchain install 1.96.0 --profile minimal --component clippy
+        if: matrix.older
+        run: |
+          rustup toolchain install ${{ matrix.older }} --profile minimal --component clippy
+          echo "CHISPA_OLDER_RUST=${{ matrix.older }}" >> "$GITHUB_ENV"
       - name: Compile
         run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-run
       - name: Tests
         run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-fail-fast
-      # What it can do less than the later ones is in docs/architecture/sharing.md. Elsewhere it shares almost nothing.
-      - name: Tests of the cache with the oldest version that it knows
-        if: matrix.has-oldest && !cancelled()
-        env:
-          CHISPA_OLDER_RUST: 1.78.0
-        run: |
-          rustup toolchain install "$CHISPA_OLDER_RUST" --profile minimal --component clippy
-          cargo --config .github/cargo.toml test -p chispa-cache --locked --no-fail-fast --test older -- \
-            --skip relink --skip resume --skip start --skip says_in_all --skip file_that_is_not_there \
-            --skip crate_cc --skip names_a_header
       - name: Room that is left
         if: always()
         run: df -h .; du -sh target
+
+  # Chispa is for Macs, so these have the last word.
+  mac:
+    name: ${{ matrix.part }} (macOS)
+    needs: [lints, linux]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      # One stays free for the other repositories of the account.
+      max-parallel: 4
+      matrix: *parts
+    steps: *tests
 
   dependencies:
     runs-on: ubuntu-latest
