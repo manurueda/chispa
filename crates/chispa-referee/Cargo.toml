@@ -1,0 +1,27 @@
+[package]
+name = "chispa-referee"
+description = "Replays edits through a cache or an engine and compares with a clean build"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+default-run = "chispa-referee"
+
+[dependencies]
+chispa-process.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The standard library cannot make a directory with a name that nobody has, nor remove it after a panic.
+tempfile.workspace = true
+
+# Only for our tests: a cache that is wrong on purpose. Cargo tells tests where a program is, and nothing else.
+[[bin]]
+name = "broken-wrapper"
+path = "tests/fixtures/broken-wrapper.rs"
+test = false
+
+[lints]
+workspace = true

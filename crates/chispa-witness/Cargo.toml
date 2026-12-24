@@ -1,0 +1,19 @@
+[package]
+name = "chispa-witness"
+description = "Writes down what a test program looks at while it runs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+chispa-vandal.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "chispa-update"
+description = "Newer versions of a program: from its own page on GitHub, and only those that its author signed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

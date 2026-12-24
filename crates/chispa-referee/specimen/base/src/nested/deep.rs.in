@@ -1,0 +1,8 @@
+pub fn added() -> u32 {
+    let total = crate::offset!(0);
+    //?private-function let total = total + new();
+    //?error let total: u32 = "not a number";
+    total
+}
+
+//?private-function fn new() -> u32 { 5 }

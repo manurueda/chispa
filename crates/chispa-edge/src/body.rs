@@ -1,0 +1,156 @@
+//! What other crates can see of some code without calling it, and whether they need the body of a function.
+
+use std::mem;
+
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use syn::visit::Visit;
+use syn::{Attribute, Block, GenericParam, Generics, ItemExternCrate, ItemImpl, Macro, Meta, Signature, TypeImplTrait};
+
+use crate::attributes::Attributes;
+
+/// Whether something is compiled again for each type that it is used with.
+pub(crate) fn is_generic(generics: &Generics) -> bool {
+    generics.params.iter().any(|it| !matches!(it, GenericParam::Lifetime(_)))
+}
+
+/// Whether nobody else needs the body of a function, if they can only call it.
+pub(crate) fn is_ours(signature: &Signature, block: &Block, attributes: &Attributes) -> bool {
+    let is_shared = look(attributes, |look| look.visit_signature(signature)).is_opaque
+        || is_generic(&signature.generics)
+        || signature.constness.is_some()
+        || signature.asyncness.is_some();
+    !is_shared && !is_seen_from_outside(attributes, |look| look.visit_block(block))
+}
+
+/// Whether there is something in some code that goes through the walls of what it is in: an `impl` counts for
+/// everybody, also inside a private function.
+pub(crate) fn is_seen_from_outside(attributes: &Attributes, visit: impl FnOnce(&mut Look)) -> bool {
+    look(attributes, visit).is_loud
+}
+
+fn look<'a>(attributes: &'a Attributes, visit: impl FnOnce(&mut Look<'a>)) -> Look<'a> {
+    let mut look = Look { attributes, is_loud: false, is_opaque: false };
+    visit(&mut look);
+    look
+}
+
+/// Whether a macro could write something that others find.
+pub(crate) fn is_loud(tokens: TokenStream) -> bool {
+    let mut is_sign = false;
+    tokens.into_iter().any(|it| {
+        let after_sign = mem::replace(&mut is_sign, matches!(&it, TokenTree::Punct(it) if it.as_char() == '#'));
+        match it {
+            TokenTree::Group(it) if after_sign && it.delimiter() == Delimiter::Bracket => {
+                is_loud_attribute(it.stream())
+            }
+            TokenTree::Group(it) => is_loud(it.stream()),
+            TokenTree::Ident(it) => it == "impl",
+            _ => false,
+        }
+    })
+}
+
+/// If we cannot read it, somebody else says what it is.
+fn is_loud_attribute(tokens: TokenStream) -> bool {
+    let effects = syn::parse2::<Meta>(tokens).map(|it| Attributes::default().effects_of(&it, false));
+    effects.map_or(true, |it| it.is_loud() || it.derives)
+}
+
+/// Looks for things that go through walls.
+pub(crate) struct Look<'a> {
+    attributes: &'a Attributes,
+    is_loud: bool,
+    /// There is an `impl Trait`: what it hides comes from the body.
+    is_opaque: bool,
+}
+
+impl<'ast> Visit<'ast> for Look<'_> {
+    fn visit_type_impl_trait(&mut self, _: &'ast TypeImplTrait) {
+        self.is_opaque = true;
+    }
+
+    fn visit_item_impl(&mut self, _: &'ast ItemImpl) {
+        self.is_loud = true;
+    }
+
+    fn visit_item_extern_crate(&mut self, _: &'ast ItemExternCrate) {
+        self.is_loud = true;
+    }
+
+    fn visit_attribute(&mut self, it: &'ast Attribute) {
+        self.is_loud |= self.attributes.effects_of(&it.meta, false).is_loud();
+    }
+
+    fn visit_macro(&mut self, it: &'ast Macro) {
+        self.is_loud |= is_loud(it.tokens.clone());
+    }
+
+    /// Something that `syn` does not understand.
+    fn visit_token_stream(&mut self, _: &'ast TokenStream) {
+        self.is_loud = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn is_private(function: &str) -> bool {
+        let function: syn::ItemFn = syn::parse_str(function).unwrap();
+        is_ours(&function.sig, &function.block, &Attributes::default())
+    }
+
+    #[test]
+    fn a_function_that_others_only_call() {
+        assert!(is_private("fn f(a: &str) -> Vec<u8> { a.bytes().map(|it| it + 1).collect() }"));
+        assert!(is_private("fn f<'a>(a: &'a str) -> &'a str { a }"));
+        assert!(is_private("unsafe extern \"C\" fn f(a: *const u8) { let _: Vec<u8> = vec![0; 3]; }"));
+    }
+
+    #[test]
+    fn a_function_that_others_compile() {
+        for signature in [
+            "fn f<T>(t: T)",
+            "fn f<const N: usize>()",
+            "fn f(t: impl Copy)",
+            "fn f() -> Vec<impl Copy>",
+            "const fn f()",
+            "async fn f()",
+        ] {
+            assert!(!is_private(&format!("{signature} {{}}")), "{signature}");
+        }
+    }
+
+    #[test]
+    fn what_goes_through_the_walls() {
+        for inside in [
+            "impl From<S> for u8 { fn from(_: S) -> u8 { 1 } }",
+            "#[derive(Serialize)] struct S;",
+            "#[macro_export] macro_rules! m { () => {} }",
+            "#[no_mangle] fn g() {}",
+            "#[unsafe(no_mangle)] fn g() {}",
+            "#[link(name = \"z\")] extern \"C\" {}",
+            "extern crate alloc;",
+            "make! { impl Copy for S {} }",
+            "make! { #[unsafe(no_mangle)] fn g() {} }",
+            "macro_rules! m { () => { impl Copy for S {} } } m!();",
+        ] {
+            assert!(!is_private(&format!("fn f() {{ {inside} }}")), "{inside}");
+        }
+    }
+
+    #[test]
+    fn what_stays_inside() {
+        for inside in [
+            "#[derive(Clone)] struct S;",
+            "#[allow(unused)] let a = 1;",
+            "#[inline] fn g() {}",
+            "static S: u8 = 1; use std::fmt; extern \"C\" { fn g(); }",
+            "println!(\"{}\", used);",
+            "let a = vec![[0; 3]];",
+            "make! { #[cfg_attr(test, make)] fn g() {} }",
+        ] {
+            assert!(is_private(&format!("fn f() {{ {inside} }}")), "{inside}");
+        }
+    }
+}

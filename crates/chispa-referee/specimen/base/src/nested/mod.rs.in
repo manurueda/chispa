@@ -1,0 +1,8 @@
+mod deep;
+
+pub use deep::added;
+
+/// Copied into every crate that uses it.
+pub fn scaled<T: Into<u64>>(value: T) -> u64 {
+    value.into() * «generic»
+}

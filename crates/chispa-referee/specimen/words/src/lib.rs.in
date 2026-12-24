@@ -1,0 +1,4 @@
+//! A file that may not be in the workspace, by its whole path. rustc says that path only in the hash of this library, so
+//! there is nothing else in it.
+
+pub const SHARED: &str = macros::include_from_above!("shared/words.txt");

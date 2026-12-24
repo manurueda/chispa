@@ -1,0 +1,11 @@
+[package]
+name = "above"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+macros = { path = "../macros" }

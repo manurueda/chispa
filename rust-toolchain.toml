@@ -1,0 +1,6 @@
+# Moved by hand, in a change of its own. Not 1.94 to 1.96.0: they compile some safe code wrongly
+# (https://github.com/rust-lang/rust/issues/158206).
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

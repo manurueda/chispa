@@ -1,0 +1,19 @@
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+extra = ["base/extra"]
+
+[dependencies]
+above = { path = "../above" }
+assembled = { path = "../assembled" }
+base = { path = "../base" }
+fetched = "1.0"
+generated = { path = "../generated" }
+macros = { path = "../macros" }
+outside = { path = "«above»/outside" }
+words = { path = "../words" }
+#?!dependency dep = { path = "../vendor/one" }
+#?dependency dep = { path = "../vendor/two" }

@@ -1,0 +1,119 @@
+//! What somebody holds, or is waiting for.
+
+use std::fmt;
+use std::num::ParseIntError;
+use std::str::FromStr;
+use std::time::Duration;
+
+use crate::sys;
+
+/// Who goes first. What a person is waiting for comes before what nobody is looking at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Priority {
+    /// A fast answer somebody is waiting for.
+    Answer = 1,
+    /// A confirmation somebody is waiting for.
+    Awaited = 2,
+    /// A confirmation started by a pause or a checkpoint.
+    Background = 3,
+    /// Checks that can wait for a quiet moment.
+    Idle = 4,
+}
+
+impl Priority {
+    pub(crate) fn from_number(number: u8) -> Option<Self> {
+        [Self::Answer, Self::Awaited, Self::Background, Self::Idle].into_iter().find(|it| *it as u8 == number)
+    }
+
+    /// Whether a person is waiting for it.
+    pub(crate) fn is_awaited(self) -> bool {
+        matches!(self, Self::Answer | Self::Awaited)
+    }
+
+    /// How much older than an urgent request one of these has to be to go before it. Since it is
+    /// finite, everything gets its turn. Since it is fixed, two requests never swap places.
+    const fn handicap(self) -> Duration {
+        Duration::from_secs(match self {
+            Self::Answer => 0,
+            Self::Awaited => 5,
+            Self::Background => 30,
+            Self::Idle => 120,
+        })
+    }
+}
+
+/// What somebody holds, or is waiting for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Claim {
+    /// What it is for, in the words of whoever asked.
+    pub name: String,
+    /// The build it belongs to.
+    pub client: u32,
+    /// The process that asked.
+    pub process: u32,
+    /// Cores it counts for.
+    pub cores: u32,
+    /// Memory it is expected to need, in bytes.
+    pub bytes: u64,
+    /// How urgent it is.
+    pub priority: Priority,
+    pub(crate) state: State,
+    pub(crate) id: Id,
+    /// The permit that this is a part of, if it was asked for by something that runs under one.
+    pub(crate) within: Option<Id>,
+}
+
+/// Tells one claim from any other, before or after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Id {
+    /// When it was asked for, on the clock that every process shares.
+    pub arrived: Duration,
+    /// Where in the shared table it is written.
+    pub row: usize,
+}
+
+impl fmt::Display for Id {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}", self.arrived.as_nanos(), self.row)
+    }
+}
+
+impl FromStr for Id {
+    type Err = ParseIntError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let (arrived, row) = text.split_once('.').unwrap_or((text, ""));
+        Ok(Self { arrived: Duration::from_nanos(arrived.parse()?), row: row.parse()? })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum State {
+    Waiting,
+    /// It started, and was told that it may use this many threads.
+    Held {
+        threads: u32,
+    },
+}
+
+impl Claim {
+    /// Whether it has started. If not, it is waiting for its turn.
+    pub fn is_held(&self) -> bool {
+        matches!(self.state, State::Held { .. })
+    }
+
+    /// How long ago it was asked for.
+    pub fn age(&self) -> Duration {
+        sys::now().saturating_sub(self.id.arrived)
+    }
+
+    /// Its place in the queue: the lowest goes first.
+    pub(crate) fn turn(&self) -> Duration {
+        self.id.arrived + self.priority.handicap()
+    }
+
+    /// Whether it goes before another one, if both are waiting. No two are ever level.
+    pub(crate) fn goes_before(&self, other: &Self) -> bool {
+        (self.turn(), self.id.row) < (other.turn(), other.id.row)
+    }
+}

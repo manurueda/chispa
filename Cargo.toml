@@ -1,0 +1,50 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/manurueda/chispa"
+publish = false
+
+[workspace.dependencies]
+blake3 = "1.8.9"
+chispa-cache = { path = "crates/chispa-cache" }
+chispa-edge = { path = "crates/chispa-edge" }
+chispa-engine = { path = "crates/chispa-engine" }
+chispa-link = { path = "crates/chispa-link" }
+chispa-permits = { path = "crates/chispa-permits" }
+chispa-process = { path = "crates/chispa-process" }
+chispa-referee = { path = "crates/chispa-referee" }
+chispa-snapshot = { path = "crates/chispa-snapshot" }
+chispa-store = { path = "crates/chispa-store" }
+chispa-update = { path = "crates/chispa-update" }
+chispa-vandal = { path = "crates/chispa-vandal" }
+chispa-verdict = { path = "crates/chispa-verdict" }
+chispa-witness = { path = "crates/chispa-witness" }
+libc = "0.2.192"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tempfile = "3.27.0"
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
+# Our tests read whole toolchains and link programs, and it is in these crates where that takes long.
+[profile.dev.package."*"]
+opt-level = 3
+
+# `chispa-rustc` starts once for every crate of every build, so what counts is how small it is and how soon
+# it is running. macOS reads a program whole before its first launch.
+[profile.release]
+codegen-units = 1
+lto = "fat"
+strip = true

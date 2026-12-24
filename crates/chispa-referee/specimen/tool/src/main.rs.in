@@ -1,0 +1,10 @@
+//! A program that does not say where it was built. The other one does, so nobody else can have that one.
+
+fn main() {
+    println!("literal={}", base::literal());
+    println!("generic={}", base::scaled(3u32));
+    println!("inlined={}", base::inlined());
+    println!("macro={}", base::offset!(0));
+    println!("declared-file={}", generated::TABLE[0]);
+    println!("native={}", generated::native());
+}

@@ -1,0 +1,65 @@
+//! Prints one line for each thing that could be stale.
+
+use base::Speak;
+
+include!("../table.rs");
+
+fn main() {
+    let pair = base::Pair {
+        first: 1,
+        //?fields extra: 3,
+        second: 2,
+    };
+    println!("literal={}", base::literal());
+    println!("statement={}", base::statement());
+    println!("private-function={}", base::added());
+    //?!signature println!("signature={}", base::widen(7u32));
+    //?signature println!("signature={}", base::widen(7u8));
+    println!("method={}", pair.say());
+    println!("generic={}", base::scaled(3u32));
+    println!("inlined={}", base::inlined());
+    println!("fields={}", std::mem::size_of::<base::Pair>());
+    println!("macro={}", base::offset!(0));
+    println!("comment={}", base::line());
+    println!("feature={}", base::FEATURE);
+    println!("dependency={}", dep::VERSION);
+    println!("included-text={}", include_str!("../note.txt").trim());
+    println!("included-code={}", INCLUDED);
+    println!("variable={}", option_env!("REFEREE_VARIABLE").unwrap_or("unset"));
+    println!("quiet-variable={}", macros::variable_quietly!("REFEREE_QUIET"));
+    println!("quiet-file={}", macros::read_quietly!("quiet.txt"));
+    println!("optional-file={}", macros::read_quietly!("optional.txt"));
+    println!("declared-file={}", generated::TABLE[0]);
+    println!("stamp={}", generated::STAMP);
+    println!("quiet-script-file={}", generated::TABLE[1]);
+    println!("native={}", generated::native());
+    println!("folder={}", base::FOLDER);
+    println!("shared-text={}", words::SHARED.trim());
+    println!("found-above={}", above::FILE);
+    println!("found-in-a-folder-above={}", above::DEEPER);
+    println!("outside={}", outside::literal());
+    println!("file-outside={}", outside::place());
+    println!("assembled={}", assembled::assembled());
+    println!("fetched={}", fetched::VARIABLES[0]);
+    println!("quiet-fetched={}", fetched::VARIABLES[1]);
+    println!("c-flags={}", fetched::flags());
+    println!("fetched-worked-in={}", fetched::WORKED_IN);
+    println!("flag={}", base::FLAG);
+    println!("directory={}", env!("CARGO_MANIFEST_DIR"));
+    println!("file={}", file!());
+}
+
+macros::pause!();
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn literal_is_even() {
+        assert_eq!(base::literal() % 2, 0);
+    }
+
+    #[test]
+    fn it_has_a_macro() {
+        assert!(base::offset!(1) > 0);
+    }
+}
