@@ -101,6 +101,12 @@ A loop that starts the next build only when the previous one ends hides queueing
 | A leftover incremental directory | "Cold" is not cold | The harness owns its target directories and deletes them itself |
 | Copy-on-write copies | The first write after a clone is slower | Count it inside the measured region |
 
+## A trap on the machines of GitHub
+
+Since 1.99, Cargo compiles nothing incrementally if the variable `CI` is set, [even if it is empty](https://github.com/rust-lang/cargo/pull/17220), and GitHub sets it. Then every edit takes longer than on anybody's own machine, with the stock tools and with ours. So the first thing to do there is `unset CI`, and the text says that it was done.
+
+Do not set `CARGO_INCREMENTAL=1` instead. That turns it on for every profile, also for `release`, and nobody has that either. The harness never lets what it measures hear `CI`, but a script that builds something by itself has to take it away.
+
 ## What gets recorded
 
 One file per run, committed next to the experiment that uses it. Its first line is a header, and then there is one JSON object per sample. [`results.rs`](../crates/chispa-bench/src/results.rs) has all the fields. These are the main ones:

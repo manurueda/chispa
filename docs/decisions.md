@@ -2,19 +2,19 @@
 
 What has been decided, why, and what would make us change it. Newest at the end. An accepted [RFC](rfcs/README.md) becomes a row here.
 
-D1 to D20 were taken on 23 December 2026 while designing the project, before any code or measurement. D21 to D26 came with the first code, that day and the next one, and there are still no benchmarks. All of them are easy to change now, so if you disagree with one, [say it now](https://github.com/manurueda/chispa/issues/new?template=design-challenge.yml).
+D1 to D20 were taken on 23 December 2026 while designing the project, before any code or measurement. D21 to D27 came with the first code, that day and the next one, and there are still no benchmarks. All of them are easy to change now, so if you disagree with one, [say it now](https://github.com/manurueda/chispa/issues/new?template=design-challenge.yml).
 
 A decision that is not valid any more stays where it is, with a word about the one that replaced it.
 
 | | Decision | Why | We would change it if |
 |---|---|---|---|
-| D1 | **Stock rustc confirms every fast answer** | It is the only definition of Rust that everybody accepts | A fast engine agrees with it for months on the code of many people |
+| D1 | **Stock rustc has the last word about every fast answer** | It is the only definition of Rust that everybody accepts | A fast engine agrees with it for months on the code of many people |
 | D2 | **We do not write a compiler, a back end or a front end** | Others are doing it with more people and money. The scarce thing is knowing when they are right. | The ones that exist disappear, or none works on a Mac |
 | D3 | **We do not write a cache.** *Replaced by D21.* | kache and others already do most of what we designed | They stop, or do not want the improvements we need |
 | D4 | **The referee comes first** | It is useful even if nothing else is built, and everything else needs it | |
-| D5 | **Engines are separate programs behind one interface** | They change every day, they crash, and any of them can disappear | |
+| D5 | **Engines are separate programs behind one interface.** *But not `quick`, which came with D23.* | They change every day, they crash, and any of them can disappear | |
 | D6 | **A verdict belongs to one exact snapshot** | People do not stop typing | |
-| D7 | **The command you type launches the tests, not the daemon.** *There is no daemon since D22. The rule stays.* | macOS gives permissions to a program and its children, and a daemon may not have yours | Somebody shows that a daemon inherits them safely |
+| D7 | **The command you type launches the tests, not the daemon.** *There is no daemon since D22. But a confirmation, and an answer [before the question](rfcs/0000-command-line.md#answers-before-the-question), launch them from a process that a command of yours left behind.* | macOS gives permissions to a program and its children, and a daemon may not have yours | Somebody shows that a daemon inherits them safely |
 | D8 | **One user, no root, no system extension** | A tool for building code should not be able to do more than the person who uses it | |
 | D9 | **What we cannot observe is not shared** | Every cache that guessed has been wrong at least once | |
 | D10 | **If data is damaged or unsure, do the work again. If we are unavailable, step aside.** | Two different failures need opposite answers | |

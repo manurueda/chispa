@@ -12,9 +12,9 @@ The **oracle** is a clean build of the same snapshot with stock rustc, in the ve
 | **L2 Same code** | Per symbol: section contents, relocations and unwind entries, ignoring order and object names | Incremental outputs, patched images |
 | **L3 Same behaviour** | Exit status, test verdicts, diagnostics, exported symbols | Output of a different back end or optimisation tier |
 
-L1 cannot be demanded everywhere. In [experiment 0001](../../experiments/0001-worktree-artifacts/README.md), two incremental builds of the same tree gave object files with the same contents and different names.
+L1 cannot be demanded everywhere. In [experiment 0001](../../experiments/0001-worktree-artifacts/README.md), two incremental builds of the same tree gave object files with the same contents and different names. Nothing applies L2 by itself yet: [`chispa-image`](image.md) can compare two files function by function, if somebody asks it to.
 
-rustc does have bugs. From 1.94 to 1.96.0 it [compiled some safe code wrongly](https://github.com/rust-lang/rust/issues/158206) when optimising, and our confirmation would have said that all was well. So `chispa doctor` warns when your version is one of those. It knows no others yet.
+rustc does have bugs. From 1.94 to 1.96.0 it [compiled some safe code wrongly](https://github.com/rust-lang/rust/issues/158206) when optimising, and since 1.99 [it does again](https://github.com/rust-lang/rust/issues/165528) unless it is told to leave out one step of LLVM. Our confirmation would have said that all was well. So `chispa doctor` warns when your version is one of those, and says [what to do](../supported.md#versions-of-rust). It knows no others yet.
 
 Two more traps when comparing. An engine that follows another version of Rust may disagree without anybody being wrong, and more so from 1.102, which [changes the trait solver](https://github.com/rust-lang/rust/pull/164209). And rustc's parallel front end [may give the same errors in another order](https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/), so diagnostics are compared as a set.
 
@@ -22,7 +22,7 @@ L3 compares only programs whose behaviour is defined. If a program has undefined
 
 ## Promises
 
-Numbered so that code, tests and reviews can refer to them. A change that weakens one needs an RFC. They are what the system must do, and two are only kept in part. P9 needs that somebody says [which worktree is under review](untrusted-code.md#worktrees-under-review), and does not stop code that goes looking for the others. And P2, where our cache [cannot watch macros](../rfcs/0000-shared-cache.md#who-gets-what): there it trusts those that Cargo downloads.
+Numbered so that code, tests and reviews can refer to them. A change that weakens one needs an RFC. They are what the system must do. Two are only kept in part. P9 needs that somebody says [which worktree is under review](untrusted-code.md#worktrees-under-review), and does not stop code that goes looking for the others. And P2, where our cache [cannot watch macros](../rfcs/0000-shared-cache.md#who-gets-what): there it trusts those that Cargo downloads. P10 is for later. Nothing optimises behind yet, and a verdict does not say which files it came from.
 
 | | Promise |
 |---|---|
@@ -53,7 +53,7 @@ What is compared is the code, what the crate shows to others, what the compiler 
 
 Three things are not checked. What the build scripts of downloaded packages did, because they would have to run again. What a crate of the workspace shows to others, if rustc made it from what it remembered, because then it writes the same in another order. And any target directory that somebody chose for a plain `cargo build`: there, `cargo clean -p NAME` takes away what is wrong.
 
-How many checks are enough? If *n* independent checks find no mismatch, the 95% upper bound on the true mismatch rate is about 3/*n*. So 300 clean checks only show that fewer than 1 in 100 is wrong; showing fewer than 1 in 10,000 takes 30,000. That is why shadow checks run continuously, on many machines, and are never a one-off test before a release.
+How many checks are enough? If *n* independent checks find no mismatch, the 95% upper bound on the true mismatch rate is about 3/*n*. So 300 clean checks only show that fewer than 1 in 100 is wrong; showing fewer than 1 in 10,000 takes 30,000. That is why shadow checks go on for as long as somebody uses Chispa, and are not a test before a release.
 
 They are real work, and are counted as such: `chispa cache` says how many there have been. They are part of a confirmation, so on a busy machine they wait like the rest of it.
 
@@ -103,11 +103,11 @@ A new back end has to pass rustc's own suites before anybody uses it by default,
 
 ### Checking images
 
-A patched image is compared with a full link of the same inputs: same symbols, same code per symbol, every relocation pointing at the same target, valid signature, valid unwind information. Then it is run, with a panic that has to unwind through patched functions. Details in [the image](image.md#how-it-earns-trust).
+Nothing patches images yet. When something does, each one is compared with a full link of the same inputs: same symbols, same code per symbol, every relocation pointing at the same target, valid signature, valid unwind information. Then it is run, with a panic that has to unwind through patched functions. Details in [the image](image.md#how-it-earns-trust).
 
 ## When something is wrong
 
-1. **Contain.** Reuse stops for the affected crate, for everybody who has the same version, without waiting for a release.
+1. **Contain.** The Mac that finds it does so at once and by itself. That package is [not shared there any more](../rfcs/0000-command-line.md#if-the-cache-was-wrong), or that engine is [not used in that repository](../rfcs/0000-what-a-verdict-is.md#trust). No other Mac hears of it, so for everybody else it ends with [a release](../releasing.md#if-a-release-turns-out-to-be-wrong). If the mend takes days, one that does not reuse that package comes first.
 2. **Keep the evidence.** Both results, both input lists, the versions.
 3. **Tell people.** A public issue the same day, saying who may be affected and what to delete.
 4. **Reduce** it to the shortest sequence that fails, and make that a permanent test.
@@ -116,4 +116,4 @@ A patched image is compared with a full link of the same inputs: same symbols, s
 
 ## What we cannot prove
 
-No amount of testing shows that an incremental system never makes a mistake. What we can offer is a measured upper bound that keeps falling, a cheap way to compare with the oracle at any time, and a switch that turns everything off.
+No amount of testing shows that an incremental system never makes a mistake. What we can offer is a measured upper bound that keeps falling, a cheap way to compare with the oracle at any time, and plain `cargo`, which goes on working as before.

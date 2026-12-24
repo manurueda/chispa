@@ -1,13 +1,6 @@
 # Evidence
 
-Every figure and claim that the plan depends on, with where it comes from. Checked on **23 December 2026** unless it says otherwise.
-
-| Label | Means |
-|---|---|
-| **measured** | We ran it. Method and data are in [`experiments/`](../experiments/README.md). |
-| **published** | Somebody else ran it. We read it at the source and have not repeated it. |
-| **claimed** | Published by the project it praises, without independent confirmation that we could find. |
-| **code** | Read in the source code or documentation of the project. Not run. |
+Every figure and claim that the plan depends on, with where it comes from and [its label](../CONTRIBUTING.md#rules-for-claims-and-numbers). Checked on **23 December 2026** unless it says otherwise.
 
 Estimates and models live in [their own page](estimates.md). If something here is wrong or old, [tell us](https://github.com/manurueda/chispa/issues/new/choose).
 
@@ -17,7 +10,7 @@ Estimates and models live in [their own page](estimates.md). If something here i
 |---|---|
 | Two worktrees of one commit share 4 of 15 Cargo artifacts by default, and 12 of 15 when paths are neutralised. The other 3 are right to differ. | [Experiment 0001](../experiments/0001-worktree-artifacts/README.md) |
 | A cloned target directory whose timestamps are kept can produce a program with the other worktree's path | [Experiment 0001](../experiments/0001-worktree-artifacts/README.md#cloning-a-warm-target-directory-into-the-new-worktree) |
-| One look at a Mac with several agents working: 9 `cargo` and 27 `rustc` alive, load average 123 on 16 cores, 10 GB compressed, 6.0 of 7.0 GB of swap in use | A single observation on an M3 Max with 48 GB, 23 December 2026, 18:32. It shows that it happens, not how often. |
+| One look at a Mac with several agents working: 9 `cargo` and 27 `rustc` alive, load average 123 on 16 cores, 10 GB compressed, 6.0 of 7.0 GB of swap in use | An [indication](../CONTRIBUTING.md#rules-for-claims-and-numbers): an M3 Max with 48 GB, 23 December 2026, 18:32. We did not keep the output. It shows that it happens, not how often. |
 
 We have **no measured timings of our own yet**. Phase 0 starts them. The few that these documents give are [indications](../CONTRIBUTING.md#rules-for-claims-and-numbers), and none is on this page.
 
@@ -29,6 +22,7 @@ We have **no measured timings of our own yet**. Phase 0 starts them. The few tha
 | The parallel front end is the default on nightly since 14 November 2026, with two threads. Debug builds from nothing 14.2% faster on average, incremental ones 3 to 5%. | published | [Rust blog](https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/) |
 | With it, "the produced order of diagnostics might not be deterministic", and sometimes the program is not reproducible | published | The same page |
 | rustc itself compiled some safe code wrongly when optimising, from 1.94 to 1.96.0. Fixed in 1.96.1. | published | [rust#158206](https://github.com/rust-lang/rust/issues/158206) |
+| It does again since 1.99, at `opt-level` 2 and 3, because of a step that LLVM 23 has on by default. With `-C llvm-args=-enable-dfa-jump-thread=false` it does not. LLVM mended it on 16 December 2026, and 1.100.1 does not have that. | published | [rust#165528](https://github.com/rust-lang/rust/issues/165528), [llvm#241067](https://github.com/llvm/llvm-project/pull/241067) |
 | Rust 1.102 changes the trait solver, "the largest single change to Rust since version 1.0" | published | [rust#164209](https://github.com/rust-lang/rust/pull/164209) |
 | Reading, expanding macros and resolving names cover the whole crate each time | code | [rustc guide](https://rustc-dev-guide.rust-lang.org/overview.html#queries) |
 | If one function of a codegen unit changes, the whole unit is compiled again | code | [rustc guide](https://rustc-dev-guide.rust-lang.org/queries/incremental-compilation-in-detail.html) |
@@ -60,7 +54,7 @@ We have **no measured timings of our own yet**. Phase 0 starts them. The few tha
 | kache could restore text from a build script that mixes the new path with values computed from the old one, and the program is wrong with no error. Fixed on 15 December, after version 2.5.1. | published | [kache#2225](https://github.com/kunobi-ninja/kache/issues/2225) |
 | Low-priority compiles held kache's permits and the ones somebody was waiting for took 30 minutes to start. Fixed. | published | [kache#1771](https://github.com/kunobi-ninja/kache/issues/1771) |
 | With mbx 2.5.1, two worktrees with macros of their own that share a store can stop compiling. Visible, not silent. Fixed in its code, not released. | published | [mbx#1317](https://github.com/jdx/mr-boxington/issues/1317), [mbx#1329](https://github.com/jdx/mr-boxington/pull/1329) |
-| sccache documents two cases in which it gives an old result | code | [Its documentation](https://github.com/mozilla/sccache/blob/v0.22.0/docs/Rust.md) |
+| sccache documents several cases in which it gives an old result | code | [Its documentation](https://github.com/mozilla/sccache/blob/v0.22.0/docs/Rust.md) |
 | If mbx cannot reach its pool, it compiles without a permit: "the pool is a courtesy, never a dependency" | code | [Scheduler](https://github.com/jdx/mr-boxington/blob/v2.5.1/crates/mbx/src/scheduler.rs) |
 | Corgi compiles on a Mac inside a sandbox that denies by default, keeps the tests that passed, and shares the processor among its own processes if asked | code | [Sandbox](https://github.com/zed-industries/corgi/blob/main/src/sandbox/macos.rs), [README](https://github.com/zed-industries/corgi), [capacity](https://github.com/zed-industries/corgi/blob/main/src/build/capacity.rs) |
 | The first edit in a new worktree took 1.15 to 5.14 times as long as Cargo with kache 2.2.0, and 1.20 to 3.22 with mbx, on Linux | claimed | [Trucker, a competitor](https://github.com/alfredjeanlab/trucker#trucker-vs-alternatives) |

@@ -12,9 +12,17 @@ With anything else Chispa does without what depends on that, and `chispa doctor`
 | `cargo` | 1.100 | 1.100 | Where it leaves what it builds, and when it builds it again | [`quick`](rfcs/0000-engine-interface.md#when-quick-does-without-cargo) starts it for every answer |
 | `rustup` | Any | 1.29 | Where it looks for who chose your Rust | [Every command asks it](rfcs/0000-command-line.md#which-rust-is-yours) |
 
-**How we know.** Somebody has compared what we count on with the sources of Rust 1.78, 1.96 and 1.100. For every change all our tests run with the last of them, and those of the cache also with the other two, with the first one only on a Mac. Nobody has tried the ones in between one by one. [What an older one lacks](architecture/sharing.md#with-older-versions-of-rust) has a table of its own.
+**How we know.** Somebody has compared what we count on with the sources of Rust 1.78, 1.96 and 1.100. For every change all our tests run with the last of them, and those of the cache also with 1.78, 1.93 and 1.96, on Linux and on a Mac. Nobody has tried the ones in between one by one. [What an older one lacks](architecture/sharing.md#with-older-versions-of-rust) has a table of its own.
 
-**Do not use Rust 1.94.0 to 1.96.0.** They [compile some correct code wrongly](https://github.com/rust-lang/rust/issues/158206), and then the last word can be wrong too. `chispa doctor` says it.
+**Two faults of Rust itself.** Some versions compile some correct code wrongly when they optimise, and then the last word can be wrong too. `chispa doctor` says so if yours is one of them.
+
+- **Do not use 1.94.0 to 1.96.0.** [Nothing helps there](https://github.com/rust-lang/rust/issues/158206).
+- **From 1.99.0 to 1.100.1, leave out one step of LLVM.** The fault is in `opt-level` 2 and 3, and [it is not mended yet](https://github.com/rust-lang/rust/issues/165528). Until then, put this in `.cargo/config.toml`. We compile Chispa with it, and the cache knows it:
+
+```toml
+[build]
+rustflags = ["-Cllvm-args=-enable-dfa-jump-thread=false"]
+```
 
 ## Machines
 

@@ -52,11 +52,13 @@ Two options of Cargo are refused, `--message-format` and `--target-dir`, because
 
 `test` goes to the engine with the best record in this repository. At the beginning nobody has one, and then it is [`quick`](0000-engine-interface.md#two-kinds-of-engine). If every engine has been wrong here and nobody has explained why, it is stock. Whoever chooses an engine with `--engine` gets it, also one that was wrong before: it will be confirmed like any other.
 
-If the same source already has an answer that passes, that is the answer, whoever gave it. Only somebody who chooses an engine, stock included, gets what that one says, unless stock has already confirmed it. One that fails runs again, because whoever sees a failure wants to read it, and what it printed is not kept. The same goes for a `check` or a `clippy` with warnings. And `build` always builds, like `test --no-run`: whoever types that wants the programs, and the answer may come from another worktree.
+If the same source already has an answer that passes, that is the answer, whoever gave it. Only somebody who chooses an engine, stock included, gets what that one says, unless stock has already confirmed it. One that fails runs again, because whoever sees a failure wants to read it, and what it printed is not kept. The same goes for a `check` or a `clippy` with warnings, and for whoever wants to read what the tests print, with `--nocapture`, `--show-output` or `--list`. And `build` always builds, like `test --no-run`: whoever types that wants the programs, and the answer may come from another worktree.
+
+Stock repeats the command in a copy, and there a whole path would lead back to your files. So if `--manifest-path` or `--config` has one, we write it as a path from your directory.
 
 If two people ask the same thing in one worktree at once, there is one run, and the second reads along. If the first is stopped, the second takes over.
 
-If a file changes while the engine works, it starts again, once. If it changes again, nobody can tell.
+If a file changes while the engine works, it starts again, once. If it changes again, nobody can tell. Cargo changes one itself: when somebody adds a dependency, it chooses a version and writes `Cargo.lock`. It does that before it compiles anything, so we start again there and then, and no test runs twice.
 
 ### What tests share
 
@@ -104,7 +106,7 @@ If one is not right, everybody has to know, whatever they are doing. So the next
 
 ### When it steps aside
 
-If Chispa cannot work somewhere, the command says why and becomes plain Cargo, with the same arguments. The process is replaced, so nothing of what Cargo prints or ends with is different. It happens outside a Git repository, when the source needs files that are not in the worktree, and when our own directories cannot be used. With `--json` there is first an object that says `unanswered` and why, and what Cargo prints goes to standard error.
+If Chispa cannot work somewhere, the command says why and becomes plain Cargo, with the same arguments. The process is replaced, so nothing of what Cargo prints or ends with is different. It happens outside a Git repository, when the source or the command needs files that are not in the worktree, and when our own directories cannot be used. With `--json` there is first an object that says `unanswered` and why, and what Cargo prints goes to standard error.
 
 ### Code that is not yours
 
@@ -196,7 +198,9 @@ What is only for a worktree [under review](#code-that-is-not-yours) is in `revie
 | The shared cache | 30 GB | `CHISPA_CACHE_LIMIT` |
 | What we build: the shadow copies, and what `quick` and the other engines build in every project | 50 GB | `CHISPA_BUILDS_LIMIT` |
 
-Neither of them may take more than what is free on the disk. In the second one every file counts whole, also those that are copies of what is in the cache and take almost nothing. So on a Mac it takes less than it says.
+Neither of them may take more than what is free on the disk. Every 512 MB that the shared cache keeps, and at least once an hour while somebody compiles, somebody looks at it and deletes what was used longest ago. If fewer are free, every compile sends for that unless somebody has done it in the last minute, also when nothing can be kept any more. In the second one every file counts whole, also those that are copies of what is in the cache and take almost nothing. So on a Mac it takes less than it says.
+
+In the shared cache, on a Mac, only what would come back counts. A copy in a worktree shares its room with the cache until one of the two changes, so to delete it here would give nothing back. It stays, and it saves work like the rest. When the worktree goes, or builds that crate again, it counts from the next look on.
 
 What is only for a worktree under review counts in both. What it has compiled is good for nobody else, so all of those worktrees together get no more than half of the shared cache, each of them the same.
 
@@ -251,7 +255,7 @@ Found by reading the code for this document. Each one goes away from this list w
 ## Evidence
 
 - [The tests](../../crates/chispa/tests) run the real command in a real repository: an answer that is confirmed behind, one that is contradicted and told once, a commit that is refused, answers before the question, Ctrl-C, whoever waits and dies, and nothing left running afterwards. They do not kill it at every point, or fill the disk.
-- We have started to use it on this repository. Nobody has tried it on a large project.
+- We have started to use it on this repository.
 - macOS takes the variables that start with `DYLD_` away from its own programs, and `taskpolicy`, which gives the low priority, is one. They are part of the environment, so they go through it as words. `confirm.rs` has the case, on macOS 27.
 - The 50 GB are a guess. On 24 December 2026 a worktree of this repository took 1.1 GB in its copy and 0.8 GB for `quick`. In a larger project, [one user's worktree](https://docspring.com/blog/posts/rust-git-worktrees-kache/) had 8.2 GB, and we would have built that twice.
 - How many confirmations run at once is a guess: one for every six cores, and half of the memory for all of them. So are the half hour of silence, and the ten minutes to look for a smaller command.

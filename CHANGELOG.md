@@ -6,21 +6,22 @@ What changes for you when you install another version of Chispa, the newest firs
 
 ## 0.1.0, not released yet
 
-The first one. It is for Macs with an Apple processor, and with [these versions of Rust](docs/supported.md) it does all that it can. Nobody has tried it on a large project.
+The first one. It is for Macs with an Apple processor, and with [these versions of Rust](docs/supported.md) it does all that it can. We have tried it on one large project, and nobody else has tried it.
 
 ### Before you install it
 
+- **Rust 1.99.0 to 1.100.1 can compile correct code wrongly** when it optimises, with Chispa and without it. [One line in Cargo's configuration](docs/supported.md#versions-of-rust) helps, and `chispa doctor` tells you whether you need it.
 - What it keeps on your disk can change with the next version. An older one [leaves alone](README.md#going-back-to-an-older-version) what a newer one has written.
 - It has mistakes that we know: [in the command](docs/rfcs/0000-command-line.md#what-is-wrong-today) and [in the cache](docs/architecture/sharing.md#where-it-could-still-be-wrong).
 
 ### New
 
 - **`chispa test` instead of `cargo test`,** with the same arguments. What it says first is *provisional*. Stock Rust confirms it behind, in a copy of your files, and if it was wrong the next command tells you.
-- **`chispa wait` says when it is confirmed.** `chispa guard install` lets nothing else be committed.
+- **`chispa wait` says when it is confirmed.** With `chispa guard install`, `git commit` waits for that too.
 - **A new worktree does not compile what another one has compiled,** and the first edit there starts from what rustc remembers in another one. With `RUSTC_WRAPPER=chispa`, that is so for plain `cargo` too.
 - **Tests that nothing has touched do not run again** for a provisional answer.
-- **Several builds at once take turns,** so that together they do not ask for more memory than there is.
-- **For coding agents,** every command answers in JSON with `--json`, and `chispa ahead` has the answer ready before the question.
+- **Several builds at once take turns** for the cores and the memory of the Mac.
+- **For coding agents,** `--json` says in JSON what there is to tell, and `chispa ahead` has the answer ready before the question.
 - **Other compilers can answer first:** Ohm, Forge, rustc with Cranelift, or any program called `chispa-engine-NAME`. The first three have an adapter that nobody has run with the real compiler.
 - **`chispa review` is for a branch that is not yours.** From then on, what you build in that worktree is not shared with the others.
 - **The shared cache is checked at random.** Behind a confirmation, one in a hundred results is compiled again and compared. If one was wrong, your next command says so, and nothing that depended on it counts any more.

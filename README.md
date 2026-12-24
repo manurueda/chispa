@@ -8,7 +8,7 @@ It is for people who run several coding agents on one Mac, each in its own Git w
 
 **[See the presentation](https://manurueda.github.io/chispa/)** · [Take a piece of work](DELEGATION.md) · [Checklist](CHECKLIST.md) · [Architecture](docs/architecture/README.md)
 
-> **Status: the first version works, and it is very young.** You can [try it](#try-it) on a Mac with an Apple processor. It has tests, and it has **not** been tried on large projects, on Linux outside those tests or by anybody but us. There is no release, and what it stores can change from one day to the next. The fast compilers are not connected for real yet, so today the fast engine is [ours](#what-you-gain-today): stock Rust, with less to do.
+> **Status: the first version works, and it is very young.** You can [try it](#try-it) on a Mac with an Apple processor. It has tests, and its cache has compiled a private app with a million lines of Rust. Nobody but us has tried it, and nobody at all on Linux outside those tests. There is no release, and what it stores can change from one day to the next. The fast compilers are not connected for real yet, so today the fast engine is [ours](#what-you-gain-today): stock Rust, with less to do.
 
 ## The idea
 
@@ -22,9 +22,9 @@ flowchart LR
   R -- "or" --> X["Contradicted: the next<br/>command tells you"]
 ```
 
-- **Provisional** answers let you go on. They do not let you commit.
+- **Provisional** answers let you go on. They are not enough to commit.
 - **Confirmed** means that the exact version your project pins, unmodified, agrees.
-- **Contradicted** is a bug in a compiler, found on real code, ready to report.
+- **Contradicted** means that the fast one was wrong. There is a report for its authors, and you decide whether to send it.
 
 ## Try it
 
@@ -52,7 +52,7 @@ If the branch is not yours, run `chispa review` in its worktree before anything 
 
 - **A new worktree** does not compile what another one has compiled already. That is our [shared cache](docs/architecture/sharing.md). It works with [Rust 1.78 to 1.100](docs/supported.md), and not with a newer one until we have looked at it. To use it with plain Cargo too, set `RUSTC_WRAPPER=chispa`.
 - **Tests that nothing has touched** do not run again to give you a provisional answer. The others run at the same time.
-- **Several builds at once** take turns, so that together they do not ask for more memory than there is.
+- **Several builds at once** take turns for the cores and the memory of the Mac. Their compilers do, and [the tests do not](docs/architecture/sharing.md#why-tests-do-not-ask).
 - **Stock Rust confirms behind,** in a copy of your files, while you go on editing.
 
 What you do not gain yet is a faster compiler. That needs the engines of others, and nobody has run them under Chispa.
@@ -65,7 +65,7 @@ Put this where your agent reads its instructions:
 
 Two hooks help, and nothing installs them for you:
 
-- **The guard.** `chispa guard install` puts it before every commit of that repository, in all its worktrees. It lets a commit through when stock Rust has run the tests of exactly what is staged, and they pass. If nobody has asked yet, it asks then, which can take a while. `git commit --no-verify` skips it, and then `chispa explain` lists that commit.
+- **The guard.** `chispa guard install` puts it before each `git commit` in that repository, in all its worktrees. It lets a commit through when stock Rust has run the tests of exactly what is staged, and they pass. If nobody has asked yet, it asks then, which can take a while. `git commit --no-verify` skips it, and then `chispa explain` lists that commit if stock Rust had not confirmed it. [What else gets past it](docs/rfcs/0000-command-line.md#the-guard).
 - **Answers before the question.** Have your agent run `chispa ahead` after each edit, in the worktree. When the edits stop for a moment, Chispa repeats the last question that somebody asked there, so the answer is often ready when the agent asks. **This means that your last command runs again by itself after each edit, tests included.** Do not use it if your tests do things that should not happen often. In Claude Code, it goes in `.claude/settings.json`:
 
 ```json
@@ -126,11 +126,44 @@ Nothing of yours is in either of them. [On Linux](#removing-it) they have other 
 | Fast compilers: Ohm, Forge, [Blaze](docs/blaze.md), rustc with Cranelift | The referee that finds where they are wrong, and the record of how often each one was right |
 | What kache, mbx and trucker had shown to be possible | A [cache](docs/architecture/sharing.md) for all the worktrees of one person |
 
+Chispa has about 121,000 lines of Rust: 45,000 of program, 51,000 of tests, and the rest are comments and empty lines. Your project does not change a line. It is one variable, or a line of Cargo's configuration.
+
 The first draft of this project planned to write a compiler back end, a cache and a linker. Then we looked at what 2026 had brought, and dropped all three. [What changed](docs/evidence.md#what-the-first-draft-got-wrong). The cache came back, and [this is why](docs/decisions.md).
 
 ## How much faster?
 
-We have not measured it, neither what works today nor what comes. What we [expect](docs/estimates.md) of the fast compilers, from saving a file to a running test, in a medium project on an M3 Max:
+### What works today, before and after
+
+The processor time that it took to compile all the tests of [Dardo](https://github.com/manurueda/dardo), another project of ours, with about 220,000 lines of Rust. Each edit adds a function to a crate that 25 others use:
+
+| | Cargo alone | Cargo with our cache |
+|---|---|---|
+| The first worktree, from nothing | 368 s | 364 s |
+| A second worktree, from nothing | 365 s | **37 s** |
+| The first edit there | 84 s | 100 s |
+| The next edit there | 85 s | 88 s |
+| The same first edit, in the first worktree | 84 s | 76 s |
+| A second worktree of a private app for Mac, with a million lines of Rust | 2,400 s | **218 s** |
+
+- **These are [indications](CONTRIBUTING.md#rules-for-claims-and-numbers), not a benchmark.** We measured each one once, on 24 December 2026, on a Mac with 16 cores that was doing other things, with 8 jobs at a time and without debug information. [A real benchmark](docs/benchmark-protocol.md) is still to be done.
+- **The wait** went from 63 s to 12 for the second worktree, and from about 13 s to between 16 and 18 after an edit. But the Mac had about twice as much to do when we measured the second column, so compare the processor time.
+- **For the private app,** which we did not measure in the same way, the first column is what it took the first time with the cache. Without it, its tests alone needed 2% less.
+- **An edit is not faster yet,** and [the first one in a new worktree](docs/architecture/sharing.md#the-first-edit-in-a-new-worktree) is slower.
+- **It is only the cache.** What `chispa test` saves by not running tests again is not here.
+- **Disk.** A worktree needed 5.6 GB of its own with Cargo alone, and from 2.0 to 3.8 with the cache. The cache was another 4.5, so two worktrees took about the same, and each one more takes less. It grows up to 30, unless `CHISPA_CACHE_LIMIT` says something else.
+
+And when several agents work at once on a Mac with 16 cores:
+
+| | Cargo alone | With Chispa |
+|---|---|---|
+| Threads that compile at once | Up to 16 for each agent | 16 for all of them, and at least one each |
+| Memory | Nobody looks at it | A compiler starts when there is room for it |
+
+[That is by design](docs/architecture/sharing.md#threads), and not measured. It covers what goes through Chispa, and neither the tests nor other programs.
+
+### What we expect of the fast compilers
+
+From saving a file to a running test, in a medium project on an M3 Max, [we estimate](docs/estimates.md):
 
 | | Likely | Range |
 |---|---|---|

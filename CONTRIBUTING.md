@@ -1,6 +1,6 @@
 # Contributing to Chispa
 
-Chispa is very young: the first version works, and nobody has tried it on a large project yet. That makes this a cheap moment to change its mind, and the most useful contributions right now are projects where it gives a wrong answer, measurements, arguments and small, well-bounded pieces of work.
+Chispa is [very young](README.md). That makes this a cheap moment to change its mind, and the most useful contributions right now are projects where it gives a wrong answer, measurements, arguments and small, well-bounded pieces of work.
 
 ## Three ways to help
 
@@ -39,13 +39,14 @@ Copy [`docs/rfcs/0000-template.md`](docs/rfcs/0000-template.md), open a pull req
 
 ## Rules for claims and numbers
 
-This project lives or dies by honest numbers, so every figure in the repository carries one of six labels:
+This project lives or dies by honest numbers, so every figure in the repository carries one of these labels:
 
 | Label | Means |
 |---|---|
 | **measured** | We ran it. The method, machine and raw data are in `experiments/`. |
 | **published** | Somebody else ran it. There is a link, and the exact configuration if they gave it. |
 | **claimed** | Published by the project it praises, and not confirmed by anybody else that we know of. |
+| **code** | Read in the source code or the documentation of a project. Not run. |
 | **modelled** | Arithmetic on stated assumptions. |
 | **estimated** | A judgement with a range and a reason. |
 | **target** | What we want. Not evidence of anything. |
@@ -65,7 +66,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 ```
 
-Most tests are quick. Those that start Cargo and rustc on small projects of their own take longer and keep the machine busy. To work on one crate, `cargo test -p chispa-store`. To leave room for other things, add `-j 4`. The tests work in temporary directories, so they do not touch the Chispa that you use. Some need a Mac, or one with an Apple processor, and say so elsewhere. A few take minutes or mount disk images, so they only run with `cargo test -- --ignored`.
+Most tests are quick. Those that start Cargo and rustc on small projects of their own take longer and keep the machine busy. To work on one crate, `cargo test -p chispa-store`. To leave room for other things, add `-j 4`. The tests work in temporary directories, so they do not touch the Chispa that you use. Some need a Mac, or one with an Apple processor, and say so elsewhere. A few take minutes or mount disk images, so they only run with `cargo test -- --ignored`, on a Mac.
 
 [The architecture](docs/architecture/README.md) has a table with what each crate does, and the first lines of each crate say how it works. If you change the shared cache, read *For whoever changes it* in [its documentation](crates/chispa-cache/src/lib.rs), and run [the referee](crates/chispa-referee/README.md) against your version.
 

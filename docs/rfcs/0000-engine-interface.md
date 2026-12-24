@@ -115,7 +115,8 @@ It has to be a very good reason not to ask Cargo, so the question is the other w
 - Only Cargo knows what to do with what a build script says. So if somebody edits one, or something that one looks at, Cargo builds.
 - Cargo never takes for its own what we have made. Before rustc starts, we delete what Cargo had noted of that crate, so it makes it again the next time that it runs. The same happens if somebody stops us halfway. With the cache that costs little.
 - We know all this from the sources of Cargo, up to [the last version that we have read](../supported.md#versions-of-rust). A newer one is always asked, because it may have one more reason.
-- We hold the locks that Cargo holds, so nobody builds there meanwhile. If somebody is building, Cargo waits for them as always.
+- We hold the locks that Cargo holds, so nobody builds there meanwhile. If somebody is building, `quick` waits for them, as Cargo would. If it left that to Cargo, Cargo would make again what `quick` has just made for the other one, whose tests may be using it.
+- The locks are gone when the tests run. If a test program fails, and it or a library that it was built from is not what the build left, somebody has built there since then. That failure says nothing about the source, so `quick` cannot tell.
 
 If any of our notes is damaged, or is from another version, it is as if it was not there. All of this needs a Cargo that gives each crate a directory of its own. We have seen 1.100.1 do that, and 1.96.1 not. With one that does not, Cargo always builds.
 
@@ -145,9 +146,9 @@ If the person has chosen their own rustdoc, or has given `RUSTC_BOOTSTRAP` a val
 Cargo does not say in its JSON which test program it starts or how each test ended, and stable Rust has nothing better than text. So all the engines that behave like Cargo depend on these, which are not a stable format:
 
 - the lines of Cargo `Running …`, `Doc-tests …` and `error: test failed, to rerun pass …`;
-- the lines of a test program `test NAME ... ok` and `test result: …`.
+- the lines of a test program `test NAME ... ok` and `test result: …`, and the names below `failures:`.
 
-The totals check the names. If they do not match, because a program crashed or wrote in the middle of a line, Chispa keeps only whether the program as a whole passed.
+The totals check the names. If they do not match, because a test wrote in the middle of a line, as with `--nocapture`, Chispa keeps how many there were and the names of those that failed, which come again at the end. If there are no totals, because the program crashed, it keeps only whether the program as a whole passed.
 
 ### What an engine has to respect
 

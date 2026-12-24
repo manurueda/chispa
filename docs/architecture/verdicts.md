@@ -30,21 +30,22 @@ sequenceDiagram
 stateDiagram-v2
   [*] --> Provisional: engine answered
   [*] --> Unanswered: engine could not
+  [*] --> Confirmed: only rustc was asked
   Provisional --> Confirmed: rustc agrees
   Provisional --> Contradicted: rustc disagrees
   Provisional --> Superseded: a newer snapshot matters more
   Unanswered --> Confirmed: rustc answers alone
+  Superseded --> Provisional: somebody asks about it again
   Contradicted --> [*]
   Confirmed --> [*]
-  Superseded --> [*]
 ```
 
 | State | You may | You may not |
 |---|---|---|
 | **Provisional** | Go on editing, try something else | Commit, push, release, delete the old version |
 | **Confirmed** | Everything | |
-| **Contradicted** | Read what rustc says, and fix it | Trust that engine with this repository until it is understood |
-| **Superseded** | Nothing. It was about code that no longer exists. | |
+| **Contradicted** | Go by what rustc says | Trust that engine with this repository until it is understood |
+| **Superseded** | Ask again. It was about code that is not there now. | |
 | **Unanswered** | Wait for rustc, as today | |
 
 ## Rules
@@ -59,7 +60,7 @@ stateDiagram-v2
 | **V6** | "I cannot tell" is an answer. It never becomes "passed". |
 | **V7** | Confirming is real work. It is counted, limited and cancellable. |
 
-V6 has a precedent that we can use: `blaze check` ends with status 2 when something could not be checked, instead of 0 or 1.
+V5 is only kept in part: the contradiction waits for [their next command](#for-agents).
 
 ## Snapshots
 
@@ -90,7 +91,7 @@ Confirming every edit would cost more than having no fast engine at all. Most ed
 | The edit touches `unsafe`, foreign functions, macros, build scripts or features. Then a pause of 10 seconds is enough. | Where engines are most likely to differ |
 | This engine has no record in this repository, or was wrong there | Trust is earned one repository at a time. Until then every answer is confirmed, at once. |
 
-Only the newest snapshot of each worktree is worth confirming. A newer one replaces a queued one, and cancels a running one unless it is nearly done. What rustc already finished stays in the shared cache, so little is lost.
+Only the newest snapshot of each worktree is worth confirming. A newer one replaces a queued one, and cancels a running one unless it is nearly done or too much has gone by without a confirmation. What rustc already finished stays in the shared cache, so little is lost.
 
 ### What it costs
 
@@ -182,7 +183,7 @@ For each engine, in each version and in each repository, a ledger keeps how many
 
 - it chooses the engine for each project, instead of a preference in a file;
 - it decides how often to confirm: always at first, less as the count grows, and always again after a contradiction or a new version;
-- it can be published, by people who want to, without names or source. Nobody else is in a position to say how often each engine is right on real code.
+- one day it could be published, by people who want to, without names or source. Nobody else is in a position to say how often each engine is right on real code.
 
 ## Sharing one machine
 
@@ -197,14 +198,14 @@ The [shadow checks](correctness.md#shadow-checks) of the cache are part of a con
 
 Chispa decides *when to start* a confirmation, and how many run behind at the same time:
 
-- One for every six cores at most.
+- One for every six cores, rounded up.
 - Only while they all fit in half of the memory that builds have. What counts for each one is how large its largest process was the last time, in the same repository.
 - One by one while macOS says that memory is short.
 - A compiler starts in the end even if there is no room, because what is in its way may take long. A confirmation does not. So one that says nothing for half an hour is stopped, or it would keep its place for ever.
 
 These numbers are guesses. What each Cargo does inside, including memory permits and merging identical compiles, belongs to the [shared cache](sharing.md), which goes by the same priorities.
 
-On macOS, work with *background* quality of service [stays on the efficiency cores](https://eclecticlight.co/2025/05/09/what-is-quality-of-service-and-how-does-it-matter/) even when the others are idle. That is right for priority 4 and wrong for the rest.
+On macOS, work with *background* quality of service [stays on the efficiency cores](https://eclecticlight.co/2025/05/09/what-is-quality-of-service-and-how-does-it-matter/) even when the others are idle. So what runs behind has the next one up, *utility*.
 
 ## For agents
 

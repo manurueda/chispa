@@ -1,6 +1,6 @@
 # Checklist
 
-Everything there is to do, in small steps: **63 packages, 637 tasks.** This is the detail. For what each package is for, when it is finished and how to take it, read [DELEGATION.md](DELEGATION.md).
+Everything there is to do, in small steps. For what each package is for, when it is finished and how to take it, read [DELEGATION.md](DELEGATION.md).
 
 ## How to use it
 
@@ -10,20 +10,20 @@ Everything there is to do, in small steps: **63 packages, 637 tasks.** This is t
 - New tasks go at the end of their package, with the next number.
 - Later phases are a best guess. Each phase ends by [rewriting the next one](docs/roadmap.md) with what was learned.
 
-`python3 scripts/check_docs.py --list-ready` says which packages can start now.
+`python3 scripts/check_docs.py --list-ready` counts the tasks and says which packages can start now.
 
 ## Summary
 
-| Phase | What for | Packages | Tasks |
-|---|---|---|---|
-| [Phase 0: Measure](#phase-0-measure) | Know where the time goes and what already exists, before writing anything big. | 12 | 147 |
-| [Phase 1: Share](#phase-1-share) | Several agents on one Mac without fighting: a shared cache, proof that it is right, and what it still lacks. | 7 | 88 |
-| [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | The heart of the project: a provisional answer from a fast engine, confirmed by stock rustc. | 12 | 123 |
-| [Phase 3: Generate](#phase-3-generate) | Generate code faster, by helping Cranelift and TPDE on Apple silicon. | 9 | 81 |
-| [Phase 4: Patch](#phase-4-patch) | Link less, link faster, then patch the program instead of building it again. | 7 | 67 |
-| [Phase 5: Remember](#phase-5-remember) | Less repeated work in rustc's front end, together with the people who own it. | 7 | 56 |
-| [Phase 6: Research](#phase-6-research) | The rest of the chip. Nothing waits for this. | 3 | 18 |
-| [Always on](#always-on) | Work that never belongs to one phase. | 6 | 57 |
+| Phase | What for | Packages |
+|---|---|---|
+| [Phase 0: Measure](#phase-0-measure) | Know where the time goes and what already exists, before writing anything big. | 12 |
+| [Phase 1: Share](#phase-1-share) | Several agents on one Mac without fighting: a shared cache, proof that it is right, and what it still lacks. | 7 |
+| [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | The heart of the project: a provisional answer from a fast engine, confirmed by stock rustc. | 12 |
+| [Phase 3: Generate](#phase-3-generate) | Generate code faster, by helping Cranelift and TPDE on Apple silicon. | 9 |
+| [Phase 4: Patch](#phase-4-patch) | Link less, link faster, then patch the program instead of building it again. | 7 |
+| [Phase 5: Remember](#phase-5-remember) | Less repeated work in rustc's front end, together with the people who own it. | 7 |
+| [Phase 6: Research](#phase-6-research) | The rest of the chip. Nothing waits for this. | 3 |
+| [Always on](#always-on) | Work that never belongs to one phase. | 6 |
 
 ## Phase 0: Measure
 
@@ -37,9 +37,9 @@ Know where the time goes and what already exists, before writing anything big.
 - [x] **001.4** Add `Cargo.toml` with a workspace, shared lints (`unsafe_op_in_unsafe_fn`, `missing_docs` on public crates) and release settings
 - [x] **001.5** Pin the toolchain in `rust-toolchain.toml` and write down the policy for moving it
 - [x] **001.6** Add the first crate, `chispa-bench`, as a library plus a thin binary
-- [ ] **001.7** Add a job for `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` on Linux. *Written, and it has never run.*
-- [ ] **001.8** Add the same job on an Apple silicon runner. *Written, and it has never run.*
-- [ ] **001.9** Add `cargo deny` for licences and advisories, with the allowed licences listed. *Written, and it has never run.*
+- [ ] **001.7** Add a job for `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` on Linux. *It runs, and it has not been green yet.*
+- [ ] **001.8** Add the same job on an Apple silicon runner. *It runs, and it has not been green yet.*
+- [x] **001.9** Add `cargo deny` for licences and advisories, with the allowed licences listed
 - [ ] **001.10** Protect `main`: pull requests only, green checks required, no force pushes
 - [x] **001.11** Document the development setup in `CONTRIBUTING.md`: tools, versions, first command
 - [ ] **001.12** Check the whole path as an outsider: fork, change a line, open a pull request, see it go green
@@ -203,7 +203,7 @@ Know where the time goes and what already exists, before writing anything big.
 - [ ] **012.1** Check the reuse table against the current code of each project
 - [ ] **012.2** Introduce the project to the authors of Blaze and ask what they would rather keep stable
 - [ ] **012.3** Ask the authors of kache and Wild the same
-- [ ] **012.4** Write the rule for copied code: where it lives, its notice, its origin and its version
+- [x] **012.4** Write the rule for copied code: where it lives, its notice, its origin and its version. *[Here](docs/blaze.md#how-we-reuse)*
 - [ ] **012.5** Try the build-script report of Blaze on the workloads, as a list of what scripts read
 - [ ] **012.6** Extract the sandbox profile for tests and scripts, and document what it allows
 - [ ] **012.7** Take the method of its comparison tools: programs that must be refused, seeded edits, reduction with two judges
@@ -454,7 +454,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 ### WP-210 Made for agents
 
-- [ ] **210.1** Freeze the JSON output with a version and a compatibility promise. *The messages have a version, and no promise.*
+- [x] **210.1** Freeze the JSON output with a version and a compatibility promise. *[What stays as it is](docs/versions.md#what-stays-as-it-is)*
 - [x] **210.2** Implement `chispa wait --confirmed` with a time limit. *It is `chispa wait --timeout SECONDS`, and it always confirms.*
 - [x] **210.3** Implement `chispa guard` as a commit hook, with an explicit way to override it that leaves a trace. *The way is `git commit --no-verify`, and `chispa explain` lists those commits.*
 - [ ] **210.4** Offer the same operations through the Model Context Protocol
@@ -821,8 +821,8 @@ Work that never belongs to one phase.
 - [x] **901.7** Fuzz everything that reads data from outside: stored verdicts, answers of engines, what is in the store and next to the programs, and what Cargo, rustc and Git say. *Each reader has a test with [damaged files](crates/chispa-vandal/src/lib.rs)*
 - [ ] **901.8** Try to escape the build-script sandbox: files, network, child processes, the shared store
 - [x] **901.9** Test symbolic links, hard links and path tricks inside a worktree. *[What happens with each one](docs/architecture/untrusted-code.md#links-and-odd-names-in-a-worktree)*
-- [ ] **901.10** Write the procedure for a security release
-- [ ] **901.11** Turn on private reporting, secret scanning and dependency alerts in the repository
+- [x] **901.10** Write the procedure for a security release. *[From the report to the version that everybody has](docs/releasing.md#a-release-for-security). Nobody has followed it yet.*
+- [ ] **901.11** Turn on private reporting, secret scanning and dependency alerts in the repository. *Only the alerts are missing.*
 - [ ] **901.12** Repeat the review before every release that changes a boundary
 
 ### WP-902 Compatibility and upstream drift
@@ -851,7 +851,7 @@ Work that never belongs to one phase.
 
 ### WP-904 Community and onboarding
 
-- [ ] **904.1** Turn on Discussions, with a welcome post that says what the project is and is not
+- [ ] **904.1** Turn on Discussions, with a welcome post that says what the project is and is not. *They are on, without the post.*
 - [ ] **904.2** Keep at least five issues labelled *good first issue* that really are
 - [ ] **904.3** Watch one newcomer set up the project and fix whatever stopped them
 - [ ] **904.4** Write a guided tour of the architecture with a worked example
@@ -866,7 +866,7 @@ Work that never belongs to one phase.
 
 ### WP-905 Releases and versions
 
-- [ ] **905.1** Write the versioning policy: program, protocol, engine interface and stored verdicts
+- [x] **905.1** Write the versioning policy: program, protocol, engine interface and stored verdicts. *[What a version promises](docs/versions.md)*
 - [ ] **905.2** Automate builds for Apple silicon in CI
 - [ ] **905.3** Sign and notarise the binaries
 - [ ] **905.4** Publish hashes and build provenance

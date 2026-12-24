@@ -2,7 +2,7 @@
 
 The first draft of this project planned to begin by writing a *coordinator*: something that shares compiled artifacts between worktrees, compiles each thing only once, and starts jobs only when memory allows. When we checked what already existed, we found that open source tools do this today, on macOS, and decided not to write one ([D3](../decisions.md)).
 
-On 23 December 2026 that changed ([D21](../decisions.md)). Chispa has its own shared cache now, the crate `chispa-cache`, built on what those tools had shown to be possible. This page says what we need from this layer, what the others cover, what ours covers today, and where it can still be wrong. **It has not been tried on large projects yet, and nobody has measured it against the others.**
+On 23 December 2026 that changed ([D21](../decisions.md)). Chispa has its own shared cache now, the crate `chispa-cache`, built on what those tools had shown to be possible. This page says what we need from this layer, what the others cover, what ours covers today, and where it can still be wrong. **Nobody has measured it against the others yet.**
 
 ## What sharing fixes, and what it does not
 
@@ -31,14 +31,14 @@ The column of kache is for its version 2.5.1, the closest match we found, read i
 | R5 | Keys include everything the compile really read | Partly: what rustc and Cargo report | **Partly.** What rustc and Cargo report, the places where a module could have been, and what macros look at, but that only on Macs with Apple processors. Elsewhere, crates that use macros are not shared unless Cargo downloaded them. |
 | R6 | If the cache fails, the build still works | Yes. It also runs without a permit once its waiting allowance, 30 minutes, is spent | **Yes.** Without a store or without permits, the compiler runs as if we were not there. |
 | R7 | A damaged artifact is detected before it is used | To check | **Yes.** Every file is checked before it is used, and a damaged one is thrown away and compiled again. |
-| R8 | Disk use has a limit | To check | **Yes.** 30 GB unless you say otherwise, and less when the disk is almost full. What worktrees under review have apart is in it. The shadow copies and what `quick` builds are not, and [have a limit too](../rfcs/0000-command-line.md#how-much-room-it-takes). |
+| R8 | Disk use has a limit | To check | **Yes.** 30 GB unless you say otherwise, and less when the disk is almost full. On a Mac that is without what some worktree has too, because it takes no room of its own. What worktrees under review have apart is in it. The shadow copies and what `quick` builds are not, and [have a limit too](../rfcs/0000-command-line.md#how-much-room-it-takes). |
 | R9 | A worktree under review cannot feed the others | To check | **Yes, once somebody says so** with `chispa review`. It takes what the others have, and leaves nothing there. Code that goes looking for their store still finds it: [it is not a wall](untrusted-code.md#worktrees-under-review). |
 | R10 | The build somebody is waiting for goes first | Yes, for foreground over background | **Yes,** with four degrees of hurry |
 | R11 | Diagnostics are replayed exactly | Yes, by its documentation | **Yes.** If they were drawn for a terminal of another width, it compiles again. |
 | R12 | It can be removed without a trace | To check | **Yes.** [What is where](README.md#where-things-live). |
 | R13 | The first edit in a new worktree costs no more than in an old one | It tries: with Rust 1.98 or later it [starts from the state of another worktree](https://github.com/kunobi-ninja/kache/blob/v2.5.1/docs/getting-started/mutation-testing.mdx#incremental-seeds-between-worktrees). The gain, to check | **Mostly.** For crates that take half a second or more, if somebody has compiled them before. What is above the edit costs the same in both. [See below](#the-first-edit-in-a-new-worktree). |
 
-WP-101 turns each row into a test. Ours has [tests of its own](../../crates/chispa-cache/tests/cargo) for every row where the answer is yes except R12, and the [referee](correctness.md#edit-fuzzing) looks for what they forget.
+WP-101 turns each row into a test. Ours has one or more for every row where the answer is yes, [here](../../crates/chispa-cache/tests/cargo) and, for R12, [with the command](../../crates/chispa/tests/leaving.rs). The [referee](correctness.md#edit-fuzzing) looks for what they forget.
 
 ## How ours works
 
@@ -108,9 +108,8 @@ On a Mac with an Apple processor they share nearly as much as the newest one, fr
 
 | Rust | What is missing |
 |---|---|
-| 1.94 or later | Nothing |
-| 1.91 to 1.93 | [`quick`](../rfcs/0000-shared-cache.md#what-an-edit-does-not-change-for-others) links each program whole. What programs could share needs a piece that rustc leaves in each of them. |
-| 1.88 to 1.90 | `quick` compiles the programs too. rustc does not tell the linker which SDK to use. |
+| 1.91 or later | Nothing |
+| 1.88 to 1.90 | [`quick`](../rfcs/0000-shared-cache.md#linking-without-the-compiler) compiles the programs too. rustc does not tell the linker which SDK to use. |
 | 1.81 to 1.87 | [The first edit in a new worktree](#the-first-edit-in-a-new-worktree) also starts from nothing. rustc writes the name of its options in another way. |
 | 1.78 to 1.80 | The build scripts of downloaded packages that copy files, or that compile C with the crate `cc`, run in every worktree too. What they need for that they look for by its name, and we do not see what happens then. |
 | Before 1.78 | Everything. The compiler runs as if we were not there. |
@@ -170,7 +169,7 @@ What ours does today:
 - It does not matter where the target directory is, nor what it is called. For rustc every object depends on that, though on a Mac none says anything of it, so in a directory with another name it would make all of them again. What it remembers is a number that comes out of the names. We [make the same number](../../crates/chispa-cache/src/filenames.rs) and write the one of here.
 - It needs Rust 1.88 or later. It rests on what the sources do from there to 1.100, and it has to be looked at again for each new version. With another name for the target directory, it needs 1.93.
 
-**An indication, not a benchmark.** One try with this repository on a very busy Mac, for an edit inside a function in a worktree that had never compiled it: rustc needed 1.1 s of processor time instead of 5.0 s, and the answer to `chispa test` came after 7.2 s instead of 13.6 s. We kept no raw data, and tried no other cache. [WP-102](../../DELEGATION.md#wp-102-benchmark-with-several-agents-at-once) measures this case apart.
+**An indication, not a benchmark.** One try with this repository on a very busy Mac, for an edit inside a function in a worktree that had never compiled it: rustc needed 1.1 s of processor time instead of 5.0 s, and the answer to `chispa test` came after 7.2 s instead of 13.6 s. We kept no raw data, and tried no other cache. In [another project](../../README.md#what-works-today-before-and-after) the first edit still cost more than with Cargo alone: 100 s against 84. [WP-102](../../DELEGATION.md#wp-102-benchmark-with-several-agents-at-once) measures this case apart.
 
 ## Results of tests
 
@@ -206,7 +205,7 @@ APFS can clone a file: both copies share their blocks until one is written. It i
 - **Never hard links.** A tool that writes in place would change the stored original, and with it every other worktree.
 - A clone only works inside one volume. On another one, copy.
 - Publish with a new file and a rename, which leaves either the old version or the new one, never half. That survives a crash of our process. Surviving a power cut needs a full flush, which is slow and, for a cache, not worth it: a damaged entry is detected and rebuilt.
-- To make room, what was used longest ago goes first, and nothing that somebody has used in the last ten minutes.
+- To make room, what was used longest ago goes first, and nothing that somebody has used in the last two minutes. What some worktree has a clone of stays too: the disk would get nothing back. It does not count for the limit until they delete theirs, and macOS says for each file whether that is so.
 
 ## Threads
 
@@ -218,7 +217,7 @@ Cargo joins a pool that it inherits from its parent process, so one pool for all
 
 So ours, `chispa-permits`, does it from outside:
 
-1. Before a compiler starts, it asks for a permit: one core, and the memory that its crate took the last time. Permits are lines of a file, each locked by its owner. The system takes a lock away from whoever dies, so none can be lost.
+1. Before a compiler starts, it asks for a permit: one core, and the memory that its crate took the last time. A crate that nobody has compiled yet counts for 2.5 GB, or for its core's share of the memory if that is less. Permits are lines of a file, each locked by its owner. The system takes a lock away from whoever dies, so none can be lost.
 2. While several builds run, each compiler gets a pipe of its own, with its build's share of the cores. What is lost in it is lost with that compiler.
 3. A build that somebody is waiting for can always run one job. Nobody starves.
 4. What is less urgent counts as if it had come later: 5 seconds for a confirmation that somebody waits for, 30 for one that nobody does, 120 for the rest.

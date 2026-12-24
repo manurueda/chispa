@@ -4,7 +4,7 @@ Chispa sits between the person or agent who edits and the compilers that answer.
 
 This is the map. Each part has a chapter with the reasons, the rules and what we do not know yet. The [presentation](https://manurueda.github.io/chispa/) tells the same story in slides.
 
-**What is built, on 24 December 2026:** the command, the confirmation behind it, a first fast engine of our own and the shared cache. They have tests, and we have started to use them on this repository. **Nobody has tried them on a large project or measured them yet.** The [table of chapters](#the-chapters) says what is still only a plan.
+**What is built, on 24 December 2026:** the command, the confirmation behind it, a first fast engine of our own and the shared cache. They have tests, and we have started to use them on this repository. The [table of chapters](#the-chapters) says what is still only a plan.
 
 ```mermaid
 flowchart TB
@@ -50,11 +50,11 @@ flowchart TB
 | [Fast answers, confirmed](verdicts.md) | How can we use engines that are fast and not yet proven? | 2 | Works |
 | [Sharing work between worktrees](sharing.md) | How do several agents avoid compiling the same thing? | 1 | Works |
 | [Identity and keys](identity-and-keys.md) | When may a result from elsewhere be used here? | 1 | Works for whole crates. The rest is a plan. |
-| [Correctness](correctness.md) | What does "right" mean, and how do we check it? | All | The referee works. The rest is a plan. |
-| [Untrusted code](untrusted-code.md) | What can a macro, a script or a strange branch do? | All | Mostly a plan |
+| [Correctness](correctness.md) | What does "right" mean, and how do we check it? | All | Works. What is about new back ends and patched images is a plan. |
+| [Untrusted code](untrusted-code.md) | What can a macro, a script or a strange branch do? | All | Works, except the sandbox |
 | [The back end](back-end.md) | Is it worth generating code faster? | 3 | A plan |
-| [The image](image.md) | Why does linking and launching take so long on a Mac? | 4 | The checker works. The rest is a plan. |
-| [The front end](front-end.md) | What does rustc repeat after each edit? | 5 | A plan |
+| [The image](image.md) | Why does linking and launching take so long on a Mac? | 4 | The checker works, and so does linking less, for fast answers. The rest is a plan. |
+| [The front end](front-end.md) | What does rustc repeat after each edit? | 5 | We [guess](identity-and-keys.md#stopping-early) what an edit shows to other crates, for fast answers. The rest is a plan. |
 | [GPU and Neural Engine](accelerators.md) | Could the rest of the chip help? | 6 | An analysis |
 
 If you read only one, read the first.
@@ -125,7 +125,7 @@ If it had disagreed, the next command that you typed in that worktree would have
 | Verdicts, the ledger, what confirming has cost, what waits to be confirmed, what nobody has heard yet and the commits that went past the guard | On a Mac, `~/Library/Application Support/chispa`. On Linux, `~/.local/state/chispa`. | Trust starts from zero, and nobody confirms what was waiting or tells what was wrong |
 | Compiled results, shadow copies and permits | On a Mac, `~/Library/Caches/chispa`. On Linux, `~/.cache/chispa`. | It is all compiled and copied again |
 | What `quick` and the other engines build | `chispa`, inside the project's target directory. If Git does not ignore that place or it is on another disk, with the shadow copies. | It is built again. `cargo clean` deletes it too. |
-| Notes of the cache and of `quick` | Small files next to what Cargo builds, with names such as `….chispa`, and `plans-3` | The next build looks at everything again. `cargo clean` deletes them too. |
+| Notes of the cache and of `quick` | Small files next to what Cargo builds, with names such as `….chispa`, and `plans-4` | The next build looks at everything again. `cargo clean` deletes them too. |
 | The build scripts of downloaded packages | Next to a small program that takes their place, with the name `real-build-script` | That program says that the script is missing, and the build stops. `cargo clean` puts it right. |
 | What it takes to link a program of `quick` again | `….link`, next to the program | The program does not start if the cache has been emptied too, and is made again. `cargo clean` deletes it. |
 | A second name for each thing that `quick` builds | `….kept`, next to it | What nothing has touched may be linked and run once more. `cargo clean` deletes it too. |

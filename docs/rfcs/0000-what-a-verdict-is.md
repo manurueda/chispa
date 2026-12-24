@@ -9,7 +9,7 @@
 
 A fast engine answers before anybody knows whether it is right. If a person or an agent reads *passed* and misses *provisional*, they commit something that stock Rust refuses, and the tool that had to save them time has done harm. Agents and commit hooks will depend on these words, so changing later what one of them means breaks all of them at once.
 
-[The chapter about verdicts](../architecture/verdicts.md) has the idea, the states and the [rules V1 to V7](../architecture/verdicts.md#rules). It leaves open who may turn one state into another, what a program reads, what a commit may rely on, and what to do with answers that its table does not mention. This document closes those. It describes what the code in [`crates/chispa-verdict`](../../crates/chispa-verdict/src/lib.rs) does today, and says where that is not what the chapter says.
+[The chapter about verdicts](../architecture/verdicts.md) has the idea, the states and the [rules V1 to V7](../architecture/verdicts.md#rules). It leaves open who may turn one state into another, what a program reads, what a commit may rely on, and what to do with answers that its table does not mention. This document closes those. It describes what the code in [`crates/chispa-verdict`](../../crates/chispa-verdict/src/lib.rs) does today.
 
 ## The proposal
 
@@ -49,7 +49,7 @@ Nothing says only that it passed. In the code a verdict has no `passed()`, and t
 | Superseded | Provisional | Somebody asks again about exactly that source | The book |
 | Unanswered | Confirmed | Stock answers alone | The book. There is nothing to compare, so the ledger does not change. |
 
-The last but one is not in the chapter, where *superseded* is an end. Whoever undoes an edit or goes back to a branch has that source again, and the answer was about it.
+The last but one is for whoever undoes an edit or goes back to a branch. They have that source again, and the answer was about it.
 
 Everything else is refused. Three rules hold the table up:
 
@@ -179,7 +179,7 @@ There is no alarm for somebody who was told that a test fails, if that test was 
 
 ### Trust
 
-The ledger works as [the chapter says](../architecture/verdicts.md#trust-is-counted), with one difference: it counts for each **repository** and not for each crate, because one command covers several crates. After a contradiction the engine is not used in that repository until somebody runs `chispa engines trust NAME`, or until it has a new version. Confirmations that prove nothing are not counted.
+The ledger works as [the chapter says](../architecture/verdicts.md#trust-is-counted). It counts for each repository and not for each crate, because one command covers several crates. After a contradiction the engine is not used in that repository until somebody runs `chispa engines trust NAME`, or until it has a new version. Confirmations that prove nothing are not counted.
 
 ## How it fails
 
@@ -205,7 +205,7 @@ The ledger works as [the chapter says](../architecture/verdicts.md#trust-is-coun
 
 ## Evidence
 
-- Each of the examples was checked by reading [`compare.rs`](../../crates/chispa-verdict/src/compare.rs), [`trial.rs`](../../crates/chispa-verdict/src/trial.rs), [`verdict.rs`](../../crates/chispa-verdict/src/verdict.rs) and their tests. Nobody has yet classified them with only this text in front, which is what WP-201 asks for.
+- Each of the examples has a test, most of them in [`verdicts.rs`](../../crates/chispa-verdict/tests/verdicts.rs). Nobody has yet classified them with only this text in front, which is what WP-201 asks for.
 - A test that fails half of the time looks stable, and different, once in 64 (modelled: six more runs that all repeat the first two). With two rounds it would be once in 16.
 - Three rounds and 30 days are choices, not measurements. Nobody knows how many tests change their mind in real projects, or how often an engine is contradicted. If most alarms of the first month are unstable tests, both numbers are wrong.
 
@@ -221,5 +221,4 @@ Undoing it is deleting one directory. All that is in the book can be found out a
 2. V3 says that a provisional verdict is never presented as anything else, in any output. Is the exit code an output?
 3. V5 says that a contradiction interrupts. Today it waits for the next command. An agent that has finished may never run one.
 4. Is trust for each repository too coarse? One crate with inline assembly can take an engine away from all the others.
-5. Task 210.3 asks that skipping the guard leaves a trace. Where, and who reads it?
-6. Has somebody who builds coding agents read this? WP-201 is not done before that.
+5. Has somebody who builds coding agents read this? WP-201 is not done before that.

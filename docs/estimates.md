@@ -150,7 +150,7 @@ Person-months, by comparison with similar projects, assuming that coding agents 
 | A rustc that stays alive | 12 / **36** / 72 | No: we map the obstacles |
 | A front end from scratch | 120 / **300** / 600 | No |
 
-Some of the comparisons behind it: Apple support in LLD took [about 18 months](https://discourse.llvm.org/t/contributing-lld-for-mach-o/54629) with two main authors. Wild needed seven months to [link itself on a Mac](https://github.com/wild-linker/wild/releases/tag/0.11.0), with three. The upstream goal for Cranelift asks for [$65,000 for four person-months](https://goals.rust-lang.org/2026/improve-cg_clif-performance.html). gccrs planned three weeks for name resolution and [needed nearly three years](https://lwn.net/Articles/1095553/).
+Some of the comparisons behind it: Apple support in LLD was [planned in February 2020](https://discourse.llvm.org/t/contributing-lld-for-mach-o/54629) and [useful in January 2021](https://discourse.llvm.org/t/making-ld64-lld-default-to-the-new-mach-o-port/57346). Wild needed seven months to [link itself on a Mac](https://github.com/wild-linker/wild/releases/tag/0.11.0), with three. The upstream goal for Cranelift asks for [$65,000 for four person-months](https://goals.rust-lang.org/2026/improve-cg_clif-performance.html). gccrs planned three weeks for name resolution and [needed nearly three years](https://lwn.net/Articles/1095553/).
 
 The verdict layer (Phase 2) has nothing similar to compare with. We guess 4 / **9** / 18.
 

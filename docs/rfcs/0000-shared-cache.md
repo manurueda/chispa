@@ -32,7 +32,7 @@ Three rules keep the names honest:
 
 - **What we do not understand is never left out of a name.** If there is an option that is not in our lists, the compiler runs as if we were not there, and `chispa cache` says why.
 - **What is not there counts too.** A file that appears where a macro or rustc had looked for one changes the result.
-- **What changes while it is compiled is not kept.** Nobody can say which version the compiler saw.
+- **What changes while it is compiled is not kept.** Nobody can say which version the compiler saw. If somebody moves a folder, the files in it keep their times, so the folders that lead from the top of the worktree to a file count too: if one of them has changed and the one that it is in has changed as well, it may be another one now.
 
 Names are BLAKE3 digests of texts with their lengths in front, so two lists of texts never look the same. The value of a variable that the code or a macro asks for goes in with a key that never leaves the cache, so what we keep does not help to guess a password.
 
@@ -58,6 +58,8 @@ Inside the worktree the way counts too. `quick` builds in `target/chispa/debug` 
 A test program always knows where it is, and many look for their project from there upwards. So for those the way from the profile to the worktree always counts.
 
 Some crates have their own directory inside anyway, through `env!`. rustc says which variables a crate asked for. If it may have kept the value, we look for the directories in all that came out, and the result is only good [for the worktree where it was made](#who-gets-what).
+
+To include a file from its directory leaves nothing of it in a crate. But rustc does not say how many asked for a variable. So where that is all that the crate itself does with one, we also look for its name in the libraries that it uses: a macro of theirs may have made something out of the directory in which nobody sees it any more, such as its length. We do not see two of those: one that does it with `OUT_DIR`, because nearly all that ask for that one only include what a build script generated, and one that writes the name in pieces, as in `concat!("CARGO_", "MANIFEST_DIR")`.
 
 A program names the objects that it was linked from, for debuggers. They come from the store in one archive, so a program from the store gets the names of what is in the archive of this worktree, and is signed again. The rest of it is the same, byte by byte. That part is [adapted from mbx](../../crates/chispa-cache/src/mach/README.md).
 
@@ -176,7 +178,9 @@ After a relink of that kind, or any other edit in a library, each program above 
 - **The object files travel too.** A program that goes to the store takes with it all that it was linked from: its object files, the words for the linker, and what the other libraries that are not of Rust were like. In a worktree where rustc has never made that program, they come from there and we link it. Everything has to be as in the first worktree, but for the code of the libraries, and the linker has to be the same one. An object file only goes where rustc would have written it.
 - **What nobody edits is linked once.** The standard library and what Cargo downloaded go into a library of the system's loader, and all the programs with the same dependencies use it. Then each program is only what changes. To make that library takes longer than a link, so a process that nobody waits for does it, and until it is there programs are linked in one piece.
 
-[`chispa-link`](../../crates/chispa-link/src/lib.rs) has the rules that say when a program can be cut in two and still do the same. It reads them in the object files. If there is a word, a section or a kind of name that it does not know, the program is linked as rustc asked. The same goes for whoever chooses a linker, `lto`, `strip` or packed debug information.
+[`chispa-link`](../../crates/chispa-link/src/lib.rs) has the rules that say when a program can be cut in two and still do the same. It reads them in the object files. If there is a word, a section or a kind of name that it does not know, the program is linked as rustc asked. The same goes for whoever chooses a linker, `lto`, `strip = "symbols"` or packed debug information. If a setting of the profile is the reason, `chispa cache` names it.
+
+With `debug = 0` every program still has debug information, that of the standard library. So Cargo has rustc take it out, and on a Mac rustc does that after linking, with another program. When we link, the linker leaves it out from the start, and so it does in what programs share. The code, the data and the names are the same and in the same places, so a backtrace says the same as with stock Rust: the names, and no lines. If rustc could not take it out, it only warns, and then it goes on linking those programs itself.
 
 The first time that a program is linked in a directory it comes out as rustc makes it, because that one goes to the store and stock builds use it too. A program in two parts never does. It needs a file that is not inside of it, and there is a copy next to it in case that somebody empties the cache.
 
@@ -220,6 +224,7 @@ Sooner or later, that check shows whatever has a crate made into something else.
 |---|---|
 | A macro that goes by chance or by the date of a file, or that calls the kernel with code that it makes while it runs | A build without the cache |
 | A macro in something that Cargo downloaded, where we cannot watch it | The same |
+| A macro that makes something out of its directory in which one cannot see it any more, if it asks for `OUT_DIR`, writes the name of the variable [in pieces](#one-name-in-every-worktree) or is a procedural one that reads the variable itself | The same |
 | Our lists: options that we take for harmless, variables that rustc reads, what Clippy looks at. They were written by hand, for [the versions of Rust that we know](../supported.md#versions-of-rust), and [no newer one](#who-gets-what) goes by them. | The referee |
 | A build script that hides how it calls the kernel, or goes by chance, by the size or the date of a file, or by something of its directories in which one cannot see them any more | A build without the cache |
 | A build script that takes the name of the worktree from its directories, to look for something outside that is called like it | The same |
@@ -277,11 +282,11 @@ If you suspect it, `chispa cache clear` empties the store. A report with what di
 
 ## Evidence
 
-- [The tests](../../crates/chispa-cache/tests/cargo) build real workspaces with real Cargo. [`stale.rs`](../../crates/chispa-cache/tests/cargo/stale.rs) repeats mistakes that other caches found first and described in public. The others are about macros, sessions, relinks, builds that are killed and stores that are damaged. They have run on one Mac with an Apple processor.
+- [The tests](../../crates/chispa-cache/tests/cargo) build real workspaces with real Cargo. [`stale.rs`](../../crates/chispa-cache/tests/cargo/stale.rs) repeats mistakes that other caches found first and described in public. The others are about macros, sessions, relinks, builds that are killed and stores that are damaged. For every change they run on Linux and on a Mac with an Apple processor.
 - [The referee](../../crates/chispa-referee/README.md) has compared builds that use the cache with clean ones after sequences of 40 random edits, also with sessions. With relinks only its first version did, which tried much less. It finds four differences, all of them in the bytes. Three are [above](#one-name-in-every-worktree): the name inside the library of a macro, the hash of a library with a source outside the workspace and, in a program that comes from the store, the names of the objects that it was linked from. The fourth is that the build script of a downloaded package can be there itself or [what we put in its place](#what-a-build-script-does). So we run it with [all four as known](../../crates/chispa-referee/README.md#what), and then nothing else differs. Until 24 December 2026 the edits that it makes *during* a build had tested nothing on a Mac: to hold the compiler, a macro of its workspace wrote a file, and the cache keeps nothing of such a compile. Now it leaves no trace. We have not kept its output, so take it as an indication. Nobody has run it on the other caches.
 - On 24 December 2026 we reviewed it as somebody who wants to get a wrong result out of it, and found ten ways. The worst one needed no accident: with the workspace in a folder of the repository and a `.env` next to it, `dotenvy` compiled the value of one worktree into the program of another. The referee had found none of them, because it only built plain copies of one small workspace. All ten are fixed, and each has a test that failed before. Now the referee tries much more. We put them back one at a time, and it [finds nine of them](../../crates/chispa-referee/README.md#what-it-finds-and-how-fast). It also found three that nobody had seen. With one of them a build fails if a library of ours is damaged in the cache, and the others only change a message and some bytes. They are fixed too.
-- How fast it is has [not been measured](../architecture/sharing.md#the-first-edit-in-a-new-worktree). WP-102 has to do it, against the others.
-- **It has not been tried on large projects, on Linux outside our tests, or on a Mac with an Intel processor.**
+- How fast it is, we only know from [one project, measured once](../../README.md#what-works-today-before-and-after). WP-102 has to compare it with the others.
+- **It has been tried on one large project,** a private app with a million lines of Rust, and never on Linux outside our tests or on a Mac with an Intel processor.
 
 A wrong result in a public project that we cannot explain would reverse this decision. So would a benchmark where another tool is faster and as careful.
 

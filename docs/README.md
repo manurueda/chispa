@@ -9,6 +9,8 @@ Start with the [presentation](https://manurueda.github.io/chispa/): it tells the
 | Do something | [Work you can take](../DELEGATION.md), then the [checklist](../CHECKLIST.md) |
 | Add an engine | [Adding an engine](adding-an-engine.md) |
 | Know with which versions and machines it works | [What is supported](supported.md) |
+| Know what can change with the next version | [What a version promises](versions.md) |
+| Make a release, or take one back | [How a release is made](releasing.md) |
 | Know in what order, and when to stop | [Roadmap](roadmap.md) |
 | Know how much faster it could be | [Estimates](estimates.md) |
 | Check a figure | [Evidence](evidence.md) |
