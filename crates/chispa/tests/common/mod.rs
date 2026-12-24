@@ -3,7 +3,7 @@
 #![allow(dead_code, reason = "each test program uses a part of it")]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::thread;
@@ -42,7 +42,7 @@ impl Desk {
         fs::create_dir(&bin).unwrap();
         fs::create_dir(desk.home.path().join("tmp")).unwrap();
         desk.add_engine("liar", LIAR);
-        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_chispa"), bin.join("chispa")).unwrap();
+        install(env!("CARGO_BIN_EXE_chispa").as_ref(), &bin.join("chispa"));
         desk.project.write(".gitignore", "/target\n");
         assert!(desk.git(&["init", "-q"]).status.success());
         assert!(desk.commit("first").status.success());
@@ -76,6 +76,8 @@ impl Desk {
             .env("TMPDIR", self.home.path().join("tmp"))
             .env("PATH", format!("{}:{path}", self.home.path().join("bin").display()))
             .env_remove("CARGO_TARGET_DIR")
+            // From 1.99 on, Cargo has rustc remember nothing on a server that says that it is one.
+            .env_remove("CI")
             // `cargo test` sets it for us, and Git would take it away from its hooks.
             .env_remove("DYLD_FALLBACK_LIBRARY_PATH");
         command.env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_SYSTEM", "/dev/null");
@@ -182,7 +184,19 @@ impl Desk {
     pub fn processes(&self) -> String {
         let paths: [PathBuf; 2] = [self.home.path().into(), self.project.root().into()];
         let pattern = paths.map(|it| it.display().to_string()).join("|");
-        String::from_utf8(Command::new("pgrep").args(["-fl", &pattern]).output().unwrap().stdout).unwrap()
+        // This is how each of them says all their words, and not only what they are called.
+        let how = if cfg!(target_os = "macos") { "-fl" } else { "-fa" };
+        String::from_utf8(Command::new("pgrep").args([how, &pattern]).output().unwrap().stdout).unwrap()
+    }
+}
+
+/// Puts a program somewhere else, so that what it starts behind says where that is and we find it. Linux tells a program
+/// where it is without links, so there it has to be the program itself, or a copy if this is another disk.
+fn install(program: &Path, place: &Path) {
+    if cfg!(target_os = "macos") {
+        symlink(program, place).unwrap();
+    } else if fs::hard_link(program, place).is_err() {
+        fs::copy(program, place).unwrap();
     }
 }
 

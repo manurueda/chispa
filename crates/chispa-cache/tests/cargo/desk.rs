@@ -2,9 +2,9 @@
 
 use std::borrow::BorrowMut;
 use std::env;
-use std::fs;
+use std::fs::{self, DirBuilder};
 use std::io::{self, Write};
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{DirBuilderExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -12,6 +12,7 @@ use std::sync::{LazyLock, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use chispa_cache::RELINK_VARIABLE;
 use tempfile::TempDir;
 
 /// The six crates of experiment 0001 without the ones that have to be downloaded, and a macro of our own.
@@ -189,7 +190,11 @@ pub struct Worktree<'a> {
 /// The tests say what an Apple Mac compiles. The rest cannot see what macros do and do not know their linker,
 /// so they compile that, and more. What comes out has to be right everywhere.
 #[derive(Debug, Clone)]
-pub struct Compiled(Vec<String>);
+pub struct Compiled {
+    crates: Vec<String>,
+    /// Whether there can be more of them than a test says.
+    or_more: bool,
+}
 
 impl<const N: usize> PartialEq<[&str; N]> for Compiled {
     fn eq(&self, expected: &[&str; N]) -> bool {
@@ -199,23 +204,23 @@ impl<const N: usize> PartialEq<[&str; N]> for Compiled {
 
 impl PartialEq<&[&str]> for Compiled {
     fn eq(&self, expected: &&[&str]) -> bool {
-        if shares_everything() { self.0 == *expected } else { expected.iter().all(|it| self.has(it)) }
+        if self.or_more { expected.iter().all(|it| self.has(it)) } else { self.crates == *expected }
     }
 }
 
 impl Compiled {
-    fn of(mut crates: Vec<String>) -> Self {
+    fn of(mut crates: Vec<String>, or_more: bool) -> Self {
         crates.sort_unstable();
-        Self(crates)
+        Self { crates, or_more }
     }
 
     /// What several builds compiled together.
     pub fn all(builds: impl IntoIterator<Item = Self>) -> Self {
-        Self::of(builds.into_iter().flat_map(|it| it.0).collect())
+        Self::of(builds.into_iter().flat_map(|it| it.crates).collect(), !shares_everything())
     }
 
     pub fn has(&self, name: &str) -> bool {
-        self.0.iter().any(|it| it == name)
+        self.crates.iter().any(|it| it == name)
     }
 }
 
@@ -223,6 +228,20 @@ impl Compiled {
 /// keeps ours out.
 pub fn shares_everything() -> bool {
     cfg!(all(target_os = "macos", target_arch = "aarch64")) && std::env::var_os("DYLD_INSERT_LIBRARIES").is_none()
+}
+
+/// Whether programs are not compiled again here, if somebody only wants a quick answer. Until 1.90 rustc does not tell
+/// the linker which SDK to use.
+pub fn links_again() -> bool {
+    shares_everything() && !is_before(91)
+}
+
+/// Whether the tests are about a Rust that is older than 1.`minor`. What each of them lacks is in
+/// `docs/architecture/sharing.md`, and a test that is about that stands aside.
+pub fn is_before(minor: u32) -> bool {
+    static MINOR: LazyLock<u32> =
+        LazyLock::new(|| says(tools(), "release: 1.").split('.').next().unwrap().parse().unwrap());
+    *MINOR < minor
 }
 
 /// How a build went.
@@ -259,6 +278,13 @@ impl Desk {
             write(&toolchain.join("lib/librustc_driver.dylib"), toolchain.to_str().unwrap());
             write(&toolchain.join("lib/rustlib").join(host()).join("lib/libstd.rlib"), "1.100.1");
         }
+        // If the first compile made these next to the worktree, it would look as if somebody had moved that in the
+        // meantime.
+        for folder in ["builds", "cache"] {
+            DirBuilder::new().mode(0o700).create(desk.path(folder)).unwrap();
+        }
+        fs::write(desk.path("compiled"), "").unwrap();
+        thread::sleep(Duration::from_millis(20));
         desk
     }
 
@@ -374,7 +400,8 @@ impl Worktree<'_> {
         let mut command = Command::new(tools.join("cargo"));
         for (name, _) in std::env::vars_os() {
             let is_theirs = |it: &str| ["CARGO", "RUST", "CLIPPY"].iter().any(|start| it.starts_with(start));
-            if name.to_str().is_some_and(|it| is_theirs(it) || it == "OUT_DIR") {
+            // From 1.99 on, Cargo has rustc remember nothing on a server that says that it is one.
+            if name.to_str().is_some_and(|it| is_theirs(it) || ["OUT_DIR", "CI"].contains(&it)) {
                 command.env_remove(name);
             }
         }
@@ -404,12 +431,14 @@ impl Worktree<'_> {
     pub fn run(&self, cargo: impl BorrowMut<Command>) -> Built {
         let mut cargo = cargo;
         let cargo = cargo.borrow_mut();
-        let log = self.desk.path(&format!("compiled-{}", self.desk.builds.fetch_add(1, Ordering::Relaxed)));
+        let log = self.desk.path(&format!("builds/{}", self.desk.builds.fetch_add(1, Ordering::Relaxed)));
         let Output { status, stderr, .. } = cargo.env("CHISPA_COMPILED", &log).output().unwrap();
         let mut compiled: Vec<_> = fs::read_to_string(log).unwrap_or_default().lines().map(str::to_owned).collect();
         let started = compiled.len();
         compiled.retain(|it| it != "___");
-        let (compiled, said) = (Compiled::of(compiled), String::from_utf8(stderr).unwrap());
+        let is_quick = cargo.get_envs().any(|(name, _)| name == RELINK_VARIABLE);
+        let or_more = if is_quick { !links_again() } else { !shares_everything() };
+        let (compiled, said) = (Compiled::of(compiled, or_more), String::from_utf8(stderr).unwrap());
         Built { compiled, started, success: status.success(), said }
     }
 
@@ -514,7 +543,12 @@ fn real_rustc() -> PathBuf {
 }
 
 fn host() -> String {
-    let said = Command::new(ours().join("rustc")).arg("-vV").output().unwrap();
+    says(ours(), "host: ")
+}
+
+/// What the compiler of a folder says of itself, in the line that starts like this.
+fn says(tools: &Path, start: &str) -> String {
+    let said = Command::new(tools.join("rustc")).arg("-vV").output().unwrap();
     let said = String::from_utf8(said.stdout).unwrap();
-    said.lines().find_map(|line| line.strip_prefix("host: ")).unwrap().to_owned()
+    said.lines().find_map(|line| line.strip_prefix(start)).unwrap().to_owned()
 }

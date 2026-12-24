@@ -92,6 +92,14 @@ const CODEGEN: &[&str] = &[
     "target-feature",
 ];
 
+/// What somebody can tell LLVM. Some of its options read files, write them or load a library, so each one has to be here
+/// with its value.
+const FOR_LLVM: &[&str] = &[
+    // Leaves out a pass that compiles some correct code wrongly since Rust 1.99:
+    // https://github.com/rust-lang/rust/issues/165528
+    "-enable-dfa-jump-thread=false",
+];
+
 /// Codegen options that only the linker sees.
 const LINKING: &[&str] = &["link-arg", "link-args", "link-dead-code", "link-self-contained", "linker", "linker-flavor"];
 
@@ -276,6 +284,10 @@ pub(crate) fn codegen(option: &str) -> Result<Option<&str>, Reason> {
         "split-debuginfo" if value == "packed" || (value == "unpacked" && !cfg!(target_os = "macos")) => {
             Err("its debug information goes to other files".into())
         }
+        "llvm-args" => match value.split_whitespace().find(|it| !FOR_LLVM.contains(it)) {
+            Some(other) => Err(format!("unknown option {other} for LLVM")),
+            None => Ok(None),
+        },
         name if CODEGEN.contains(&name) => Ok(None),
         name if LINKING.contains(&name) => Ok(Some(option)),
         name => Err(format!("unknown option -C{name}")),
@@ -400,7 +412,7 @@ mod tests {
     /// What Cargo 1.100.1 says for a library of a workspace.
     const LIBRARY: &str = "--crate-name mid --edition=2024 mid/src/lib.rs --error-format=json \
         --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type lib \
-        --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked \
+        --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 \
         --check-cfg cfg(docsrs,test) --check-cfg cfg(feature,values()) -C metadata=a30b -C extra-filename=-09aa \
         --out-dir /w/target/debug/build/mid/09aa/out -C incremental=/w/target/debug/incremental \
         -L dependency=/w/target/debug/build/deep/77/out \
@@ -487,6 +499,15 @@ mod tests {
         }
     }
 
+    /// Cargo asks for `unpacked` on a Mac, because there it stays in the objects.
+    #[test]
+    fn debug_information_that_goes_to_other_files_is_not_shared() {
+        let split = |how: &str| read(&format!("{LIBRARY} -C split-debuginfo={how}")).map(drop);
+        assert!(split("packed").unwrap_err().contains("other files"));
+        assert_eq!(split("unpacked").is_ok(), cfg!(target_os = "macos"), "{:?}", split("unpacked"));
+        assert_eq!(split("off"), Ok(()));
+    }
+
     #[test]
     fn two_ways_of_writing_an_option_are_one() {
         let base = "--crate-name a a.rs --crate-type lib --emit dep-info,metadata --out-dir /o --error-format json \
@@ -554,6 +575,23 @@ mod tests {
         ] {
             let said = refusal(&format!("{LIBRARY} {rest}"));
             assert!(said.contains(why), "{rest}: {said}");
+        }
+    }
+
+    #[test]
+    fn llvm_is_told_nothing_that_we_do_not_know() {
+        let with = |told: &str| {
+            let told = ["-C".to_owned(), format!("llvm-args={told}")];
+            parse(&LIBRARY.split_whitespace().map(str::to_owned).chain(told).collect::<Vec<_>>())
+        };
+        let harmless = "-enable-dfa-jump-thread=false";
+        let Ok(Request::Compile(compile)) = with(harmless) else { panic!("it is not shared") };
+        assert!(compile.settings.contains(&format!("-Cllvm-args={harmless}")), "it counts");
+        for (told, why) in [
+            ("-enable-dfa-jump-thread=true", "-enable-dfa-jump-thread=true"),
+            ("-enable-dfa-jump-thread=false -load=/w/mine.dylib", "-load=/w/mine.dylib"),
+        ] {
+            assert_eq!(with(told), Err(format!("unknown option {why} for LLVM")));
         }
     }
 

@@ -35,7 +35,7 @@ use crate::stamp::Stamp;
 use crate::table::{self, Table};
 
 /// Raise it when what is in a folder means something else, or when a library would come out in another way.
-const FORMAT: &str = "1";
+const FORMAT: &str = "2";
 
 /// How long nobody tries again what did not work. It can have been something that passes, like a full disk.
 const PATIENCE: Duration = Duration::from_secs(60 * 60);

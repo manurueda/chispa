@@ -69,7 +69,7 @@ fn forget_mistakes(question: &Question, home: &Home) -> io::Result<()> {
 /// with that is dropped.
 fn portion(root: &Path, priority: Priority, home: &Home) -> (Option<u32>, Option<Permit>) {
     let name = root.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let request = Request { name, client: process::id(), cores: 1, bytes: 0, priority };
+    let request = Request { name, client: process::id(), cores: 1, bytes: Some(0), priority };
     match chispa_cache::permits(&home.of_everybody().cache).and_then(|it| it.ask(request, Duration::ZERO)) {
         Ok(Turn::Now(permit)) => (permit.threads(), Some(permit)),
         // There is no room at all, and somebody wants the answer.

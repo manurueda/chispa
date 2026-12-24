@@ -57,7 +57,7 @@ mod tests {
     }
 
     fn ask(permits: &Permits, client: u32, cores: u32) -> Permit {
-        let request = Request { name: "job".into(), client, cores, bytes: 1, priority: Priority::Answer };
+        let request = Request { name: "job".into(), client, cores, bytes: Some(1), priority: Priority::Answer };
         match permits.ask(request, Duration::ZERO).unwrap() {
             Turn::Now(permit) => permit,
             Turn::NotYet(_) => panic!("there is room"),

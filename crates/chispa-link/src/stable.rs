@@ -78,9 +78,14 @@ fn has_crate_name(library: &Path, name: &str) -> bool {
 
 /// Whether a name is one of those that a program gives to the standard library to ask for memory. The crate that they
 /// say that they are in does not exist: rustc makes it up.
+///
+/// They are in `compiler/rustc_codegen_llvm/src/allocator.rs`. Until 1.93 there is one that says what to do if there is no
+/// memory left, and until 1.91 one that does it. Later on both are only in the standard library.
 fn is_shim(name: &str) -> bool {
-    const FUNCTIONS: [&str; 5] = [
+    const FUNCTIONS: [&str; 7] = [
         "__rust_alloc",
+        "__rust_alloc_error_handler",
+        "__rust_alloc_error_handler_should_panic_v2",
         "__rust_alloc_zeroed",
         "__rust_dealloc",
         "__rust_no_alloc_shim_is_unstable_v2",
@@ -335,7 +340,13 @@ mod tests {
     #[test]
     fn the_names_of_the_allocator_are_known() {
         const PREFIX: &str = "__RNvCs6dWlJzLIJ2Z_7___rustc";
-        for name in ["12___rust_alloc", "14___rust_dealloc", "35___rust_no_alloc_shim_is_unstable_v2"] {
+        for name in [
+            "12___rust_alloc",
+            "14___rust_dealloc",
+            "26___rust_alloc_error_handler",
+            "35___rust_no_alloc_shim_is_unstable_v2",
+            "42___rust_alloc_error_handler_should_panic_v2",
+        ] {
             assert!(is_shim(&format!("{PREFIX}{name}")), "{name}");
         }
         for name in [

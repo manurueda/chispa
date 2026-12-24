@@ -24,6 +24,19 @@ fn stamp_of(it: &Metadata) -> Stamp {
     [it.size().cast_signed(), it.mtime(), it.mtime_nsec(), it.ino().cast_signed()]
 }
 
+/// The same for what a test may read. A program can put back the date of a file that it changes, and then the test
+/// would find something else that looks the same. Nobody can put back when the system saw the last change.
+fn stamp_to_read(it: &Metadata) -> Stamp {
+    let [size, seconds, nanoseconds, identity] = stamp_of(it);
+    let last = it.ctime().wrapping_mul(1_000_000_000).wrapping_add(it.ctime_nsec());
+    [size, seconds, nanoseconds, identity ^ last]
+}
+
+/// How something is to which a link leads.
+fn behind(link: &Path) -> Option<Stamp> {
+    fs::metadata(link).ok().map(|it| stamp_to_read(&it))
+}
+
 /// When a file was written.
 pub(super) fn time([_, seconds, nanoseconds, _]: Stamp) -> (i64, i64) {
     (seconds, nanoseconds)
@@ -135,7 +148,7 @@ impl Files {
                     if data.is_symlink() {
                         it.links.insert(path.clone());
                     }
-                    it.all.insert(path, stamp_of(&data));
+                    it.all.insert(path, stamp_to_read(&data));
                 } else if name == "node_modules" || path.join("CACHEDIR.TAG").exists() {
                     // `cargo` and others leave this mark in what can be made again.
                     it.hidden.insert(path);
@@ -161,7 +174,7 @@ impl Files {
 
     /// Whether nobody has changed one of them since we looked.
     pub fn is_still(&self, path: &Path) -> bool {
-        self.all.get(path).copied() == fs::symlink_metadata(path).ok().map(|it| stamp_of(&it))
+        self.all.get(path).copied() == fs::symlink_metadata(path).ok().map(|it| stamp_to_read(&it))
     }
 
     /// Those in a directory and in all that are in it.
@@ -194,7 +207,7 @@ impl Files {
             }
             for path in self.below(&place).map(|it| it.0).filter(|it| counts(it)) {
                 let there = self.links.get(path).and_then(|it| it.canonicalize().ok()).filter(|it| it.is_dir());
-                let now = there.is_none().then(|| self.get(path).or_else(|| stamp(path))).flatten();
+                let now = there.is_none().then(|| self.get(path).or_else(|| behind(path))).flatten();
                 found.0.insert(path.to_owned(), now);
                 pending.extend(there.filter(|it| !seen.contains(it)));
             }
@@ -242,7 +255,7 @@ impl Files {
         if there.is_dir() {
             self.reached(&there, &BTreeSet::new())?.add_to(key);
         } else {
-            add(key, &there, stamp(&there).unwrap_or_default());
+            add(key, &there, behind(&there).unwrap_or_default());
         }
         Some(())
     }
@@ -256,6 +269,7 @@ fn add(key: &mut Hasher, file: &Path, stamp: Stamp) {
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
+    use std::thread;
     use std::time::{Duration, SystemTime};
 
     use super::*;
@@ -335,6 +349,18 @@ mod tests {
         let before = tree.key();
         fs::remove_file(tree.0.path().join("a/data/in.txt")).unwrap();
         assert_ne!(before, tree.key(), "a file that is gone");
+    }
+
+    #[test]
+    fn a_date_that_somebody_puts_back_hides_nothing() {
+        let (tree, name) = (Tree::new(), "a/data/in.txt");
+        let path = tree.0.path().join(name);
+        let (before, date) = (tree.key(), fs::metadata(&path).unwrap().modified().unwrap());
+        // On Linux the clock that dates the files stands still for some milliseconds.
+        thread::sleep(Duration::from_millis(20));
+        tree.write(name, &name.to_uppercase());
+        fs::File::options().write(true).open(&path).unwrap().set_modified(date).unwrap();
+        assert_ne!(tree.key(), before);
     }
 
     #[test]

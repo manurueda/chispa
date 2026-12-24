@@ -16,7 +16,8 @@ use crate::desk::{Desk, wait_for};
 /// Takes all the cores but some, as another build would.
 fn take_all_but(cores: u32, desk: &Desk) -> Permit {
     let all = Capacity::here(0).unwrap().cores;
-    let request = Request { name: "all".into(), client: 1, cores: all - cores, bytes: 0, priority: Priority::Answer };
+    let request =
+        Request { name: "all".into(), client: 1, cores: all - cores, bytes: Some(0), priority: Priority::Answer };
     match permits(&desk.path("cache")).unwrap().ask(request, Duration::ZERO).unwrap() {
         Turn::Now(permit) => permit,
         Turn::NotYet(_) => panic!("nobody else is here"),
@@ -58,7 +59,7 @@ impl Endless {
 
 impl Drop for Endless {
     fn drop(&mut self) {
-        Command::new("kill").args(["-KILL", &format!("-{}", self.0.id())]).status().unwrap();
+        Command::new("kill").args(["-KILL", "--", &format!("-{}", self.0.id())]).status().unwrap();
         self.0.wait().unwrap();
     }
 }
@@ -162,7 +163,6 @@ fn what_nobody_waits_for_any_more_is_not_compiled() {
 #[test]
 fn without_permits_it_compiles_as_ever() {
     let desk = Desk::new();
-    fs::create_dir(desk.path("cache")).unwrap();
     fs::write(desk.path("cache/permits"), "a file").unwrap();
     fs::create_dir(desk.path("cache/peaks")).unwrap();
     let one = desk.worktree("one");

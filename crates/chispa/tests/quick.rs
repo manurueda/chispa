@@ -36,14 +36,26 @@ fn it_keeps_every_rule() {
     assert_eq!(broken, []);
 }
 
+/// What to give Cargo to run again only what has failed, and how many programs did not get to say why. Cargo leaves out
+/// the package if there is only one.
+fn failures(said: &str) -> (Vec<&str>, usize) {
+    let reruns = said.lines().filter_map(|it| it.split_once("test failed, to rerun pass `"));
+    let reruns = reruns.map(|it| it.1.trim_start_matches("-p leaf ")).collect();
+    (reruns, said.matches("process didn't exit successfully: ").count())
+}
+
 /// What it says has to be what Cargo says, down to the names and the exit code.
 fn same_as_stock(library: &str) {
-    for args in [&["--workspace"][..], &["--no-fail-fast"], &["-p", "leaf", "--lib"], &["--doc"], &["--", "adds"]] {
+    let some = [&["-p", "leaf", "--lib"][..], &["--doc"], &["--", "adds"]];
+    // With these it is hard to tell what the harness says from what the tests say.
+    let mixed = [&["--", "--nocapture", "--test-threads=1"][..], &["--", "--quiet"]];
+    for args in [&["--workspace"][..], &["--no-fail-fast"]].into_iter().chain(some).chain(mixed) {
         let project = Project::new().unwrap();
         project.write("leaf/src/lib.rs", library);
-        let (stock, _) = ask(&Cargo::stock(), &project, args);
+        let (stock, theirs) = ask(&Cargo::stock(), &project, args);
         let (quick, said) = ask(&quick(), &project, args);
         assert_eq!(quick.outcome, stock.outcome, "{args:?}\n{said}");
+        assert_eq!(failures(&said), failures(&theirs), "{args:?}\n{said}");
         assert_eq!(tests(&quick), tests(&stock), "{args:?}\n{said}");
         assert_eq!((quick.exit_code, quick.errors), (stock.exit_code, stock.errors), "{args:?}\n{said}");
     }
@@ -184,15 +196,36 @@ fn a_program_starts_while_others_are_still_being_built() {
     assert_eq!((tests(&answer).len(), answer.outcome), (0, Outcome::Failed), "{said}");
 }
 
+/// A build script that does not want anybody to leave this mark while it runs, once there is `now` in its package.
+fn notices(mark: &Path) -> String {
+    format!(
+        r#"fn main() {{
+    println!("cargo::rerun-if-changed=now");
+    let size = || std::fs::metadata({mark:?}).map_or(0, |it| it.len());
+    let before = size();
+    if std::path::Path::new("now").exists() {{
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        assert_eq!(size(), before, "it did not wait for this");
+    }}
+}}
+"#
+    )
+}
+
 #[test]
-fn what_starts_early_counts_only_if_it_is_what_was_asked() {
-    let project = Project::new().unwrap();
-    let library = ["-p", "leaf", "--lib"];
-    ask(&quick(), &project, &library);
-    project.write("leaf/src/lib.rs", &LEAF.replace("a + b", "b + a"));
-    // It starts as the last time, with all the tests, and then Cargo says that only one is wanted.
-    let (one, said) = ask(&quick(), &project, &[&library[..], &["--", "panics"]].concat());
-    assert_eq!(tests(&one), ["leaf/src/lib.rs tests::panics Passed"], "{said}");
+fn a_test_that_nobody_asks_for_now_does_not_start_early() {
+    let it = Marked::new();
+    let mark = it.marks.path().join("unit");
+    let library = LEAF.replace("fn slow() {}", &format!("fn slow() {{\n{}}}", it.mark("unit")));
+    it.project.write("leaf/src/lib.rs", &library);
+    it.project.write("plain/build.rs", &notices(&mark));
+    assert_eq!(ask(&quick(), &it.project, &["--", "--ignored"]).0.outcome, Outcome::Passed);
+    assert_eq!(fs::metadata(&mark).unwrap().len(), 1);
+
+    it.project.write("leaf/src/lib.rs", &library.replace("a + b", "b + a"));
+    it.project.write("plain/now", "");
+    let (answer, said) = ask(&quick(), &it.project, &[]);
+    assert_eq!((answer.outcome, fs::metadata(&mark).unwrap().len()), (Outcome::Passed, 1), "{said}");
 }
 
 #[test]
@@ -204,17 +237,7 @@ fn a_test_that_others_disturb_does_not_start_early() {
     let disturbed = it.mark("unit") + "assert!(file.metadata().unwrap().len() > 1, \"disturbed\");";
     let library = LEAF.replace("println!(\"test fake::line ... ok\");", &disturbed);
     it.project.write("leaf/src/lib.rs", &library);
-    let builds = "fn main() {
-    println!(\"cargo::rerun-if-changed=now\");
-    let size = || std::fs::metadata(MARK).map_or(0, |it| it.len());
-    let before = size();
-    if std::path::Path::new(\"now\").exists() {
-        std::thread::sleep(std::time::Duration::from_secs(2));
-        assert_eq!(size(), before, \"it did not wait for this\");
-    }
-}
-";
-    it.project.write("plain/build.rs", &builds.replace("MARK", &format!("{mark:?}")));
+    it.project.write("plain/build.rs", &notices(&mark));
     it.ran(&[]);
     assert_eq!(size(), 2, "with others around, and then alone");
 
@@ -222,6 +245,20 @@ fn a_test_that_others_disturb_does_not_start_early() {
     it.project.write("plain/now", "");
     it.ran(&[]);
     assert_eq!(size(), 3);
+}
+
+#[test]
+fn one_that_somebody_mends_can_still_be_disturbed_by_others() {
+    let it = Marked::new();
+    // It fails next to others, then alone, and after the edit next to others again. Alone it would pass by now.
+    let fails = it.mark("unit") + "assert!(file.metadata().unwrap().len() > 3);";
+    let library = LEAF.replace("println!(\"test fake::line ... ok\");", &fails);
+    it.project.write("leaf/src/lib.rs", &library);
+    let args = ["--no-fail-fast"];
+    assert_eq!(ask(&quick(), &it.project, &args).0.outcome, Outcome::Failed);
+    it.project.write("leaf/src/lib.rs", &library.replace("a + b", "b + a"));
+    let (answer, said) = ask(&quick(), &it.project, &args);
+    assert_eq!(answer.outcome, Outcome::Passed, "{said}");
 }
 
 #[test]
@@ -365,6 +402,24 @@ fn an_example_that_fails_next_to_others_is_compiled_apart_before_we_believe_it()
     assert_eq!(ways([GOOD, "assert_eq!(1, 2);"]), [(1, 1), (1, 0)], "the second time it is no surprise");
     let notices = "assert_eq!(module_path!(), \"rust_out\");";
     assert_eq!(ways([GOOD, notices]), [(1, 1), (0, 1)], "the second time nobody tries");
+}
+
+#[test]
+fn a_failure_while_somebody_else_builds_there_says_nothing() {
+    let project = Project::new().unwrap();
+    // As if another Cargo made this program again, each time that it runs.
+    let test = r#"#[test]
+fn needs_what_is_not_there() {
+    let program = std::env::current_exe().unwrap();
+    let new = program.with_extension("new");
+    std::fs::copy(&program, &new).unwrap();
+    std::fs::rename(new, program).unwrap();
+    panic!("extern location for middle does not exist");
+}"#;
+    project.write("leaf/tests/moved.rs", test);
+    let (answer, said) = ask(&quick(), &project, &["-p", "leaf", "--test", "moved"]);
+    let why = |it: &Outcome| matches!(it, Outcome::Unanswered(why) if why.contains("somebody else has built"));
+    assert!(why(&answer.outcome), "{:?}\n{said}", answer.outcome);
 }
 
 #[test]

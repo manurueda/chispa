@@ -6,6 +6,8 @@
 mod checks;
 mod clippy;
 pub(crate) mod desk;
+#[cfg(target_os = "macos")]
+mod full;
 mod leftovers;
 mod macros;
 mod relink;

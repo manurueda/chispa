@@ -3,7 +3,7 @@
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 
-use blake3::Hasher;
+use blake3::{Hash, Hasher};
 
 use super::asked;
 use super::files::stamp;
@@ -16,12 +16,15 @@ pub(super) struct Keys {
     around: Option<Around>,
     /// The variables that a program would have if nobody had changed any.
     pub ours: Variables,
+    /// [What the tests are told](asked::told) this time.
+    pub told: Hash,
     pub folders: Folders,
 }
 
 impl Keys {
     pub fn new(question: &Question) -> Self {
-        Self { around: question.around, ours: asked::variables_of_tests(question), folders: Folders::default() }
+        let (ours, told) = (asked::variables_of_tests(question), asked::told(&question.args));
+        Self { around: question.around, ours, told, folders: Folders::default() }
     }
 
     /// The key of a program: itself, its arguments and its variables. Nothing if we cannot see all of that.
@@ -104,7 +107,8 @@ pub(super) mod testing {
 
     /// Those of somebody who has not said what is around.
     pub fn keys() -> Keys {
-        Keys { around: None, ours: std::env::vars_os().collect(), folders: Folders::default() }
+        let ours = std::env::vars_os().collect();
+        Keys { around: None, ours, told: asked::told(&[]), folders: Folders::default() }
     }
 }
 
@@ -121,7 +125,7 @@ mod tests {
     /// The key of a program that gets these variables, for somebody who has `ours`.
     fn key(name: Option<[u8; 32]>, ours: &[(&str, &str)], theirs: &[(&str, &str)]) -> String {
         let around = name.map(|name| Around { name, covers: |_| true });
-        let mut keys = Keys { around, ours: variables(ours), folders: Folders::default() };
+        let mut keys = Keys { around, ours: variables(ours), ..testing::keys() };
         let (program, dir, variables) = ("/bin/sh".into(), "/work".into(), variables(theirs));
         keys.own(&Launch { program, args: vec!["one".into()], dir, variables }).unwrap().finalize().to_string()
     }

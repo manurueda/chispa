@@ -5,7 +5,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::{env, thread};
 
-use blake3::Hasher;
+use blake3::{Hash, Hasher};
 
 use super::files::Still;
 use super::launch::Variables;
@@ -54,7 +54,7 @@ const WITH_VALUE: [&str; 13] = [
 ];
 
 /// Where the plans are, in the directory where Cargo builds. The number is that of their format.
-const PLANS: &str = "plans-3";
+const PLANS: &str = "plans-4";
 
 /// The file where what Cargo did for a question is remembered. It is another one with other tools, and nobody can find
 /// out from its name what is in any variable.
@@ -104,6 +104,22 @@ pub(super) fn variables(question: &Question) -> Variables {
 /// The same for the tests, which do not see what is only for the compiler.
 pub(super) fn variables_of_tests(question: &Question) -> Variables {
     variables(&Question { variables: Vec::new(), ..question.clone() })
+}
+
+/// A name for what the tests are told, which chooses those that run: what comes after `--`, and the words before it
+/// that Cargo gives them too.
+pub(super) fn told(args: &[OsString]) -> Hash {
+    let (mut args, mut key) = (args.iter(), Hasher::new());
+    while let Some(arg) = args.next().filter(|it| *it != "--") {
+        let is = |all: &[&str]| all.iter().any(|it| arg == it);
+        if is(&WITH_VALUE) {
+            args.next();
+        } else if !arg.as_bytes().starts_with(b"-") || is(&["-q", "--quiet"]) {
+            add(&mut key, arg);
+        }
+    }
+    args.for_each(|it| add(&mut key, it));
+    key.finalize()
 }
 
 /// How many things to compile at the same time, as far as the question says it.
@@ -210,7 +226,7 @@ mod tests {
     #[test]
     fn the_same_question_has_the_same_file_and_no_other_one_has() {
         let known = file(&question("-p leaf")).unwrap();
-        assert!(known.starts_with("/work/target/plans-3"));
+        assert!(known.starts_with("/work/target/plans-4"));
         let mut same = question("-p leaf");
         same.variables.push(("CHISPA_CACHE_DIR".into(), "/x".into()));
         assert_eq!(file(&same).unwrap(), known, "this one means nothing");
@@ -300,6 +316,18 @@ mod tests {
         let variables = vec![("CARGO_BUILD_JOBS".into(), "2".into())];
         assert_eq!(jobs(&Question { variables: variables.clone(), ..question("--lib") }), 2);
         assert_eq!(jobs(&Question { variables, ..question("-j1") }), 1);
+    }
+
+    #[test]
+    fn what_there_is_to_build_is_not_for_the_tests() {
+        let told = |args: &str| super::told(&question(args).args);
+        for same in ["-p leaf --lib", "--features one -j4 --workspace --no-fail-fast", "--test outside --"] {
+            assert_eq!(told(same), told(""), "{same}");
+        }
+        assert_eq!(told("adds -p leaf -- --exact"), told("--lib -- adds --exact"));
+        for other in ["adds", "-- --ignored", "-- -p leaf", "-q"] {
+            assert_ne!(told(other), told(""), "{other}");
+        }
     }
 
     #[test]

@@ -157,3 +157,18 @@ pub const TRAITS: &[Edit] = &[
     edit(Nothing, "kinds.rs", "mod rest {", "mod rest {\n    pub(crate) struct ByValue;"),
     edit(Interface, "kinds.rs", "mod again {", "mod again {\n    pub(crate) struct ByValue;"),
 ];
+
+pub const MACROS: &[Edit] = &[
+    edit(Interface, "lib.rs", "offset!(a) * 2;", "offset!(a) * 3;"),
+    edit(Interface, "lib.rs", "text.trim();", "&text[1..];"),
+    edit(Interface, "lib.rs", "        8\n", "        9\n"),
+    edit(Interface, "lib.rs", "        spare() + 5", "        let five = 5;\n        spare() * five"),
+    edit(Interface, "gates.rs", "$name!($a)", "$name!($a + 1)"),
+    edit(Nothing, "gates.rs", "($item:item) =>", "($item:tt $($b:tt)*) => { $item $($b)* };\n    ($item:item) =>"),
+    edit(Nothing, "lib.rs", "$a + base()", "$a * base()"),
+    edit(Nothing, "lib.rs", "use dep::ByRef;", "use dep::ByValue;"),
+    edit(Nothing, "lib.rs", "use dep::ByValue as _;", "use dep::ByRef as _;"),
+    edit(Nothing, "lib.rs", "triple($a)", "triple($a + 1)"),
+    edit(Nothing, "lib.rs", "offset!(a) * 2;", "offset!(a) * 2;\n    worth!(Free = 3);"),
+    edit(Nothing, "lib.rs", "offset!(a) * 2;", "apply!(offset, a) * 2;"),
+];

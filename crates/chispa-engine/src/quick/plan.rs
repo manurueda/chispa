@@ -58,6 +58,7 @@ pub(super) struct Written {
     launch: String,
     name: String,
     title: String,
+    rerun: String,
 }
 
 impl Plan {
@@ -148,13 +149,14 @@ impl Plan {
 
 impl Written {
     pub fn new(start: &Start, ours: &Variables) -> Option<Self> {
-        let (name, title) = (start.name.clone(), start.title.clone());
-        Some(Self { launch: start.launch.written(ours)?, name, title })
+        let [name, title, rerun] = [&start.name, &start.title, &start.rerun].map(String::clone);
+        Some(Self { launch: start.launch.written(ours)?, name, title, rerun })
     }
 
     fn read(&self, ours: Variables) -> Option<Start> {
         let launch = Launch::from_written(&self.launch, ours)?;
-        Some(Start { launch, name: self.name.clone(), title: self.title.clone() })
+        let [name, title, rerun] = [&self.name, &self.title, &self.rerun].map(String::clone);
+        Some(Start { launch, name, title, rerun })
     }
 }
 
@@ -509,7 +511,8 @@ mod tests {
             dir: "/work".into(),
             variables: Variables::new(),
         };
-        let start = Start { launch, name: "leaf".into(), title: "Running leaf".into() };
+        let [name, title, rerun] = ["leaf", "Running leaf", "-p leaf --lib"].map(Into::into);
+        let start = Start { launch, name, title, rerun };
         let part = above(&[0], place.library("debug/build/leaf/1"));
         let plan = Plan {
             places: [place.path("debug")].into(),

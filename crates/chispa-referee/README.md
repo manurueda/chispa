@@ -169,8 +169,8 @@ show, or hardly, however long anybody hunted. Now all of them do, and the table 
 chance* is how long it takes until a hunt gets there by itself, from the first seed whose layout can show it, with 40
 steps a seed. The minutes count the seeds that found nothing before.
 
-This is our own measurement, on one Mac with 16 cores that was busy with other work (load averages of 12 to 83). The
-steps of a seed are the same on any machine, and the times are not.
+These are [indications](../../CONTRIBUTING.md#rules-for-claims-and-numbers), from one Mac with 16 cores that was busy with
+other work (load averages of 12 to 83). The steps of a seed are the same on any machine, and the times are not.
 
 | What we put back | Layout | Steps that show it | Seconds | By chance |
 |---|---|---|---|---|

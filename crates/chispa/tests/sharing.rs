@@ -9,7 +9,13 @@ use std::path::{Path, PathBuf};
 use chispa_engine::kit::LEAF;
 use common::Desk;
 
-/// How many compiles went each way so far.
+/// Elsewhere we do not know the linker, so each worktree makes its own programs.
+const SHARES_PROGRAMS: bool = cfg!(target_os = "macos");
+
+/// Elsewhere nobody can look at what tests do, so they run again after any edit in their package.
+const WATCHES_TESTS: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+
+/// How many compiles went each way so far, of what can be shared.
 #[derive(Debug, PartialEq)]
 struct Compiles {
     reused: u64,
@@ -18,9 +24,10 @@ struct Compiles {
 
 fn compiles(desk: &Desk) -> Compiles {
     let said = desk.json(&["cache"]);
-    let all = said["compiles"].as_object().unwrap();
-    let reused = all.get("reused").map_or(0, |it| it.as_u64().unwrap());
-    Compiles { reused, done: all.values().map(|it| it.as_u64().unwrap()).sum::<u64>() - reused }
+    let mut all = said["compiles"].as_object().unwrap().clone();
+    all.retain(|outcome, _| SHARES_PROGRAMS || outcome != "alone");
+    let reused = all.remove("reused").map_or(0, |it| it.as_u64().unwrap());
+    Compiles { reused, done: all.values().map(|it| it.as_u64().unwrap()).sum() }
 }
 
 /// Another worktree of the same project, with the same source.
@@ -157,9 +164,13 @@ fn sessions(desk: &Desk) -> usize {
 #[test]
 fn the_first_edit_in_another_worktree_starts_from_what_the_compiler_remembers_here() {
     let desk = Desk::new();
+    add_mid(&desk, "leaf::add(1, 2)");
+    assert!(desk.commit("one above it").status.success());
+    // What is only for one worktree remembers nothing, so there it has to be a library: the one that `mid` uses.
+    let package = if SHARES_PROGRAMS { "leaf" } else { "mid" };
     let ask = |dir: &Path| {
         let mut chispa = desk.command("chispa");
-        chispa.args(["test", "--lib", "-p", "leaf", "--engine", "quick"]).current_dir(dir);
+        chispa.args(["test", "--lib", "-p", package, "--engine", "quick"]).current_dir(dir);
         let output = chispa.env("CHISPA_SESSION_COST", "0").output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     };
@@ -213,14 +224,15 @@ fn add_mid(desk: &Desk, uses: &str) {
     project.write("mid/tests/outside.rs", "#[test]\nfn is_three() {\n    assert_eq!(mid::mid(), 3);\n}\n");
 }
 
-/// The crates that were compiled since the last time that somebody looked, in alphabetical order.
+/// The crates that were compiled since the last time that somebody looked, in alphabetical order. Those that nobody can
+/// share are not here.
 fn compiled(desk: &Desk) -> Vec<String> {
     let journal = desk.home.path().join("chispa/cache/journal");
     let text = fs::read_to_string(&journal).unwrap();
     fs::remove_file(journal).unwrap();
     let lines = text.lines().map(|it| serde_json::from_str::<serde_json::Value>(it).unwrap());
-    let real = lines.filter(|it| it["outcome"] != "Reused").map(|it| it["what"].as_str().unwrap().to_owned());
-    let mut real: Vec<_> = real.collect();
+    let real = lines.filter(|it| it["outcome"] != "Reused" && (SHARES_PROGRAMS || it["outcome"] != "Alone"));
+    let mut real: Vec<_> = real.map(|it| it["what"].as_str().unwrap().to_owned()).collect();
     real.sort_unstable();
     real
 }
@@ -236,7 +248,7 @@ fn what_an_edit_does_not_change_for_others_is_not_compiled_for_them() {
     desk.project.write("leaf/src/lib.rs", &LEAF.replace("a + b", "a + b + 1 - 1"));
     assert_eq!(ask().code, Some(0));
     // Of `mid`, only the program with its own tests, because there is `leaf` in it.
-    assert_eq!(compiled(&desk), ["leaf", "mid", "outside"]);
+    assert_eq!(compiled(&desk), if SHARES_PROGRAMS { &["leaf", "mid", "outside"][..] } else { &["leaf"] });
     assert_eq!(desk.chispa(&["wait"]).code, Some(0), "and stock Rust says the same");
 
     desk.project.write("leaf/src/lib.rs", &LEAF.replace("a + b", "a + b + 1"));
@@ -266,11 +278,13 @@ fn nothing_above_starts_when_only_the_tests_of_a_library_change() {
         desk.project.write("leaf/src/lib.rs", &LEAF.replace("(1, 2), 3);\n    }", "(2, 2), 4);\n    }"));
         let said = ask();
         assert_eq!(said.code, Some(0), "{}", said.err);
-        assert_eq!(compiled(&desk), ["leaf"], "with its tests, and not without them");
-        assert!(!said.err.contains("Doc-tests"), "the examples are the same: {}", said.err);
-        // Stock Rust runs it too, in another place.
+        assert_eq!(said.err.contains("Doc-tests"), !WATCHES_TESTS, "the examples are the same: {}", said.err);
+        // With its tests, and not without them.
+        let expected = if SHARES_PROGRAMS { &["leaf"][..] } else { &[] };
+        assert_eq!(compiled(&desk), expected, "{script:?} {}", said.err);
+        // Stock Rust runs it too, in another place. If Cargo asks for it and it is not shared, it is made again.
         let has_run = fs::read_to_string(&mark).is_ok_and(|it| it.contains(desk.project.root().to_str().unwrap()));
-        assert!(!has_run, "{script:?} {}", said.err);
+        assert_eq!(has_run, script.is_some() && !SHARES_PROGRAMS, "{script:?} {}", said.err);
     }
 }
 

@@ -121,6 +121,19 @@ fn one_command_measures_and_reports() {
 }
 
 #[test]
+fn what_is_measured_never_hears_that_a_server_builds_for_everybody() {
+    let desk = Desk::new(1);
+    let scenario = fs::read_to_string(desk.path("scenario.toml")).unwrap();
+    // Cargo asks whether they are there, and not what they say.
+    let deaf = r#"["sh", "-c", "test -z \"${CI+heard}${TF_BUILD+heard}\" && cp code program"]"#;
+    fs::write(desk.path("scenario.toml"), scenario.replace(r#"["cp", "code", "program"]"#, deaf)).unwrap();
+    let output = desk.run("server").env("CI", "").env("TF_BUILD", "True").output().unwrap();
+    assert!(output.status.success(), "{}", said(&output));
+    let samples = &desk.lines("server")[1..];
+    assert!(samples.len() == 4 && samples.iter().all(|it| it.contains(r#""exit":0"#)), "{samples:?}");
+}
+
+#[test]
 fn whoever_stops_it_keeps_the_samples_and_finds_everything_clean() {
     let desk = Desk::new(5000);
     let output = desk.interrupt("stopped", "-INT");

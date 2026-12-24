@@ -15,7 +15,7 @@ use std::time::SystemTime;
 use chispa_cache::{Entry, Journal, Outcome};
 
 use super::review::review;
-use crate::desk::{Built, Desk, Worktree, files, shares_everything, wait_for};
+use crate::desk::{Built, Desk, Worktree, files, is_before, shares_everything, wait_for};
 
 mod abandoned;
 /// Nowhere else do they leave anything for others.
@@ -113,8 +113,8 @@ fn ran(worktree: &Worktree, package: &str) -> PathBuf {
 
 /// Where Cargo writes down what a script says in each of its two outputs.
 fn said(home: &Path) -> [PathBuf; 2] {
-    let is_before = home.join("output").is_file();
-    if is_before { ["output", "stderr"] } else { ["run/stdout", "run/stderr"] }.map(|it| home.join(it))
+    let is_old = home.join("output").is_file();
+    if is_old { ["output", "stderr"] } else { ["run/stdout", "run/stderr"] }.map(|it| home.join(it))
 }
 
 /// The script itself, and what lies where Cargo looks for it.
@@ -158,6 +158,13 @@ fn runs_in_every_worktree(desk: &Desk, reason: &str) {
     }
     assert!(two.build("build").has("script"));
     two.output("tool");
+    if shares_everything() {
+        let runs = runs(desk);
+        let [first, second] = &runs[..] else { panic!("{runs:?}") };
+        // Nobody looks into it again, so we only know what it needed the first time.
+        assert!(first.why.is_some() && second.why.is_none() && first.cost > 0, "{runs:?}");
+        assert_eq!((second.outcome, &second.unshared, second.cost), (Outcome::Alone, &first.unshared, first.cost));
+    }
 }
 
 #[test]
@@ -431,6 +438,9 @@ fn code_in_c_is_compiled_once() {
 /// way of its own: without what that path has in common with the folder of the package.
 #[test]
 fn code_in_c_that_names_a_header_of_its_worktree_is_compiled_again() {
+    if is_before(81) {
+        return;
+    }
     let copies = r#"fs::copy("include/native.h", out("native.h")).unwrap();"#;
     let script = [copies, &NATIVE.replace("Path::new(\"include\")", "out(\"\")")].concat();
     let source = "#include \"native.h\"\nint f(void) {\n    struct one it = { 1 };\n    return it.one;\n}\n";
@@ -456,6 +466,9 @@ fn ours(name: &str, dependencies: &str) -> Vec<(String, String)> {
 /// Whoever updates that crate finds out here whether we still understand it.
 #[test]
 fn the_crate_cc_is_understood() {
+    if is_before(81) {
+        return;
+    }
     let near = |name: &str| format!("{name} = {{ path = '../{name}' }}\n");
     let cc = ours("cc", &format!("[dependencies]\n{}{}", near("shlex"), near("find-msvc-tools")));
     let dep = (format!("{DEP}/Cargo.toml"), package("dep", &format!("[build-dependencies]\n{}", near("cc"))));
@@ -494,7 +507,7 @@ fn what_the_crate_cc_copies_of_the_variables_counts() {
         built.compiled.has("script")
     };
     assert!(build("one", |_| ()));
-    assert_eq!(build("two", |_| ()), !shares_everything(), "{:?}", runs(&desk));
+    assert_eq!(build("two", |_| ()), !shares_everything() || is_before(81), "{:?}", runs(&desk));
     assert!(build("three", |it| _ = it.env("ODD", "1")));
 }
 
@@ -652,7 +665,11 @@ fn a_script_that_fails_says_so_every_time() {
         assert_eq!(about_the_script(&said), about_the_script(&plain));
         assert!(said.contains("exit status: 3") && said.contains("said to the person"), "{said}");
     }
-    assert!(!shares_everything() || runs(&desk).iter().all(|it| it.outcome == Outcome::Failed), "{:?}", runs(&desk));
+    if shares_everything() {
+        let outcomes: Vec<_> = runs(&desk).into_iter().map(|it| it.outcome).collect();
+        assert_eq!(outcomes, [Outcome::Failed, Outcome::Alone], "maybe because of us, so the second time it is alone");
+        assert_eq!(why(&desk), "it failed");
+    }
     assert!(one.build("build").has("script"));
     assert_eq!(one.output("tool"), "\"well\"\n");
 }
@@ -745,6 +762,9 @@ fn what_is_damaged_is_done_again() {
 /// Cargo gives it none, but a person can run it too.
 #[test]
 fn a_script_gets_the_words_that_somebody_gives_it() {
+    if !shares_everything() {
+        return;
+    }
     let desk = desk("words(std::env::args().nth(1));");
     let one = desk.worktree("one");
     one.build("build");
@@ -852,7 +872,11 @@ fn a_script_that_takes_no_time_is_left_alone() {
         worktree.build("build");
         assert_eq!(worktree.output("tool"), "\"1\"\n".replace("\"1\"", "1"));
     }
-    assert!(!shares_everything() || runs(&desk).len() == 1, "{:?}", runs(&desk));
+    if shares_everything() {
+        let looked: Vec<_> = runs(&desk).iter().map(|it| it.why.is_some()).collect();
+        assert_eq!(looked, [true, false], "nobody looks into it twice");
+        assert_eq!(why(&desk), "it takes less time than looking for what it did");
+    }
 }
 
 /// The crate `cc` takes all the variables, to look for a few of them and to give them to the compilers that it runs.
@@ -920,7 +944,7 @@ fn a_build_that_is_stopped_leaves_nothing_wrong() {
     let mut cargo = cargo.env("SLOW", "1").env("CHISPA_COMPILED", desk.path("compiled")).spawn().unwrap();
     let target = one.path.join("target");
     wait_for(|| homes(&target, "dep").iter().any(|it| it.join("out/started").exists()));
-    Command::new("kill").args(["-INT", &format!("-{}", cargo.id())]).status().unwrap();
+    Command::new("kill").args(["-INT", "--", &format!("-{}", cargo.id())]).status().unwrap();
     assert!(!cargo.wait().unwrap().success());
     assert!(two.build("build").has("script"));
     assert_eq!(two.output("tool"), "\"whole\"\n");

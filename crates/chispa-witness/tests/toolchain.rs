@@ -68,8 +68,13 @@ fn the_tests_of_a_package() {
     fs::write(package.join("src/lib.rs"), "/// ```\n/// ```\n#[test]\nfn one() {}").unwrap();
     fs::create_dir(&own).unwrap();
 
-    let mut cargo = Command::new(env!("CARGO"));
+    // The other programs of its toolchain are next to it. In the `PATH` there may be scripts that choose one, as with the
+    // rustup of Homebrew, and `/bin/bash` is protected.
+    let cargo = Path::new(env!("CARGO"));
+    let path = format!("{}:{}", cargo.parent().unwrap().display(), std::env::var("PATH").unwrap());
+    let mut cargo = Command::new(cargo);
     cargo.current_dir(&package).args(["test", "--offline"]).env("TMPDIR", &own).env("CARGO_HOME", own.join("cargo"));
+    cargo.env("PATH", path);
     cargo.env_remove("CARGO_BUILD_TARGET").env("CARGO_TARGET_DIR", package.join("target"));
     assert!(watch(&mut cargo, &log).contains("1 passed"));
 

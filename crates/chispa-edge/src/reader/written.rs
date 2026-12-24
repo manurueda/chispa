@@ -1,13 +1,15 @@
 //! What macros write, which we do not see.
 
 use blake3::Hasher;
+use proc_macro2::Group;
 use syn::Item;
 use syn::spanned::Spanned;
 
 use super::Reader;
 use crate::body::is_generic;
 use crate::names::Name;
-use crate::piece::{Module, Piece};
+use crate::piece::{self, Module, Piece};
+use crate::received::definitions;
 use crate::tokens::{Kind, View};
 use crate::{nodes, places};
 
@@ -19,7 +21,15 @@ impl Reader<'_> {
         module.pieces.push(piece);
         if let Item::Macro(it) = item {
             module.modules.extend(places::in_macro(it.mac.tokens.clone()));
+            let macros = definitions(it.mac.tokens.clone()).unwrap_or_default();
+            module.pieces.extend(macros.iter().map(|(_, rules)| self.received(rules)));
         }
+    }
+
+    /// The definition of a macro that another one receives. All that it says is in the piece of the call, but what it
+    /// mentions is looked for wherever somebody calls it.
+    fn received(&self, rules: &Group) -> Piece {
+        Piece { kind: piece::Kind::Macro, ..self.piece(&[self.tokens.range(rules.span())], &Hasher::new(), |_| {}) }
     }
 
     /// A macro can write `pub use module::*`, so others can get to every module that it has the name of.

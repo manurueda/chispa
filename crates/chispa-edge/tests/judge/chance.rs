@@ -79,6 +79,13 @@ const ITEMS: &[&str] = &[
     "macro_rules! NAME { ($a:expr) => { $a.NAME() } }",
     "macro_rules! NAME { ($($a:tt)*) => { $($a)* } }",
     "macro_rules! NAME { ($($a:tt)*) => { NAME!($($a)*) } }",
+    "macro_rules! NAME { ($a:ident) => { $a!() } }",
+    "macro_rules! NAME { ($a:tt) => { NAME! $a } }",
+    "macro_rules! pass { ($($a:tt)*) => { $($a)* } } pass! { macro_rules! NAME { ($a:expr) => { $a.NAME() } } }",
+    "macro_rules! pass { ($a:item) => { $a } } pass! { macro_rules! NAME { () => { impl NAME for NAME {} } } }",
+    "when! { macro_rules! NAME { ($a:expr) => { $a + NAME() } } }",
+    "when! { macro_rules! NAME { ($a:expr) => { { impl From<Free> for u32 { fn from(_: Free) -> u32 { 5 } } $a } } } }",
+    "both! { macro_rules! NAME { ($($a:tt)*) => { NAME!($($a)*) } } }",
     "NAME! { fn NAME() -> u32 { 5 } }",
     "thread_local! { static NAME: u8 = 5; }",
     "impl NAME { fn NAME(&self) -> u32 { 5 } }",
@@ -116,6 +123,9 @@ const STATEMENTS: &[&str] = &[
     "let NAME = NAME.NAME();",
     "fn NAME() -> u32 { 5 }",
     "macro_rules! NAME { () => { 5 } }",
+    "both! { macro_rules! NAME { ($a:expr) => { $a + 5 } } }",
+    "worth!(Free = 5);",
+    "apply!(worth: Free = 5);",
     "struct Mine(u8); impl From<Mine> for u32 { fn from(_: Mine) -> u32 { 5 } }",
 ];
 

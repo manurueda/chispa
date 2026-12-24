@@ -14,8 +14,8 @@
 //!
 //! - A crate whose code is where it was is the one that rustc made of another version. It has the documentation of that
 //!   one inside, and a debugger may say that the source has changed.
-//! - The others have a copy of every generic and inlined function that they use, with the numbers of the lines that it
-//!   had when they were compiled.
+//! - The others have a copy of every generic and inlined function that they use, with the numbers of the lines and
+//!   columns that it had when they were compiled.
 //! - They take for granted that the crate has the copies of generic functions that it had. If it has no use for one any
 //!   more, the linker does not find it. Then [`undo_relinks`] and another build put it right.
 

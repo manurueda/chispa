@@ -46,6 +46,7 @@ pub use flight::Flight;
 use lock::lock;
 use records::{Entry, Records};
 use shelf::{Shelf, create_folder};
+pub use sys::own_size;
 use trim::{IN_USE, Plan};
 
 /// How the files are laid out. A program that lays them out differently uses another number.
@@ -60,7 +61,7 @@ pub struct Store {
     records: Records,
 }
 
-/// What [`Store::trim`] did.
+/// What [`Store::trim`] did. What a file shares with its clones outside the store does not count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Trimmed {
     /// Bytes deleted.
@@ -84,7 +85,15 @@ impl Store {
             let message = format!("{} has format {}, and we know {FORMAT}", root.display(), format.display());
             return Err(io::Error::new(ErrorKind::Unsupported, message));
         }
+        // Whoever needs room may delete only what takes it. Without its folder nothing would ever be kept again.
+        store.create_folders()?;
         Ok(store)
+    }
+
+    fn create_folders(&self) -> io::Result<()> {
+        self.blobs.shelf.create()?;
+        self.records.shelf.create()?;
+        create_folder(&self.root.join("flights"))
     }
 
     /// Creates what is missing and says in which format the store is. Somebody else can be creating it
@@ -92,9 +101,7 @@ impl Store {
     fn create(&self) -> io::Result<PathBuf> {
         create_folder(&self.root)?;
         self.check_that_it_is_private()?;
-        create_folder(&self.root.join("flights"))?;
-        self.blobs.shelf.create()?;
-        self.records.shelf.create()?;
+        self.create_folders()?;
         // The last thing, so that whoever finds a format finds all the rest. It is the target of a link,
         // which appears in one step and is read in another.
         let format = self.root.join("format");
@@ -113,7 +120,7 @@ impl Store {
         Err(io::Error::new(ErrorKind::PermissionDenied, message))
     }
 
-    /// What was recorded under a key, newest first. Damaged records are skipped. For some minutes nobody
+    /// What was recorded under a key, newest first. Damaged records are skipped. For a minute nobody
     /// deletes the blobs that they need, so there is time to restore them.
     pub fn records<R: DeserializeOwned>(&self, key: &Digest) -> Vec<R> {
         let entries = self.records.read(key).into_iter();
@@ -169,7 +176,10 @@ impl Store {
     }
 
     /// Deletes what was used longest ago until the store fits in `limit` bytes. What was used in the
-    /// last ten minutes stays, even if it does not fit. It looks at every file, so it is slow.
+    /// last two minutes stays, even if it does not fit. It looks at every file, so it is slow.
+    ///
+    /// On a Mac a file and its copies share their blocks. What somebody else has too does not count, because the disk
+    /// gets nothing back for it, and it stays. When they delete theirs it counts from then on.
     pub fn trim(&self, limit: u64) -> io::Result<Trimmed> {
         self.trim_since(limit, SystemTime::now() - IN_USE)
     }
@@ -231,6 +241,20 @@ mod tests {
         assert!(desk.store.put(&desk.file("source", b"another")).is_err());
         assert!(desk.store.record(&result.0, &1, &[]).is_err());
         assert!(!desk.root().exists());
+    }
+
+    /// Somebody needs room, looks for what takes it and deletes that.
+    #[test]
+    fn a_folder_that_somebody_deletes_comes_back_with_the_next_one_who_opens_it() {
+        for gone in ["blobs", "records", "flights"] {
+            let desk = Desk::new();
+            desk.result("before", b"before", 24);
+            fs::remove_dir_all(desk.root().join(gone)).unwrap();
+            let store = desk.reopened();
+            drop(store.flight(&Digest::of(b"key")).expect(gone));
+            store.trim(u64::MAX).expect(gone);
+            assert!(desk.answers(desk.result("key", b"rlib", 0)), "{gone}");
+        }
     }
 
     #[test]

@@ -409,3 +409,58 @@ fn a_manifest_that_git_does_not_have_cannot_be_named() {
     // What is on disk is another version, and that one is known.
     repo.snapshot();
 }
+
+#[test]
+fn a_command_means_the_same_in_a_copy() {
+    let repo = with_neighbour();
+    repo.write("crates/one/near.toml", "paths = [\"one\"]\n");
+    let top = repo.dir.display().to_string();
+    let said = |dir: &str, args: &str| {
+        let args: Vec<_> = args.split(' ').map(Into::into).collect();
+        let said = repo.worktree().arguments(&repo.dir.join(dir), &args).unwrap();
+        said.join(std::ffi::OsStr::new(" ")).into_string().unwrap()
+    };
+    for (dir, args) in [
+        ("", "-p one --manifest-path crates/one/Cargo.toml"),
+        ("crates/one", "--manifest-path=../../Cargo.toml --lib -- --manifest-path /other"),
+        ("", "--config crates/one/near.toml --config build.jobs=2 --config=paths=[\"crates/one\"]"),
+        ("", "--manifest-path nowhere/Cargo.toml"),
+        ("", "--manifest-path"),
+    ] {
+        assert_eq!(said(dir, args), args);
+    }
+    for (dir, args, expected) in [
+        ("", format!("--manifest-path {top}/crates/one/Cargo.toml"), "--manifest-path crates/one/Cargo.toml"),
+        ("crates/one", format!("--manifest-path={top}/Cargo.toml -v"), "--manifest-path=../../Cargo.toml -v"),
+        ("crates", "--manifest-path ../../work/Cargo.toml".into(), "--manifest-path ../Cargo.toml"),
+        ("crates", format!("--config {top}/crates/one/near.toml"), "--config ../crates/one/near.toml"),
+    ] {
+        assert_eq!(said(dir, &args), expected);
+    }
+}
+
+#[test]
+fn a_command_that_needs_something_else_says_so() {
+    let repo = with_neighbour();
+    repo.write("crates/one/far.toml", "[patch.crates-io]\nother = { path = \"../../other\" }\n");
+    let (other, one) = (repo.beside("other/Cargo.toml"), repo.dir.join("crates/one"));
+    let needs = |args: &[&str]| {
+        let args: Vec<_> = args.iter().map(Into::into).collect();
+        match repo.worktree().arguments(&repo.dir, &args) {
+            Err(Error::Outside { from, to }) => (from.display().to_string(), to.display().to_string()),
+            said => panic!("expected something outside, got {said:?}"),
+        }
+    };
+    let whole = other.display().to_string();
+    for file in ["../other/Cargo.toml", &whole] {
+        for option in ["--manifest-path", "--config"] {
+            assert_eq!(needs(&["-p", "one", option, file]), (option.into(), file.into()));
+            assert_eq!(needs(&[&format!("{option}={file}"), "--", "x"]), (option.into(), file.into()));
+        }
+    }
+    let of_config = |it: &str| ("--config".to_owned(), it.to_owned());
+    assert_eq!(needs(&["--config", "crates/one/far.toml"]), of_config("../../other"));
+    assert_eq!(needs(&["--config", "patch.crates-io.other.path='../other'"]), of_config("../other"));
+    let original = one.display().to_string();
+    assert_eq!(needs(&["--config", &format!("paths = ['{original}']")]), of_config(&original), "a copy has its own");
+}

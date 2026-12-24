@@ -74,16 +74,18 @@ mod tests {
         let mut file = fs::read(dir.path().join("main")).unwrap();
         let at = file.windows(7).position(|it| it == b"before\0").unwrap();
         file[at..at + 6].copy_from_slice(b"after!");
-        let says = |name: &str, file: &[u8]| {
+        // macOS stops a program whose signature is wrong, but not everywhere: it can be told not to, as on the machines
+        // of GitHub. So we ask what it thinks of it.
+        let is_right = |name: &str, file: &[u8]| {
             let path = dir.path().join(name);
             fs::copy(dir.path().join("main"), &path).unwrap();
             fs::write(&path, file).unwrap();
-            let is_right = Command::new("/usr/bin/codesign").arg("-v").arg(&path).status().unwrap().success();
-            (is_right, String::from_utf8(Command::new(&path).output().unwrap().stdout).unwrap())
+            Command::new("/usr/bin/codesign").arg("-v").arg(&path).status().unwrap().success()
         };
-        assert_eq!(says("wrong", &file), (false, String::new()), "the system stops it");
+        assert!(!is_right("wrong", &file));
         renew(&mut file, at..at + 6).unwrap();
-        assert_eq!(says("right", &file), (true, "after!\n".into()));
+        assert!(is_right("right", &file));
+        assert_eq!(Command::new(dir.path().join("right")).output().unwrap().stdout, b"after!\n");
     }
 
     #[test]

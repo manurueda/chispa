@@ -15,23 +15,26 @@ use crate::key::Key;
 /// How long it is good, in seconds.
 const A_WHILE: u64 = 60 * 60;
 
+/// Why a script runs in every worktree.
 #[derive(Serialize, Deserialize)]
-struct Verdict {
-    why: Reason,
+pub(super) struct Verdict {
+    pub why: Reason,
+    /// Processor time that it needed when we looked into it, in milliseconds.
+    pub cost: u64,
     /// Seconds since 1970.
     at: u64,
 }
 
-/// Why a script runs in every worktree, or nothing if we do not know that it has to.
-pub(super) fn of(script: Digest, cache: &Cache) -> Option<Reason> {
-    let given = cache.records::<Verdict>(name(script)).map(|(_, verdict)| verdict);
-    given.filter(|it| now().saturating_sub(it.at) < A_WHILE).map(|it| it.why).next()
+/// The verdict on a script, or nothing if we do not know that it has to run in every worktree.
+pub(super) fn of(script: Digest, cache: &Cache) -> Option<Verdict> {
+    let mut given = cache.records::<Verdict>(name(script)).map(|(_, verdict)| verdict);
+    given.find(|it| now().saturating_sub(it.at) < A_WHILE)
 }
 
 /// Without it the next one would only be slower.
-pub(super) fn give(script: Digest, why: &str, cache: &Cache) {
+pub(super) fn give(script: Digest, why: &str, cost: u64, cache: &Cache) {
     if of(script, cache).is_none() {
-        let _ = cache.store.replace(&name(script), &Verdict { why: why.into(), at: now() }, &[]);
+        let _ = cache.store.replace(&name(script), &Verdict { why: why.into(), cost, at: now() }, &[]);
     }
 }
 
@@ -54,18 +57,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cache = Cache::open(dir.path(), dir.path()).unwrap();
         let [one, two] = [b"one", b"two"].map(|it| Digest::of(it));
-        assert_eq!(of(one, &cache), None);
-        give(one, "it runs make", &cache);
-        assert_eq!((of(one, &cache), of(two, &cache)), (Some("it runs make".into()), None));
+        let known = |script| of(script, &cache).map(|it| (it.why, it.cost));
+        assert_eq!(known(one), None);
+        give(one, "it runs make", 7, &cache);
+        assert_eq!((known(one), known(two)), (Some(("it runs make".into(), 7)), None));
         // It does not start again every time that somebody runs the script, or nobody would ever look.
-        let given = |at: u64| Verdict { why: "before".into(), at };
+        let given = |at: u64| Verdict { why: "before".into(), cost: 1, at };
         cache.store.replace(&name(one), &given(now() - A_WHILE + 60), &[]).unwrap();
-        give(one, "it runs make", &cache);
-        assert_eq!(of(one, &cache), Some("before".into()));
+        give(one, "it runs make", 7, &cache);
+        assert_eq!(known(one), Some(("before".into(), 1)));
 
         cache.store.replace(&name(one), &given(now() - A_WHILE), &[]).unwrap();
-        assert_eq!(of(one, &cache), None);
-        give(one, "it runs cmake", &cache);
-        assert_eq!(of(one, &cache), Some("it runs cmake".into()));
+        assert_eq!(known(one), None);
+        give(one, "it runs cmake", 8, &cache);
+        assert_eq!(known(one), Some(("it runs cmake".into(), 8)));
     }
 }

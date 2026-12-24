@@ -35,8 +35,8 @@ pub struct Request {
     pub client: u32,
     /// Cores that it will keep busy.
     pub cores: u32,
-    /// Memory that it will need, in bytes.
-    pub bytes: u64,
+    /// Memory that it will need, in bytes, if anybody knows ([`Peaks`](crate::Peaks)).
+    pub bytes: Option<u64>,
     /// How urgent it is.
     pub priority: Priority,
 }
@@ -88,7 +88,7 @@ impl Permits {
             process: process::id(),
             // More than there is means all of it.
             cores: request.cores.min(self.capacity.cores),
-            bytes: request.bytes.min(self.capacity.bytes),
+            bytes: request.bytes.unwrap_or_else(|| self.capacity.guess(request.cores)).min(self.capacity.bytes),
             priority: request.priority,
             state: State::Waiting,
             id: Id { arrived: sys::now(), row: 0 },
@@ -198,7 +198,7 @@ mod tests {
     }
 
     fn job(name: &str, client: u32) -> Request {
-        Request { name: name.into(), client, cores: 1, bytes: GB, priority: Priority::Answer }
+        Request { name: name.into(), client, cores: 1, bytes: Some(GB), priority: Priority::Answer }
     }
 
     fn now(turn: io::Result<Turn>) -> Permit {
@@ -321,8 +321,16 @@ mod tests {
     #[test]
     fn asking_for_more_than_there_is_means_all_of_it() {
         let (_dir, permits) = two_cores();
-        let all = now(permits.ask(Request { cores: 99, bytes: u64::MAX, ..job("all", 1) }, Duration::ZERO));
+        let all = now(permits.ask(Request { cores: 99, bytes: Some(u64::MAX), ..job("all", 1) }, Duration::ZERO));
         assert_eq!((all.line.claim.cores, all.line.claim.bytes), (2, 4 * GB));
+    }
+
+    #[test]
+    fn jobs_that_nobody_has_seen_fill_the_cores_of_a_small_machine() {
+        let (_dir, permits) = two_cores();
+        let unseen = |name| permits.ask(Request { bytes: None, ..job(name, 1) }, Duration::ZERO);
+        let turns = [unseen("one"), unseen("two")].map(now);
+        assert_eq!(turns.map(|it| it.line.claim.bytes), [2 * GB; 2]);
     }
 
     #[test]
@@ -342,7 +350,7 @@ mod tests {
     #[test]
     fn it_says_who_holds_what_and_who_goes_next() {
         let (_dir, permits) = two_cores();
-        let all = now(permits.ask(Request { cores: 2, bytes: 3 * GB, ..job("cargo test", 7) }, Duration::ZERO));
+        let all = now(permits.ask(Request { cores: 2, bytes: Some(3 * GB), ..job("cargo test", 7) }, Duration::ZERO));
         let later = Request { priority: Priority::Background, ..job("later", 7) };
         let queue = [later, job("next", 7), job("last", 7)].map(|it| queue(&permits, it));
         let claims = permits.claims().unwrap();
@@ -361,7 +369,7 @@ mod tests {
     #[test]
     fn what_asks_inside_a_permit_shares_that_one() {
         let (_dir, permits) = two_cores();
-        let outer = now(permits.ask(Request { cores: 2, bytes: 4 * GB, ..job("cargo test", 1) }, Duration::ZERO));
+        let outer = now(permits.ask(Request { cores: 2, bytes: Some(4 * GB), ..job("cargo test", 1) }, Duration::ZERO));
         let inside = Permits { within: Some(outer.line.claim.id), ..permits.clone() };
         let _jobs = [now(inside.ask(job("a", 2), Duration::ZERO)), now(inside.ask(job("b", 2), Duration::ZERO))];
         drop(not_yet(inside.ask(job("c", 2), Duration::ZERO)));

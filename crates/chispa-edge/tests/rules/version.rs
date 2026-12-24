@@ -45,6 +45,18 @@ fn here() -> (u32, &'static str) {
     (line!(), r"é")
 }
 
+macro_rules! apply {
+    ($name:ident, $a:tt) => {
+        $name!($a) + name! $a
+    };
+}
+
+when! {
+    macro_rules! sized {
+        ($a:expr) => { $a.size() };
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;

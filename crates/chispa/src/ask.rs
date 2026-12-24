@@ -2,11 +2,13 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use std::{fs, io, thread};
 
 use chispa_cache::undo_relinks;
 use chispa_engine::{Action, Answer, Description, Engine, Outcome, Question, Quick};
 use chispa_permits::Priority;
+use chispa_process::until;
 use chispa_verdict::compare::TestName;
 use chispa_verdict::ledger::Candidate;
 use chispa_verdict::policy::{Event, is_risky};
@@ -24,6 +26,11 @@ use crate::engines::{Engines, STOCK};
 use crate::place;
 use crate::sharing::{self, may_be_because_of_relinking, relink, share};
 use crate::show::{ago, some_of};
+
+/// Where Cargo writes which versions it has chosen.
+const LOCK: &str = "Cargo.lock";
+/// How often we look whether something is over.
+const LOOK: Duration = Duration::from_millis(20);
 
 /// Why there is no verdict.
 #[derive(Debug, PartialEq, Eq)]
@@ -61,6 +68,9 @@ impl Asker<'_> {
     /// Answers a question. If somebody is told something that needs it, leaves somebody behind to confirm it.
     pub fn ask(&self, ask: &Ask, say: &mut dyn FnMut(&str)) -> Result<(Source, Verdict), Trouble> {
         let desk = self.desk;
+        // Stock Rust repeats them in a copy.
+        let args = desk.worktree.arguments(&desk.dir(), &ask.args).map_err(|error| error.to_string())?;
+        let ask = &Ask { args, ..ask.clone() };
         let who = candidates(ask, self.engines)?;
         let mut moved_before = None::<Vec<PathBuf>>;
         loop {
@@ -89,11 +99,13 @@ impl Asker<'_> {
                 Turn::Stopped => return Err(Trouble::Stopped),
                 Turn::Theirs => (None, None, Vec::new()),
                 Turn::Ours(mut pen) => {
-                    let answer = self.answer(ask, &source, &subject, &who, known, &mut |line| {
+                    let say = &mut |line: &str| {
                         pen.say(line);
                         say(line);
-                    })?;
-                    (Some(answer), Some(pen), desk.leave(&source)?)
+                    };
+                    let answer =
+                        self.while_versions_stay(say, |it, say| it.answer(ask, &source, &subject, &who, known, say))?;
+                    (answer, Some(pen), desk.leave(&source)?)
                 }
             };
 
@@ -102,8 +114,14 @@ impl Asker<'_> {
             if moved_before.is_none() {
                 moved.extend(saved);
             }
+            let has_other_versions = answer.is_none() && pen.is_some();
+            if has_other_versions && moved.is_empty() {
+                // Git ignores it.
+                moved.push(LOCK.into());
+            }
             // Tests that write next to the source, and always the same, change nothing that matters.
             let is_habit = moved_before.as_ref().is_some_and(|it| moved.iter().all(|path| it.contains(path)));
+            let is_habit = is_habit && !has_other_versions;
             if moved.is_empty() || is_habit && desk.look()?.name() == source.name() {
                 let verdict = match answer {
                     Some((verdict, flipped)) => write_down(desk, &verdict, &flipped)?,
@@ -127,6 +145,43 @@ impl Asker<'_> {
         }
     }
 
+    /// Does something until Cargo writes other versions in its lock file, and then there is nothing. Cargo chooses them
+    /// before it compiles, so whatever comes later is about another source, and nobody would believe it.
+    fn while_versions_stay<T>(
+        &self,
+        say: &mut dyn FnMut(&str),
+        work: impl FnOnce(&Asker, &mut dyn FnMut(&str)) -> Result<T, Trouble>,
+    ) -> Result<Option<T>, Trouble> {
+        let (dir, root) = (self.desk.dir(), self.desk.root());
+        let versions = || -> Vec<_> {
+            let above = dir.ancestors().take_while(|it| it.starts_with(root));
+            above.map(|it| fs::read(it.join(LOCK)).ok()).collect()
+        };
+        let (before, are_others) = (versions(), &AtomicBool::new(false));
+        let is_stopped = |stop: &AtomicBool| stop.load(Ordering::Relaxed);
+        let is_over = || is_stopped(self.stop) || is_stopped(are_others);
+        let done = until(LOOK, is_over, |stop| {
+            let mut are_chosen = false;
+            let mut say = |line: &str| {
+                let is_later = |it: &&str| line.starts_with(it);
+                if !are_chosen && ["   Compiling ", "    Checking ", "    Finished "].iter().any(is_later) {
+                    are_chosen = true;
+                    are_others.store(versions() != before, Ordering::Relaxed);
+                    // Whoever hears this line may start the tests.
+                    while is_stopped(are_others) && !is_stopped(stop) {
+                        thread::sleep(Duration::from_millis(1));
+                    }
+                }
+                say(line);
+            };
+            work(&Asker { stop, ..*self }, &mut say)
+        });
+        match done {
+            Err(Trouble::Stopped) if !is_stopped(self.stop) => Ok(None),
+            done => done.map(Some),
+        }
+    }
+
     /// The verdict that is known already, with what there is to print, if that is enough of an answer.
     fn reuse<'v>(
         &self,
@@ -139,13 +194,15 @@ impl Asker<'_> {
         let printed = match known.word() {
             _ if self.is_ahead => Some(Vec::new()),
             _ if ask.again || wants_programs(ask) => None,
+            // What was printed is there only if nobody has read it.
+            _ if wants_words(ask) => self.desk.answers.read(name, known).map_err(text)?,
             // Cargo repeats what the compiler warns about, and here that is what people want to read.
             Word::ConfirmedPass if ask.action != Action::Test && known.last().warnings > 0 => {
                 self.desk.answers.read(name, known).map_err(text)?
             }
             Word::ConfirmedPass => Some(Vec::new()),
             Word::ProvisionalPass if is_theirs() => Some(Vec::new()),
-            // Whoever sees a failure wants to read what it printed, and that is there only if nobody has read it.
+            // Whoever sees a failure wants to read it too.
             _ => self.desk.answers.read(name, known).map_err(text)?,
         };
         Ok(printed.map(|it| (known, it)))
@@ -162,7 +219,7 @@ impl Asker<'_> {
         known: Option<&Verdict>,
         say: &mut dyn FnMut(&str),
     ) -> Result<(Verdict, Vec<TestName>), Trouble> {
-        let asking = self.asking(source, subject, ask.again, &who.pinned)?;
+        let asking = self.asking(source, subject, ask.again || wants_words(ask), &who.pinned)?;
         let engine = choose(self.desk, ask, &who.others)?;
         let verdict = asking.first(engine, self.engines, say)?;
         // That it passes here is no news, so it does not make anybody forget that stock Rust has seen it fail.
@@ -280,6 +337,13 @@ pub fn candidate(desk: &Desk, who: &Description) -> Candidate {
 fn wants_programs(ask: &Ask) -> bool {
     let mut options = ask.args.iter().take_while(|it| *it != "--");
     ask.action == Action::Build || options.any(|it| it == "--no-run")
+}
+
+/// Whether somebody wants to read what the tests print, also if they pass. Agents often ask the same twice, and look for
+/// something else in it the second time.
+fn wants_words(ask: &Ask) -> bool {
+    const SAY_MORE: [&str; 6] = ["--nocapture", "--no-capture", "--show-output", "--list", "--help", "-h"];
+    ask.args.iter().skip_while(|it| *it != "--").any(|it| SAY_MORE.iter().any(|one| it == one))
 }
 
 /// Whether nobody knows, though stock Rust might.

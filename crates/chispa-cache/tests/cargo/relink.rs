@@ -6,10 +6,10 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use chispa_cache::{RELINK_VARIABLE, clear, undo_relinks};
+use chispa_cache::{Journal, RELINK_VARIABLE, clear, undo_relinks};
 use chispa_store::Digest;
 
-use crate::desk::{Built, Compiled, Desk, Worktree, files, shares_everything, wait_for};
+use crate::desk::{Built, Compiled, Desk, Worktree, files, links_again, wait_for};
 
 /// Where a worktree remembers what its crates have shown.
 fn remembered(worktree: &Worktree) -> PathBuf {
@@ -124,6 +124,9 @@ fn parts(desk: &Desk) -> Vec<bool> {
 
 #[test]
 fn what_nobody_edits_is_linked_once_for_all_the_programs() {
+    if !links_again() {
+        return;
+    }
     let desk = with_a_download();
     let (one, two) = (desk.worktree("one"), desk.worktree("two"));
     compiled(&one);
@@ -162,6 +165,143 @@ fn a_program_that_came_from_the_store_is_only_linked_too() {
     }
 }
 
+/// The same as [`with_a_download`] with another profile, and the program says who has called it. If it has no debug
+/// information that has no lines, not even those of the standard library. Nothing where only the compiler links.
+fn with_a_profile(profile: &str) -> Option<Desk> {
+    if !links_again() {
+        return None;
+    }
+    let desk = with_a_download();
+    let manifest = fs::read_to_string(desk.path("repository/Cargo.toml")).unwrap();
+    desk.write("Cargo.toml", &format!("{manifest}\n[profile.dev]\n{profile}\n"));
+    let main = "fn main() {\n    println!(\"{} {}\", leaf::add(1, 2), far::away(&[3]));\n    \
+        println!(\"{}\", std::backtrace::Backtrace::force_capture());\n}\n";
+    desk.write("tool/src/main.rs", main);
+    desk.commit();
+    Some(desk)
+}
+
+/// Adds one more to what the program says, and builds it.
+#[track_caller]
+fn compiled_with_one_more(worktree: &Worktree) -> Compiled {
+    worktree.edit("leaf/src/lib.rs", "a.checked_add(", "a.checked_add(1 + ");
+    compiled(worktree)
+}
+
+/// How many bytes the program has, and whether it says the lines of the standard library, as the one of plain Cargo.
+#[track_caller]
+fn size_and_lines(worktree: &Worktree) -> (u64, bool) {
+    let has_lines = worktree.output("tool").contains("/library/std/src/");
+    (fs::metadata(worktree.path.join("target/debug/tool")).unwrap().len(), has_lines)
+}
+
+/// Cargo asks for `strip` if there is no debug information, because the standard library always has some.
+#[test]
+fn a_program_without_debug_information_is_only_linked_too() {
+    let Some(desk) = with_a_profile("debug = 0") else { return };
+    let [one, two] = ["one", "two"].map(|it| desk.worktree(it));
+    compiled(&one);
+    assert!(!size_and_lines(&one).1, "this is what rustc makes");
+    assert_eq!(compiled(&two), [""; 0]);
+    for worktree in [&one, &two] {
+        for _ in 0..2 {
+            let compiled = compiled_with_one_more(worktree);
+            assert!(!compiled.has("tool"), "{compiled:?}");
+            assert!(!size_and_lines(worktree).1);
+        }
+    }
+    // Here rustc has never linked anything.
+    let three = desk.worktree("three");
+    assert_eq!(compiled_with_one_more(&three), [""; 0]);
+    assert!(!size_and_lines(&three).1);
+}
+
+#[test]
+fn what_programs_without_debug_information_share_has_none() {
+    let Some(desk) = with_a_profile("debug = 0") else { return };
+    let one = desk.worktree("one");
+    compiled(&one);
+    assert_eq!(compiled_with_one_more(&one), ["leaf"]);
+    let (whole, _) = size_and_lines(&one);
+    wait_for(|| parts(&desk) == [true]);
+    assert_eq!(compiled_with_one_more(&one), ["leaf"]);
+    let (small, has_lines) = size_and_lines(&one);
+    assert!(small < whole / 2 && !has_lines, "{small} of {whole}");
+    // If the program changes rustc links it, and it uses the same.
+    one.edit("tool/src/main.rs", "fn main() {", "fn main() {\n    println!(\"Hello.\");");
+    assert_eq!(compiled(&one), ["tool"]);
+    let (small, has_lines) = size_and_lines(&one);
+    assert!(small < whole / 2 && !has_lines, "{small} of {whole}");
+    assert_eq!(compiled_with_one_more(&one), ["leaf"]);
+    assert!(!size_and_lines(&one).1);
+    assert_eq!(parts(&desk), [true], "there is only one for all of them");
+}
+
+/// rustc has another program for that, and if it does not work it only warns. Here it stays because somebody wants it to.
+#[test]
+fn debug_information_that_rustc_leaves_in_a_program_stays_there() {
+    let Some(desk) = with_a_profile("debug = 0") else { return };
+    desk.write(".cargo/config.toml", "[build]\nrustflags = ['-Cstrip=none']\n");
+    desk.commit();
+    let one = desk.worktree("one");
+    compiled(&one);
+    for _ in 0..2 {
+        assert!(size_and_lines(&one).1);
+        assert_eq!(compiled_with_one_more(&one), ["leaf", "tool"]);
+    }
+    assert!(size_and_lines(&one).1 && parts(&desk).is_empty());
+}
+
+/// We only leave debug information out if we have seen that rustc does, and the second name of the program tells.
+#[test]
+fn a_program_that_nobody_has_seen_is_linked_by_the_compiler_until_somebody_sees_it() {
+    let Some(desk) = with_a_profile("debug = 0") else { return };
+    let one = desk.worktree("one");
+    compiled(&one);
+    let seen = files(one.path.join("target")).into_iter().filter(|it| it.to_string_lossy().contains(".kept/tool"));
+    assert_eq!(seen.map(fs::remove_file).filter(Result::is_ok).count(), 1);
+    one.edit("tool/src/main.rs", "fn main() {", "fn main() {\n    println!(\"Hello.\");");
+    assert_eq!(compiled(&one), ["tool"]);
+    assert_eq!(compiled_with_one_more(&one), ["leaf", "tool"]);
+    for _ in 0..2 {
+        assert!(!size_and_lines(&one).1);
+        assert_eq!(compiled_with_one_more(&one), ["leaf"]);
+    }
+}
+
+/// No word of the linker does the same as rustc, which leaves only the names that other programs could look for.
+#[test]
+fn a_program_without_names_is_linked_by_the_compiler_and_the_journal_says_why() {
+    let Some(desk) = with_a_profile("strip = 'symbols'") else { return };
+    let one = desk.worktree("one");
+    let why = || Journal::new(&desk.path("cache")).entries().pop().unwrap().why.unwrap();
+    compiled(&one);
+    assert_eq!(why(), "nobody had compiled this yet");
+    assert_eq!(compiled_with_one_more(&one), ["leaf", "tool"]);
+    assert_eq!(why(), "the library leaf changed, and only the compiler can link with -Cstrip=symbols");
+    assert!(!size_and_lines(&one).1);
+}
+
+/// It does if we cannot put ourselves in between, as with a full disk.
+#[test]
+fn a_program_that_the_compiler_links_by_itself_does_not_go_back_to_what_it_was() {
+    if !links_again() {
+        return;
+    }
+    let desk = with_a_download();
+    let one = desk.worktree("one");
+    compiled(&one);
+    let linkers = desk.path("cache/linkers");
+    fs::remove_dir_all(&linkers).unwrap();
+    fs::write(&linkers, "nobody can put us in between").unwrap();
+    one.edit("tool/src/main.rs", "fn main() {", "fn main() {\n    println!(\"Hello.\");");
+    assert_eq!(compiled(&one), ["tool"]);
+    assert!(one.output("tool").contains("Hello."));
+    let compiled = compiled_with_one_more(&one);
+    assert!(one.output("tool").contains("Hello."));
+    assert_eq!(compiled, ["leaf", "tool"]);
+}
+
 /// The compiler gives the linker the paths without links of some of the libraries.
 #[test]
 fn a_program_behind_a_link_gets_the_libraries_of_its_own_worktree() {
@@ -183,6 +323,9 @@ fn a_program_behind_a_link_gets_the_libraries_of_its_own_worktree() {
 
 #[test]
 fn a_program_whose_objects_are_gone_is_compiled() {
+    if !links_again() {
+        return;
+    }
     let desk = Desk::new();
     let (one, two) = (desk.worktree("one"), desk.worktree("two"));
     compiled(&one);
@@ -216,6 +359,9 @@ fn whoever_chooses_a_linker_keeps_it() {
 
 #[test]
 fn a_program_goes_on_working_without_the_cache() {
+    if !links_again() {
+        return;
+    }
     let desk = with_a_download();
     let one = desk.worktree("one");
     compiled(&one);
@@ -313,7 +459,7 @@ fn what_is_made_of_a_directory_is_never_from_another_worktree() {
         ("a_const", "pub const VALUE: usize = LENGTH;\n", "a_const::VALUE"),
         ("a_static", "pub static VALUE: usize = LENGTH;\n", "a_static::VALUE"),
         ("an_array", "pub fn value() -> [u8; LENGTH] {\n    [0; LENGTH]\n}\n", "an_array::value().len()"),
-        ("a_field", "pub struct Value([u8; LENGTH]);\n", "size_of::<a_field::Value>()"),
+        ("a_field", "pub struct Value([u8; LENGTH]);\n", "std::mem::size_of::<a_field::Value>()"),
         ("an_enum", "pub enum Value {\n    One = LENGTH as isize,\n}\n", "an_enum::Value::One as usize"),
         (
             "a_parameter",
@@ -327,7 +473,11 @@ fn what_is_made_of_a_directory_is_never_from_another_worktree() {
             "<u8 as a_trait::Long>::LONG",
         ),
         ("inlined", "#[inline]\npub fn value() -> usize {\n    LENGTH\n}\n", "inlined::value()"),
-        ("generic", "pub fn value<T>() -> usize {\n    LENGTH + size_of::<T>()\n}\n", "generic::value::<()>()"),
+        (
+            "generic",
+            "pub fn value<T>() -> usize {\n    LENGTH + std::mem::size_of::<T>()\n}\n",
+            "generic::value::<()>()",
+        ),
     ];
     let named = |line: &str| libraries.map(|(name, ..)| line.replace("NAME", name)).concat();
     let app = "[package]\nname = 'app'\nversion = '0.1.0'\nedition = '2021'\n\n[dependencies]\n";
@@ -541,7 +691,7 @@ fn is_asked_again(worktree: &Worktree) -> bool {
 fn check_that_nothing_happens(worktree: &Worktree, edit: &str) {
     let before = stamps(worktree);
     assert_eq!(compiled(worktree), [""; 0], "{edit}");
-    if shares_everything() {
+    if links_again() {
         assert_eq!(changed(&before, worktree), [""; 0], "{edit}");
         assert!(!is_asked_again(worktree), "{edit}");
     }
@@ -669,6 +819,26 @@ fn a_library_that_a_program_does_not_name_counts_too() {
     assert_eq!(one.output("tool"), "43\n");
 }
 
+/// Many libraries have a way for a compiler that takes what is not finished, and a stable one does not.
+#[test]
+fn a_feature_for_another_compiler_does_not_matter() {
+    let desk = Desk::new();
+    let edit = |worktree: &Worktree, bootstrap: Option<&str>| {
+        let build = || {
+            let mut cargo = worktree.cargo("build -p tool");
+            cargo.env(RELINK_VARIABLE, remembered(worktree)).envs(bootstrap.map(|it| ("RUSTC_BOOTSTRAP", it)));
+            worktree.run(cargo).compiled
+        };
+        worktree.edit("leaf/src/lib.rs", "mod parser;", "#![cfg_attr(fast, feature(core_intrinsics))]\nmod parser;");
+        build();
+        worktree.edit("leaf/src/lib.rs", "a.checked_add(b)", "a.checked_add(b + 40)");
+        build()
+    };
+    assert_eq!(edit(&desk.worktree("one"), None), ["leaf"]);
+    // With this it takes all of them.
+    assert_eq!(edit(&desk.worktree("two"), Some("1")), ["leaf", "mid", "tool"]);
+}
+
 /// Then the small functions of a crate are also in those that use it.
 #[test]
 fn with_optimizations_others_see_all_the_code() {
@@ -739,7 +909,7 @@ fn only_the_tests_that_change_are_compiled() {
     assert_eq!(build(), ["leaf"], "with its tests, and not without them");
     let changed = changed(&before, &one);
     let is_right = matches!(changed.as_slice(), [test] if test.starts_with("leaf-"));
-    assert!(is_right || !shares_everything(), "{changed:?}");
+    assert!(is_right || !links_again(), "{changed:?}");
 }
 
 #[test]

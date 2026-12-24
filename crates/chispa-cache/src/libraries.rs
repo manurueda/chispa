@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use chispa_store::Digest;
+use memchr::memmem;
 
 use crate::arguments::Reason;
 use crate::digests::Digests;
 use crate::key::Key;
+use crate::mach;
 use crate::roots::{PROFILE, Roots};
 use crate::stamp::Stamp;
 use crate::watcher::Seen;
@@ -92,13 +94,18 @@ fn opened(seen: &Seen, roots: &Roots) -> Result<BTreeSet<String>, Reason> {
     let mut names = BTreeSet::new();
     for library in others {
         let name = roots.name(library);
+        let is_used = !is_loadable(library.as_ref()) || macros.contains(&name);
+        // It opens all the crates of macros with the name of the one that it needs, and leaves the others.
+        if !is_used && mach::has_macros(library.as_ref()).unwrap_or(false) {
+            continue;
+        }
         // Somebody in another worktree would look at the one of this.
         if name.starts_with('/') {
             return Err(format!("we do not know what {library} is called in other worktrees"));
         }
         // It is not a macro, so the program is linked with it. Until 1.80 rustc told the linker to look for it in the
         // folder, and then the linker looks there for everything else too.
-        if is_loadable(library.as_ref()) && !macros.contains(&name) {
+        if !is_used {
             return Err(format!("the linker may look for more there because of {name}"));
         }
         names.insert(name);
@@ -122,6 +129,15 @@ pub(crate) fn metadata(library: &Path) -> PathBuf {
 /// Whether a library is one that the compiler can load, as it does with macros.
 pub(crate) fn is_loadable(library: &Path) -> bool {
     library.extension().is_some_and(|it| it == "dylib" || it == "so")
+}
+
+/// Whether a macro of a library may write a text in the crate that uses it. Those by example are in its metadata with
+/// their texts as they are, and the procedural ones have theirs in their code. If nobody can tell, they may.
+pub(crate) fn may_write(library: &Path, text: &str) -> bool {
+    let Ok(bytes) = fs::read(library) else { return true };
+    let has = |it: &str| memmem::find(&bytes, it.as_bytes()).is_some();
+    // The metadata of what the compiler can load are compressed, so there we might not see those by example.
+    has(text) || (is_loadable(library) && !has(mach::MACROS))
 }
 
 /// Whether there is such a library in a folder, as far as we know.
@@ -216,6 +232,23 @@ mod tests {
 
     fn names(names: &[&str]) -> BTreeSet<String> {
         names.iter().map(|it| it.to_string()).collect()
+    }
+
+    #[test]
+    fn a_macro_may_write_what_is_in_its_library_and_whatever_nobody_can_read() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, content, may) in [
+            ("libby_example.rmeta", Some("env CARGO_MANIFEST_DIR"), true),
+            ("libother.rlib", Some("env CARGO_PKG_NAME"), false),
+            ("libprocedural.dylib", Some("___rustc_proc_macro_decls_2b__ \"CARGO_MANIFEST_DIR\""), true),
+            ("libother.dylib", Some("___rustc_proc_macro_decls_2b__"), false),
+            ("libcompressed.dylib", Some("?"), true),
+            ("libgone.rlib", None, true),
+        ] {
+            let library = dir.path().join(name);
+            content.iter().for_each(|it| fs::write(&library, it).unwrap());
+            assert_eq!(may_write(&library, "CARGO_MANIFEST_DIR"), may, "{name}");
+        }
     }
 
     /// What a program gets from the `deps` of older versions, if the compiler loaded `macros` and opened these.

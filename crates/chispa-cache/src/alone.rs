@@ -1,8 +1,10 @@
 //! Runs the compiler for whatever we do not understand or cannot share, as if we had never been there.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
+
+use chispa_process::Ended;
 
 use crate::compiler::code;
 use crate::queue::{Build, Turn};
@@ -12,29 +14,34 @@ const UNKNOWN: &str = "something else";
 
 /// Runs a command line. If it compiles something, it waits for its turn like everybody else.
 pub(crate) fn run(command: &[OsString], build: Option<&Build>) -> ExitCode {
+    if let Some(ended) = build.and_then(|it| compile(command, it)) {
+        return code(ended.status);
+    }
     let Some((compiler, args)) = command.split_first() else {
         eprintln!("chispa: this is for Cargo, which says what to compile");
         return ExitCode::FAILURE;
     };
-    let words: Vec<_> = args.iter().map(|it| it.to_string_lossy()).collect();
-    let turn = build.filter(|_| compiles(&words)).and_then(|it| it.turn(name(&words)));
-    let mut command = Command::new(compiler);
-    command.args(args);
-    if let Some(code) = turn.and_then(|turn| run_in(turn, &mut command)) {
-        return code;
-    }
     // Nobody has to stay here, so it takes our place.
-    let error = command.exec();
+    let error = Command::new(compiler).args(args).exec();
     eprintln!("chispa: {} cannot run: {error}", compiler.display());
     ExitCode::FAILURE
 }
 
+/// Runs a command line that compiles something, when it is its turn. Nothing if it has not run: it compiles nothing, or
+/// nobody can tell whose turn it is.
+pub(crate) fn compile(command: &[impl AsRef<OsStr>], build: &Build) -> Option<Ended> {
+    let (compiler, args) = command.split_first()?;
+    let words: Vec<_> = args.iter().map(|it| it.as_ref().to_string_lossy()).collect();
+    let what = compiles(&words).then(|| name(&words))?;
+    run_in(build.turn(what)?, Command::new(compiler).args(args))
+}
+
 /// A turn ends with whoever has it, so here we stay until the compiler ends. Nothing if it did not start.
-fn run_in(turn: Turn, compiler: &mut Command) -> Option<ExitCode> {
+fn run_in(turn: Turn, compiler: &mut Command) -> Option<Ended> {
     turn.limit(compiler);
     let ended = chispa_process::wait(compiler.spawn().ok()?).ok()?;
     turn.end(ended.largest_process);
-    Some(code(ended.status))
+    Some(ended)
 }
 
 /// Whether there is something to compile, and not only a question. Cargo gives the arguments in a file if

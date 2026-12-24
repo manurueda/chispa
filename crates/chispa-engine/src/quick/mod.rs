@@ -43,11 +43,12 @@ mod watch;
 
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::{io, thread};
 
-use blake3::Hasher;
+use blake3::{Hash, Hasher};
 
 use crate::cargo::{self, Cargo, Heard};
 use crate::{Action, Answer, Description, Done, Engine, Event, Finish, Question, Test};
@@ -64,6 +65,9 @@ use past::{How, Runner};
 pub use past::{Keep, Past};
 use queue::{Job, Queue, Ran};
 pub use reason::{NEWEST_CARGO, OLDEST_CARGO, Reason};
+
+/// How a program ends when a test of it fails, and Cargo too.
+const FAILED: i32 = 101;
 
 /// Somebody who hears why Cargo builds, each time that it has to.
 type Observer = dyn Fn(&Reason) + Send + Sync;
@@ -126,18 +130,21 @@ impl Quick {
         let packages: Vec<_> = built.starts.iter().map(|it| package(&it.launch)).collect();
         let workspace = Workspace { root: &question.root, files: &files, packages };
         let mut keys = Keys::new(question);
-        let programs = built.starts.into_iter().map(|Start { launch, name, title }| {
-            early::remember(launch.made(), &launch, &keys.ours);
+        let programs = built.starts.into_iter().map(|Start { launch, name, title, rerun }| {
+            early::remember(launch.made(), &launch, &keys);
             let own_key = keys.own(&launch);
+            let own = own_key.as_ref().map(Hasher::finalize);
             // What started early counts only if it started like this.
-            let started = own_key.as_ref().and_then(|key| early.take(key.finalize()));
+            let started = own.and_then(|it| early.take(it));
             let key = own_key.and_then(|it| workspace.name(it, &package(&launch)));
             let (file, mut memory) = (memory_of(&launch), remembered(&launch));
             if question.doubtful.contains(&name) {
                 memory.doubt();
             }
-            let job = Job { name, title, launch, memory, started: Mutex::new(started) };
-            Program { job, key, file }
+            // To be sure of an example that fails we compile them all one by one, and that is too long for each edit.
+            let blamed = own.filter(|_| !launch.is_documentation());
+            let job = Job { name, title, launch, own: blamed, memory, started: Mutex::new(started) };
+            Program { job, own, key, file, rerun }
         });
         let programs = programs.collect();
         // Those that nobody asked for in the end stop here.
@@ -224,10 +231,14 @@ impl Workspace<'_> {
 /// A test program, with what we know about it.
 struct Program {
     job: Job,
+    /// The name of the program and of what it was built from, as the build left them.
+    own: Option<Hash>,
     /// All that it depends on, as far as we look. Without it, it always runs.
     key: Option<String>,
     /// Where its memory is.
     file: PathBuf,
+    /// What to give Cargo so that it runs only this one.
+    rerun: String,
 }
 
 impl Program {
@@ -235,6 +246,25 @@ impl Program {
     fn known(&self) -> Option<&[Test]> {
         let (key, tests) = self.job.memory.passed.as_ref()?;
         (Some(key) == self.key.as_ref()).then_some(tests)
+    }
+
+    /// Whether all that is still what the build left. A plain Cargo can build in the same directory, or empty it, and
+    /// what it is making again is not there for a while. So a failure means nothing if this is not so.
+    fn is_as_built(&self, question: &Question) -> bool {
+        self.own.is_some() && self.own == Keys::new(question).own(&self.job.launch).map(|it| it.finalize())
+    }
+
+    /// What Cargo says of one that has failed. A test says by itself why it fails, but one that takes its program with
+    /// it does not.
+    fn failure(&self, status: ExitStatus) -> String {
+        let launch = &self.job.launch;
+        let what = if launch.is_documentation() { "doctest" } else { "test" };
+        let failed = format!("error: {what} failed, to rerun pass `{}`", self.rerun);
+        if status.code() == Some(FAILED) {
+            return failed;
+        }
+        let program = launch.program.display();
+        format!("{failed}\n\nCaused by:\n  process didn't exit successfully: `{program}` ({status})\n")
     }
 }
 
@@ -258,14 +288,20 @@ fn run(programs: Vec<Program>, queue: &Queue, say: &mut dyn FnMut(&str)) -> io::
         }
         let Some(Ran { said, alone }) = ran.next().flatten() else { continue };
         let key = program.key.clone().filter(|_| said.how != How::Restless);
-        let memory = program.job.memory.after(key, &said.tests, said.passed, alone).lasting(said.took);
+        let memory = program.job.memory.after(key, &said.tests, said.passed, alone);
+        let memory = memory.of(program.job.own).lasting(said.took);
         // Not being able to remember only costs running it again.
         _ = memory.write(&program.file);
         cpu_seconds += said.cpu_seconds;
         all.extend(if said.how == How::Known { again(&said.tests) } else { said.tests });
         if !said.passed {
-            say(&format!("error: test failed in {}", program.job.name));
-            failure = Some(if queue.keep_going { 101 } else { said.exit_code.unwrap_or(101) });
+            if !program.is_as_built(&queue.runner.question) {
+                return Err(io::Error::other("somebody else has built in the same directory meanwhile"));
+            }
+            for line in program.failure(said.status).lines() {
+                say(line);
+            }
+            failure = Some(if queue.keep_going { FAILED } else { said.status.code().unwrap_or(FAILED) });
             if !queue.keep_going {
                 break;
             }

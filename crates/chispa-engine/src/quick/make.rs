@@ -264,7 +264,7 @@ mod tests {
     use super::super::apart::testing::apart;
     use super::super::dep_info::testing::written;
     use super::super::files::Files;
-    use super::super::part::testing::{Place, above};
+    use super::super::part::testing::{Place, above, tick};
     use super::*;
 
     /// Shows the first line of its source to others, and has the rest inside.
@@ -314,6 +314,7 @@ mod tests {
 
         /// Gives also the news, each one in a line.
         fn ask(&self, launch: impl Fn(&Part) -> Result<Launch, Reason>) -> Result<(Done, Vec<String>), Reason> {
+            tick();
             let files = &Files::read(&self.place.path("leaf"));
             let now = Moment { world: "here".into(), apart: &apart(&[]), files };
             let before = self.parts.iter().map(|it| Unit::read(&it.home)).collect();
@@ -467,7 +468,7 @@ mod tests {
         let it = Workshop::new();
         it.made().unwrap();
         let program = it.text("debug/my-app");
-        it.place.write("debug/my-app", "the one of another question");
+        it.place.replace("debug/my-app", "the one of another question");
         assert_eq!(it.made(), Ok(vec![]));
         assert_eq!(it.text("debug/my-app"), program);
     }

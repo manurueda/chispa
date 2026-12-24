@@ -51,19 +51,22 @@ pub(crate) fn folder(program: &Path) -> PathBuf {
     program.with_file_name(name)
 }
 
-/// Forgets a program, because there is going to be another one in its place.
-pub(crate) fn forget(folder: &Path) -> io::Result<()> {
-    if fs::symlink_metadata(folder).is_ok_and(|it| it.is_symlink()) {
-        // Where it leads is not ours.
-        return fs::remove_file(folder);
-    }
-    match fs::remove_file(folder.join(RECORD)) {
-        Err(error) if !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return Err(error),
-        _ => {}
-    }
+/// Forgets a program and what it needs, because somebody is making another one in its place.
+pub(crate) fn clear(folder: &Path) -> io::Result<()> {
+    forget(folder)?;
     // Without the record nobody looks at the rest. The linker of somebody who died can still be writing in it.
     let _ = fs::remove_dir_all(folder);
     Ok(())
+}
+
+/// Forgets how a program was linked. What it needs to work stays there.
+pub(crate) fn forget(folder: &Path) -> io::Result<()> {
+    // Where a link leads is not ours.
+    let is_link = fs::symlink_metadata(folder).is_ok_and(|it| it.is_symlink());
+    match fs::remove_file(if is_link { folder.to_owned() } else { folder.join(RECORD) }) {
+        Err(error) if !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// Whether rustc leaves an object file where it is. The program names those, for debuggers.
@@ -123,11 +126,22 @@ impl Record {
             there => Some(there?),
         };
         let record = Self { format: FORMAT, args: line.args(&line.output), linker: linker.clone(), files, mark };
+        record.put(folder)
+    }
+
+    fn put(&self, folder: &Path) -> io::Result<()> {
         fs::create_dir_all(folder)?;
         let desk = TempDir::with_prefix_in(MAKING, folder)?;
         let unfinished = desk.path().join(RECORD);
-        fs::write(&unfinished, serde_json::to_vec(&record)?)?;
+        fs::write(&unfinished, serde_json::to_vec(self)?)?;
         fs::rename(unfinished, folder.join(RECORD))
+    }
+
+    /// Writes down that whoever links the program again has to leave its debug information out.
+    pub fn leave_out_debug_info(self, folder: &Path) -> Result<(), Reason> {
+        let line = self.line()?.without_debug_info();
+        let record = Self { args: line.args(&line.output), ..self };
+        record.put(folder).map_err(|error| format!("we cannot write in {}: {error}", folder.display()))
     }
 
     /// What was written about a program, if everything is as it was but for the libraries of Rust.
@@ -307,9 +321,14 @@ mod tests {
             fs::write(&file, damaged).unwrap();
             assert!(read().unwrap_err().contains("record"));
         }
-        forget(&folder).unwrap();
-        assert!(!folder.exists() && read().is_err());
-        forget(&folder).unwrap();
+        for _ in 0..2 {
+            forget(&folder).unwrap();
+            assert!(folder.exists() && read().is_err());
+        }
+        for _ in 0..2 {
+            clear(&folder).unwrap();
+            assert!(!folder.exists() && read().is_err());
+        }
     }
 
     #[test]

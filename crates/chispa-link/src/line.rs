@@ -49,6 +49,10 @@ impl Word {
     }
 }
 
+/// Has the linker leave out what is only for debuggers: "Do not put debug information (STABS or DWARF) in the output
+/// file", says `man ld`.
+pub const WITHOUT_DEBUG_INFO: &str = "-Wl,-S";
+
 /// What rustc always asks for, and we take for granted.
 const ALWAYS: [&str; 3] = ["-arch", "-nodefaultlibs", "-Wl,-dead_strip"];
 
@@ -73,7 +77,7 @@ impl Line {
                 },
                 "-framework" => Word::Framework(value()?),
                 "-L" => Word::Folder(path(&value()?)?),
-                "-nodefaultlibs" | "-Wl,-dead_strip" => Word::Same(vec![word.clone()]),
+                "-nodefaultlibs" | "-Wl,-dead_strip" | WITHOUT_DEBUG_INFO => Word::Same(vec![word.clone()]),
                 it if it.starts_with("-mmacosx-version-min=") => Word::Same(vec![word.clone()]),
                 it if it.starts_with("-l") => Word::Native(it[2..].into()),
                 it if !it.starts_with('-') && it.ends_with(".o") => Word::Object(path(it)?),
@@ -89,6 +93,16 @@ impl Line {
         }
         let output = output.ok_or("it does not say where the program goes")?;
         Ok(Self { words, output })
+    }
+
+    /// The same for a program without debug information. The word is where rustc puts those that somebody adds, because
+    /// with another order the shared part would be another one.
+    pub fn without_debug_info(mut self) -> Self {
+        let word = Word::Same(vec![WITHOUT_DEBUG_INFO.into()]);
+        if !self.words.contains(&word) {
+            self.words.push(word);
+        }
+        self
     }
 
     /// The command line again, for a program in another place.
@@ -192,6 +206,15 @@ mod tests {
         let words = Line::parse(&args(&line)).unwrap().args(Path::new("/t/two"));
         let line = line.replace(" -o /t/out/one-8c7e", "") + " -o /t/two";
         assert_eq!(words, line.split_whitespace().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_debug_information_can_be_left_out() {
+        let line = Line::parse(&args(TEST)).unwrap();
+        let without = line.clone().without_debug_info();
+        assert_eq!(without.words, [&line.words[..], &[Word::Same(vec!["-Wl,-S".into()])]].concat());
+        assert_eq!(Line::parse(&args(&format!("{TEST} -Wl,-S"))), Ok(without.clone()), "rustc can ask for it too");
+        assert_eq!(without.clone().without_debug_info(), without, "once is enough");
     }
 
     #[test]

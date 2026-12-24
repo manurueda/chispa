@@ -101,6 +101,8 @@ fn searched(args: &[OsString]) -> Result<Vec<PathBuf>, Reason> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn args(all: &str) -> Vec<OsString> {
@@ -123,18 +125,18 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn the_libraries_that_the_linker_finds_count() {
-        use std::fs;
-
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("target/debug/build/z-6e94a2ccab7367b4/out");
         fs::create_dir_all(&out).unwrap();
         fs::write(out.join("libz.a"), "code").unwrap();
         let roots = Roots::of_member(dir.path());
-        let environment = [("PATH".to_owned(), "/usr/bin".to_owned())].into();
-        let Ok(alone) = links_with(&args("--test"), &roots, &environment) else { return };
+        let tools = dir.path().join("apple");
+        linker::testing::tools(&tools);
+        let variables = [("PATH", "/usr/bin"), ("DEVELOPER_DIR", tools.to_str().unwrap())];
+        let environment = variables.map(|(name, value)| (name.to_owned(), value.to_owned())).into();
+        let alone = links_with(&args("--test"), &roots, &environment).unwrap();
         let all = args(&format!("--test -L native={}", out.display()));
         let with = || links_with(&all, &roots, &environment).unwrap();
         let before = with();

@@ -57,11 +57,15 @@ pub(crate) fn heads(tokens: &[&Token]) -> Vec<Name> {
 
 /// The macros that some code calls.
 pub(crate) fn calls<'a>(tokens: &'a [&Token]) -> impl Iterator<Item = &'a str> {
-    let is_open = |text: &str| ["(", "[", "{"].contains(&text);
-    tokens
-        .windows(3)
-        .filter(move |it| it[0].kind == Kind::Word && it[1].text == "!" && is_open(&it[2].text))
-        .map(|it| it[0].text.as_str())
+    called(tokens).map(|it| tokens[it].text.as_str())
+}
+
+/// Where the names of the macros that some code calls are. In another macro, what they receive can come from outside:
+/// `name! $it`.
+pub(crate) fn called(tokens: &[&Token]) -> impl Iterator<Item = usize> {
+    let is_open = |text: &str| ["(", "[", "{", "$"].contains(&text);
+    let is_call = move |it: &[&Token]| it[0].kind == Kind::Word && it[1].text == "!" && is_open(&it[2].text);
+    tokens.windows(3).enumerate().filter(move |(_, it)| is_call(it)).map(|(at, _)| at)
 }
 
 /// What the files end with that some code puts in the program: `include_str!("words.txt")`.
@@ -114,7 +118,7 @@ mod tests {
     #[test]
     fn a_call_to_a_macro_has_something_open_after_it() {
         let calls = |code: &str| ask(code, |tokens| calls(tokens).collect::<Vec<_>>().join(" "));
-        assert_eq!(calls("a!(b!{}); std::c![]; if d != (e) { !f() }"), "a b c");
+        assert_eq!(calls("a!(b!{}); std::c![]; if d != (e) { !f() } g! $h"), "a b c g");
     }
 
     #[test]

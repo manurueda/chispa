@@ -444,6 +444,8 @@ mod tests {
     use crate::rlib::testing::library;
 
     const PROGRAM: &str = "target/debug/build/leaf/2bc67de9803cd479/out/leaf-2bc67de9803cd479";
+    /// Where the linker is, for whoever has one.
+    const TOOLS: &str = "apple";
 
     /// Two worktrees of a project and a cache for both.
     struct Desk {
@@ -504,8 +506,10 @@ mod tests {
             let root = self.root(worktree);
             let args: Vec<_> = args.iter().map(OsString::from).collect();
             let package = root.join("leaf").into_os_string();
-            let variables = [("HOME", "/home/a".into()), ("PATH", "/usr/bin".into()), ("CARGO_MANIFEST_DIR", package)];
-            let variables = variables.into_iter().map(|(name, value)| (name.into(), value)).collect();
+            let tools = self.root(TOOLS).into_os_string();
+            let usual = [("HOME", "/home/a".into()), ("PATH", "/usr/bin".into()), ("DEVELOPER_DIR", tools)];
+            let variables = usual.into_iter().chain([("CARGO_MANIFEST_DIR", package)]);
+            let variables = variables.map(|(name, value)| (name.into(), value)).collect();
             then(&Run {
                 program: &root.join(PROGRAM),
                 made: &root.join(PROGRAM),
@@ -552,6 +556,8 @@ mod tests {
         let (desk, git) = (Desk::new(), "one/.git");
         fs::create_dir(desk.root(git)).unwrap();
         review::begin(&desk.root(git), "0123456789abcdef0123456789abcdef").unwrap();
+        // A folder that is as new as the start of a program can have been moved while it was running.
+        sleep(Duration::from_millis(20));
         desk.passes(desk.seen("one")).unwrap();
         assert!(desk.known("one").is_some() && desk.known("two").is_none());
         // What the others know is known there too.
@@ -736,6 +742,7 @@ mod tests {
             fs::set_permissions(program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
             desk.write(".", "toolchain/lib/librustc_driver.dylib", "a compiler");
             desk.write(".", "toolchain/lib/rustlib/mine/lib/libstd.rlib", "a library");
+            linker::testing::tools(&desk.root(TOOLS));
             for worktree in ["one", "two"] {
                 desk.write(worktree, LIBRARY, &library("leaf", "code of leaf"));
                 desk.write(worktree, BELOW, &library("deep", "code of deep"));
@@ -836,10 +843,10 @@ mod tests {
     #[test]
     fn what_the_linker_looks_at_has_to_be_known() {
         let desk = Desk::with_documentation();
-        let links = || Seen { known: ["/usr/bin/cc".into(), "/usr/bin/xcrun".into()].into(), ..Seen::default() };
-        // Without a linker that we can describe there is nothing to say.
-        let is_known = linker::identity(&[("PATH".to_owned(), "/usr/bin".to_owned())].into()).is_ok();
-        assert_eq!(desk.documents(links(), false).is_ok(), is_known);
+        // Only a Mac has the second one.
+        let programs = ["/usr/bin/cc", "/usr/bin/xcrun"].map(PathBuf::from);
+        let links = || Seen { known: programs.iter().filter(|it| it.exists()).cloned().collect(), ..Seen::default() };
+        assert!(desk.documents(links(), false).is_ok());
         let args = ["--test", "-C", "link-arg=/t/z.o"];
         let kept = |seen: Seen| desk.document("one", &args, |run| desk.keep(run, desk.read(seen), false));
         assert!(kept(links()).unwrap_err().contains("link"));

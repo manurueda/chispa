@@ -41,8 +41,6 @@ pub enum Reason {
     Failed(String),
     /// rustc has said something new that only Cargo understands.
     Aside,
-    /// Somebody is building in the same directory.
-    Busy,
     /// This is part of what is built, and it is not in the worktree, so we would not see its changes.
     Outside(PathBuf),
     /// We cannot find out what rustc read to make this.
@@ -68,7 +66,6 @@ impl fmt::Display for Reason {
             Self::Script(it) => write!(f, "{it} has to be made again, and then it has to run"),
             Self::Failed(it) => write!(f, "{it} could not be made"),
             Self::Aside => write!(f, "rustc has said something new that only Cargo understands"),
-            Self::Busy => write!(f, "somebody else is building in the same directory"),
             Self::Outside(it) => write!(f, "{} is outside the worktree", it.display()),
             Self::Unread(it) => write!(f, "nobody knows what rustc read for {it}"),
             Self::Restless(it) => write!(f, "nobody can tell when the build script of `{it}` has to run"),

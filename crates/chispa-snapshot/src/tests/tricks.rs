@@ -50,6 +50,23 @@ fn nobody_waits_for_a_file_that_never_ends() {
 }
 
 #[test]
+fn nobody_waits_for_what_a_link_that_git_ignores_leads_to() {
+    let repo = Repo::new();
+    repo.write(".gitignore", "/ignored\n");
+    repo.write("ignored/file", "text\n");
+    pipe(&repo.beside("pipe"));
+    // Somebody has it once on the disk, for all the worktrees.
+    fs::File::create(repo.beside("huge")).unwrap().set_len(1 << 40).unwrap();
+    for never in ["../../pipe", "/dev/zero", "../../huge"] {
+        repo.link("ignored/link", never);
+        let snapshot = repo.snapshot();
+        let left_out = ends(move || snapshot.look_at_left_out()).unwrap();
+        assert!(left_out.has("ignored/link") && left_out.has("ignored/file"), "{never}");
+        repo.remove("ignored/link");
+    }
+}
+
+#[test]
 fn a_configuration_of_cargo_that_never_ends_is_an_error() {
     let repo = Repo::new();
     pipe(&repo.beside("pipe"));

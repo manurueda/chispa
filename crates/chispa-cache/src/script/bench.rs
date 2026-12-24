@@ -13,6 +13,7 @@ use super::log::{Acts, Start};
 use super::places::Places;
 use super::real::Ran;
 use crate::inputs::{Environment, Here};
+use crate::linker;
 use crate::notes::Notes;
 use crate::secret::Secret;
 use crate::stamp::Moment;
@@ -36,6 +37,7 @@ impl Bench {
             bench.write(&format!("{worktree}/{OTHER}/include/b.h"), "int b;\n");
             fs::remove_file(bench.path(&format!("{worktree}/{OUT}/.keep"))).unwrap();
         }
+        linker::testing::tools(&bench.path(TOOLS));
         sleep(Duration::from_millis(20));
         bench
     }
@@ -60,13 +62,15 @@ impl Bench {
         fs::set_permissions(self.path(name), Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// What a script in a worktree hears from whoever starts it, with some more.
+    /// What a script in a worktree hears from whoever starts it, with some more. A Mac uses the tools that it has.
     pub fn environment(&self, worktree: &str, more: &[(&str, &str)]) -> Environment {
-        let (out, home) = (self.text(&format!("{worktree}/{OUT}")), self.text("cargo"));
+        let (out, home, tools) = (self.text(&format!("{worktree}/{OUT}")), self.text("cargo"), self.text(TOOLS));
         let usual =
             [("OUT_DIR", &*out), ("CARGO_HOME", &home), ("PATH", "/usr/bin:/bin"), ("RUSTC", "/rust/bin/rustc")];
         let machines = [("HOST", "aarch64-apple-darwin"), ("TARGET", "aarch64-apple-darwin")];
-        let all = usual.iter().chain(&machines).chain(more);
+        let tools = [("DEVELOPER_DIR", &*tools)];
+        let tools = tools.iter().filter(|_| !cfg!(target_os = "macos"));
+        let all = usual.iter().chain(&machines).chain(tools).chain(more);
         all.map(|(name, value)| (name.to_string(), value.to_string())).collect()
     }
 
@@ -85,6 +89,8 @@ impl Bench {
 
 /// Where the package is.
 pub(super) const PACKAGE: &str = "cargo/registry/src/index/dep-1.0.0";
+/// Something that looks like the tools of Apple, for the machines that do not have them.
+const TOOLS: &str = "apple";
 /// Where the script writes, from its worktree.
 pub(super) const OUT: &str = "target/debug/build/dep/0123456789abcdef/out";
 /// Where another script has written.

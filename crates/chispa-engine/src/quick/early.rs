@@ -1,7 +1,8 @@
 //! Test programs that start as soon as they are built, while Cargo is still building others.
 //!
-//! Cargo only says how to start them when it has built everything. Until then we go by what it said the last time.
-//! If in the end it says something else, or a library that they need is another one, what ran early does not count.
+//! Cargo only says how to start them when it has built everything. Until then we go by what it said the last time that
+//! somebody told the tests the same. If in the end it says something else, or a library that they need is another one,
+//! what ran early does not count.
 //!
 //! A test that sees its package from outside may run any program of the workspace. Cargo tells it where those of its own
 //! package are, and it waits until those are there. If another one is built after it has started, it goes on as long as
@@ -110,7 +111,7 @@ impl Early {
         if it.is_program && it.is_new {
             self.overtake();
         }
-        let known = it.files.iter().filter(|_| it.is_new).filter_map(|file| remembered(file, &self.keys.ours));
+        let known = it.files.iter().filter(|_| it.is_new).filter_map(|file| remembered(file, &self.keys));
         let known = known.map(|launch| (memory(&launch), launch));
         self.waiting.extend(known.filter(|(memory, _)| !memory.is_alone()).map(|(memory, launch)| Candidate {
             launch,
@@ -260,24 +261,24 @@ impl Drop for Started {
     }
 }
 
-/// How something was started the last time, with `ours` as they are now. If the note came with a copy of another place, it
-/// is about what is there.
-fn remembered(file: &Path, ours: &Variables) -> Option<Launch> {
-    Launch::read(&beside(file), ours.clone()).filter(|it| it.made() == file)
+/// How something was started the last time for the same tests, with the variables as they are now. If the note came
+/// with a copy of another place, it is about what is there.
+fn remembered(file: &Path, keys: &Keys) -> Option<Launch> {
+    Launch::read(&beside(file, keys), keys.ours.clone()).filter(|it| it.made() == file)
 }
 
 /// Remembers how something is started. Not being able to only means that it will not start early.
-pub(super) fn remember(file: &Path, launch: &Launch, ours: &Variables) {
-    if remembered(file, ours).as_ref() != Some(launch) {
-        _ = launch.write(&beside(file), ours);
+pub(super) fn remember(file: &Path, launch: &Launch, keys: &Keys) {
+    if remembered(file, keys).as_ref() != Some(launch) {
+        _ = launch.write(&beside(file, keys), &keys.ours);
     }
 }
 
-fn beside(file: &Path) -> PathBuf {
+/// There is one for each thing that somebody tells the tests. Those that are ignored do not start by themselves because
+/// somebody asked for them once.
+fn beside(file: &Path, keys: &Keys) -> PathBuf {
     let mut name: OsString = file.into();
-    name.push(".");
-    name.push(REMEMBERED);
-    name.push(".chispa");
+    name.push(format!(".{REMEMBERED}-{}.chispa", &keys.told.to_hex()[..16]));
     name.into()
 }
 
@@ -304,6 +305,7 @@ mod tests {
     use std::fs;
     use std::time::Instant;
 
+    use super::super::asked;
     use super::super::keys::testing::keys;
     use super::super::past::Past;
     use super::super::past::testing::{Diary, PASSES, runner};
@@ -334,7 +336,7 @@ mod tests {
     /// A script that was started once, for the file that it is about.
     fn knows(dir: &Path, name: &str, script: &str) -> PathBuf {
         let file = dir.join(name);
-        remember(&file, &launch(&file, script), &keys().ours);
+        remember(&file, &launch(&file, script), &keys());
         file
     }
 
@@ -380,7 +382,7 @@ mod tests {
         assert!(early.started.is_empty(), "nothing else started");
         let mut heard = Vec::new();
         let ended = follow(&started, &mut |line| heard.push(line.to_owned()));
-        assert_eq!((heard, ended.exit_code), (vec!["one".into(), "two".into()], Some(3)));
+        assert_eq!((heard, ended.status.code()), (vec!["one".into(), "two".into()], Some(3)));
         assert!(!dir.path().join("unwanted").exists());
     }
 
@@ -389,12 +391,26 @@ mod tests {
         let [here, there] = [(); 2].map(|()| tempfile::tempdir().unwrap());
         let theirs = knows(there.path(), "a", "touch started");
         let ours = here.path().join("a");
-        fs::copy(beside(&theirs), beside(&ours)).unwrap();
+        fs::copy(beside(&theirs, &keys()), beside(&ours, &keys())).unwrap();
         let mut early = early(1);
         early.built(&inside(&unit(ours)), nothing);
         assert!(early.started.is_empty());
         early.built(&inside(&unit(theirs)), nothing);
         assert!(eventually(|| there.path().join("started").exists()));
+    }
+
+    #[test]
+    fn what_somebody_asked_for_another_day_does_not_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a");
+        for (told, starts) in [(["--", "--ignored"], false), (["-p", "leaf"], true)] {
+            let mut keys = keys();
+            keys.told = asked::told(&told.map(Into::into));
+            remember(&file, &launch(&file, "true"), &keys);
+            let mut early = early(1);
+            early.built(&inside(std::slice::from_ref(&file)), nothing);
+            assert_eq!(early.started.len(), usize::from(starts), "{told:?}");
+        }
     }
 
     #[test]
@@ -459,7 +475,7 @@ mod tests {
         needs
             .args
             .extend(["--extern", &format!("leaf={}", place("libleaf.rlib").display()), "-L", &folder].map(Into::into));
-        remember(&place("above"), &needs, &keys().ours);
+        remember(&place("above"), &needs, &keys());
         let mut early = early(1);
         // What others see of both is there, and the code comes later.
         fs::write(place("below/libdeep.rmeta"), "").unwrap();
@@ -481,7 +497,7 @@ mod tests {
         let mut needs = launch(&dir.path().join("above"), "touch here");
         needs.args.extend(["--extern".into(), format!("leaf={}", named.display()).into()]);
         needs.args.extend(["-L".into(), format!("dependency={}", dir.path().join("out").display()).into()]);
-        remember(&dir.path().join("above"), &needs, &keys().ours);
+        remember(&dir.path().join("above"), &needs, &keys());
         for (edited, counts) in [(None, true), (Some(&named), false), (Some(&needed), false)] {
             [&named, &needed].iter().for_each(|it| fs::write(it, "old").unwrap());
             let mut early = early(1);
@@ -500,7 +516,7 @@ mod tests {
         let (library, above) = (dir.path().join("libleaf.rlib"), dir.path().join("above"));
         let mut needs = launch(&above, "printf x >> runs; sleep 300");
         needs.args.extend(["--extern".into(), format!("leaf={}", library.display()).into()]);
-        remember(&above, &needs, &keys().ours);
+        remember(&above, &needs, &keys());
         let mut early = early(2);
         for (code, tells, runs) in [("old", 2, 1), ("newer", 1, 2)] {
             fs::write(&library, code).unwrap();
@@ -587,7 +603,7 @@ mod tests {
         let [above, tool, other] = ["above", "tool", "other"].map(|it| dir.path().join(it));
         let mut runs = launch(&above, "touch here");
         runs.variables.insert("CARGO_BIN_EXE_tool".into(), tool.clone().into());
-        remember(&above, &runs, &keys().ours);
+        remember(&above, &runs, &keys());
         // What is there from the last time can be old, and only Cargo knows.
         fs::write(&tool, "").unwrap();
         for is_new in [true, false] {

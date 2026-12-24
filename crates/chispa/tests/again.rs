@@ -8,7 +8,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use std::{mem, thread};
 
@@ -18,6 +18,9 @@ use common::{Desk, LEAF};
 
 /// What there is in the workspace besides the usual project: all the kinds of things that Cargo builds, one above
 /// another.
+///
+/// The script that writes a source waits a little. On Linux the clock that dates files stands still for some milliseconds,
+/// and one that is as new as the start of rustc counts as an edit.
 const FILES: &[(&str, &str)] = &[
     ("Cargo.toml", "[workspace]\nmembers = [\"leaf\", \"plain\", \"crates/*\"]\nresolver = \"3\"\n"),
     ("shared.rs", "pub fn shared() -> u64 {\n    5\n}\n"),
@@ -99,6 +102,7 @@ fn it_doubles() {
     let input = std::fs::read_to_string("input.txt").unwrap();
     let place = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("made.rs");
     std::fs::write(place, format!("pub const MADE: u64 = {};\n", input.trim())).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
 }
 "#,
     ),
@@ -176,8 +180,10 @@ impl Place {
         it
     }
 
+    /// Writes a file, and then waits as that script does, and for the same reason.
     fn write(&self, path: &str, text: &str) {
         self.project.write(path, text);
+        thread::sleep(Duration::from_millis(20));
     }
 
     fn replace(&self, path: &str, old: &str, new: &str) {
@@ -272,14 +278,14 @@ const ALL_TESTS: &[&str] = &["--tests"];
 
 /// Where the engine keeps what it knows. The first one has a file for each question, and the others are in the home of
 /// each thing that is built.
-const PLANS: &str = "target/chispa/plans-3";
+const PLANS: &str = "target/chispa/plans-4";
 const UNIT: &str = "unit-3.chispa";
 const RECIPE: &str = "recipe-2.chispa";
 
 const NEW: usize = 2;
 const SETTING: usize = 3;
 /// How many reasons there are.
-const ALL: usize = 16;
+const ALL: usize = 15;
 
 /// A number for each reason. Whoever adds one has to say here how somebody gets to it, in the test below.
 fn number(reason: &Reason) -> usize {
@@ -292,14 +298,13 @@ fn number(reason: &Reason) -> usize {
         Reason::Watched(_) => 5,
         Reason::Output(_) => 6,
         Reason::Edited(_) => 7,
-        Reason::Busy => 8,
-        Reason::Outside(_) => 9,
-        Reason::Unread(_) => 10,
-        Reason::Restless(_) => 11,
-        Reason::Variable(_) => 12,
-        Reason::Script(_) => 13,
-        Reason::Failed(_) => 14,
-        Reason::Aside => 15,
+        Reason::Outside(_) => 8,
+        Reason::Unread(_) => 9,
+        Reason::Restless(_) => 10,
+        Reason::Variable(_) => 11,
+        Reason::Script(_) => 12,
+        Reason::Failed(_) => 13,
+        Reason::Aside => 14,
     }
 }
 
@@ -783,6 +788,44 @@ fn main() {
     assert_eq!(said, [""], "what we tell our own Cargo goes there");
 }
 
+/// Cargo would wait too. But then it would make again what the other one has just made, and their tests may be using it.
+#[test]
+fn whoever_asks_while_somebody_builds_waits_and_does_not_need_cargo() {
+    let it = Place::asked(ALL_TESTS);
+    it.replace("leaf/src/lib.rs", "a + b", "b + a");
+    let lock = File::options().write(true).open(it.path("target/chispa/debug/.cargo-build-lock")).unwrap();
+    lock.lock().unwrap();
+    let question = it.question(ALL_TESTS);
+    let stopped = it.quick.answer(&question, &AtomicBool::new(true), &mut |_| ());
+    assert!(matches!(&stopped.outcome, Outcome::Unanswered(why) if why.contains("stopped")), "{stopped:?}");
+
+    let when = || it.libraries("leaf").map(|it| fs::metadata(it).unwrap().modified().unwrap()).collect::<Vec<_>>();
+    let before = when();
+    let (send, lines) = mpsc::channel();
+    let (first, meanwhile, reasons, (answer, said)) = thread::scope(|scope| {
+        let mut said = String::new();
+        let (it, question) = (&it, &question);
+        let asks = scope.spawn(move || {
+            let answer = it.quick.answer(question, &AtomicBool::new(false), &mut |line| {
+                said += line;
+                said += "\n";
+                _ = send.send(line.to_owned());
+            });
+            (answer, said)
+        });
+        let first = lines.recv();
+        let (meanwhile, reasons) = (when(), it.reasons.lock().unwrap().clone());
+        // Whatever we have seen, it has to end.
+        lock.unlock().unwrap();
+        (first, meanwhile, reasons, asks.join().unwrap())
+    });
+    assert_eq!(first.unwrap(), "    Blocking waiting for file lock on build directory", "{said}");
+    assert_eq!((meanwhile, reasons), (before.clone(), Vec::new()), "{said}");
+    assert_eq!(said.matches("Blocking").count(), 1, "{said}");
+    assert!(answer.outcome == Outcome::Passed && when() != before, "{said}");
+    assert_eq!(*it.reasons.lock().unwrap(), Vec::new(), "{said}");
+}
+
 #[test]
 fn several_can_ask_at_the_same_time() {
     let it = Place::asked(ALL_TESTS);
@@ -888,21 +931,6 @@ fn for_every_reason_cargo_builds_and_the_answer_is_right() {
     fs::create_dir(it.path("crates/empty")).unwrap();
     see("a directory where Cargo wants a package", it.why(ALL_TESTS), Reason::Names);
     fs::remove_dir(it.path("crates/empty")).unwrap();
-    it.is_known(ALL_TESTS);
-
-    // Somebody builds there, until we notice.
-    let lock = File::options().write(true).open(it.path("target/chispa/debug/.cargo-build-lock")).unwrap();
-    lock.lock().unwrap();
-    let busy = thread::scope(|scope| {
-        scope.spawn(|| {
-            while it.reasons.lock().unwrap().is_empty() {
-                thread::sleep(Duration::from_millis(10));
-            }
-            lock.unlock().unwrap();
-        });
-        it.why(ALL_TESTS)
-    });
-    see("somebody is building", busy, Reason::Busy);
     it.is_known(ALL_TESTS);
 
     // Somebody asks from another terminal.

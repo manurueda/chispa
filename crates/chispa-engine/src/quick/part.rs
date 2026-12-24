@@ -16,7 +16,10 @@ use super::dep_info::DepInfo;
 use super::files::{Stamp, Still, stamp, time};
 use crate::cargo::{Artifact, Built};
 
-/// The file that Cargo leaves in its notes when it starts rustc.
+/// Where Cargo keeps what it knows, in a home.
+const NOTES: &str = "fingerprint";
+
+/// The file that it leaves there when it starts rustc.
 const STARTED: &str = "invoked.timestamp";
 
 /// Something that Cargo makes with one run of rustc.
@@ -148,11 +151,7 @@ impl Part {
             if stamp(file).zip(stamp(named)).is_some_and(|(it, copy)| is_same(it, copy)) {
                 continue;
             }
-            _ = fs::remove_file(named);
-            // Cargo does not give two names to a program on a Mac, where the system has killed some of those.
-            if cfg!(target_os = "macos") || fs::hard_link(file, named).is_err() {
-                fs::copy(file, named)?;
-            }
+            leave_copy(file, named)?;
         }
         Ok(())
     }
@@ -162,10 +161,20 @@ impl Part {
         self.files.iter().map(PathBuf::as_path).zip(self.names())
     }
 
-    /// Where Cargo keeps what it knows about it.
+    /// What Cargo knows about it.
     fn notes(&self) -> PathBuf {
-        self.home.join("fingerprint")
+        self.home.join(NOTES)
     }
+}
+
+/// Puts a copy of a file in the place of what there is, as Cargo does.
+fn leave_copy(file: &Path, named: &Path) -> io::Result<()> {
+    _ = fs::remove_file(named);
+    // Cargo does not give two names to a program on a Mac, where the system has killed some of those.
+    if cfg!(target_os = "macos") || fs::hard_link(file, named).is_err() {
+        fs::copy(file, named)?;
+    }
+    Ok(())
 }
 
 /// Puts each part after those that it is made with, and tells it which ones they are. With each one comes where it
@@ -269,8 +278,17 @@ fn up<'a>(path: &'a Path, last: &Path) -> Option<&'a Path> {
 /// For the tests of whoever has parts.
 #[cfg(test)]
 pub(super) mod testing {
+    use std::thread;
+    use std::time::Duration;
+
     use super::super::dep_info::testing::written;
     use super::*;
+
+    /// Waits until the clock that dates the files has moved. On Linux it stands still for some milliseconds, and nobody
+    /// knows whether rustc read something that is as new as its start.
+    pub fn tick() {
+        thread::sleep(Duration::from_millis(20));
+    }
 
     /// The same one, made with these others.
     pub fn above(below: &[usize], part: Part) -> Part {
@@ -296,6 +314,19 @@ pub(super) mod testing {
             path
         }
 
+        /// Puts another file in the place of one. Elsewhere than on a Mac, whoever writes in the one that people find
+        /// writes in the one that rustc has left.
+        pub fn replace(&self, path: &str, text: &str) {
+            fs::remove_file(self.path(path)).unwrap();
+            self.write(path, text);
+        }
+
+        /// Writes down that rustc starts now, as Cargo does.
+        fn start(&self, home: &str) {
+            tick();
+            self.write(&format!("{home}/{NOTES}/{STARTED}"), "");
+        }
+
         /// Something that Cargo describes like this. Its package is `leaf`, in a directory with that name.
         pub fn artifact(&self, kind: &str, name: &str, is_test: bool, files: &[&str]) -> Artifact {
             let text = serde_json::json!({
@@ -316,7 +347,7 @@ pub(super) mod testing {
             files.iter().for_each(|it| _ = self.write(it, it));
             self.write("leaf/src/lib.rs", "");
             self.write(&format!("{home}/out/leaf-1.d"), &written(home, &["leaf/src/lib.rs"]));
-            self.write(&format!("{home}/fingerprint/invoked.timestamp"), "");
+            self.start(home);
             let files = files.each_ref().map(String::as_str);
             let artifact = self.artifact("lib", "leaf", false, &files);
             Part::find(&artifact, &Still::built(artifact.filenames.clone())).unwrap()
@@ -325,9 +356,9 @@ pub(super) mod testing {
         /// A program with this home of which Cargo has left a copy with this name.
         pub fn program(&self, home: &str, kind: &str, original: &str, copy: &str) -> Part {
             let original = self.write(&format!("{home}/out/{original}"), home);
-            self.write(&format!("{home}/fingerprint/invoked.timestamp"), "");
+            self.start(home);
             fs::create_dir_all(self.path(copy).parent().unwrap()).unwrap();
-            fs::copy(original, self.path(copy)).unwrap();
+            leave_copy(&original, &self.path(copy)).unwrap();
             let artifact = self.artifact(kind, "my-app", false, &[copy]);
             Part::find(&artifact, &Still::built(artifact.filenames.clone())).unwrap()
         }
@@ -336,7 +367,7 @@ pub(super) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use super::testing::Place;
+    use super::testing::{Place, tick};
     use super::*;
 
     fn text(path: &Path) -> Option<String> {
@@ -362,7 +393,7 @@ mod tests {
             assert_eq!(program.outputs_in(&left), program.outputs());
         }
         // Somebody has written another one, so nobody knows where this one is from.
-        it.write("debug/my-app", "what is this");
+        it.replace("debug/my-app", "what is this");
         let artifact = it.artifact("bin", "my-app", false, &["debug/my-app"]);
         assert!(Part::find(&artifact, &Still::built(artifact.filenames.clone())).is_none());
     }
@@ -375,6 +406,7 @@ mod tests {
         for part in [&library, &program] {
             it.write(part.notes().join("dep-leaf").strip_prefix(it.path("")).unwrap().to_str().unwrap(), "");
             let started = part.started();
+            tick();
             part.clear().unwrap();
             let notes: Vec<_> = fs::read_dir(part.notes()).unwrap().map(|it| it.unwrap().file_name()).collect();
             assert_eq!(notes, [STARTED]);

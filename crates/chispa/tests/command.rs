@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
-use chispa_engine::kit::LEAF;
+use chispa_engine::kit::{LEAF, Project};
 use chispa_permits::{Priority, Request, Turn};
 use common::{Desk, LIAR, Said};
 
@@ -44,6 +44,21 @@ fn what_is_known_comes_with_its_command() {
         let out = desk.chispa(&[command]).out;
         assert!(out.contains("CONFIRMED") && out.contains("`check -p leaf`"), "{out}");
         assert!(out.contains("every test has to pass too"), "{out}");
+    }
+}
+
+/// Whoever looks for something in what a test prints may look for something else a moment later.
+#[test]
+fn what_tests_print_can_be_read_twice() {
+    let desk = Desk::new();
+    desk.project.write("leaf/tests/outside.rs", "#[test]\nfn talks() {\n    println!(\"hello there\");\n}\n");
+    for (option, words) in [("--nocapture", "hello there"), ("--show-output", "hello there"), ("--list", "talks: test")]
+    {
+        for _ in 0..2 {
+            let Said { code, out, err } = desk.chispa(&["test", "-p", "leaf", "--", option]);
+            assert!(code == Some(0) && err.contains(words), "{option}: {out}{err}");
+            assert_eq!(out.contains(" tests, says"), option != "--list", "{option}: {out}");
+        }
     }
 }
 
@@ -171,6 +186,56 @@ fn what_never_stays_still_makes_no_other_question() {
     });
 }
 
+/// Cargo writes its lock file before it compiles anything, and with other versions the source is another one.
+#[test]
+fn a_new_version_does_not_run_the_tests_twice() {
+    let desk = Desk::new();
+    let (root, log) = (desk.project.root(), desk.home.path().join("log"));
+    // Stock Rust runs it too, in a copy.
+    let test = format!(
+        "#[test]
+fn says_that_it_runs() {{
+    if std::env::current_dir().unwrap().starts_with({root:?}) {{
+        let log = std::fs::read_to_string({log:?}).unwrap_or_default();
+        std::fs::write({log:?}, log + \"once\\n\").unwrap();
+    }}
+}}
+"
+    );
+    desk.project.write("leaf/tests/outside.rs", &test);
+    let manifest = fs::read_to_string(root.join("leaf/Cargo.toml")).unwrap();
+    let runs_once = |version: &str| {
+        desk.project.write("leaf/Cargo.toml", &manifest.replace("0.1.0", version));
+        _ = fs::remove_file(&log);
+        let Said { code, out, err } = desk.chispa(&["test", "-p", "leaf"]);
+        assert!(code == Some(0) && out.contains("PROVISIONAL"), "{out}{err}");
+        assert!(err.contains("Starting again") && err.contains("Cargo.lock"), "{out}{err}");
+        assert_eq!(fs::read_to_string(&log).unwrap(), "once\n", "{out}{err}");
+    };
+    runs_once("0.2.0");
+    // As in many libraries, in a worktree where nobody has built.
+    desk.project.write(".gitignore", "/target\nCargo.lock\n");
+    assert!(desk.git(&["rm", "-q", "--cached", "Cargo.lock"]).status.success());
+    fs::remove_file(root.join("Cargo.lock")).unwrap();
+    runs_once("0.3.0");
+}
+
+#[test]
+fn a_command_about_other_files_is_for_plain_cargo() {
+    let desk = Desk::new();
+    let manifest = |of: &Project| of.root().join("Cargo.toml").display().to_string();
+    // As agents write it. In the copy for stock Rust, that would be the original.
+    let ours = desk.json(&["test", "--engine", "stock", "--manifest-path", &manifest(&desk.project)]);
+    assert_eq!((&ours["verdict"], &ours["command"]["args"][2]), (&"confirmed_pass".into(), &"Cargo.toml".into()));
+
+    let other = Project::new().unwrap();
+    let ask = || desk.chispa(&["test", "--manifest-path", &manifest(&other)]);
+    let said = ask();
+    assert!(said.code == Some(0) && said.err.contains("nobody will confirm it"), "{}", said.err);
+    other.write("leaf/src/lib.rs", &LEAF.replace("a + b", "a"));
+    assert_eq!(ask().code, Some(101), "it is not the same any more, and nothing here says so");
+}
+
 #[test]
 fn a_check_is_already_the_answer_of_stock_rust() {
     let desk = Desk::new();
@@ -256,7 +321,7 @@ fn an_engine_of_others_gets_its_share_of_a_busy_machine() {
     assert_eq!(told(None), "", "nobody else is at work, so it takes what it wants");
 
     let permits = chispa_cache::permits(&desk.home.path().join("chispa/cache")).unwrap();
-    let other = Request { name: "other".into(), client: 1, cores: 1, bytes: 1, priority: Priority::Answer };
+    let other = Request { name: "other".into(), client: 1, cores: 1, bytes: Some(1), priority: Priority::Answer };
     let Turn::Now(_other) = permits.ask(other, Duration::ZERO).unwrap() else { panic!("nobody else is here") };
     let half = (thread::available_parallelism().unwrap().get() / 2).max(1).to_string();
     // If the memory of this machine is nearly gone at this moment, there is one for each.
@@ -362,7 +427,7 @@ fn it_can_say_why() {
     assert!(why().starts_with("`test` passed, and stock Rust says so\n"), "{}", why());
     assert!(why().contains("Both say the same about the same tests."), "{}", why());
 
-    desk.project.write("leaf/tests/outside.rs", "#[test]\nfn new() {}\n");
+    desk.project.write("plain/tests/new.rs", "#[test]\nfn new() {}\n");
     desk.chispa(&["test"]);
     let said = desk.json(&["explain"]);
     let reasons = said["answers"][0]["because"].to_string();

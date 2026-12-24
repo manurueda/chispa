@@ -18,6 +18,13 @@ pub(crate) fn objects(program: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(objects.filter(|it| it.parent() == program.parent()).collect())
 }
 
+/// Whether we are sure that a program does not say where any debug information is. The standard library always has some,
+/// so somebody has taken it out.
+pub(crate) fn lacks_debug_info(program: &Path) -> bool {
+    let objects = || Program::read(&File::open(program)?)?.map(|it| it.objects()).transpose();
+    objects().is_ok_and(|it| it.is_some_and(|it| it.is_empty()))
+}
+
 /// Makes a program that has just been put here look for its debug information here, and for its own objects
 /// in an archive. `from` are the ways to say where the profile is where it was made. False if it cannot be done.
 pub(crate) fn settle(program: &Path, archive: &Path, from: &[String], here: &str) -> io::Result<bool> {

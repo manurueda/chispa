@@ -9,6 +9,7 @@
 //! The rest is what each [program](Program) says.
 
 use std::collections::{HashMap, HashSet};
+use std::mem;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
@@ -45,9 +46,11 @@ pub(crate) struct Built<'a> {
 /// Turns what Cargo prints into events, one line at a time.
 pub(crate) struct Transcript {
     root: PathBuf,
-    /// The source of each test program, by the file Cargo built from it.
-    programs: HashMap<PathBuf, String>,
+    /// What each test program was built from, by its file. The paths of the sources start at the root.
+    programs: HashMap<PathBuf, Target>,
     running: Option<Program>,
+    /// Those that are over.
+    ended: Vec<Program>,
     events: Vec<Event>,
     /// Diagnostics already seen, and the column where each one is: Cargo repeats those of a library when it also builds
     /// its tests.
@@ -65,6 +68,7 @@ impl Transcript {
             root,
             programs: HashMap::new(),
             running: None,
+            ended: Vec::new(),
             events: Vec::new(),
             seen: HashSet::new(),
             complaint: None,
@@ -81,17 +85,18 @@ impl Transcript {
         }
         hear(Heard::Line(line));
         if let Some(rerun) = failed_program(line) {
-            // The name is a fallback: with `--quiet` nobody said which program was running.
-            self.running.get_or_insert_with(|| Program::new(rerun.into()));
-            self.close(TestResult::Failed);
-        } else if self.running.as_ref().is_none_or(Program::may_have_ended)
-            && let Some(name) = self.starting_program(line)
+            match &mut self.running {
+                // It is over, or one of its tests has printed this. If it goes on, we will see.
+                Some(program) => program.is_broken = true,
+                // The name is a fallback: with `--quiet` nobody said which program was running.
+                None => self.ended.push(Program::broken(rerun.into())),
+            }
+        } else if self.running.as_ref().is_none_or(|it| it.is_broken || it.may_have_ended())
+            && let Some(program) = self.starting_program(line)
         {
-            // Cargo says so when a program fails. It did not.
-            self.close(TestResult::Passed);
-            self.running = Some(Program::new(name));
+            self.ended.extend(self.running.replace(program));
         } else if let Some(program) = &mut self.running {
-            self.events.extend(program.line(line).into_iter().map(Event::Test));
+            program.line(line);
         }
         if let Some(complaint) = line.strip_prefix("error: ") {
             self.complaint.get_or_insert_with(|| complaint.into());
@@ -113,9 +118,9 @@ impl Transcript {
         }
     }
 
-    /// The source of a test program that Cargo has built.
-    pub fn source_of(&self, executable: &Path) -> Option<&str> {
-        self.programs.get(executable).map(String::as_str)
+    /// What a test program was built from. The path of its source starts at the root.
+    pub fn target_of(&self, executable: &Path) -> Option<&Target> {
+        self.programs.get(executable)
     }
 
     /// How many things the compiler has warned about. It says at the end how many they were, and that is not one more.
@@ -125,8 +130,16 @@ impl Transcript {
 
     /// Cargo has ended: closes what was open and draws the conclusion.
     pub fn finish(mut self, status: ExitStatus, cpu_seconds: f64) -> Vec<Event> {
-        if status.success() {
-            self.close(TestResult::Passed);
+        // Cargo says so when a program fails, but the last one may not have ended. Then what it says by itself counts.
+        if let Some(mut last) = self.running.take() {
+            last.is_broken |= last.says_that_it_failed();
+            self.ended.extend(Some(last).filter(|it| it.is_broken || it.is_counted() || status.success()));
+        }
+        for program in mem::take(&mut self.ended) {
+            // If all is well, nobody has failed, and what said that was only output.
+            let has_failed = program.is_broken && !status.success();
+            let tests = program.close(if has_failed { TestResult::Failed } else { TestResult::Passed });
+            self.events.extend(tests.into_iter().map(Event::Test));
         }
         let is_failure =
             |it: &Event| matches!(it, Event::Error(_) | Event::Test(Test { result: TestResult::Failed, .. }));
@@ -152,8 +165,8 @@ impl Transcript {
                 hear(Heard::Artifact(&it));
                 hear(Heard::Built(it.built(!it.fresh)));
                 if let Some(executable) = it.executable.filter(|_| it.profile.test) {
-                    let source = it.target.src_path.strip_prefix(&self.root).unwrap_or(&it.target.src_path);
-                    self.programs.insert(executable, source.display().to_string());
+                    let src_path = it.target.src_path.strip_prefix(&self.root).unwrap_or(&it.target.src_path).into();
+                    self.programs.insert(executable, Target { src_path, ..it.target });
                 }
             }
             Report::BuildScriptExecuted(it) => hear(Heard::Script(&it)),
@@ -180,18 +193,14 @@ impl Transcript {
     }
 
     /// The program that a line announces, if Cargo built it. A test may print a line like that too.
-    fn starting_program(&self, line: &str) -> Option<String> {
+    fn starting_program(&self, line: &str) -> Option<Program> {
         let line = line.trim_start();
         if let Some(package) = line.strip_prefix("Doc-tests ") {
-            return Some(format!("doc-tests {package}"));
+            return Some(Program::new(format!("doc-tests {package}"), true));
         }
         let said = line.strip_prefix("Running ")?;
-        self.programs.iter().find(|(executable, _)| is_what_runs(executable, said)).map(|(_, source)| source.clone())
-    }
-
-    /// Ends the program that was running.
-    fn close(&mut self, result: TestResult) {
-        self.events.extend(self.running.take().and_then(|it| it.close(result)).map(Event::Test));
+        let target = self.programs.iter().find(|(executable, _)| is_what_runs(executable, said))?.1;
+        Some(Program::new(target.src_path.display().to_string(), false))
     }
 }
 
@@ -547,7 +556,7 @@ mod tests {
     fn tests_are_named_by_the_source_of_their_program() {
         let doc = "   Doc-tests leaf\n\nrunning 1 test\ntest leaf/src/lib.rs - add (line 3) ... ok\n\n\
                    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n";
-        let lib = "\nrunning 3 tests\ntest tests::slow ... ignored, slow\ntest tests::adds ... ok\n\
+        let lib = "\nrunning 3 tests\ntest tests::slow ... ignored, slow ... for now\ntest tests::adds ... ok\n\
                    test tests::panics - should panic ... ok\n\n\
                    test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
         let outside = "\nrunning 1 test\ntest tests::adds ... ok\n\n\
@@ -575,12 +584,21 @@ mod tests {
                    running 1 test\ntest src/lib.rs - one (line 5) - compile fail ... ok\n\n\
                    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s\n\n\
                    all doctests ran in 1.09s; merged doctests compilation took 0.35s\n";
-        let (answer, _) = answer(exit(0), &[BUILT, "\n", doc]);
+        let read = |doc: &str| tests(&answer(exit(0), &[BUILT, "\n", doc]).0);
         assert_eq!(
-            tests(&answer),
+            read(doc),
             [
                 "doc-tests leaf src/lib.rs - one (line 13) ignored",
                 "doc-tests leaf src/lib.rs - one (line 1) passed",
+                "doc-tests leaf src/lib.rs - one (line 5) - compile fail passed",
+            ]
+        );
+        // With `--nocapture`.
+        assert_eq!(
+            read(&doc.replace("(line 1) ... ok", "(line 1) ... hello\nok")),
+            [
+                "doc-tests leaf * passed",
+                "doc-tests leaf * ignored",
                 "doc-tests leaf src/lib.rs - one (line 5) - compile fail passed",
             ]
         );
@@ -620,14 +638,77 @@ mod tests {
     }
 
     #[test]
-    fn totals_that_do_not_match_leave_only_the_program() {
+    fn how_a_program_ends_counts_more_than_what_it_says() {
+        let says = |result: &str, totals: &str| {
+            let end = "0 ignored; 0 measured; 0 filtered out; finished in 0.00s";
+            format!("\nrunning 1 test\ntest adds ... {result}\n\ntest result: {totals}; {end}\n")
+        };
+        // As when something that the tests have left there breaks at the end.
+        let (failed, _) = answer(exit(101), &[BUILT, "\n", LIB, &says("ok", "ok. 1 passed; 0 failed"), RERUN]);
+        assert_eq!(failed.outcome, Outcome::Failed);
+        assert_eq!(tests(&failed), ["leaf/src/lib.rs adds passed", "leaf/src/lib.rs * failed"]);
+        let (passed, _) = answer(exit(0), &[BUILT, "\n", CUSTOM, &says("FAILED", "FAILED. 0 passed; 1 failed")]);
+        assert_eq!(passed.outcome, Outcome::Passed);
+        assert_eq!(tests(&passed), ["plain/tests/custom.rs * passed"]);
+    }
+
+    #[test]
+    fn whatever_tests_print_the_ones_that_fail_have_a_name() {
+        // With `--nocapture` and one thread, with `--quiet`, and with one that runs Cargo.
+        let mixed =
+            "test a ... test fake::line ... ok\nok\ntest b ... \nthread 'b' panicked\nFAILED\ntest c ... ignored\n";
+        let quiet = ".\nb --- FAILED\ni\n";
+        let nested = format!(
+            "test a ... ok\ntest b ... FAILED\ntest c ... ignored\n\nfailures:\n\n---- b stdout ----\n\
+             running 3 tests\ntest d ... FAILED\n\nfailures:\n    d\n\n\
+             test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\n{RERUN}\
+             \x20    Running tests/fake.rs (target/debug/fake)\n\nrunning 1 test\ntest e ... ok\n\n"
+        );
+        let end = "\nfailures:\n    b\n\n\
+                   test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out\n\n";
+        for (said, a, c) in [(mixed, "*", "*"), (quiet, "*", "*"), (&*nested, "a", "c")] {
+            let many = "error: 1 target failed:\n    `-p leaf --lib`\n";
+            let (answer, _) = answer(exit(101), &[BUILT, "\n", LIB, "\nrunning 3 tests\n", said, end, RERUN, many]);
+            let mut expected = [("b", "failed"), (a, "passed"), (c, "ignored")]
+                .map(|(name, result)| format!("leaf/src/lib.rs {name} {result}"));
+            let mut tests = tests(&answer);
+            tests.sort();
+            expected.sort();
+            assert_eq!((answer.outcome, tests), (Outcome::Failed, expected.into()), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_test_can_print_what_cargo_says() {
+        let end = "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+        let lib = format!("\nrunning 2 tests\n{RERUN}test a ... ok\ntest b ... ok\n\n{end}");
+        let (all, _) = answer(exit(0), &[BUILT, "\n", LIB, &lib, CUSTOM, RERUN]);
+        assert_eq!(all.outcome, Outcome::Passed);
+        let both = ["leaf/src/lib.rs a passed", "leaf/src/lib.rs b passed"];
+        assert_eq!(tests(&all), [both[0], both[1], "plain/tests/custom.rs * passed"]);
+
+        // This one has really crashed, and Cargo goes on.
+        let crash = format!("\nrunning 2 tests\ntest a ... {RERUN}\nCaused by:\n  process didn't exit successfully\n");
+        let (one, _) = answer(exit(101), &[BUILT, "\n", OUTSIDE, &crash, LIB, &lib]);
+        assert_eq!(one.outcome, Outcome::Failed);
+        assert_eq!(tests(&one), ["leaf/tests/outside.rs * failed", both[0], both[1]]);
+    }
+
+    #[test]
+    fn tests_that_nobody_can_read_are_counted() {
         let noisy = "\nrunning 2 tests\nlog: startingtest a ... ok\ntest b ... ok\n\n\
                      test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
         let (answer, _) = answer(exit(0), &[BUILT, "\n", LIB, noisy]);
-        assert_eq!(
-            (answer.outcome.clone(), tests(&answer)),
-            (Outcome::Passed, vec!["leaf/src/lib.rs * passed".into()])
-        );
+        assert_eq!(answer.outcome, Outcome::Passed);
+        assert_eq!(tests(&answer), ["leaf/src/lib.rs * passed"; 2]);
+    }
+
+    #[test]
+    fn a_program_that_only_lists_its_tests_runs_none() {
+        for list in ["adds: test\n\n1 test, 0 benchmarks\n", "a: test\nb: benchmark\n\n0 tests, 1 benchmark\n"] {
+            let (answer, _) = answer(exit(0), &[BUILT, "\n", LIB, list, "   Doc-tests leaf\n", list]);
+            assert_eq!((answer.outcome, answer.tests), (Outcome::Passed, vec![]), "{list}");
+        }
     }
 
     #[test]

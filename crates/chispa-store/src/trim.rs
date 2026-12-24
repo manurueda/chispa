@@ -3,6 +3,9 @@
 //! Blobs that no record needs go first. Then go the records that were used longest ago, each with the
 //! blobs that only it needed. What was used a moment ago may be in use right now, so it stays.
 //!
+//! What counts is what would come back. A blob that somebody has a clone of gives nothing back, and it saves
+//! work like any other, so it stays until they delete theirs.
+//!
 //! Everybody else goes on working meanwhile. So there are two steps: look at everything and choose,
 //! without holding any lock, and then delete one by one what nobody has used since that look.
 
@@ -17,7 +20,8 @@ use crate::{Digest, Trimmed};
 
 /// How long something counts as being in use since the last use that we remember. Whoever has stored a
 /// blob has that long to record it. Whoever has read a record has at least half of it to restore its
-/// blobs, because a use that comes too soon after another is not remembered.
+/// blobs, because a use that comes too soon after another is not remembered. For those who take longer it
+/// is as if nobody had stored it.
 pub(crate) const IN_USE: Duration = REMEMBER_EVERY.saturating_mul(2);
 
 /// What to delete so that the rest fits.
@@ -26,6 +30,8 @@ pub(crate) struct Plan {
     total: u64,
     keys: HashMap<Digest, Seen>,
     blobs: HashMap<Digest, Seen>,
+    /// How many bytes would come back with each blob.
+    own: HashMap<Digest, u64>,
     /// The records to delete, by key. A key without any has a file that is of no use to anybody.
     records_to_go: HashMap<Digest, Vec<Line>>,
     /// The blobs that no record needs, or will not when those are gone.
@@ -34,10 +40,11 @@ pub(crate) struct Plan {
 
 impl Plan {
     pub(crate) fn new(blobs: &Blobs, records: &Records, limit: u64, in_use_since: SystemTime) -> io::Result<Self> {
-        let (keys, blobs) = (records.shelf.list()?, blobs.shelf.list()?);
-        let total = keys.values().chain(blobs.values()).map(|file| file.size).sum();
+        let (keys, seen) = (records.shelf.list()?, blobs.shelf.list()?);
+        let own: HashMap<_, _> = seen.keys().map(|blob| (*blob, blobs.shelf.own_size(blob))).collect();
+        let total = keys.values().map(|file| file.size).chain(own.values().copied()).sum();
         let (records_to_go, blobs_to_go) = Default::default();
-        let mut plan = Self { in_use_since, total, keys, blobs, records_to_go, blobs_to_go };
+        let mut plan = Self { in_use_since, total, keys, blobs: seen, own, records_to_go, blobs_to_go };
         if total > limit {
             plan.choose(records, limit);
         }
@@ -67,7 +74,7 @@ impl Plan {
         for (blob, seen) in self.blobs.iter().filter(|(blob, _)| !needed.contains_key(blob)) {
             // Recent ones stay, but they do not count: they were on their way out last time, or are
             // about to get their record.
-            left = left.saturating_sub(seen.size);
+            left = left.saturating_sub(self.own[blob]);
             if seen.used < self.in_use_since {
                 self.blobs_to_go.push(*blob);
             }
@@ -78,18 +85,26 @@ impl Plan {
             if left <= limit || used >= self.in_use_since {
                 break;
             }
+            if self.gives_nothing_back(&line) {
+                continue;
+            }
             // Somebody can have added some since we listed the files.
             left = left.saturating_sub(line.size);
             for blob in &line.needs {
                 let count = needed.get_mut(blob).expect("this very line was counted");
                 *count -= 1;
-                if let (0, Some(seen)) = (*count, self.blobs.get(blob)) {
-                    left = left.saturating_sub(seen.size);
+                if let (0, Some(own)) = (*count, self.own.get(blob)) {
+                    left = left.saturating_sub(*own);
                     self.blobs_to_go.push(*blob);
                 }
             }
             self.records_to_go.entry(key).or_default().push(line);
         }
+    }
+
+    /// Whether others have all that a record needs.
+    fn gives_nothing_back(&self, line: &Line) -> bool {
+        !line.needs.is_empty() && line.needs.iter().all(|blob| self.own.get(blob) == Some(&0))
     }
 
     /// Deletes what was chosen, except what somebody has used meanwhile. What cannot be deleted stays,
@@ -112,7 +127,7 @@ impl Plan {
                 // No record leads to it any more, so nobody else will use it. It goes some other time.
                 let _ = blobs.touch(blob);
             } else if blobs.shelf.remove(blob, seen).unwrap_or(false) {
-                freed += seen.size;
+                freed += self.own[blob];
             }
         }
         Trimmed { freed, left: self.total - freed }
@@ -121,14 +136,15 @@ impl Plan {
 
 #[cfg(test)]
 mod tests {
-    use std::fs::{self, File};
+    use std::fs::{self, File, Permissions};
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::Barrier;
-    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
     use std::thread;
     use std::time::{Duration, SystemTime};
 
     use super::*;
-    use crate::desk::{Desk, age};
+    use crate::desk::{Desk, age, age_by};
     use crate::shelf::Shelf;
     use crate::{Digest, Trimmed};
 
@@ -168,14 +184,33 @@ mod tests {
         let desk = Desk::new();
         let result = desk.result("key", b"rlib", 0);
         let files = [desk.records(&result.0), desk.blob(&result.1)];
-        for (minutes, writes) in [(1, false), (30, true)] {
-            let last = SystemTime::now() - Duration::from_secs(minutes * 60);
+        for (seconds, writes) in [(20, false), (90, true)] {
+            let last = SystemTime::now() - Duration::from_secs(seconds);
             files.iter().for_each(|file| File::open(file).unwrap().set_modified(last).unwrap());
             let before = files.each_ref().map(|file| fs::metadata(file).unwrap().modified().unwrap());
             assert!(desk.answers(result));
             let after = files.each_ref().map(|file| fs::metadata(file).unwrap().modified().unwrap());
-            assert_eq!([after[0] != before[0], after[1] != before[1]], [writes; 2], "used {minutes} minutes ago");
+            assert_eq!([after[0] != before[0], after[1] != before[1]], [writes; 2], "used {seconds} seconds ago");
         }
+    }
+
+    /// The clock was ahead when somebody used it, and then it was set right.
+    #[test]
+    fn what_was_used_on_a_day_to_come_does_not_stay_until_then() {
+        let desk = Desk::new();
+        let [ahead, unused, usual] =
+            ["ahead", "unused", "usual"].map(|it| desk.result(it, it.repeat(99).as_bytes(), 1));
+        let day_to_come = SystemTime::now() + Duration::from_secs(1000 * 24 * 3600);
+        let files = |it: &(Digest, Digest)| [desk.records(&it.0), desk.blob(&it.1)];
+        for file in [ahead, unused].iter().flat_map(files) {
+            File::open(file).unwrap().set_modified(day_to_come).unwrap();
+        }
+        assert!(desk.answers(ahead));
+        for file in files(&ahead) {
+            assert!(fs::metadata(&file).unwrap().modified().unwrap() < day_to_come, "now somebody knows when");
+        }
+        desk.store.trim(desk.size() - 1).unwrap();
+        assert_eq!([ahead, unused, usual].map(|it| desk.answers(it)), [true, false, true]);
     }
 
     #[test]
@@ -207,6 +242,85 @@ mod tests {
         assert_eq!(reader.records::<u64>(&key), [24]);
         desk.store.trim(0).unwrap();
         assert!(reader.restore(&blob, &desk.path("out")).unwrap());
+    }
+
+    /// Where many people edit, what they made in ten minutes can be more than the limit.
+    #[test]
+    fn what_was_used_some_minutes_ago_is_not_in_use_any_more() {
+        let desk = Desk::new();
+        let results = [180, 30].map(|seconds: u64| {
+            let result = desk.result(&seconds.to_string(), &[seconds as u8; 1000], 0);
+            let files = [desk.records(&result.0), desk.blob(&result.1)];
+            files.iter().for_each(|file| age_by(file, Duration::from_secs(seconds)));
+            result
+        });
+        desk.store.trim(0).unwrap();
+        assert_eq!(results.map(|it| desk.answers(it)), [false, true]);
+    }
+
+    /// Somebody took so long that nobody could know that the result was in use.
+    #[test]
+    fn whoever_is_too_slow_hears_that_the_rest_is_gone() {
+        let desk = Desk::new();
+        let (key, blobs) = (Digest::of(b"key"), [desk.put(b"rmeta"), desk.put(b"rlib")]);
+        desk.store.record(&key, &1, &blobs).unwrap();
+        let reader = desk.reopened();
+        assert_eq!(reader.records::<u64>(&key), [1]);
+        let outputs = ["rmeta", "rlib"].map(|it| desk.file(it, b"before"));
+        assert!(reader.restore(&blobs[0], &outputs[0]).unwrap());
+        desk.store.trim_since(0, SystemTime::now() + Duration::from_secs(1)).unwrap();
+        assert!(!reader.restore(&blobs[1], &outputs[1]).unwrap());
+        assert_eq!(outputs.map(|it| fs::read(it).unwrap()), [&b"rmeta"[..], b"before"]);
+        assert_eq!(desk.left_half_way(), 0);
+    }
+
+    #[test]
+    fn a_blob_that_goes_while_somebody_copies_it_is_whole_or_gone() {
+        let desk = Desk::new();
+        let bytes: Vec<_> = (0..300_000).map(|it: u32| it as u8).collect();
+        let (source, digest) = (desk.file("source", &bytes), Digest::of(&bytes));
+        let (is_over, copied, gone) = (AtomicBool::new(false), AtomicUsize::new(0), AtomicUsize::new(0));
+        thread::scope(|scope| {
+            for reader in 0..2 {
+                let (desk, bytes, is_over, copied, gone) = (&desk, &bytes, &is_over, &copied, &gone);
+                scope.spawn(move || {
+                    let out = desk.path(&format!("out{reader}"));
+                    while !is_over.load(SeqCst) {
+                        let is_there = desk.store.restore(&digest, &out).unwrap();
+                        assert!(!is_there || fs::read(&out).unwrap() == *bytes);
+                        if is_there { copied } else { gone }.fetch_add(1, SeqCst);
+                    }
+                });
+            }
+            for _ in 0..300 {
+                desk.store.put(&source).unwrap();
+                fs::remove_file(desk.blob(&digest)).unwrap();
+            }
+            is_over.store(true, SeqCst);
+        });
+        let (copied, gone) = (copied.into_inner(), gone.into_inner());
+        assert!(copied > 0 && gone > 0, "{copied} copied and {gone} gone: nobody competed");
+        assert_eq!(desk.left_half_way(), 0);
+    }
+
+    /// The disk gets nothing back for a blob while somebody has a clone of it.
+    #[test]
+    #[cfg(target_vendor = "apple")]
+    fn what_somebody_else_has_too_stays_until_they_delete_theirs() {
+        let desk = Desk::new();
+        let [shared, alone] = [1, 2].map(|it| desk.result(&it.to_string(), &[it; 100_000], 72));
+        let all = desk.size();
+        assert!(desk.store.restore(&shared.1, &desk.path("clone")).unwrap());
+        age(&desk.blob(&shared.1), 72);
+        assert_eq!(desk.store.trim(u64::MAX).unwrap().left, all - 100_000);
+
+        desk.store.trim(0).unwrap();
+        let there = || [shared, alone].map(|it| desk.blob(&it.1).exists());
+        assert_eq!(there(), [true, false]);
+
+        fs::remove_file(desk.path("clone")).unwrap();
+        assert_eq!(desk.store.trim(0).unwrap().left, 0);
+        assert_eq!(there(), [false; 2]);
     }
 
     #[test]
@@ -314,6 +428,23 @@ mod tests {
         assert_eq!(desk.size(), 0);
     }
 
+    /// Somebody has built once with `sudo`, and only the system can enter the folders that this made.
+    #[test]
+    fn a_folder_that_we_may_not_enter_does_not_stop_it() {
+        let desk = Desk::new();
+        let [theirs, ours] = ["theirs", "ours"].map(|it| desk.result(it, it.as_bytes(), 24));
+        let folders = |(key, blob)| [desk.records(&key), desk.blob(&blob)].map(|it| it.with_file_name(""));
+        assert!(folders(theirs).iter().zip(&folders(ours)).all(|(one, other)| one != other));
+        let allow = |mode| {
+            folders(theirs).iter().for_each(|it| fs::set_permissions(it, Permissions::from_mode(mode)).unwrap());
+        };
+        allow(0);
+        let trimmed = desk.store.trim(0);
+        allow(0o700);
+        assert!(trimmed.unwrap().freed > 0);
+        assert!(!desk.records(&ours.0).exists() && !desk.blob(&ours.1).exists());
+    }
+
     #[test]
     fn the_files_of_others_do_not_stop_it() {
         let desk = Desk::new();
@@ -410,7 +541,7 @@ mod tests {
         assert!(recorded.is_err(), "it recorded a blob that was going away");
 
         let blob = desk.put(b"rlib");
-        while_deleting(&store.blobs.shelf, &blob, || other.put(&desk.path("source"))).unwrap();
+        while_deleting(&store.blobs.shelf, &blob, || other.put(&desk.file("source", b"rlib"))).unwrap();
         assert!(desk.blob(&blob).exists(), "it stored a blob where another was going away");
     }
 }

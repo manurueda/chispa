@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use chispa_cache::RELINK_VARIABLE;
 
-use crate::desk::{Built, Compiled, Desk, Worktree, files, shares_everything};
+use crate::desk::{Built, Compiled, Desk, Worktree, files};
 
 const TOOL: &str = "[package]\nname = 'tool'\nversion = '0.1.0'\nedition = '2021'\n\n[dependencies]\n\
     leaf = { path = '../leaf' }\n";
@@ -101,7 +101,7 @@ fn a_text_that_looks_like_a_name_of_ours_stays_as_it_is() {
     };
     let (_, first) = build("one");
     assert!(first[0].contains("<workspace> <profile> <repository>"), "{first:?}");
-    assert_eq!(build("two"), (!shares_everything(), first));
+    assert_eq!(build("two"), (false, first));
 }
 
 #[test]

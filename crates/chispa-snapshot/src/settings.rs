@@ -9,10 +9,10 @@ use crate::git::Git;
 /// What Git's configuration says about files.
 #[derive(Debug, Clone)]
 pub(crate) struct Settings {
-    /// The user's own ignore file.
+    /// The user's own ignore file. If the path is not a whole one, it starts at the top of the worktree.
     pub ignore_file: PathBuf,
-    /// The attributes of the user and those of the machine. Nothing, if this Git cannot say where
-    /// they are.
+    /// The attributes of the user and those of the machine, in the same way. Nothing, if this Git cannot say where they
+    /// are.
     pub attribute_files: Option<[PathBuf; 2]>,
     /// Whether a commit gets every text without its carriage returns.
     pub removes_returns: bool,
@@ -46,7 +46,9 @@ impl Settings {
         let value = |name| value(&config, name);
         let is_on =
             |name| value(name).map(|it| !matches!(&it.to_ascii_lowercase()[..], "false" | "no" | "off" | "0" | ""));
-        let input_only = value("core.autocrlf") == Some("input");
+        // Git does not mind capital letters in these.
+        let is = |name, word| value(name).is_some_and(|it| it.eq_ignore_ascii_case(word));
+        let input_only = is("core.autocrlf", "input");
         let removes_returns = is_on("core.autocrlf") == Some(true);
         Ok(Self {
             ignore_file: value("core.excludesfile").map_or_else(|| home("ignore"), PathBuf::from),
@@ -58,7 +60,7 @@ impl Settings {
                 ]
             }),
             removes_returns,
-            adds_returns: !input_only && (removes_returns || value("core.eol") == Some("crlf")),
+            adds_returns: !input_only && (removes_returns || is("core.eol", "crlf")),
             trusts_modes: is_on("core.filemode") != Some(false),
             any_case: is_on("core.ignorecase") == Some(true),
             composes: cfg!(target_os = "macos") && is_on("core.precomposeunicode") == Some(true),

@@ -29,4 +29,6 @@ pub(super) struct Start {
     pub name: String,
     /// What people read before its output.
     pub title: String,
+    /// What to give Cargo so that it runs only this one.
+    pub rerun: String,
 }

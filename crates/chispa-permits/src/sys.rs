@@ -189,8 +189,8 @@ mod system {
 /// Without those calls, we look every now and then.
 #[cfg(not(target_os = "macos"))]
 mod system {
-    use std::thread;
     use std::time::Instant;
+    use std::{fs, thread};
 
     use super::*;
     use crate::Pressure;
@@ -227,8 +227,12 @@ mod system {
         Pressure::Normal
     }
 
-    pub(crate) fn is_stopped(_: u32) -> bool {
-        false
+    /// Whether somebody has stopped a process, as Ctrl-Z does, or a debugger.
+    pub(crate) fn is_stopped(process: u32) -> bool {
+        let line = fs::read(format!("/proc/{process}/stat")).unwrap_or_default();
+        // Its name is between parentheses, and it can have some of its own, and be cut in the middle of a letter.
+        let after_name = line.rsplit(|it| *it == b')').next().unwrap_or_default();
+        matches!(after_name, [b' ', b'T' | b't', ..])
     }
 }
 
@@ -335,7 +339,6 @@ mod tests {
         assert!(time(|| other.sleep(iter::once(process), SOON).unwrap()) >= SOON, "and we know it");
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn it_knows_who_is_stopped() {
         let sleeper = Sleeper::start();

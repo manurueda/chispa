@@ -19,7 +19,7 @@ use rustix::io::Errno;
 use crate::look::{children, is_apart, is_target, open};
 use crate::paths::{inside, plain};
 use crate::stat::Stat;
-use crate::{Error, Id, Snapshot, pool};
+use crate::{Error, Id, Snapshot, pool, read};
 
 /// How much of something there is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -121,8 +121,8 @@ pub(crate) fn ignored(of: &Snapshot, most: Size) -> Result<Around, Error> {
     Ok(all)
 }
 
-/// How everything is that Git ignores around some files, except caches and what editors leave. It is by path, and what
-/// is not plain text in one is escaped.
+/// How everything is that Git ignores around some files, except caches and what editors leave, and which folders have
+/// nothing in them. It is by path, and what is not plain text in one is escaped.
 #[derive(Debug, Clone, Default)]
 pub struct LeftOut(BTreeMap<String, How>);
 
@@ -145,17 +145,18 @@ impl How {
 impl LeftOut {
     pub(crate) fn read(root: &Path, around: &Around) -> Self {
         let whole = |path: &[u8]| root.join(Path::new(OsStr::from_bytes(path)));
-        let files: Vec<_> = around.files.iter().filter(|it| !is_noise(&it.path)).collect();
-        let is_little = files.len() <= READ.files && files.iter().map(|it| it.stat.size).sum::<u64>() <= READ.bytes;
-        let content = |it: &Ignored| Some(blake3::hash(&fs::read(whole(&it.source)).ok()?).into());
-        let files = files.into_iter().map(|it| {
-            let looks = format!("{} {:?}", it.stat.size, it.stat.modified);
-            (&it.path, How { looks, content: is_little.then(|| content(it)).flatten() })
-        });
+        let files = around.files.iter().filter(|it| !is_noise(&it.path));
+        let files: Vec<_> = files.map(|it| (it, looks(it, &whole(&it.source)))).collect();
+        let is_little = files.len() <= READ.files && files.iter().map(|(_, (size, _))| size).sum::<u64>() <= READ.bytes;
+        let content = |it: &Ignored| Some(blake3::hash(&read::whole(&whole(&it.source)).ok()?).into());
+        let files = files
+            .into_iter()
+            .map(|(it, (_, looks))| (&it.path, How { looks, content: is_little.then(|| content(it)).flatten() }));
         // Nobody looks into those that are too large. What is directly in them is what most tools change.
         let modified = |path: &[u8]| fs::metadata(whole(path)).and_then(|it| it.modified()).ok();
         let others = around.empty.iter().map(|it| (it, "empty".to_owned()));
         let others = others.chain(around.too_large.iter().map(|it| (it, format!("{:?}", modified(it)))));
+        let others = others.filter(|(path, _)| !is_noise(path));
         let others = others.map(|(path, looks)| (path, How { looks, content: None }));
         Self(files.chain(others).map(|(path, how)| (path.escape_ascii().to_string(), how)).collect())
     }
@@ -181,6 +182,16 @@ impl LeftOut {
     pub fn changed_since(&self, before: &Self) -> BTreeSet<String> {
         let is_same = |path: &String| self.0.get(path).zip(before.0.get(path)).is_some_and(|(it, was)| it.is_like(was));
         self.0.keys().chain(before.0.keys()).filter(|it| !is_same(it)).cloned().collect()
+    }
+}
+
+/// How much there is to read in a file, and how it looks. What a link leads to can be another one, or be large, and the
+/// link stays as it was.
+fn looks(it: &Ignored, path: &Path) -> (u64, String) {
+    let link = format!("{} {:?}", it.stat.size, it.stat.modified);
+    match (it.stat.kind() == FileType::Symlink).then(|| fs::metadata(path)) {
+        Some(Ok(behind)) => (behind.len(), format!("{link} {} {:?}", behind.len(), behind.modified().ok())),
+        Some(Err(_)) | None => (it.stat.size, link),
     }
 }
 

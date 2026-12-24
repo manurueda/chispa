@@ -171,13 +171,16 @@ fn follow(
             program.kill();
         }
     };
-    let mut lines = Lines::default();
+    let (mut lines, mut looked) = (Lines::default(), Instant::now());
     while ended.is_none() {
         stop_if_asked(program);
-        if !sys::is_readable(&output, TICK)? {
-            ended = program.ended()?;
-        } else if lines.read(&mut output, usize::MAX, line)? == 0 {
+        let is_silent = !sys::is_readable(&output, TICK)?;
+        if !is_silent && lines.read(&mut output, usize::MAX, line)? == 0 {
             break;
+        }
+        // Something that it left may print so much that there is never a silence.
+        if is_silent || looked.elapsed() >= TICK {
+            (ended, looked) = (program.ended()?, Instant::now());
         }
     }
     if ended.is_some() {
@@ -424,10 +427,22 @@ mod tests {
 
     #[test]
     fn what_it_leaves_may_go_on_printing() {
+        /// Ended long ago.
+        struct Gone;
+        impl Running for Gone {
+            fn ended(&mut self) -> io::Result<Option<Ended>> {
+                run(sh("exit 3"), &AtomicBool::new(false), &mut |_| ()).map(Some)
+            }
+
+            fn kill(&mut self) {}
+        }
+        let (output, mut input) = io::pipe().unwrap();
+        // To print a line costs less than to read it, so there is always another one.
+        thread::spawn(move || while input.write_all(&[b'\n'; 4096]).is_ok() {});
         let started = Instant::now();
-        let (ended, lines) = lines("(while :; do echo more || exit; done) & echo done");
-        assert!(ended.status.success() && lines.contains(&"done".into()), "{lines:?}");
-        assert!(started.elapsed() < Duration::from_secs(10));
+        let mut line = |_: &str| assert!(started.elapsed() < Duration::from_secs(30), "it waits for a silence");
+        let ended = follow(&mut Gone, output, &AtomicBool::new(false), &mut line).unwrap();
+        assert_eq!(ended.status.code(), Some(3));
     }
 
     #[test]

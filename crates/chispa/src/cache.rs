@@ -135,9 +135,10 @@ impl fmt::Display for Contents {
         let of_no_use = times("tied") + times("alone");
         write!(
             f,
-            "The others: {} are there now for everybody, {of_no_use} are not, and {} failed. {} of them started from what the compiler remembers in another worktree.",
+            "The others: {} are there now for everybody, {of_no_use} are not, {} failed, and {} were only linked, without the compiler. {} of them started from what the compiler remembers in another worktree.",
             times("kept"),
             times("failed"),
+            times("linked"),
             self.resumed,
         )?;
         self.fmt_checks(f)?;
@@ -224,6 +225,7 @@ mod tests {
             entry("mid", Outcome::Reused, None, None),
             entry("app", Outcome::Kept, Some("src/main.rs is not the same"), None),
             entry("odd", Outcome::Alone, None, Some("it has its directory inside")),
+            entry("tests", Outcome::Linked, None, None),
         ] {
             journal.add(&entry).unwrap();
         }
@@ -236,9 +238,9 @@ mod tests {
         for part in [
             "Everybody uses it.",
             "what `quick` builds take 0 KB of",
-            "2 compiles of 4 were there already",
+            "2 compiles of 5 were there already",
             "3 seconds of processor",
-            "1 are there now for everybody, 1 are not, and 0 failed",
+            "1 are there now for everybody, 1 are not, 0 failed, and 1 were only linked, without the compiler",
             "1 of them started from what the compiler remembers",
             "1  src/main.rs is not the same",
             "1  it has its directory inside",

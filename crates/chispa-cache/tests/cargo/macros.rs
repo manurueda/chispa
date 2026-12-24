@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::process::Command;
 
-use crate::desk::{Compiled, Desk, WITH_C, Worktree};
+use crate::desk::{Compiled, Desk, WITH_C, Worktree, shares_everything};
 
 /// Where Cargo puts what it downloads, from the repository.
 const DOWNLOADS: &str = "../cargo-home/registry/src/index";
@@ -67,6 +67,21 @@ fn whoever_watches_them_is_replaced_if_it_is_damaged() {
         assert_eq!(build("third", "2"), [""; 0]);
         assert_eq!(watcher().map(|it| fs::read(it).unwrap()), whole);
     }
+}
+
+/// Before 1.100 Cargo leaves all the libraries of a profile together, also those that nobody uses any more. The compiler
+/// opens every one that has the name of the macro that it looks for.
+#[test]
+fn an_older_version_of_a_macro_that_is_still_there_is_not_a_part_of_the_program() {
+    let desk = Desk::new();
+    let [one, two] = ["one", "two"].map(|it| desk.worktree(it));
+    one.build("build -p tool");
+    for worktree in [&one, &two] {
+        worktree.edit("mac/Cargo.toml", "0.1.0", "0.2.0");
+    }
+    assert_eq!(one.build("build -p tool"), ["mac", "mid", "tool"]);
+    assert_eq!(two.build("build -p tool"), [""; 0], "it has only the new one");
+    assert_eq!(two.output("tool"), one.output("tool"));
 }
 
 /// Builds in a worktree, in another one with a change that the macro would see, and in one more without it.
@@ -209,7 +224,7 @@ fn a_file_that_it_finds_above_the_worktree() {
             assert_eq!(worktree.output("tool"), format!("3 {words}\n"));
             // It is the same for whoever is in that folder too.
             let neighbour = desk.worktree(&format!("{folder}/another"));
-            assert!(!neighbour.build("build -p tool").has("mid"), "{file}");
+            assert_eq!(neighbour.build("build -p tool").has("mid"), !shares_everything(), "{file}");
             assert_eq!(neighbour.output("tool"), format!("3 {words}\n"));
         }
     }
@@ -242,9 +257,13 @@ fn a_file_that_has_the_name_of_the_worktree() {
     }
 }
 
-/// Its package is in the same place for all. Where Cargo builds is not, and from there it gets to the worktree.
+/// Its package is in the same place for all. Where Cargo builds is not, and from there it gets to the worktree. Where we
+/// cannot watch macros, we trust those that Cargo downloads, and the documentation of the cache says so.
 #[test]
 fn a_file_that_a_download_finds_in_the_worktree() {
+    if !shares_everything() {
+        return;
+    }
     let macros = "use proc_macro::TokenStream;\n\n#[proc_macro]\npub fn flavour(_: TokenStream) -> TokenStream {\n    \
         let made = std::env::var(\"OUT_DIR\").unwrap();\n    \
         let mut all = std::path::Path::new(&made).ancestors().map(|it| it.join(\"flavour.txt\"));\n    \
@@ -450,6 +469,8 @@ fn the_names_in_a_folder() {
         let mut names: Vec<_> = files.map(|it| it.unwrap().file_name().into_string().unwrap()).collect();\n    \
         names.sort();\n    names.join(\",\")";
     check(code, |it| it.write("mid/queries/2.sql", ""), "1.sql,2.sql");
+    // The macro does not know that it is only what an editor left.
+    check(code, |it| it.write("mid/queries/1.sql~", ""), "1.sql,1.sql~");
 }
 
 #[test]
@@ -472,13 +493,23 @@ fn what_it_finds_out_in_another_way() {
     check(code, |it| it.write("mid/queries/2.sql", ""), "4");
 }
 
+/// How a program asks the kernel for its own number, without any function in between.
+const ASKS_THE_KERNEL: &str = match (cfg!(target_os = "macos"), cfg!(target_arch = "aarch64")) {
+    (true, true) => "\"svc #0x80\", inout(\"x16\") 20usize => _, out(\"x0\") pid, out(\"x1\") _",
+    (false, true) => "\"svc #0\", in(\"x8\") 172usize, out(\"x0\") pid",
+    (true, false) => {
+        "\"syscall\", inout(\"rax\") 0x2000014usize => pid, out(\"rcx\") _, out(\"r11\") _, out(\"rdx\") _"
+    }
+    (false, false) => "\"syscall\", inout(\"rax\") 39usize => pid, out(\"rcx\") _, out(\"r11\") _",
+};
+
 /// We would not know when the answer is another one.
 #[test]
 fn what_nobody_can_follow() {
+    let kernel =
+        format!("let pid: usize;\n    unsafe {{ std::arch::asm!({ASKS_THE_KERNEL}) }};\n    (pid > 0).to_string()");
     for code in [
-        "let pid: usize;\n    \
-         unsafe { std::arch::asm!(\"svc #0x80\", inout(\"x16\") 20usize => _, out(\"x0\") pid, out(\"x1\") _) };\n    \
-         (pid > 0).to_string()",
+        &*kernel,
         "extern \"C\" { fn getuid() -> u32; }\n    unsafe { getuid() }.to_string()",
         "extern \"C\" { fn tempnam(folder: usize, start: usize) -> usize; }\n    \
          (unsafe { tempnam(0, 0) } > 0).to_string()",
@@ -590,6 +621,80 @@ fn a_variable_that_it_reads() {
     assert!(!desk.is_written_in("cache/store/records", "salado"), "values can be secrets");
 }
 
+/// Three programs include a file from their directory and print its length, which each of them gets from another macro:
+/// one by example, one that ends in that one, and a procedural one.
+fn telling_lengths() -> Desk {
+    let length = "env!(\"CARGO_MANIFEST_DIR\").len()";
+    let by_example =
+        |body: &str| format!("#[macro_export]\nmacro_rules! length {{\n    () => {{\n        {body}\n    }};\n}}\n");
+    let procedural = format!(
+        "#[proc_macro]\npub fn length(_: proc_macro::TokenStream) -> proc_macro::TokenStream {{\n    \
+        r#\"{length}\"#.parse().unwrap()\n}}\n"
+    );
+    let mut files = vec![
+        ("Cargo.toml".to_owned(), "[workspace]\nmembers = ['by-*']\nresolver = '2'\n".to_owned()),
+        ("by-far/Cargo.toml".into(), package("by-far", "")),
+        ("by-far/src/lib.rs".into(), by_example(length)),
+        ("by-near/Cargo.toml".into(), package("by-near", "[dependencies]\nby-far = { path = '../by-far' }")),
+        ("by-near/src/lib.rs".into(), by_example("$crate::by_far::length!()") + "pub use by_far;\n"),
+        ("by-program/Cargo.toml".into(), package("by-program", "[lib]\nproc-macro = true")),
+        ("by-program/src/lib.rs".into(), procedural),
+    ];
+    for of in ["far", "near", "program"] {
+        let dependency = format!("[dependencies]\nby-{of} = {{ path = '../by-{of}' }}");
+        let main = format!(
+            "const TEXT: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/text.txt\"));\n\
+            const LENGTH: usize = by_{of}::length!();\n\nfn main() {{\n    println!(\"{{TEXT}} {{LENGTH}}\");\n}}\n"
+        );
+        files.push((format!("by-{of}-says/Cargo.toml"), package(&format!("by-{of}-says"), &dependency)));
+        files.push((format!("by-{of}-says/src/main.rs"), main));
+        files.push((format!("by-{of}-says/text.txt"), "hello".into()));
+    }
+    Desk::with(&files.iter().map(|(file, text)| (file.as_str(), text.as_str())).collect::<Vec<_>>())
+}
+
+/// rustc says which variables a crate asked for, and not how many did in there. To include a file leaves nothing of the
+/// directory in what comes out, but somebody else can have made something out of it in which nobody sees it any more.
+#[test]
+fn what_it_makes_out_of_a_directory_from_which_the_crate_includes_a_file() {
+    let desk = telling_lengths();
+    for name in ["one", "another"] {
+        let worktree = desk.worktree(name);
+        worktree.build("build");
+        for program in ["by-far-says", "by-near-says", "by-program-says"] {
+            let length = worktree.path.join(program).as_os_str().len();
+            assert_eq!(worktree.output(program), format!("hello {length}\n"), "{program} in {name}");
+        }
+    }
+}
+
+/// Whatever a crate includes is code of its own, also if its name does not say so.
+#[test]
+fn what_the_crate_makes_out_of_its_directory_in_a_file_with_any_name() {
+    let main = "include!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/length.in\"));\n\n\
+        fn main() {\n    println!(\"{LENGTH}\");\n}\n";
+    let length = "const LENGTH: usize = env!(\"CARGO_MANIFEST_DIR\").len();\n";
+    let desk = Desk::with(&[("tool/src/main.rs", main), ("tool/length.in", length)]);
+    for name in ["one", "another"] {
+        let worktree = desk.worktree(name);
+        worktree.build("build -p tool");
+        assert_eq!(worktree.output("tool"), format!("{}\n", worktree.path.join("tool").as_os_str().len()), "{name}");
+    }
+}
+
+#[test]
+fn a_crate_that_only_includes_a_file_from_its_directory_is_for_everybody() {
+    let main = "fn main() {\n    let help = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/help.txt\"));\n    \
+        println!(\"{help} {}\", mid::next(2));\n}\n";
+    let desk = Desk::with(&[("tool/src/main.rs", main), ("tool/help.txt", "hello")]);
+    let [one, another] = ["one", "another"].map(|it| desk.worktree(it));
+    one.build("build -p tool");
+    if shares_everything() {
+        assert_eq!(another.build("build -p tool"), [""; 0]);
+        assert_eq!(another.output("tool"), "hello 3\n");
+    }
+}
+
 #[test]
 fn what_it_changes_changes_in_every_worktree() {
     for (code, place, is_there) in [
@@ -621,7 +726,7 @@ fn what_nobody_sees_is_for_everybody() {
     let [one, another] = ["one", "another"].map(|it| desk.worktree(it));
     let says = |it: &Worktree| Command::new(it.path.join("target/debug/tool")).output().unwrap().stdout;
     one.build("build -p tool");
-    if crate::desk::shares_everything() {
+    if shares_everything() {
         assert_eq!(another.build("build -p tool"), [""; 0]);
         assert_eq!(says(&another), says(&one));
     }

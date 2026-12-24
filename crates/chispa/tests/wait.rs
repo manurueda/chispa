@@ -263,12 +263,9 @@ fn what_only_fails_where_somebody_works_is_not_confirmed() {
 #[test]
 fn what_failed_once_where_somebody_works_does_not_count() {
     let desk = Desk::new();
-    // What fails is run once more, alone, before anybody hears of it. And it fails until there are three files.
-    let has_run = "(0..3).any(|it| std::fs::File::create_new(format!(\"../target/{it}\")).is_ok())";
-    fs::create_dir_all(desk.project.root().join("target")).unwrap();
-    with_a_test_that_passes_if(&desk, &format!("is_copy || !{has_run}"));
+    with_a_test_that_passes_if(&desk, "is_copy || std::fs::exists(\"../target/now\").unwrap()");
     assert_eq!(desk.json(&PLACE)["verdict"], "provisional_fail");
-    fs::write(desk.project.root().join("target/2"), "").unwrap();
+    fs::write(desk.project.root().join("target/now"), "").unwrap();
     let then = desk.json(&["wait"]);
     assert_eq!(then["verdict"], "confirmed_pass", "{then}");
     assert_eq!(then["tests"]["unstable"][0]["name"], "somewhere", "{then}");

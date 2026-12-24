@@ -53,6 +53,7 @@ impl Unit<'_> {
                 is_test: is_set("--cfg=test"),
                 shows_everything: is_optimised || is_set("--crate-type=proc-macro"),
                 externs: &externs,
+                is_stable: self.toolchain.is_stable && !self.here.environment.contains_key("RUSTC_BOOTSTRAP"),
             },
         )?;
         let rest = sources.rest.state(&self.here);

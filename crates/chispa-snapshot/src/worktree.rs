@@ -78,6 +78,8 @@ impl Worktree {
             _ => return Err(Error::cannot_name(b".git", "it names contents in a way that is new to us")),
         };
         let settings = settings?;
+        // Git looks for it from the top of the worktree, and whoever wants none says so with an empty name.
+        let ignore_file = Some(&settings.ignore_file).filter(|it| !it.as_os_str().is_empty()).map(|it| root.join(it));
         let next_index = next_index.and_then(|it| of_commit(&root.join(it), git_dir)).unwrap_or_else(|| index.into());
         Ok(Self {
             root: root.into(),
@@ -87,7 +89,7 @@ impl Worktree {
             index: index.into(),
             next_index,
             habits: Habits {
-                excludes: vec![settings.ignore_file.clone(), exclude.into()],
+                excludes: ignore_file.into_iter().chain([exclude.into()]).collect(),
                 any_case: settings.any_case,
                 composes: settings.composes,
             },
@@ -270,7 +272,7 @@ impl Worktree {
         let attributes = self.settings.attribute_files.as_ref().filter(|_| !is_any_missing);
         let files: Option<Vec<_>> = attributes.map(|elsewhere| {
             let here = look.attributes.iter().map(|it| self.root.join(OsStr::from_bytes(it)));
-            here.chain(elsewhere.iter().cloned()).chain([self.attributes.clone()]).collect()
+            here.chain(elsewhere.iter().map(|it| self.root.join(it))).chain([self.attributes.clone()]).collect()
         });
         converted(way, &self.settings, files.as_deref(), &self.git.with_index(index_path), &self.root)
     }

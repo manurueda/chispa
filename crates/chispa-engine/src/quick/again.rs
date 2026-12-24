@@ -4,8 +4,10 @@
 //! has edited. If it is not right, or if we cannot be sure, there is a [`Reason`], and [Cargo builds](super::by_cargo).
 //! Then there is a [`Lesson`] for the next time.
 
-use std::sync::atomic::AtomicBool;
-use std::time::Instant;
+use std::fs::TryLockError;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use super::apart::Apart;
 use super::asked;
@@ -24,6 +26,15 @@ use super::unit::Moment;
 use crate::Question;
 use crate::cargo::Heard;
 
+/// How often to look whether whoever is building has ended.
+const LOOK: Duration = Duration::from_millis(10);
+
+/// Whoever waits longer hears why.
+const MOMENT: Duration = Duration::from_millis(300);
+
+/// What Cargo says then.
+const WAITS: &str = "    Blocking waiting for file lock on build directory";
+
 /// Gives what Cargo would give. If only Cargo can, it says why. Most of the times that is before anything has started,
 /// and if not, people read twice what has been said until then. What has been made is not lost if whoever is in the
 /// place of rustc remembers it.
@@ -34,10 +45,7 @@ pub(super) fn build(
     hear: &mut dyn FnMut(Heard),
 ) -> Result<Build, Reason> {
     let begin = Instant::now();
-    let (plan, apart) = (Plan::read(&asked::file(question)?)?, Apart::new(question)?);
-    plan.check(files, &apart)?;
-    // Until here nobody has looked at what was built. From here on nobody else can change it.
-    let _lock = Lock::take(&plan.places).ok_or(Reason::Busy)?;
+    let (plan, apart, _lock) = prepare(question, files, stop, hear)?;
     let before = plan.before()?;
     let starts = plan.starts(&asked::variables_of_tests(question)).ok_or(Reason::New)?;
     let now = Moment { world: asked::world(question, &plan::settings(files))?, apart: &apart, files };
@@ -54,6 +62,45 @@ pub(super) fn build(
         return Err(Reason::Aside);
     }
     Ok(Build::Ready(Ready { starts, warnings: teller.finished(), cpu_seconds: done.cpu_seconds }))
+}
+
+/// Gives what there is to build, if that is still right, and the lock of where it goes. Until then nobody has looked at
+/// what was built, and from then on nobody else can change it.
+fn prepare(
+    question: &Question,
+    files: &Files,
+    stop: &AtomicBool,
+    hear: &mut dyn FnMut(Heard),
+) -> Result<(Plan, Apart, Lock), Reason> {
+    let file = asked::file(question)?;
+    loop {
+        let (plan, apart) = (Plan::read(&file)?, Apart::new(question)?);
+        plan.check(files, &apart)?;
+        match Lock::take(&plan.places) {
+            Ok(lock) => return Ok((plan, apart, lock)),
+            // Whoever has it may leave another plan.
+            Err(TryLockError::WouldBlock) => wait(&plan, stop, hear)?,
+            // What was built is gone.
+            Err(TryLockError::Error(_)) => return Err(Reason::New),
+        }
+    }
+}
+
+/// Waits until nobody else builds there. Cargo would wait too. But it goes by dates, so it would make again what somebody
+/// like us has just made, and their tests may be using that.
+fn wait(plan: &Plan, stop: &AtomicBool, hear: &mut dyn FnMut(Heard)) -> Result<(), Reason> {
+    let (begin, mut says) = (Instant::now(), !plan.words.is_quiet());
+    while let Err(TryLockError::WouldBlock) = Lock::take(&plan.places) {
+        if stop.load(Ordering::Relaxed) {
+            return Err(Reason::New);
+        }
+        if says && begin.elapsed() > MOMENT {
+            hear(Heard::Line(WAITS));
+            says = false;
+        }
+        thread::sleep(LOOK);
+    }
+    Ok(())
 }
 
 /// How to make one of these parts, or why only Cargo can.

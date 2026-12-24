@@ -39,7 +39,8 @@ pub(crate) fn is_one(program: &Path) -> bool {
 pub(crate) fn identity(environment: &Environment) -> Result<Digest, Reason> {
     let variable = |name: &str| environment.get(name).map(String::as_str);
     match search::find(Path::new("cc"), environment) {
-        Some(cc) if cc == Path::new(CC) && cfg!(target_os = "macos") => {}
+        // Elsewhere that is another one. A test can say where there is something that looks like Xcode.
+        Some(cc) if cc == Path::new(CC) && cfg!(any(test, target_os = "macos")) => {}
         Some(cc) => return Err(format!("we cannot describe the linker {}", cc.display())),
         None => return Err("there is no cc".into()),
     }
@@ -82,7 +83,23 @@ pub(crate) fn xcode(environment: &Environment) -> Option<PathBuf> {
     environment.get("DEVELOPER_DIR").map(PathBuf::from).or_else(|| std::fs::read_link(SELECTED).ok())
 }
 
-#[cfg(all(test, target_os = "macos"))]
+/// For the tests of whoever needs a linker that we can describe.
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::fs;
+    use std::path::Path;
+
+    /// Leaves in a folder something that looks like Apple's command line tools.
+    pub fn tools(folder: &Path) {
+        for file in ["usr/bin/clang", "usr/bin/ld", "SDKs/MacOSX.sdk/SDKSettings.json"] {
+            let path = folder.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "1").unwrap();
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
@@ -150,13 +167,9 @@ mod tests {
 
     #[test]
     fn the_command_line_tools_have_another_layout() {
-        let tools = tempfile::tempdir().unwrap();
-        for file in ["usr/bin/clang", "usr/bin/ld", "SDKs/MacOSX.sdk/SDKSettings.json"] {
-            let path = tools.path().join(file);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, "1").unwrap();
-        }
-        assert!(with(tools.path(), &[]).is_ok());
+        let dir = tempfile::tempdir().unwrap();
+        testing::tools(dir.path());
+        assert!(with(dir.path(), &[]).is_ok());
     }
 
     #[test]

@@ -5,7 +5,7 @@ use std::os::unix::fs::MetadataExt;
 use std::thread;
 
 use super::*;
-use crate::{Environment, Id, Key, Shadow};
+use crate::{Environment, Id, Key, Shadow, tells_rustc};
 
 /// A machine with tools that only say their version, so that nothing depends on the real one.
 struct Machine {
@@ -381,6 +381,16 @@ fn what_the_source_says_is_in_the_name_of_the_source() {
     assert_eq!((machine.id(), from_below.unwrap().id()), (before, before));
 }
 
+#[test]
+fn it_says_whether_every_build_tells_rustc_something() {
+    let machine = Machine::new();
+    let words = "-Cllvm-args=-something-that-nobody-says";
+    let tells = |dir: &str| tells_rustc(&machine.repo.dir.join(dir), words).unwrap();
+    assert!(!tells(""));
+    machine.repo.write("deep/.cargo/config.toml", &format!("[build]\nrustflags = [{words:?}]\n"));
+    assert!(tells("deep") && !tells(""), "only those below hear it");
+}
+
 /// What a real Cargo does about it is in `cargo.rs`.
 #[test]
 fn it_says_who_is_already_in_front_of_rustc() {
@@ -415,10 +425,22 @@ fn the_terminal_and_the_session_do_not_matter() {
         "COLUMNS",
         "SSH_AUTH_SOCK",
         "TMPDIR",
+        "SSH_CONNECTION",
+        "GPG_TTY",
+        "HISTFILE",
+        "LESS",
+        "LESS_TERMCAP_md",
         "GIT_DIR",
         "GIT_INDEX_FILE",
         "GIT_AUTHOR_DATE",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_EDITOR",
+        "GIT_EXEC_PATH",
+        "GIT_PREFIX",
+        "GIT_REFLOG_ACTION",
+        "GITHEAD_53e8e220a77d4f5f4e23a4d1707b90a9a00b23c9",
         "CLAUDE_CODE_SESSION_ID",
+        "GEMINI_CLI",
         "AI_AGENT",
         "VSCODE_PID",
         "CARGO_MAKEFLAGS",
@@ -443,6 +465,28 @@ fn the_terminal_and_the_session_do_not_matter() {
     fs::create_dir(machine.repo.dir.join("src")).unwrap();
     let observe = |dir: PathBuf| Environment::observe_with(&machine.variables, &dir, &machine.key, true).unwrap().id();
     assert_eq!((observe(machine.repo.dir.join("src")), observe(machine.repo.beside("bin"))), (before, before));
+}
+
+/// A script writes some of these into the program, and others say to a test what it has to do.
+#[test]
+fn what_a_project_calls_like_the_terminal_or_like_git_matters() {
+    let mut machine = Machine::new();
+    for name in [
+        "GIT_BRANCH",
+        "GIT_COMMIT",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_HASH",
+        "GEMINI_API_KEY",
+        "CLAUDE_API_KEY",
+        "HISTORY_LIMIT",
+        "LESSONS",
+        "OTEL_SERVICE_NAME",
+        "SSH_TEST_HOST",
+    ] {
+        let before = machine.id();
+        machine.set(name, "something");
+        assert_ne!(machine.id(), before, "{name}");
+    }
 }
 
 /// Whoever goes by the name of an environment has to know which variables they can forget about.

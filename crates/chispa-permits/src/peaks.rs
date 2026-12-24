@@ -6,10 +6,6 @@ use std::io;
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::PathBuf;
 
-/// What to expect of a job that nobody has seen before, in bytes. Large compilations and links take about
-/// this much. To expect too much makes a job wait, and to expect too little makes the whole Mac wait.
-const UNKNOWN: u64 = 5 << 29;
-
 /// Jobs that fit in the file. Two that fall in the same place take it from each other, and the one that
 /// has lost it is unknown again.
 const PLACES: u64 = 1 << 14;
@@ -29,10 +25,10 @@ impl Peaks {
         Self { path: path.into() }
     }
 
-    /// Bytes to ask for. It is a cautious guess for a job that is not known, or if the file is not usable.
-    pub fn expected(&self, name: &str) -> u64 {
+    /// Bytes to ask for. Nothing for a job that is not known, or if the file is not usable.
+    pub fn expected(&self, name: &str) -> Option<u64> {
         let last = File::open(&self.path).and_then(|file| last(&file, name)).ok().flatten();
-        last.map_or(UNKNOWN, |peak| peak.saturating_add(peak / 4))
+        last.map(|peak| peak.saturating_add(peak / 4))
     }
 
     /// Learns from a job that has ended. More than last time counts at once, and less counts little by
@@ -82,10 +78,10 @@ mod tests {
     #[test]
     fn it_asks_for_what_the_last_one_took_and_some_more() {
         let (_dir, peaks) = peaks();
-        assert_eq!(peaks.expected("serde"), UNKNOWN);
+        assert_eq!(peaks.expected("serde"), None);
         peaks.record("serde", 4 * GB).unwrap();
-        assert_eq!(peaks.clone().expected("serde"), 5 * GB);
-        assert_eq!(peaks.expected("syn"), UNKNOWN);
+        assert_eq!(peaks.clone().expected("serde"), Some(5 * GB));
+        assert_eq!(peaks.expected("syn"), None);
     }
 
     #[test]
@@ -93,13 +89,13 @@ mod tests {
         let (_dir, peaks) = peaks();
         peaks.record("app", GB).unwrap();
         peaks.record("app", 8 * GB).unwrap();
-        assert_eq!(peaks.expected("app"), 10 * GB);
+        assert_eq!(peaks.expected("app"), Some(10 * GB));
         peaks.record("app", GB / 100).unwrap();
-        assert!(peaks.expected("app") > 8 * GB, "one that failed at once says little");
+        assert!(peaks.expected("app") > Some(8 * GB), "one that failed at once says little");
         for _ in 0..30 {
             peaks.record("app", GB).unwrap();
         }
-        assert_eq!(peaks.expected("app"), GB + GB / 4);
+        assert_eq!(peaks.expected("app"), Some(GB + GB / 4));
     }
 
     #[test]
@@ -113,9 +109,9 @@ mod tests {
             .find_map(|(at, one)| names[..at].iter().find(|it| place(it) == place(one)).map(|it| (one, it)))
             .expect("so many names have to meet somewhere");
         peaks.record(one, GB).unwrap();
-        assert_eq!(peaks.expected(other), UNKNOWN);
+        assert_eq!(peaks.expected(other), None);
         peaks.record(other, 2 * GB).unwrap();
-        assert_eq!((peaks.expected(one), peaks.expected(other)), (UNKNOWN, 2 * GB + GB / 2));
+        assert_eq!((peaks.expected(one), peaks.expected(other)), (None, Some(2 * GB + GB / 2)));
         assert!(std::fs::metadata(dir.path().join("peaks")).unwrap().len() <= 1 << 18);
     }
 
@@ -124,15 +120,15 @@ mod tests {
         let (_dir, peaks) = peaks();
         for peak in [u64::MAX, 0] {
             peaks.record("serde", peak).unwrap();
-            assert_eq!(peaks.expected("serde"), u64::MAX);
+            assert_eq!(peaks.expected("serde"), Some(u64::MAX));
         }
     }
 
     #[test]
-    fn without_a_usable_file_it_is_cautious() {
+    fn without_a_usable_file_nothing_is_known() {
         let (dir, _) = peaks();
         let peaks = Peaks::new(dir.path());
         assert!(peaks.record("serde", GB).is_err());
-        assert_eq!(peaks.expected("serde"), UNKNOWN);
+        assert_eq!(peaks.expected("serde"), None);
     }
 }

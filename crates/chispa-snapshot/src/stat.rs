@@ -17,6 +17,10 @@ const STEP: Duration = if cfg!(target_os = "linux") { Duration::from_millis(1) }
 /// The same for file systems that only keep whole seconds, or pairs of them.
 const LONG_STEP: Duration = Duration::from_secs(2);
 
+/// No tick is longer than this. Since 6.13, Linux gives the exact time to what changes after somebody has asked about
+/// it, and [`clock`] only gets there with the next tick.
+const TICK: Duration = Duration::from_millis(10);
+
 /// The clock that gives files their times.
 #[cfg(target_os = "linux")]
 fn clock() -> SystemTime {
@@ -80,8 +84,12 @@ impl Stat {
     fn unsettled(&self, now: SystemTime) -> Duration {
         let changed = UNIX_EPOCH + Duration::new(self.changed.0.max(0) as u64, self.changed.1);
         let step = if self.changed.1 == 0 { LONG_STEP } else { STEP };
-        // A time in the future is from another clock, and the next change will have another one.
-        now.duration_since(changed).map_or(Duration::ZERO, |age| step.saturating_sub(age))
+        match now.duration_since(changed) {
+            Ok(age) => step.saturating_sub(age),
+            Err(ahead) if ahead.duration() < TICK => ahead.duration() + step,
+            // It is from another clock, and the next change will have another time.
+            Err(_) => Duration::ZERO,
+        }
     }
 }
 
@@ -130,6 +138,7 @@ mod tests {
         assert_eq!(stat((100, 1)).unsettled(now), Duration::ZERO);
         // However long ago it was, if the clock has not moved since then.
         assert_eq!(stat((100, 5_000_000)).unsettled(now), STEP);
+        assert_eq!(stat((100, 8_000_000)).unsettled(now), Duration::from_millis(3) + STEP);
         assert_eq!(stat((200, 1)).unsettled(now), Duration::ZERO);
     }
 

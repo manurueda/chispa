@@ -210,6 +210,16 @@ impl Roots {
         self.here.join(self.local(neutral))
     }
 
+    /// The folders on the way from the top of the worktree to something in it, given its name. None for what Cargo makes:
+    /// there they change all the time, and nobody moves them.
+    pub fn leading_to(&self, name: &str) -> Vec<PathBuf> {
+        if name.starts_with('/') || name.starts_with(PROFILE) || name.starts_with(TARGET) {
+            return Vec::new();
+        }
+        let is_inside = |it: &&Path| it.starts_with(&self.here) || self.outermost().any(|top| it.starts_with(top));
+        self.path(name).ancestors().skip(1).take_while(is_inside).map(Path::to_owned).collect()
+    }
+
     /// A path from where rustc runs, if it is below.
     pub fn below_here<'a>(&self, path: &'a Path) -> Option<&'a Path> {
         path.strip_prefix(&self.here).ok()
@@ -677,6 +687,10 @@ mod tests {
         assert!(!roots.is_near("<repository>/.env") && !roots.is_near("leaf/.env") && !roots.is_near("build.rs"));
         assert_eq!(roots.way_up(WORKSPACE).as_deref(), Some("<repository>/rust"));
         assert_eq!(roots.way_up(PROFILE).as_deref(), Some("<workspace>/target/debug"));
+        assert_eq!(roots.leading_to("<repository>/shared/words.txt"), [repository.join("shared"), repository.clone()]);
+        assert_eq!(roots.leading_to("leaf/lib.rs"), [workspace.join("leaf"), workspace.clone(), repository.clone()]);
+        assert_eq!(roots.leading_to("<profile>/build/leaf/out/table.rs"), [""; 0].map(PathBuf::from), "Cargo makes it");
+        assert_eq!(roots.leading_to("/usr/share/dict/words"), [""; 0].map(PathBuf::from), "it is outside");
         std::fs::rename(repository.join(".git"), repository.join(".jj")).unwrap();
         assert_eq!(Roots::of_member(&workspace).name(&words), "<repository>/shared/words.txt");
         std::fs::rename(repository.join(".jj"), workspace.join(".git")).unwrap();

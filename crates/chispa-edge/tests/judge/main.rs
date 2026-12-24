@@ -117,3 +117,8 @@ fn what_is_imported() {
 fn traits_that_nobody_mentions() {
     try_sample("traits", edits::TRAITS);
 }
+
+#[test]
+fn macros_that_come_out_of_other_ones() {
+    try_sample("macros", edits::MACROS);
+}

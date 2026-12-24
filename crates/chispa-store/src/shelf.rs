@@ -8,10 +8,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::lock::lock;
+use crate::sys::own_size;
 use crate::{Digest, temp};
 
-/// Uses are remembered in the modification date, and only this often, so that most hits write nothing.
-pub(crate) const REMEMBER_EVERY: Duration = Duration::from_secs(5 * 60);
+/// Uses are remembered in the modification date, and only this often, so that most hits write nothing. Nothing that was
+/// used since then can go, whatever the limit is, so it is short.
+pub(crate) const REMEMBER_EVERY: Duration = Duration::from_secs(60);
 
 /// A file as somebody saw it. Another file under the same name, or another use, makes it different.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,13 +25,19 @@ pub(crate) struct Seen {
 
 impl Seen {
     pub(crate) fn of(file: &Metadata) -> io::Result<Self> {
-        Ok(Self { inode: file.ino(), used: file.modified()?, size: file.len() })
+        Ok(Self { inode: file.ino(), used: in_the_past(file.modified()?), size: file.len() })
     }
 
     /// Whether its last use is too old to say that it is being used, and this one has to be remembered.
     pub(crate) fn is_idle(&self) -> bool {
         self.used.elapsed().is_ok_and(|age| age > REMEMBER_EVERY)
     }
+}
+
+/// When something was used, if that can be. Once the clock was ahead, and now nobody knows when that was. It would look
+/// as if it were being used until that day, so it is as old as can be, and the next use says when it is.
+fn in_the_past(used: SystemTime) -> SystemTime {
+    if used > SystemTime::now() + REMEMBER_EVERY { SystemTime::UNIX_EPOCH } else { used }
 }
 
 #[derive(Debug)]
@@ -46,10 +54,11 @@ impl Shelf {
         create_folder(&self.root)
     }
 
-    /// The folders that there are.
+    /// The folders that there are, except those that we may not enter. Somebody built with `sudo`, and what that left
+    /// is of no use to anybody else.
     fn folders(&self) -> io::Result<Vec<PathBuf>> {
         let entries = fs::read_dir(&self.root)?.map(|it| it.map(|it| it.path()));
-        entries.filter(|it| it.as_ref().map_or(true, |it| it.is_dir())).collect()
+        entries.filter(|it| it.as_ref().map_or(true, |it| it.is_dir() && may_enter(it))).collect()
     }
 
     pub(crate) fn path(&self, name: &Digest) -> PathBuf {
@@ -106,10 +115,21 @@ impl Shelf {
         Ok(files)
     }
 
+    /// How many bytes would come back without a file. Nothing if it is gone.
+    pub(crate) fn own_size(&self, name: &Digest) -> u64 {
+        let path = self.path(name);
+        fs::symlink_metadata(&path).map_or(0, |about| own_size(&path, &about))
+    }
+
     /// Deletes the unfinished files that nobody has touched since then.
     pub(crate) fn sweep(&self, since: SystemTime) -> io::Result<()> {
         self.folders()?.iter().try_for_each(|folder| temp::sweep(folder, since))
     }
+}
+
+/// Whether we may look into a folder. If anything else is wrong with it, whoever looks will hear of it.
+fn may_enter(folder: &Path) -> bool {
+    !fs::read_dir(folder).is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied)
 }
 
 /// Creates a folder that only its owner can enter, unless it is there.

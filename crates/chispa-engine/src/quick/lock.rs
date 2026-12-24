@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::fs::{File, TryLockError};
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 /// Whoever builds is alone with this one.
@@ -18,17 +19,18 @@ type Take = fn(&File) -> Result<(), TryLockError>;
 pub(super) struct Lock(Vec<File>);
 
 impl Lock {
-    /// Takes it as Cargo does, unless somebody has it or there is nothing to take.
-    pub fn take(directories: &BTreeSet<PathBuf>) -> Option<Self> {
+    /// Takes it as Cargo does. If somebody has a part of it we take nothing, because Cargo may take them in another order,
+    /// and then each one could wait for the other. That there is nothing to take is another error.
+    pub fn take(directories: &BTreeSet<PathBuf>) -> Result<Self, TryLockError> {
         const ALL: [(&str, Take); 3] =
             [(BUILD, File::try_lock), (OLDER, File::try_lock_shared), (ARTIFACT, File::try_lock)];
         let mut taken = Self(Vec::new());
         for (directory, (name, lock)) in directories.iter().flat_map(|it| ALL.map(|lock| (it, lock))) {
-            let file = open(directory.join(name))?;
-            lock(&file).ok()?;
+            let file = open(directory.join(name)).map_err(TryLockError::Error)?;
+            lock(&file)?;
             taken.0.push(file);
         }
-        (!directories.is_empty()).then_some(taken)
+        if directories.is_empty() { Err(TryLockError::Error(ErrorKind::NotFound.into())) } else { Ok(taken) }
     }
 }
 
@@ -47,26 +49,30 @@ pub(super) fn places<'a>(built: impl Iterator<Item = &'a Path>) -> BTreeSet<Path
     directories.into_iter().filter_map(|it| it.ancestors().find(is_one)).map(Path::to_owned).collect()
 }
 
-fn open(path: PathBuf) -> Option<File> {
-    File::options().read(true).write(true).create(true).truncate(false).open(path).ok()
+fn open(path: PathBuf) -> io::Result<File> {
+    File::options().read(true).write(true).create(true).truncate(false).open(path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn take(directories: &[&Path]) -> Result<Lock, TryLockError> {
+        Lock::take(&directories.iter().map(|it| (*it).to_owned()).collect())
+    }
+
     #[test]
     fn only_one_builds_in_a_directory() {
         let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
-        let [one, two] = dirs.each_ref().map(|it| it.path().to_owned());
-        let lock = Lock::take(&[one.clone()].into()).unwrap();
-        assert!(Lock::take(&[one.clone()].into()).is_none());
-        assert!(Lock::take(&[one.clone(), two.clone()].into()).is_none());
-        assert!(Lock::take(&[two.clone()].into()).is_some(), "whoever got only half of it has let it go");
+        let [one, two] = dirs.each_ref().map(|it| it.path());
+        let lock = take(&[one]).unwrap();
+        assert!(matches!(take(&[one]), Err(TryLockError::WouldBlock)));
+        assert!(matches!(take(&[one, two]), Err(TryLockError::WouldBlock)));
+        assert!(take(&[two]).is_ok(), "whoever got only half of it has let it go");
         drop(lock);
-        assert!(Lock::take(&[one.clone(), two].into()).is_some());
-        assert!(Lock::take(&[one.join("nothing")].into()).is_none(), "nobody has built there");
-        assert!(Lock::take(&BTreeSet::new()).is_none(), "nobody knows where");
+        assert!(take(&[one, two]).is_ok());
+        assert!(matches!(take(&[&one.join("nothing")]), Err(TryLockError::Error(_))), "nobody has built there");
+        assert!(matches!(take(&[]), Err(TryLockError::Error(_))), "nobody knows where");
     }
 
     #[test]
@@ -88,6 +94,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let older = open(dir.path().join(".cargo-lock")).unwrap();
         older.lock().unwrap();
-        assert!(Lock::take(&[dir.path().to_owned()].into()).is_none());
+        assert!(matches!(take(&[dir.path()]), Err(TryLockError::WouldBlock)));
     }
 }

@@ -112,7 +112,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::desk::{Desk, damage, mode};
+    use crate::desk::{Desk, age_by, damage, mode};
     use crate::sys;
 
     #[test]
@@ -172,11 +172,10 @@ mod tests {
         let desk = Desk::new();
         let digest = desk.put(b"rlib");
         // Too recent for this use to be remembered, and older than what somebody has edited since.
-        let stored = SystemTime::now() - Duration::from_secs(120);
-        File::open(desk.blob(&digest)).unwrap().set_modified(stored).unwrap();
+        age_by(&desk.blob(&digest), Duration::from_secs(40));
         assert!(desk.store.restore(&digest, &desk.path("out")).unwrap());
         let modified = fs::metadata(desk.path("out")).unwrap().modified().unwrap();
-        assert!(modified.elapsed().unwrap() < Duration::from_secs(60), "Cargo would build it again");
+        assert!(modified.elapsed().unwrap() < Duration::from_secs(20), "Cargo would build it again");
     }
 
     #[test]

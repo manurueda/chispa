@@ -46,7 +46,7 @@ fn worker() {
             name: fields[0].into(),
             client: number(1) as u32,
             cores: number(2) as u32,
-            bytes: number(3) * GB,
+            bytes: Some(number(3) * GB),
             priority,
         };
         let Turn::Now(permit) = permits(dir).ask(request, Duration::MAX).unwrap() else { unreachable!() };
@@ -169,7 +169,8 @@ fn started(dir: &TempDir) -> Vec<String> {
 }
 
 fn everything(dir: &TempDir, patience: Duration) -> Option<Permit> {
-    let request = Request { name: "test".into(), client: 0, cores: 4, bytes: 8 * GB, priority: Priority::Answer };
+    let bytes = Some(8 * GB);
+    let request = Request { name: "test".into(), client: 0, cores: 4, bytes, priority: Priority::Answer };
     match permits(dir.path()).ask(request, patience).unwrap() {
         Turn::Now(permit) => Some(permit),
         Turn::NotYet(_) => None,

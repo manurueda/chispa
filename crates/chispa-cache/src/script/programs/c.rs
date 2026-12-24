@@ -310,7 +310,6 @@ mod tests {
     use super::super::super::log::Acts;
     use super::super::super::looked::Looked;
     use super::*;
-    use crate::inputs::Environment;
 
     /// Whether we answer for what the script of the first worktree starts, if its compilers say that they included this.
     fn follow(bench: &Bench, starts: &[Start], report: &str, more: &[(&str, &str)]) -> Result<Looked, Reason> {
@@ -326,6 +325,11 @@ mod tests {
     fn one(bench: &Bench, program: &str, words: &str) -> Result<Looked, Reason> {
         let (own, other) = (bench.text(&format!("one/{OUT}")), bench.text(&format!("one/{OTHER}")));
         follow(bench, &[start(program, &words.replace("OUT", &own).replace("OTHER", &other))], "", &[])
+    }
+
+    /// Only a Mac has `xcrun`, and a program that is not there does nothing.
+    fn is_there(program: &str) -> bool {
+        program != "xcrun" || cfg!(target_os = "macos")
     }
 
     #[test]
@@ -391,7 +395,10 @@ mod tests {
             ("ar", "", "it runs ar"),
             ("xcrun", "--find clang", "xcrun"),
             ("make", "all", "it runs make"),
-        ] {
+        ]
+        .into_iter()
+        .filter(|it| is_there(it.0))
+        {
             let why = one(&bench, program, words).unwrap_err();
             assert!(why.contains(reason), "{program} {words}: {why}");
         }
@@ -441,9 +448,10 @@ mod tests {
         }
         // If somebody has chosen the tools and the compiler does not hear of it, it takes others.
         let without = Start { without: vec!["DEVELOPER_DIR".into()], ..cc.clone() };
-        let tools = linker::xcode(&Environment::new()).unwrap();
+        let tools = linker::xcode(&bench.environment("one", &[])).unwrap();
         let chosen = [("DEVELOPER_DIR", tools.to_str().unwrap())];
-        assert!(follow(&bench, std::slice::from_ref(&without), "", &[]).is_ok());
+        // Where there are no others, the bench has chosen them already.
+        assert_eq!(follow(&bench, std::slice::from_ref(&without), "", &[]).is_ok(), cfg!(target_os = "macos"));
         assert!(follow(&bench, std::slice::from_ref(&cc), "", &chosen).is_ok());
         assert!(follow(&bench, &[without], "", &chosen).unwrap_err().contains("DEVELOPER_DIR"));
         assert!(follow(&bench, &[with("LC_ALL"), with("ZERO_AR_DATE")], "", &[]).is_ok());
@@ -457,7 +465,8 @@ mod tests {
         }
         let tools = bench.text("tools");
         let more = [("DEVELOPER_DIR", &*tools)];
-        for (program, words) in [("cc", "--version"), ("ar", "s /dev/null"), ("xcrun", "--show-sdk-path")] {
+        let programs = [("cc", "--version"), ("ar", "s /dev/null"), ("xcrun", "--show-sdk-path")];
+        for (program, words) in programs.into_iter().filter(|it| is_there(it.0)) {
             let looked = follow(&bench, &[start(program, words)], "", &more).unwrap();
             let state = || bench.at("two", &more, |places, here| looked.state(places, here));
             let before = state();
@@ -471,7 +480,8 @@ mod tests {
     fn headers_count_and_what_is_next_to_them_too() {
         let bench = Bench::new();
         bench.write("system/a.h", "");
-        let (header, tools) = (bench.text("system/a.h"), linker::xcode(&Default::default()).unwrap().join("x.h"));
+        let tools = linker::xcode(&bench.environment("one", &[])).unwrap().join("x.h");
+        let header = bench.text("system/a.h");
         let report = format!("{}\ninclude/a.h\n{header}\n", tools.display());
         // It has just been written.
         std::thread::sleep(std::time::Duration::from_millis(20));

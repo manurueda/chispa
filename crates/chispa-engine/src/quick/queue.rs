@@ -8,6 +8,8 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use blake3::Hash;
+
 use super::early::Started;
 use super::launch::Launch;
 use super::memory::Memory;
@@ -20,6 +22,8 @@ pub(super) struct Job {
     /// What people read before its output.
     pub title: String,
     pub launch: Launch,
+    /// The name of the program with all that it is given, if it matters whether it is the one of the last time.
+    pub own: Option<Hash>,
     /// How it went the last time.
     pub memory: Memory,
     /// If it has started already.
@@ -71,7 +75,8 @@ impl Queue<'_> {
     ///
     /// It stops at the first that fails, first in the order they were given, unless told to keep going. Then the ones
     /// after it have no result, as if they had not run. One that fails while others are running, or while somebody
-    /// looks at what it does, gets a second chance without that. But not if the same tests failed the last time.
+    /// looks at what it does, gets a second chance without that. But not if the same program failed the last time, in
+    /// the same tests.
     pub fn run(&self, jobs: &[&Job], say: &mut dyn FnMut(&str)) -> io::Result<Vec<Option<Ran>>> {
         let mut ran: Vec<Option<Ran>> = jobs.iter().map(|_| None).collect();
         let mut need_to_be_alone: Vec<usize> = (0..jobs.len()).filter(|it| jobs[*it].memory.is_alone()).collect();
@@ -89,8 +94,8 @@ impl Queue<'_> {
                 None => (together, false),
             };
             for (index, Try { said, disturbed }) in self.run_together(jobs, &batch, is_alone, say)? {
-                let Job { name, memory, .. } = jobs[index];
-                if let (false, Some(why)) = (said.passed || memory.explains(&said.tests), disturbed) {
+                let Job { name, memory, own, .. } = jobs[index];
+                if let (false, Some(why)) = (said.passed || memory.explains(&said.tests, *own), disturbed) {
                     say(&format!("       Again {name}, alone: {why} may have disturbed it"));
                     need_to_be_alone.push(index);
                     continue;
@@ -258,6 +263,7 @@ mod tests {
                 dir: dir.into(),
                 variables: [("PATH".into(), "/usr/bin:/bin".into())].into(),
             },
+            own: None,
             memory: Memory::default(),
             started: Mutex::default(),
         };
@@ -332,7 +338,7 @@ mod tests {
         let slow = "sleep 0.3; echo slow";
         let (ran, said) = run_all(&jobs(dir.path(), &[slow, "echo no; exit 3", "sleep 300", "true"]), false);
         assert_eq!(show(&ran), "+-..", "the one before it does count");
-        assert_eq!(ran[1].as_ref().unwrap().said.exit_code, Some(3));
+        assert_eq!(ran[1].as_ref().unwrap().said.status.code(), Some(3));
         assert!(said.contains(&"slow".into()) && !said.contains(&"Running 2".into()), "{said:?}");
         let (ran, _) = run_all(&jobs(dir.path(), &["true", "exit 1", "true", "exit 1", "true"]), true);
         assert_eq!(show(&ran), "+-+-+", "unless told to go on");
@@ -382,7 +388,7 @@ mod tests {
         let mut jobs = jobs(dir.path(), &["[ -e built ] || { touch here; exit 1; }"]);
         let (mut early, file) = (Early::new(1, &runner(Arc::new(()))), dir.path().join("program"));
         jobs[0].launch = about(&file, jobs[0].launch.clone());
-        remember(&file, &jobs[0].launch, &keys().ours);
+        remember(&file, &jobs[0].launch, &keys());
         early.built(&built(&[file]), |_| Memory::default());
         while !dir.path().join("here").exists() {
             thread::sleep(Duration::from_millis(5));
@@ -399,6 +405,7 @@ mod tests {
         for (name, before, runs, will_be_alone) in [
             ("first", Memory::default(), 2, false),
             ("again", went(TestResult::Failed, false), 1, false),
+            ("edited", went(TestResult::Failed, false).of(Some(blake3::hash(b"another program"))), 2, false),
             ("disturbed", went(TestResult::Failed, true), 1, true),
         ] {
             let mut jobs = jobs(dir.path(), &["true", &format!("echo x >> {name}; exit 1"), "true"]);
@@ -450,7 +457,7 @@ mod tests {
             let (ran, _) = run_after(diary.clone(), &jobs, false);
             assert!(ran[0].is_some());
             let mut early = Early::new(1, &runner(diary.clone()));
-            remember(&file, &jobs[0].launch, &keys().ours);
+            remember(&file, &jobs[0].launch, &keys());
             early.built(&built(std::slice::from_ref(&file)), |_| Memory::default());
             thread::sleep(Duration::from_millis(100));
             let job = &mut jobs[0];

@@ -9,6 +9,7 @@ use chispa_vandal::read_damaged;
 use tempfile::TempDir;
 
 use super::*;
+use crate::program::lacks_debug_info;
 
 /// A directory with `one/app`, a program made of `one/app.main.rcgu.o` and of `one/libdep.a(dep.o)`.
 fn linked(options: &[&str]) -> (TempDir, PathBuf) {
@@ -69,6 +70,15 @@ fn a_program_can_have_its_objects_somewhere_else() {
             assert_eq!(objects(&app), [format!("{to}/app.main.rcgu.o"), format!("{to}/libdep.a(dep.o)")]);
             assert!(is_sound(&app), "{from} to {to}");
         }
+    }
+}
+
+#[test]
+fn only_a_program_that_we_understand_lacks_debug_information() {
+    let [(_with, app), (_without, stripped)] = [&[][..], &["-Wl,-S"]].map(linked);
+    assert!(!lacks_debug_info(&app) && lacks_debug_info(&stripped));
+    for other in ["main.c", "libdep.a", "nothing"] {
+        assert!(!lacks_debug_info(&stripped.with_file_name(other)), "{other}");
     }
 }
 
@@ -303,4 +313,26 @@ fn use_program(path: &Path, bytes: &[u8]) {
         let _ = program.calls_the_kernel();
         let _ = program.rename(|name| Some(format!("/somewhere/else{name}")));
     }
+}
+
+#[test]
+fn a_crate_of_macros_is_told_from_a_library_that_a_program_uses() {
+    let dir = tempfile::tempdir().unwrap();
+    let make = |kind: &str, code: &str, options: &[&str]| {
+        let (source, library) = (dir.path().join("it.rs"), dir.path().join(format!("lib{kind}.dylib")));
+        fs::write(&source, code).unwrap();
+        let mut rustc = Command::new("rustc");
+        rustc.args(["--edition=2024", "--crate-type", kind, "-o"]).args([&library, &source]).args(options);
+        assert!(rustc.status().unwrap().success(), "{kind} {options:?}");
+        library
+    };
+    let macros = "extern crate proc_macro;\nuse proc_macro::TokenStream;\n\n\
+        #[proc_macro]\npub fn same(it: TokenStream) -> TokenStream {\n    it\n}\n";
+    for options in [&[][..], &["-g"], &["-Cstrip=symbols"]] {
+        assert!(has_macros(&make("proc-macro", macros, options)).unwrap(), "{options:?}");
+    }
+    // It says the name and does not have the table, as rustc itself.
+    let speaks = "pub static NAME: &str = \"___rustc_proc_macro_decls_1__\";\n";
+    assert!(!has_macros(&make("dylib", speaks, &["-Cprefer-dynamic"])).unwrap());
+    assert!(!has_macros(&dir.path().join("it.rs")).unwrap(), "it is not even a library");
 }

@@ -6,7 +6,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::visit::Visit;
 use syn::{Attribute, Block, GenericParam, Generics, ItemExternCrate, ItemImpl, Macro, Meta, Signature, TypeImplTrait};
 
-use crate::attributes::Attributes;
+use crate::attributes::{Attributes, Effects};
 
 /// Whether something is compiled again for each type that it is used with.
 pub(crate) fn is_generic(generics: &Generics) -> bool {
@@ -36,24 +36,38 @@ fn look<'a>(attributes: &'a Attributes, visit: impl FnOnce(&mut Look<'a>)) -> Lo
 
 /// Whether a macro could write something that others find.
 pub(crate) fn is_loud(tokens: TokenStream) -> bool {
+    has(tokens, "impl", |it| it.is_loud() || it.derives)
+}
+
+/// Whether some code has an attribute that can be a macro, which receives a part of it and can write anything.
+pub(crate) fn is_handed(tokens: TokenStream) -> bool {
+    has(tokens, "", |it| it.is_handed)
+}
+
+pub(crate) fn defines_macros(tokens: TokenStream) -> bool {
+    has(tokens, "macro_rules", |_| false)
+}
+
+/// Whether some code has a word, or an attribute that does something.
+fn has(tokens: TokenStream, word: &str, does: fn(Effects) -> bool) -> bool {
     let mut is_sign = false;
     tokens.into_iter().any(|it| {
         let after_sign = mem::replace(&mut is_sign, matches!(&it, TokenTree::Punct(it) if it.as_char() == '#'));
         match it {
-            TokenTree::Group(it) if after_sign && it.delimiter() == Delimiter::Bracket => {
-                is_loud_attribute(it.stream())
+            TokenTree::Group(it) => {
+                let is_attribute = after_sign && it.delimiter() == Delimiter::Bracket;
+                is_attribute && does(effects(it.stream())) || has(it.stream(), word, does)
             }
-            TokenTree::Group(it) => is_loud(it.stream()),
-            TokenTree::Ident(it) => it == "impl",
+            TokenTree::Ident(it) => it == word,
             _ => false,
         }
     })
 }
 
-/// If we cannot read it, somebody else says what it is.
-fn is_loud_attribute(tokens: TokenStream) -> bool {
-    let effects = syn::parse2::<Meta>(tokens).map(|it| Attributes::default().effects_of(&it, false));
-    effects.map_or(true, |it| it.is_loud() || it.derives)
+/// If we cannot read an attribute, somebody else says what it is.
+pub(crate) fn effects(attribute: TokenStream) -> Effects {
+    let unknown = Effects { is_handed: true, ..Effects::default() };
+    syn::parse2::<Meta>(attribute).map_or(unknown, |it| Attributes::default().effects_of(&it, false))
 }
 
 /// Looks for things that go through walls.

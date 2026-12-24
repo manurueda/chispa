@@ -159,6 +159,16 @@ fn with_an_unfinished_language_every_change_counts() {
 }
 
 #[test]
+fn a_stable_compiler_has_nothing_unfinished() {
+    let compile = Compile { is_stable: true, ..LIBRARY };
+    let digests = |body| {
+        let library = format!("#![cfg_attr(fast, feature(type_alias_impl_trait))] pub fn f() -> u8 {{ {body} }}");
+        digests(&[("src/lib.rs", &library)], &compile)
+    };
+    assert_eq!(compare(&digests(1), &digests(2)), Same::Interface);
+}
+
+#[test]
 fn syntax_that_we_do_not_know_counts() {
     check(Same::Nothing, &["pub macro m($a:expr) { 1 }", "pub fn f() { macro m($a:expr) { 1 } }"]);
     assert_eq!(edit("pub macro m() { a+b }", "pub macro m() { a + b }"), Same::Nothing);

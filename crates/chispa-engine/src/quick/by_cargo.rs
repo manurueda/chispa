@@ -24,7 +24,7 @@ use toml::{Table, Value};
 use super::build::{Build, Ready, Start};
 use super::files::Still;
 use super::launch::{COMPILE, Launch, TESTS};
-use crate::cargo::{self, Artifact, Heard, Script, Transcript};
+use crate::cargo::{self, Artifact, Heard, Script, Target, Transcript};
 use crate::{Event, Question};
 
 /// Only when it is set does the helper do anything.
@@ -151,9 +151,11 @@ impl Words {
 fn starts(launches: Vec<Launch>, titles: Vec<String>, transcript: &Transcript) -> Vec<Start> {
     let mut titles = Some(titles).filter(|it| it.len() == launches.len()).unwrap_or_default().into_iter();
     let start = |launch: Launch| {
-        let name = transcript.source_of(&launch.program).map_or_else(|| doc_tests(&launch), str::to_owned);
+        let target = transcript.target_of(&launch.program);
+        let name = target.map_or_else(|| doc_tests(&launch), |it| it.src_path.display().to_string());
         let title = titles.next().unwrap_or_else(|| format!("     Running {name}"));
-        Start { launch, name, title }
+        let rerun = rerun(&launch, target);
+        Start { launch, name, title, rerun }
     };
     launches.into_iter().map(start).collect()
 }
@@ -283,6 +285,15 @@ fn is_status(line: &str) -> bool {
 fn doc_tests(launch: &Launch) -> String {
     let name = launch.after("--crate-name").next().unwrap_or(launch.program.as_os_str());
     format!("doc-tests {}", name.to_string_lossy())
+}
+
+/// The same words that Cargo says when a test fails. It leaves out the package if there is only one, and there it
+/// changes nothing.
+fn rerun(launch: &Launch, target: Option<&Target>) -> String {
+    let package = launch.variable("CARGO_PKG_NAME").map(|it| format!("-p {} ", it.display())).unwrap_or_default();
+    // What has no program of its own is documentation.
+    let only = target.map_or_else(|| Some(vec!["--doc".into()]), Target::options).unwrap_or_default();
+    format!("{package}{}", only.join(" "))
 }
 
 fn is_title(line: &str) -> bool {

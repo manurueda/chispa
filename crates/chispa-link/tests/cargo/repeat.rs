@@ -10,6 +10,8 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use chispa_link::{How, Stable};
+use object::read::macho::MachOFile64;
+use object::{LittleEndian, Object, ObjectSection};
 
 use crate::boundaries::BUILD;
 use crate::project::{Linker, Project};
@@ -215,6 +217,82 @@ fn a_program_of_which_nothing_is_stable_can_share_it_later() {
     assert_eq!(says(&project), "middle low low\n");
 }
 
+/// A program that fails, below functions of the three crates and of the standard library, with a profile in which Cargo has
+/// rustc take the debug information out of what it links.
+fn without_debug_info(changing: &str) -> Project {
+    let main = "fn main() { middle::call(&mut || panic!(\"on purpose\")) }\n";
+    let mut files = files(main).to_vec();
+    files.push(("Cargo.toml", "[profile.dev]\ndebug = 0\n"));
+    files.push(("middle/src/lib.rs", "pub fn call(f: &mut dyn FnMut()) { low::call(f) }\n"));
+    files.push(("low/src/lib.rs", "pub fn call(f: &mut dyn FnMut()) { [1].iter().for_each(|_| f()) }\n"));
+    let project = Project::new(changing, &files);
+    project.build("build --quiet");
+    project
+}
+
+/// All the names of a program or a library, with their places, and what is only for debuggers.
+#[track_caller]
+fn names(file: &Path) -> String {
+    let output = Command::new("nm").args(["-a", "-p"]).arg(file).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// Whether something says in which object files its debug information is.
+#[track_caller]
+fn has_debug_info(file: &Path) -> bool {
+    names(file).contains(" OSO ")
+}
+
+/// The code and the data of a program, and where they are.
+fn content(program: &Path) -> Vec<(String, u64, Vec<u8>)> {
+    let bytes = fs::read(program).unwrap();
+    let file = MachOFile64::<LittleEndian>::parse(&*bytes).unwrap();
+    let sections = file.sections();
+    sections.map(|it| (it.name().unwrap().to_owned(), it.address(), it.data().unwrap().to_vec())).collect()
+}
+
+#[test]
+fn what_rustc_takes_out_after_linking_is_not_put_in() {
+    let project = without_debug_info(EVERYTHING);
+    let program = project.linked().path("app");
+    let of_rustc = (names(&program), content(&program));
+    assert!(!has_debug_info(&program));
+    assert_eq!(repeat(&project), Ok(()));
+    assert!(has_debug_info(&program), "nobody has told us");
+    chispa_link::leave_out_debug_info(&program).unwrap();
+    for _ in 0..2 {
+        assert_eq!(repeat(&project), Ok(()));
+        let ours = (names(&program), content(&program));
+        assert_eq!(ours.0, of_rustc.0);
+        assert!(ours.1 == of_rustc.1, "the code and the data are the same, and in the same places");
+    }
+}
+
+#[test]
+fn a_program_shares_nothing_that_has_debug_information_if_it_has_none() {
+    let project = without_debug_info("app,middle");
+    let program = project.linked().path("app");
+    let traced = |mut app: Command| {
+        app.env("RUST_BACKTRACE", "full");
+        app
+    };
+    let shared = || PathBuf::from(project.linked().how("app").strip_prefix("shared ").unwrap());
+    let before = shared();
+    assert!(!has_debug_info(&program) && has_debug_info(&before), "rustc does not know that there is another file");
+    // This is how one would notice.
+    assert!(project.run(traced(Command::new(&program))).errors.contains("/library/std/src/rt.rs:"));
+
+    chispa_link::leave_out_debug_info(&program).unwrap();
+    assert_eq!(repeat(&project), Ok(()));
+    let after = shared();
+    assert!(!has_debug_info(&program) && !has_debug_info(&after));
+    assert!(before.exists() && before.parent() != after.parent(), "the other one is for those that have some");
+    let app = |linker| if linker == Linker::Ours { Command::new(&program) } else { project.program(linker, "app") };
+    let said = project.compare(|linker| traced(app(linker)));
+    assert!(said.errors.contains("::lang_start::<") && !said.errors.contains("/library/std/"), "{}", said.errors);
+}
+
 #[test]
 fn a_program_that_cargo_has_deleted_can_be_linked_again() {
     let (project, _) = built();
@@ -309,6 +387,16 @@ fn a_program_that_was_not_linked_cannot_be_linked_again() {
     assert!(!said.status.success() && said.errors.contains("nobody"), "{said:?}");
     // The record of before is not about this program.
     assert!(repeat(&project).unwrap_err().contains("we cannot read"));
+}
+
+#[test]
+fn a_program_that_is_forgotten_goes_on_working_and_cannot_be_linked_again() {
+    let (project, before) = built();
+    chispa_link::clean(&project.shared(), Duration::ZERO).unwrap();
+    chispa_link::forget(&project.linked().path("app")).unwrap();
+    assert_eq!(says(&project), before);
+    assert!(repeat(&project).unwrap_err().contains("we cannot read"));
+    assert_eq!(says(&project), before);
 }
 
 #[test]

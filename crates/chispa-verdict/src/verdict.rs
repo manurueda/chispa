@@ -129,9 +129,11 @@ impl Command {
     pub fn runs_every_test(&self) -> bool {
         let words = self.args.get(1..).unwrap_or_default();
         let (cargo, programs) = words.split_at(words.iter().position(|it| it == "--").unwrap_or(words.len()));
-        let is_a_part = |it: &String| matches!(it.as_str(), "--no-run" | "--list" | "--ignored");
+        let is_a_part = |it: &String| matches!(it.as_str(), "--no-run" | "--list" | "--ignored" | "--help" | "-h");
         self.is_test()
             && !words.iter().any(is_a_part)
+            // Before `--` this is the name of a program.
+            && !programs.iter().any(|it| it == "--bench")
             && !has_names(cargo, &WITH_A_VALUE)
             && !has_names(programs.get(1..).unwrap_or_default(), &OF_THE_PROGRAMS)
     }
@@ -521,6 +523,7 @@ mod tests {
             "test --workspace --exclude leaf -j 4 --features a,b",
             "test -p leaf --lib --package=other --test outside",
             "test -- --skip network --test-threads 1 --include-ignored",
+            "test --bench speed",
         ] {
             assert!(runs_all(words), "{words}");
         }
@@ -533,6 +536,9 @@ mod tests {
             "test -- --exact adds",
             "test -- --ignored",
             "test -p leaf -- --list",
+            "test -- --help",
+            "test -- -h",
+            "test -- --bench",
             "test --unknown value",
             "check",
         ] {

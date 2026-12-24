@@ -23,6 +23,9 @@ pub(super) struct Memory {
     /// If it failed with nobody around, the names of those of its tests that did.
     #[serde(default)]
     failed: Vec<Option<String>>,
+    /// Which program that was, if somebody knows.
+    #[serde(default)]
+    failed_as: Option<String>,
     /// How many times more it runs without others.
     alone: u8,
     /// How long it ran the last time that it did, in milliseconds.
@@ -61,9 +64,10 @@ impl Memory {
         self.is_doubtful || self.is_alone() || !(self.failed.is_empty() || launch.is_documentation())
     }
 
-    /// Whether these are tests that failed the last time too, with nobody around. Then others have nothing to do with it.
-    pub fn explains(&self, tests: &[Test]) -> bool {
-        failed(tests).all(|it| self.failed.contains(&it.name))
+    /// Whether these are tests that failed the last time too, with nobody around, and this is still the same program.
+    /// Then others have nothing to do with it. Once somebody has mended a test, it can fail only because of the others.
+    pub fn explains(&self, tests: &[Test], own: Option<Hash>) -> bool {
+        self.failed_as == own.map(|it| it.to_string()) && failed(tests).all(|it| self.failed.contains(&it.name))
     }
 
     /// What to remember once it has run again. `key` is everything that it depends on, if we know, and `is_alone` whether
@@ -73,10 +77,16 @@ impl Memory {
         Self {
             passed: key.filter(|_| has_passed).map(|key| (key, tests.into())),
             failed: failed(tests).map(|it| it.name.clone()).collect(),
+            failed_as: None,
             alone: if is_alone { left } else { 0 },
             took: self.took,
             is_doubtful: false,
         }
+    }
+
+    /// The same, of a program with this name.
+    pub fn of(self, own: Option<Hash>) -> Self {
+        Self { failed_as: own.filter(|_| !self.failed.is_empty()).map(|it| it.to_string()), ..self }
     }
 
     /// The same, after running for so many milliseconds. If it did not have to, what it took before is still right.
@@ -118,7 +128,8 @@ mod tests {
         let file = dir.path().join("leaf-7f10.chispa");
         assert_eq!(Memory::read(&file), Memory::default());
         let passed = Some(("key".into(), vec![test("a", TestResult::Passed)]));
-        let memory = Memory { passed, failed: vec![None], alone: 3, took: 9, is_doubtful: false };
+        let failed_as = Some("leaf".into());
+        let memory = Memory { passed, failed: vec![None], failed_as, alone: 3, took: 9, is_doubtful: false };
         memory.write(&file).unwrap();
         assert_eq!(Memory::read(&file), memory);
         fs::write(&file, "{\"passed\": [").unwrap();
@@ -156,11 +167,19 @@ mod tests {
         let tests = [test("adds", TestResult::Failed), test("fits", TestResult::Passed)];
         let memory = Memory::default().after(Some("key".into()), &tests, false, false);
         assert!(memory.passed.is_none() && is_plain(&memory) && !memory.is_alone());
-        assert!(memory.explains(&tests[..1]) && memory.explains(&[]));
-        assert!(!memory.explains(&[test("adds", TestResult::Failed), test("fits", TestResult::Failed)]));
+        assert!(memory.explains(&tests[..1], None));
+        assert!(!memory.explains(&[test("adds", TestResult::Failed), test("fits", TestResult::Failed)], None));
         let memory = memory.after(Some("key".into()), &tests[1..], true, false);
         assert_eq!(memory.passed, Some(("key".into(), tests[1..].into())));
-        assert!(!is_plain(&memory) && !memory.explains(&tests));
+        assert!(!is_plain(&memory) && !memory.explains(&tests, None));
+    }
+
+    #[test]
+    fn another_program_can_fail_for_another_reason() {
+        let [then, now] = ["then", "now"].map(|it| Some(blake3::hash(it.as_bytes())));
+        let tests = [test("adds", TestResult::Failed)];
+        let memory = Memory::default().after(None, &tests, false, false).of(then);
+        assert_eq!([then, now, None].map(|it| memory.explains(&tests, it)), [true, false, false]);
     }
 
     #[test]

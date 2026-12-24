@@ -1,7 +1,7 @@
 //! What test programs said before, in this worktree or in any other.
 
 use std::io;
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
@@ -64,7 +64,7 @@ pub(super) struct Runner {
 pub(super) struct Said {
     pub tests: Vec<Test>,
     pub passed: bool,
-    pub exit_code: Option<i32>,
+    pub status: ExitStatus,
     pub cpu_seconds: f64,
     /// How many milliseconds it ran, if it had to.
     pub took: Option<u64>,
@@ -97,25 +97,26 @@ impl Runner {
         let joined = if is_plain { None } else { self.joined(launch) };
         let launch = joined.as_ref().unwrap_or(launch);
         if let Some(tests) = (!is_plain && !question.again).then(|| past.known(question, launch)).flatten() {
-            return Ok(Said { tests, passed: true, exit_code: Some(0), cpu_seconds: 0.0, took: None, how: How::Known });
+            let status = ExitStatus::default();
+            return Ok(Said { tests, passed: true, status, cpu_seconds: 0.0, took: None, how: How::Known });
         }
         let mut command = launch.command();
         let keep = (!is_plain).then(|| past.watch(question, launch, &mut command)).flatten();
-        let (mut program, mut tests, begin) = (Program::new(String::new()), Vec::new(), Instant::now());
+        let (mut program, begin) = (Program::new(String::new(), launch.is_documentation()), Instant::now());
         let ended = chispa_process::run(command, stop, &mut |it| {
-            tests.extend(program.line(it));
+            program.line(it);
             line(it);
         })?;
         let took = u64::try_from(begin.elapsed().as_millis()).ok();
         let passed = ended.status.success();
-        tests.extend(program.close(if passed { TestResult::Passed } else { TestResult::Failed }));
+        let tests = program.close(if passed { TestResult::Passed } else { TestResult::Failed });
         let is_steady = |keep: Keep| !passed || keep(&tests);
         let how = match keep.map(is_steady) {
             Some(false) => How::Restless,
             None if joined.is_none() => How::Plain,
             _ => How::Helped,
         };
-        Ok(Said { tests, passed, exit_code: ended.status.code(), cpu_seconds: ended.cpu_seconds(), took, how })
+        Ok(Said { tests, passed, status: ended.status, cpu_seconds: ended.cpu_seconds(), took, how })
     }
 
     /// Whether somebody has seen what a program looks at, and so can say if some of that has changed.

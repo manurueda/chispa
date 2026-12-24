@@ -57,14 +57,19 @@ pub struct Summary {
 pub(crate) struct Rust {
     pub tests: Compiled,
     pub normal: Compiled,
-    /// Others can depend on more than what we follow: which line something is in, macros that write macros, or parts
-    /// of the language that are not finished.
+    /// Others can depend on more than what we follow: which line something is in, or macros that we do not see.
     pub hides_nothing: bool,
+    /// Or parts of the language that are not finished.
+    pub has_features: bool,
     /// Words that could be the name of another crate.
     pub heads: Vec<Name>,
     /// The macros that it calls inside of something else, such as a function.
     pub calls: Vec<Name>,
     pub macros: Vec<Macro>,
+    /// Those that receive the definition of another one.
+    pub receivers: Vec<Name>,
+    /// What can be a macro of another crate, and the crates that bring all that they have.
+    pub imported: Vec<Name>,
     pub module: Module,
 }
 
@@ -168,10 +173,13 @@ fn summary(file: &File, mut tokens: Tokens, text: &str) -> Rust {
     Rust {
         tests: compiled(View::Tests),
         normal: compiled(View::Normal),
-        hides_nothing: look.is_deep || asks_places(View::Outside) || file.attrs.iter().any(|it| is_unstable(&it.meta)),
+        hides_nothing: look.is_deep || asks_places(View::Outside),
+        has_features: file.attrs.iter().any(|it| is_unstable(&it.meta)),
         heads: heads(&seen(View::Normal)).into_iter().chain(look.heads).collect(),
         calls: calls_inside(&file.items, &tokens),
         macros: look.macros,
+        receivers: look.receivers,
+        imported: look.imported,
         module: Reader { attributes: &attributes, tokens: &tokens }.file(file),
     }
 }

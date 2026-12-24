@@ -20,9 +20,9 @@ use crate::mach;
 use crate::message::Message;
 use crate::roots::Roots;
 
-/// What there is in a library besides the code: what the crate shows, which is in a file of its own too, and two lists of
-/// the rest, one of rustc and one of `ar`.
-const NOT_CODE: [&[u8]; 4] = [b"lib.rmeta", b"lib.rmeta-link", b"__.SYMDEF", b"__.SYMDEF SORTED"];
+/// What there is in a library besides the code: what the crate shows, which is in a file of its own too, and the lists of
+/// the rest, one of rustc and those of `ar`. On Linux these have no name, or the last one.
+const NOT_CODE: [&[u8]; 6] = [b"lib.rmeta", b"lib.rmeta-link", b"__.SYMDEF", b"__.SYMDEF SORTED", b"", b"/SYM64"];
 
 /// What came out of a compile.
 #[derive(Debug)]
@@ -143,6 +143,25 @@ mod tests {
             differences(&one, &version(dir.path(), "a.0x1.o", "cope", "shows"), false),
             ["liba.rlib is not the same"]
         );
+    }
+
+    /// There the names of the objects are in a list of their own, because they are long.
+    #[test]
+    fn what_changes_every_time_on_linux_does_not_count_either() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = |random: &str, code: &str| {
+            let version = version(dir.path(), "a.o", "", "shows");
+            let (index, names) = (format!("where {random} is"), format!("a.{random}-cgu.0.rcgu.o/\n"));
+            let members = [("/", &*index), ("/SYM64/", &index), ("//", &names), ("/0", code)];
+            let member = |(name, text): (&str, &str)| {
+                format!("{name:<48}{:<10}`\n{text}{}", text.len(), &"\n"[..text.len() % 2])
+            };
+            fs::write(version.folder.join("liba.rlib"), format!("!<arch>\n{}", members.map(member).concat())).unwrap();
+            version
+        };
+        let one = library("0x1", "code");
+        assert_eq!(differences(&one, &library("0x2", "code"), true), [""; 0]);
+        assert_eq!(differences(&one, &library("0x2", "cope"), true), ["liba.rlib is not the same"]);
     }
 
     #[test]

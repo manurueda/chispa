@@ -41,8 +41,12 @@ impl Desk {
         path
     }
 
+    /// Stores some bytes that nobody has outside.
     pub(crate) fn put(&self, bytes: &[u8]) -> Digest {
-        self.store.put(&self.file("source", bytes)).unwrap()
+        let source = self.file("source", bytes);
+        let blob = self.store.put(&source).unwrap();
+        fs::remove_file(source).unwrap();
+        blob
     }
 
     pub(crate) fn blob(&self, digest: &Digest) -> PathBuf {
@@ -64,8 +68,11 @@ impl Desk {
 
     /// Whether another process gets an answer to this key, with its blob.
     pub(crate) fn answers(&self, (key, blob): (Digest, Digest)) -> bool {
-        let store = self.reopened();
-        !store.records::<u64>(&key).is_empty() && store.restore(&blob, &self.path("answer")).unwrap()
+        let (store, answer) = (self.reopened(), self.path("answer"));
+        let is_there = !store.records::<u64>(&key).is_empty() && store.restore(&blob, &answer).unwrap();
+        // While somebody has a copy, nothing would come back without the blob.
+        let _ = fs::remove_file(answer);
+        is_there
     }
 
     /// How many files were left on their way to somewhere else, inside the store and outside.
@@ -102,8 +109,12 @@ pub(crate) fn mode(path: &Path) -> u32 {
 
 /// Makes a file look as if its last use had been this many hours ago.
 pub(crate) fn age(path: &Path, hours: u64) {
-    let then = SystemTime::now() - Duration::from_secs(hours * 3600);
-    File::open(path).unwrap().set_modified(then).unwrap();
+    age_by(path, Duration::from_secs(hours * 3600));
+}
+
+/// The same for any time.
+pub(crate) fn age_by(path: &Path, time: Duration) {
+    File::open(path).unwrap().set_modified(SystemTime::now() - time).unwrap();
 }
 
 /// Changes a read-only file behind the store's back.

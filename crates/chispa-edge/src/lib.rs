@@ -7,10 +7,11 @@
 //! - **`placed`**: if it is the same, rustc would make the same and say the same, so it does not have to start.
 //!   What does not move any code does not change it: the unit tests at the end of a file, a comment at the end of a
 //!   line, what the documentation says if there is no code in it. With code, it is also a test.
-//! - **`code`**: if it is the same, rustc would make the same, but the numbers of the lines can be others. Then it is
-//!   not important where the comments and the tests are, nor how long.
+//! - **`code`**: if it is the same, rustc would make the same, but the numbers of the lines and columns can be others.
+//!   Then it is not important where the comments and the tests are, nor how long.
 //! - **`interface`**: if it is the same, a crate that depends on this one would be the same machine code with
-//!   either version, and links with both, except for the numbers of the lines. So only this crate has to be compiled.
+//!   either version, and links with both, except for the numbers of the lines and columns. So only this crate has to be
+//!   compiled.
 //!
 //! With other numbers, a panic can say line 41 when it is in line 43. So this is for
 //! [provisional answers](https://github.com/manurueda/chispa/blob/main/docs/architecture/verdicts.md), with rustc
@@ -77,10 +78,11 @@
 //! The interface is the whole code when we cannot tell them apart:
 //!
 //! - with [`Compile::shows_everything`], and in tests;
-//! - with parts of the language that are not finished;
+//! - with parts of the language that are not finished, if the compiler takes them ([`Compile::is_stable`]);
 //! - if there is a `line!` or a `column!` anywhere but in the bodies that others do not need;
-//! - if a macro of the crate that can write something for others, such as an `impl`, is called inside of a function,
-//!   or if a macro writes macros;
+//! - if a macro of the crate that can write something for others, such as an `impl`, is called inside of a function;
+//! - if we do not see what a macro is, because another one writes it. In `when! { macro_rules! m { ... } }` we do see
+//!   it, if the rules of `when` say that it can only pass what it receives. We know that `cfg_if!` does;
 //! - if a file that is included, and that can be code, is one that we cannot read.
 //!
 //! There are no digests, and [`edge()`] says why, if a module cannot be read, or if it is so long or has so many things
@@ -100,6 +102,8 @@
 //! - In a debug build a crate can use the copy of a generic function that one of its dependencies has. If a body
 //!   stops using `Vec<X>::push`, the copy goes away, and with it what another crate was counting on. **It will
 //!   happen**: in the small libraries of `tests/judge`, with about one in 200 of the edits that keep the interface.
+//!   If a body starts to use it, nothing is wrong: rustc would now leave it out of the other crate, and the old one
+//!   has its own.
 //! - A crate that is used for the first time, and only in what a macro writes. If it is written in a body we do see
 //!   it, and the interface changes.
 //! - A `dylib` that depends on this crate has a list of the functions to export, and it would be the old one.
@@ -110,8 +114,11 @@
 //!   that whoever calls it has to import. We know about `write!`.
 //! - A macro of another crate, called in a body, that writes something for the outside without receiving it: an
 //!   `impl`, a `#[no_mangle]`, or a function that runs when the program starts.
+//! - A macro that receives the name of another one apart from its `!`, and puts them together: `apply!(make, !, (1))`.
+//!   Or the name of `line!` or `column!`: `apply!(line)`.
 //! - A macro of another crate that does not always write the same for the same words, because it counts its calls.
 //! - A derive of another crate that is called like one of the standard library, if no `use` of the file has its name.
+//! - A crate called `cfg_if` that is not the one that many have, if its macro changes the macros that it receives.
 //! - A name that is a type with one `cfg` and a trait with another, if the trait comes with a `*`.
 //! - Code that uses the number of a line for more than a message, and gets it from `Location::caller()` or from the
 //!   `Span` of a macro. We do see `line!` and `column!`, but not inside of the macros of other crates, such as
@@ -143,6 +150,7 @@ mod paths;
 mod piece;
 mod places;
 mod reader;
+mod received;
 mod scope;
 mod std_names;
 mod summary;
@@ -156,7 +164,7 @@ pub use summary::Summary;
 
 /// The name of the rules of this version. What we say of a file or of a crate can only be compared with what the same
 /// rules say, so whoever keeps it for later keeps this name with it. When a rule changes, a test says the new one.
-pub const RULES: &str = "cd45ee7e98794788";
+pub const RULES: &str = "106596dcf345a9c4";
 
 /// Why there is no answer, in words for the person who asks.
 pub type Reason = String;

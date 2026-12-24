@@ -30,7 +30,7 @@ fn a_cargo_keeps_to_the_cores_of_its_permit() {
 
     let permits = Permits::new(path("permits"), Capacity { cores: 4, bytes: 1 << 30 });
     for cores in [1, 3] {
-        let request = Request { name: "build".into(), client: 1, cores, bytes: 1, priority: Priority::Answer };
+        let request = Request { name: "build".into(), client: 1, cores, bytes: Some(1), priority: Priority::Answer };
         let Turn::Now(permit) = permits.ask(request, Duration::ZERO).unwrap() else { panic!("there is room") };
         let (log, target) = (path(&format!("log{cores}")), path(&format!("target{cores}")));
         let mut cargo = Command::new(env!("CARGO"));

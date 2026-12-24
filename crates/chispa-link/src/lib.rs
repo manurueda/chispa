@@ -73,6 +73,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 
 use line::Line;
+pub use line::WITHOUT_DEBUG_INFO;
 use linker::{Environment, Linked, Linker};
 pub use recipe::Recipe;
 use record::Record;
@@ -114,7 +115,7 @@ pub enum How {
 /// to gain in what is only linked once, like build scripts.
 pub fn link(program: &Path, args: &[OsString], stable: Stable) -> io::Result<(ExitStatus, How)> {
     if let Some(output) = line::output(args) {
-        record::forget(&record::folder(&output))?;
+        record::clear(&record::folder(&output))?;
     }
     let made = Line::parse(args).and_then(|line| {
         let linker = Linker::new(program, &environment())?;
@@ -134,7 +135,8 @@ pub fn link(program: &Path, args: &[OsString], stable: Stable) -> io::Result<(Ex
 /// program that was there is still there. There may be none, because Cargo deletes it before it calls the compiler.
 ///
 /// It checks everything but what only the caller can know: that rustc would write the same object files for the program
-/// now. What rustc does after linking, like `strip`, is not done again.
+/// now, and what it does after linking. That is not done again, but [`leave_out_debug_info`] comes to the same as one
+/// kind of `strip`.
 pub fn repeat(program: &Path, stable: Stable) -> Result<How, String> {
     let folder = record::folder(program);
     let record = Record::read(&folder, &environment())?;
@@ -142,6 +144,27 @@ pub fn repeat(program: &Path, stable: Stable) -> Result<How, String> {
     let made = make(&record.line()?, &record.linker, stable, &folder, |_| true);
     let (how, linked) = made.map_err(|error| error.to_string())?;
     if linked.output.status.success() { Ok(how) } else { Err(linked.complaint()) }
+}
+
+/// Forgets how a program was linked, if there may be another one soon and nobody knows who is going to link that one.
+/// [`repeat`] cannot tell once Cargo has deleted the program. The one that is there goes on working.
+pub fn forget(program: &Path) -> io::Result<()> {
+    record::forget(&record::folder(program))
+}
+
+/// Writes down that rustc has taken the debug information out of a program of [`link`], so that whoever links it again
+/// leaves it out.
+///
+/// That is what `-C strip=debuginfo` asks for, and Cargo adds it if a profile has `debug = 0`, because the standard library
+/// always has some. For macOS rustc tells the linker nothing about it. Afterwards it runs `rust-objcopy --strip-debug`:
+/// see `link_natively` in `compiler/rustc_codegen_ssa/src/back/link.rs`, which does the same in 1.93.1, 1.96.0 and
+/// 1.100.1. If the linker leaves it out, the code, the data and the names are the same and in the same places. Only the
+/// mark is another one, and where the text of each name is.
+///
+/// The other kind, `-C strip=symbols`, takes out names too, and no word of the linker does the same.
+pub fn leave_out_debug_info(program: &Path) -> Result<(), String> {
+    let folder = record::folder(program);
+    Record::read(&folder, &environment())?.leave_out_debug_info(&folder)
 }
 
 /// How to link a program of [`link`] in another place, where [`adopt`] gets it ready. Its files have to be as they

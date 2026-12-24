@@ -1,5 +1,6 @@
 //! What a worktree gets from the others.
 
+use std::collections::BTreeSet;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -7,7 +8,7 @@ use std::process::Command;
 
 use chispa_cache::{Journal, Outcome};
 
-use crate::desk::{ALL, Desk, Worktree, files, shares_everything};
+use crate::desk::{ALL, Desk, Worktree, files, is_before, shares_everything};
 
 #[test]
 fn a_second_worktree_compiles_only_what_has_its_directory_inside() {
@@ -135,7 +136,8 @@ fn a_new_worktree_does_not_even_start_the_compiler() {
     let two = desk.worktree("two");
     let built = two.run(two.cargo("build -p tool"));
     assert!(built.success, "{}", built.said);
-    assert!(built.started == 0 || !shares_everything(), "{built:?}");
+    // Until 1.78 Cargo starts it without us, to ask for its version.
+    assert!(built.started == 0 || !shares_everything() || is_before(79), "{built:?}");
     fs::write(desk.path("toolchain/lib/librustc_driver.dylib"), "1.100.2").unwrap();
     let three = desk.worktree("three");
     assert!(three.run(three.cargo("build -p tool")).started > 6, "another compiler has other answers");
@@ -221,16 +223,31 @@ fn edits_do_not_take_the_place_of_what_everybody_uses() {
     let desk = Desk::new();
     let one = desk.worktree("one");
     one.build("build -p tool");
-    let shared = files(desk.path("cache/store"));
+    let shared = || files(desk.path("cache/store")).into_iter().collect::<BTreeSet<_>>();
+    let before = shared();
     for n in 0..4 {
         one.edit("leaf/src/parser.rs", "xs.iter()", &format!("xs.iter().skip({n})"));
         assert_eq!(one.build("build -p tool"), ["leaf", "mid", "tool"]);
     }
-    assert_eq!(files(desk.path("cache/store")).len(), shared.len(), "they have a place of their own");
+    assert_eq!(shared(), before, "they have a place of their own");
     // Whoever edits a large crate all day does not pay for all the times before.
     for file in files(desk.path("cache")).into_iter().filter(|it| it.iter().any(|it| it == "records")) {
         let lines = fs::read_to_string(&file).unwrap().lines().count();
         assert_eq!(lines, 1, "{}", file.display());
+    }
+}
+
+#[test]
+fn the_journal_says_what_it_costs_to_compile_what_is_not_shared() {
+    let desk = Desk::with(&[("mid/src/lib.rs", "pub fn next(x: u64) -> u64 {\n    leaf::missing(x)\n}\n")]);
+    let one = desk.worktree("one");
+    let built = one.run(one.cargo("build -p mid").env("RUSTFLAGS", "-Cremark=none"));
+    assert!(!built.success && built.said.contains("missing"), "{}", built.said);
+    let entries = Journal::new(&desk.path("cache")).entries();
+    for (what, outcome) in [("leaf", Outcome::Alone), ("mid", Outcome::Failed)] {
+        let entry = entries.iter().find(|it| it.what == what).unwrap();
+        assert_eq!((entry.outcome, entry.unshared.as_deref()), (outcome, Some("unknown option -Cremark")));
+        assert!(entry.cost > 0 && entry.took > 0, "{entry:?}");
     }
 }
 
@@ -246,9 +263,9 @@ fn the_journal_says_why_something_was_compiled() {
     let entries = Journal::new(&desk.path("cache")).entries();
     let last = |what: &str| entries.iter().rfind(|it| it.what == what).unwrap();
     let why = |what: &str| last(what).why.as_deref().unwrap_or_default();
-    assert_eq!(why("leaf"), "leaf/src/parser.rs changed");
+    assert_eq!(why("leaf"), "leaf/src/parser.rs changed", "{entries:#?}");
     assert_eq!(why("mid"), "the library leaf changed");
-    assert_eq!(why("here"), "it has its own directory inside");
+    assert_eq!(why("here"), "it has its own directory inside", "{entries:#?}");
     assert_eq!((last("leaf").outcome, last("here").outcome), (Outcome::Kept, Outcome::Tied));
     assert_eq!(
         entries.iter().find(|it| it.what == "leaf").unwrap().why.as_deref(),

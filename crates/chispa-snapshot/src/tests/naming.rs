@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use super::*;
-use crate::Shadow;
+use crate::{LeftOut, Shadow};
 
 fn small() -> Repo {
     let repo = Repo::new();
@@ -213,6 +213,50 @@ fn what_git_ignores_can_be_told_apart() {
     assert_eq!(look().name_without(&some(&["data/a", "data/b", r"data/\xc3\xa9"])), None);
     fs::remove_file(repo.dir.join("data/b")).unwrap();
     assert!(look().changed_since(&before).contains("data/b"));
+}
+
+/// What is not as it was around the files, for whoever looks before and after this.
+fn changed(repo: &Repo, what: impl FnOnce()) -> Vec<String> {
+    let look = || repo.snapshot().look_at_left_out().unwrap();
+    let name = |it: &LeftOut| it.name_without(&BTreeSet::new());
+    let before = look();
+    what();
+    let now = look();
+    let changed: Vec<_> = now.changed_since(&before).into_iter().collect();
+    assert_eq!(name(&now) == name(&before), changed.is_empty(), "{changed:?}");
+    changed
+}
+
+/// Somebody has the data once on the disk, and a link to it in a folder of each worktree.
+#[test]
+fn what_changes_behind_a_link_is_seen_however_much_there_is() {
+    let repo = small();
+    repo.write(".gitignore", "/data\n");
+    repo.write("../shared/one", "1");
+    repo.write("data/own", "own\n");
+    repo.link("data/one", "../../shared/one");
+    repo.link("data/all", "../../shared");
+    repo.link("data/broken", "nowhere");
+    assert_eq!(changed(&repo, || ()), [""; 0]);
+    assert_eq!(changed(&repo, || repo.write("../shared/one", "2")), ["data/one"]);
+    // Nobody reads so many, and then size and time have to do.
+    (0..1001).for_each(|it| repo.write(&format!("data/many/{it}"), ""));
+    assert_eq!(changed(&repo, || ()), [""; 0]);
+    assert_eq!(changed(&repo, || repo.write("../shared/one", "three")), ["data/one"]);
+    assert_eq!(changed(&repo, || repo.write("../shared/two", "")), ["data/all"]);
+}
+
+/// With `members = ["crates/*"]` it is a crate without a manifest, and Cargo builds nothing.
+#[test]
+fn a_folder_with_nothing_in_it_does_not_come_or_go_unseen() {
+    let repo = small();
+    let id = repo.snapshot().id();
+    let new = repo.dir.join("crates/new");
+    assert_eq!(changed(&repo, || fs::create_dir_all(&new).unwrap()), ["crates/new"]);
+    assert_eq!(repo.snapshot().id(), id);
+    assert_eq!(changed(&repo, || ()), [""; 0]);
+    assert_eq!(changed(&repo, || fs::remove_dir(&new).unwrap()), ["crates", "crates/new"]);
+    assert_eq!(changed(&repo, || fs::create_dir(repo.dir.join(".idea")).unwrap()), [""; 0]);
 }
 
 #[test]

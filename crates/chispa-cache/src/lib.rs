@@ -33,7 +33,8 @@
 //!   all that they say ([below](#what-a-build-script-does)). Those of the person run in every worktree, and what they
 //!   leave there counts as an input.
 //! - **Crates with their own directory inside**, only with the worktree where they were compiled. rustc says who asks
-//!   for such a variable, and we look for the directories in all that comes out.
+//!   for such a variable, and we look for the directories in all that comes out. To include a file leaves nothing of
+//!   them. But a macro of another crate can have asked for the same one, so then we look for its name in the libraries.
 //! - **Crates in which a macro finds something near the worktree**, as those do that search for a `.env` upwards, with
 //!   the worktrees in the same folder (`around` in `inputs`). If it finds nothing, with all those from which it would not
 //!   find anything either.
@@ -146,14 +147,16 @@
 //!   machine, looking at all the variables or at the arguments of the compiler, or calling something that we do not know.
 //!   And what a compiler makes that runs a program for anything but linking.
 //! - Crates of the person in which the assembler may read more files (`.incbin`), because rustc does not say which.
-//! - What changed while it was being compiled, what did not compile, and what Cargo did not wait for.
+//! - What changed while it was being compiled, what did not compile, and what Cargo did not wait for. The files in a folder
+//!   keep their times when somebody moves it, so for that we look at the folders that lead to them (`moved` in `inputs`).
 //!
 //! # Where a wrong result could still come from
 //!
 //! - **Macros** that go by chance or by the date of a file, that call the kernel with code that they make while they run,
 //!   or that take the arguments or the variables of the compiler from whoever loads them (`chispa-witness`). Also one that
 //!   makes something out of its directory in which the directory cannot be seen any more, such as its length, or out of its
-//!   name alone, unless that is the name of something outside.
+//!   name alone, unless that is the name of something outside. Those by example can do it with `OUT_DIR`, or with a
+//!   variable whose name they write in pieces while the crate includes a file with it.
 //! - **Build scripts** that go by chance, by the size or the date of a file, by how many things they can do at once, or
 //!   by something of their directories in which one cannot see them any more. Also one that takes the name of the
 //!   worktree from there, to look for something outside that is called like it, and those that hide how they call the
@@ -354,7 +357,10 @@ fn rustc(command: &[OsString], environment: &Environment, place: Option<PathBuf>
         let words: Option<Vec<String>> = command.iter().map(|it| it.to_str().map(str::to_owned)).collect();
         let words = words.unwrap_or_default();
         if let Some((what, rest)) = words.split_first().filter(|it| behind::is_ours(it.0.as_ref())) {
-            sys::give_way();
+            // While whoever makes room waits for the processor, the others fill the disk.
+            if what != behind::MAKE_ROOM {
+                sys::give_way();
+            }
             let done = serve::protected(|| match (what.as_str(), rest) {
                 (behind::KEEP_SESSION, compile) => serve::keep_session(compile, environment, place),
                 (behind::PREPARE_PART, [program]) => linking::prepare(program.as_ref(), place, environment),

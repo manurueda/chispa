@@ -1,8 +1,8 @@
 //! An engine that is a program of its own.
 //!
 //! It is called as `adapter describe`, and as `adapter test --root DIR [--target-dir DIR] [--again] --
-//! ARGS` from the directory where the person is; `check` and `build` work the same way. It prints one [`Event`] per
-//! line on standard output, and what people should read on standard error.
+//! ARGS` from the directory where the person is; `check`, `clippy` and `build` work the same way. It prints one
+//! [`Event`] per line on standard output, and what people should read on standard error.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

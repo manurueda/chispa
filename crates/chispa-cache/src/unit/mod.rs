@@ -10,7 +10,6 @@ mod show;
 mod stay;
 
 use std::collections::BTreeSet;
-use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -37,7 +36,7 @@ use crate::stamp::Moment;
 use crate::toolchain::{self, Toolchain};
 use crate::watched::Watched;
 use crate::watcher::Seen;
-use crate::{libraries, linker, linking, lookup, wrong};
+use crate::{libraries, linker, lookup, wrong};
 
 pub(crate) use check::{Checked, How};
 pub(crate) use reuse::Miss;
@@ -102,6 +101,8 @@ struct Looked {
     /// The name of how all of it was.
     state: Digest,
     sources: Sources,
+    /// The libraries that the compiler opened, if we know.
+    opened: Option<BTreeSet<String>>,
 }
 
 impl Fresh {
@@ -257,8 +258,7 @@ impl<'a> Unit<'a> {
         command.args(self.here.roots.neutral_options());
         if self.can_link() {
             self.forget_objects().map_err(|error| format!("its object files cannot be forgotten: {error}"))?;
-            // Without it, the compiler will do it the next time too.
-            let _ = linking::linker(&self.cache.root).map(|it| command.arg("-C").arg(linker_option(&it)));
+            self.link_through_us(&mut command);
         }
         command.args(with_out_dir(args, self.out_dir())?);
         Ok(command)
@@ -342,13 +342,14 @@ impl<'a> Unit<'a> {
         let by_macros: BTreeSet<_> = seen.files.iter().map(|it| roots.name(it)).collect();
         let mut watched = Watched::new(&read, roots);
         watched.files.extend(self.libraries_for_the_linker(&seen)?);
+        let opened = seen.opened.clone();
         watched.add(seen, roots);
         let (inputs, state) = Inputs::take(watched, &self.here, started)?;
         if self.opinion.is_some_and(|it| clippy::opinion(self.here.environment, roots) != Ok(it)) {
             return Err("the configuration of Clippy changed while it was working".into());
         }
         let sources = Sources::new(&self.compile.source, &read, &by_macros, &inputs, roots);
-        Ok(Looked { read, inputs, state, sources })
+        Ok(Looked { read, inputs, state, sources, opened })
     }
 
     /// Whether everything that a compile looked at is as it was then. Whoever gives a version a name reads it again, so
@@ -411,11 +412,4 @@ impl<'a> Unit<'a> {
     fn archive(&self) -> String {
         format!("{}.objects.a", self.compile.stem())
     }
-}
-
-/// How the compiler is told which linker to use.
-fn linker_option(linker: &Path) -> OsString {
-    let mut option = OsString::from("linker=");
-    option.push(linker);
-    option
 }

@@ -109,6 +109,17 @@ pub fn rustc(dir: &Path, key: &Key) -> Result<String, Error> {
     Ok(String::from_utf8_lossy(&said.rustc).into())
 }
 
+/// Whether somebody tells rustc this for every build in this directory, in a variable or in the configuration of Cargo.
+/// It only looks for the words, so they may be for another kind of machine.
+pub fn tells_rustc(dir: &Path, words: &str) -> Result<bool, Error> {
+    let variables = mine();
+    let shell = Shell { variables: &variables, dir };
+    let is_there = |text: &[u8]| String::from_utf8_lossy(text).contains(words);
+    let of_rustc = |name: &OsStr| name.as_bytes().ends_with(b"RUSTFLAGS");
+    Ok(variables.iter().any(|(name, value)| of_rustc(name) && is_there(value.as_bytes()))
+        || configurations(shell)?.iter().any(|it| is_there(&it.text)))
+}
+
 /// The variables of this process.
 fn mine() -> Vec<(OsString, OsString)> {
     std::env::vars_os().collect()

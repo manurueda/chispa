@@ -144,8 +144,8 @@ fn what_was_made_of_an_edit_is_right_too() {
         assert!(built.success, "{}", built.said);
     }
     assert!(!shares_everything() || went(&desk, Outcome::Checked).len() > 20, "{:?}", checks(&desk));
-    assert_eq!((went(&desk, Outcome::Wrong), went(&desk, Outcome::Restless)), (vec![], vec![]));
-    assert!(inside(&desk, "wrong").is_empty());
+    let odd: Vec<_> = checks(&desk).into_iter().filter(|it| it.outcome != Outcome::Checked).collect();
+    assert!(odd.is_empty() && inside(&desk, "wrong").is_empty(), "{odd:#?}");
 }
 
 #[test]

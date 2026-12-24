@@ -151,7 +151,10 @@ impl Inputs {
             state.add(&input.to_string(), &how);
             inputs.push(input.with_stamp(&here.notes));
         }
-        Ok((Self(inputs), state.digest()))
+        match here.moved(&inputs, since) {
+            Some(folder) => Err(format!("./{folder} may have been moved while compiling")),
+            None => Ok((Self(inputs), state.digest())),
+        }
     }
 
     /// Says how all of it is here now.
@@ -303,7 +306,7 @@ impl Here<'_> {
                 return Ok(digest.to_string());
             }
             Input::File(name) | Input::Shared(name, ..) => return Ok(self.content(name)?.to_string()),
-            Input::Folder(name) => return self.names(input, name, is_no_noise),
+            Input::Folder(name) => return self.names(input, name, |_| true),
             Input::Libraries(name) => return self.names(input, name, is_library),
             Input::Place(name) => kind(&self.roots.path(name)).into(),
             Input::Link(name) => {
@@ -339,6 +342,20 @@ impl Here<'_> {
         };
         self.notes.add(&input.to_string(), Digest::of(how.as_bytes()));
         Ok(how)
+    }
+
+    /// A folder that may have taken the place of another one since a moment, of those that lead to these. The files in such
+    /// a one keep their times. It has a new one itself, and so does the folder that it is in. Whoever saves a file changes
+    /// only the folder where that is.
+    fn moved(&self, inputs: &[Input], since: Moment) -> Option<String> {
+        let is_new = |it: io::Result<Metadata>| it.is_ok_and(|it| !Stamp::new(&it).is_older_than(since));
+        let is_moved = |it: &PathBuf| {
+            is_new(fs::symlink_metadata(it)) && it.parent().is_some_and(|parent| is_new(fs::metadata(parent)))
+        };
+        let folders: BTreeSet<_> =
+            inputs.iter().filter_map(Input::place).flat_map(|it| self.roots.leading_to(it)).collect();
+        // The deepest one comes last, and says most.
+        folders.iter().rfind(|it| is_moved(it)).map(|it| self.roots.name(&it.to_string_lossy()))
     }
 
     /// Which names that somebody wants are in a folder. If it is outside, those that are called after the worktree
@@ -406,11 +423,6 @@ fn entries(folder: &Path, is_wanted: fn(&[u8]) -> bool) -> io::Result<Vec<DirEnt
     let mut all = fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
     all.retain(|it| is_wanted(it.file_name().as_bytes()));
     Ok(all)
-}
-
-/// Whether a name is not one of those that systems and editors leave.
-fn is_no_noise(name: &[u8]) -> bool {
-    name != b".DS_Store" && !name.starts_with(b".#") && !name.ends_with(b"~") && !name.ends_with(b".swp")
 }
 
 /// Whether rustc could take it for a library. Next to them there are files that it does not look at, some of them ours.
@@ -514,7 +526,7 @@ mod tests {
     #[test]
     fn every_kind_of_change_is_seen_and_has_a_name() {
         type Change = fn(&Desk);
-        let changes: [(&str, Change); 11] = [
+        let changes: [(&str, Change); 12] = [
             ("leaf/src/parser.rs", |desk| fs::write(desk.path("two", "parser.rs"), "fn y() {}").unwrap()),
             ("leaf/src/parser.rs", |desk| fs::remove_file(desk.path("two", "parser.rs")).unwrap()),
             ("the existence of leaf/src/parser/mod.rs", |desk| {
@@ -526,6 +538,8 @@ mod tests {
                 symlink("nothing", desk.path("two", "parser/mod.rs")).unwrap();
             }),
             ("the list of files in ./leaf/src/sql", |desk| fs::write(desk.path("two", "sql/2.sql"), "drop").unwrap()),
+            // Whoever lists a folder sees what the system and editors leave there too.
+            ("the list of files in ./leaf/src/sql", |desk| fs::write(desk.path("two", "sql/.DS_Store"), "").unwrap()),
             ("leaf/src/sql/1.sql", |desk| {
                 fs::rename(desk.path("two", "sql/1.sql"), desk.path("two", "sql/0.sql")).unwrap();
             }),
@@ -808,7 +822,6 @@ mod tests {
         let desk = Desk::new();
         let (inputs, state) = desk.take(&[]);
         fs::write(desk.path("one", "lib.rs"), "mod parser;").unwrap();
-        fs::write(desk.path("one", ".lib.rs.swp"), "an editor").unwrap();
         assert_eq!(desk.state(&inputs, "one", &[]), state);
     }
 
@@ -830,6 +843,31 @@ mod tests {
         let desk = Desk::new();
         let watched = Watched { absent: ["leaf/docs".into()].into(), ..Watched::default() };
         assert!(desk.at("one", &[], |here| Inputs::take(watched, here, Moment::now())).is_err(), "it appeared");
+    }
+
+    /// What is in a folder keeps its times when the folder gets another name.
+    #[test]
+    fn a_folder_that_was_put_in_the_place_of_another_one_while_compiling_is_not_taken() {
+        for (folder, file) in [("leaf/src/sql", "leaf/src/sql/1.sql"), ("leaf", "leaf/src/lib.rs")] {
+            let desk = Desk::new();
+            let (one, old, new) =
+                (desk.dir.path().join("one"), desk.dir.path().join("old"), desk.dir.path().join("new"));
+            fs::create_dir_all(new.join(file).parent().unwrap()).unwrap();
+            fs::write(new.join(file), "changed").unwrap();
+            sleep(Duration::from_millis(20));
+            let started = Moment::now();
+            sleep(Duration::from_millis(20));
+            let take = || {
+                let watched = Watched { files: [file.into()].into(), ..Watched::default() };
+                desk.at("one", &[], |here| Inputs::take(watched, here, started))
+            };
+            // Whoever saves a file changes the time of its folder too.
+            fs::write(one.join(file).with_file_name("another"), "").unwrap();
+            assert!(take().is_ok());
+            fs::rename(one.join(folder), old).unwrap();
+            fs::rename(new.join(folder), one.join(folder)).unwrap();
+            assert_eq!(take().unwrap_err(), format!("./{folder} may have been moved while compiling"));
+        }
     }
 
     #[test]

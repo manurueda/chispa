@@ -124,7 +124,9 @@ impl Project {
     pub fn cargo(&self, linker: Linker, args: &str) -> Command {
         let mut command = Command::new(env!("CARGO"));
         for (name, _) in std::env::vars_os() {
-            if name.to_str().is_some_and(|it| it.starts_with("CARGO") || it.starts_with("RUST") || it == "OUT_DIR") {
+            let is_theirs = |it: &str| ["CARGO", "RUST"].iter().any(|start| it.starts_with(start));
+            // From 1.99 on, Cargo has rustc remember nothing on a server that says that it is one.
+            if name.to_str().is_some_and(|it| is_theirs(it) || ["OUT_DIR", "CI"].contains(&it)) {
                 command.env_remove(name);
             }
         }

@@ -8,7 +8,7 @@ use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::process::Command;
 
-use crate::desk::{ALL, Desk, Worktree, files};
+use crate::desk::{ALL, Desk, Worktree, files, is_before};
 
 /// A macro that reads a folder of the package by itself, as `sqlx::migrate!` does, and one that reads a file
 /// and tells nobody.
@@ -191,7 +191,6 @@ fn a_file_that_only_a_macro_reads_counts() {
 /// zccache#2212: a program was served with the native library of before, because nothing in the metadata of
 /// the crates in between tells one from the other.
 #[test]
-#[cfg(target_os = "macos")]
 fn a_native_library_that_changes_is_linked_again() {
     let mid = "extern \"C\" { fn answer() -> u64; }\npub fn next(_: u64) -> u64 { mac::one!(); unsafe { answer() } }\n";
     let desk = Desk::with(&[
@@ -313,6 +312,27 @@ fn a_source_that_changes_during_its_compile_is_not_confused_with_what_was_compil
     assert_eq!(one.read("leaf/src/parser.rs"), changed);
     two.write("leaf/src/parser.rs", &changed);
     two.write("tool/src/main.rs", &printing("leaf::largest(&[1, 5, 2])"));
+    two.build("build -p tool");
+    assert!(two.output("tool").contains("Some(1)"));
+}
+
+/// The files in a folder keep their times when it is moved, so none of them looks new.
+#[test]
+fn a_folder_that_takes_the_place_of_another_one_is_not_confused_with_what_was_compiled() {
+    let desk = Desk::with(&[("tool/src/main.rs", &printing("leaf::largest(&[1, 5, 2])"))]);
+    let (one, two) = (desk.worktree("one"), desk.worktree("two"));
+    let changed = one.read("leaf/src/parser.rs").replace(".max()", ".min()");
+    two.write("leaf/src/parser.rs", &changed);
+    let leaf = one.path.join("leaf");
+    let [old, new] = ["old", "new"].map(|it| desk.path(it));
+    assert!(Command::new("cp").arg("-R").args([&leaf, &new]).status().unwrap().success());
+    fs::write(new.join("src/parser.rs"), &changed).unwrap();
+    // The compiler has read it already, and it is not over yet.
+    let mut cargo = one.cargo("build -p leaf");
+    let [leaf, old, new] = [&leaf, &old, &new].map(|it| it.display());
+    cargo.env("MEANWHILE", format!("mv '{leaf}' '{old}' && mv '{new}' '{leaf}'"));
+    assert!(one.run(cargo).success);
+    assert_eq!(one.read("leaf/src/parser.rs"), changed);
     two.build("build -p tool");
     assert!(two.output("tool").contains("Some(1)"));
 }
@@ -450,7 +470,11 @@ fn a_warning_does_not_name_a_file_that_is_not_there() {
     for name in ["one", "two"] {
         let worktree = desk.worktree(name);
         let said = worktree.run(worktree.cargo("build -p tool")).said;
-        let (_, file) = said.split_once("the full name for the type has been written to '").expect(&said);
+        let Some((_, file)) = said.split_once("the full name for the type has been written to '") else {
+            // An old one says all of it.
+            assert!(is_before(93) && said.contains(results), "{said}");
+            continue;
+        };
         let file = worktree.path.join(file.split('\'').next().unwrap());
         assert!(fs::read_to_string(&file).unwrap_or_default().contains("Option<"), "{name}: {}", file.display());
     }

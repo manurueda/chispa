@@ -1,11 +1,13 @@
 //! Keeps what a compile made for the next one who needs it.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 
 use chispa_link::Recipe;
 use chispa_store::Digest;
+use memchr::memmem;
 
 use super::{Fresh, Looked, Outputs, Unit};
 use crate::arguments::{Product, Reason};
@@ -16,7 +18,7 @@ use crate::macros::Blind;
 use crate::message::Message;
 use crate::queue::Build;
 use crate::record::{Record, Said, Tie};
-use crate::{archive, inputs, mach, program, room, ties};
+use crate::{archive, inputs, libraries, mach, program, room, ties};
 
 /// Why most of the results that are only good where they were made are.
 const INSIDE: &str = "it has its own directory inside";
@@ -55,7 +57,7 @@ impl Unit<'_> {
         let (lists, outputs): (Vec<_>, Vec<_>) = ready.partition(|(_, emit)| *emit == "dep-info");
         let &[(list, _)] = lists.as_slice() else { return Err("rustc did not say what it read".into()) };
         let stdout = String::from_utf8(stdout).map_err(|_| "it printed something that is not text")?;
-        let Looked { read, inputs, state, sources } = self.looked_at(list, seen, started)?;
+        let Looked { read, inputs, state, sources, opened } = self.looked_at(list, seen, started)?;
         if let Some(file) = self.assembles_files(&read) {
             return Err(format!("{file} may have the assembler read a file that nobody names"));
         }
@@ -76,7 +78,7 @@ impl Unit<'_> {
 
         let outputs: Vec<_> = outputs.iter().map(|(name, _)| *name).collect();
         let unreadable = |error: io::Error| format!("it cannot be read: {error}");
-        let own = self.tie(&read, &said).map_err(unreadable)?;
+        let own = self.tie(&read, opened.as_ref(), &said).map_err(unreadable)?;
         let inside = self.are_inside(outputs.iter().map(|it| self.output(it))).map_err(unreadable)?;
         let why = own.or(inside.then_some(INSIDE));
         let mut kept = Vec::new();
@@ -157,7 +159,7 @@ impl Unit<'_> {
     }
 
     /// Why a result is only good where it was made, by what the compiler read and said. What came out can say it too.
-    fn tie(&self, read: &DepInfo, said: &Said) -> io::Result<Option<&'static str>> {
+    fn tie(&self, read: &DepInfo, opened: Option<&BTreeSet<String>>, said: &Said) -> io::Result<Option<&'static str>> {
         let roots = self.here.roots;
         // What git knows about a worktree is somewhere else, under its name.
         let is_of_git = |it: &String| Path::new(it).components().any(|it| it.as_os_str() == ".git");
@@ -166,7 +168,7 @@ impl Unit<'_> {
         }
         for variable in &read.variables {
             if self.here.environment.get(variable).is_some_and(|it| roots.are_in(it.as_bytes()))
-                && self.uses_value(&read.files, variable)?
+                && self.uses_value(&read.files, opened, variable)?
             {
                 return Ok(Some(INSIDE));
             }
@@ -198,17 +200,28 @@ impl Unit<'_> {
     }
 
     /// Whether the code may do anything with a variable besides including a file.
-    fn uses_value(&self, files: &[String], variable: &str) -> io::Result<bool> {
+    fn uses_value(&self, files: &[String], opened: Option<&BTreeSet<String>>, variable: &str) -> io::Result<bool> {
         let mut is_mentioned = false;
-        for file in files.iter().filter(|it| it.ends_with(".rs")) {
-            let source = fs::read_to_string(self.here.roots.path(file))?;
-            if ties::uses_value(&source, variable) {
+        for file in files {
+            // Whatever is included can be code, also if its name does not say so.
+            let source = inputs::read(&self.here.roots.path(file))?;
+            if memmem::find(&source, variable.as_bytes()).is_none() {
+                continue;
+            }
+            if ties::uses_value(&String::from_utf8_lossy(&source), variable) {
                 return Ok(true);
             }
-            is_mentioned |= source.contains(variable);
+            is_mentioned = true;
         }
-        // Then a macro of another crate asked for it. Those that do it for `OUT_DIR` include what the
-        // build script generated, and for the rest nobody knows.
-        Ok(!is_mentioned && variable != "OUT_DIR")
+        // The macros of other crates that ask for `OUT_DIR` include what the build script generated. If one does
+        // anything else with it, nobody knows.
+        Ok(variable != "OUT_DIR" && (!is_mentioned || self.others_may_ask(opened, variable)))
+    }
+
+    /// Whether a macro of another crate may have asked for a variable too. rustc does not say how many did.
+    fn others_may_ask(&self, opened: Option<&BTreeSet<String>>, variable: &str) -> bool {
+        let Some(libraries) = opened else { return self.compile.can_use_others() };
+        let mut others = libraries.iter().map(Path::new).filter(|it| !libraries::comes_with_the_compiler(it));
+        others.any(|it| libraries::may_write(it, variable))
     }
 }

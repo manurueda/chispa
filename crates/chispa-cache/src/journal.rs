@@ -28,11 +28,11 @@ pub struct Entry {
     pub why: Option<String>,
     /// Why nobody else can use the result, in words.
     pub unshared: Option<String>,
-    /// How long Cargo waited for us, in milliseconds. That includes waiting for a turn, but not what the compiler
-    /// needed if we left it alone. Of a test program, how long it was until we knew what it says.
+    /// How long Cargo waited for us, in milliseconds. That includes waiting for a turn, but not a build script that we
+    /// left alone. Of a test program, how long it was until we knew what it says.
     pub took: u64,
-    /// Processor time that the compiler needed, now or when the result was made, in milliseconds. Of a test program, how
-    /// long it ran.
+    /// Processor time that the compiler or the build script needed, now or when somebody saw it, in milliseconds. 0 if
+    /// nobody has. Of a test program, how long it ran.
     pub cost: u64,
     /// Whether it started from what it remembers in another worktree.
     #[serde(default)]

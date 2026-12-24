@@ -101,7 +101,7 @@ fn serve(program: &Path, name: &OsStr, environment: &Environment, place: &Path) 
     let build = Build::new(place, environment);
     let here = env::current_dir().map_err(|error| format!("we are nowhere: {error}"))?;
     let digest = Digest::of_file(program).map_err(|error| format!("the script cannot be read: {error}"))?;
-    if verdict::of(digest, &cache).is_some() {
+    if !is_worth_it(digest, &here, environment, &cache) {
         return Err("it is not worth it".into());
     }
     let done = protected(|| {
@@ -109,9 +109,22 @@ fn serve(program: &Path, name: &OsStr, environment: &Environment, place: &Path) 
         let places = Places::new(&here, program, environment)?;
         Script::new(program, name, digest, &places, environment, &cache)?.serve(&build)
     });
-    let what = format!("the build script of {}", environment.get("CARGO_PKG_NAME").map_or("a package", |it| it));
-    write_down(&cache, &what, here, started, &done);
+    write_down(&cache, &title(environment), here, started, &done);
     done.map(|it| it.status)
+}
+
+/// Whether to look into what a script does. If it is known that nobody else can use that, the journal gets the reason, with
+/// what the script needed when we looked: we do not see what it needs now.
+fn is_worth_it(script: Digest, here: &Path, environment: &Environment, cache: &Cache) -> bool {
+    let Some(verdict) = verdict::of(script, cache) else { return true };
+    let done = Done { outcome: Outcome::Alone, unshared: Some(verdict.why), ..Done::before(verdict.cost) };
+    write_down(cache, &title(environment), here.into(), Instant::now(), &Ok(done));
+    false
+}
+
+/// What the journal calls the script of a package.
+fn title(environment: &Environment) -> String {
+    format!("the build script of {}", environment.get("CARGO_PKG_NAME").map_or("a package", |it| it))
 }
 
 /// A build script that Cargo wants to run, with all that is known before it does.
@@ -165,12 +178,12 @@ impl<'a> Script<'a> {
             Ok(kept) => return Ok(Done::before(kept.cost)),
             Err(why) => Some(why),
         };
-        if let Some(why) = verdict::of(self.digest, self.cache) {
-            return Err(why);
+        if let Some(verdict) = verdict::of(self.digest, self.cache) {
+            return Err(verdict.why);
         }
         let was_empty = self.places.is_empty();
         let ran = self.run(build).inspect_err(|why| {
-            verdict::give(self.digest, why, self.cache);
+            verdict::give(self.digest, why, 0, self.cache);
             // It runs again without us, and then it finds what Cargo has left there and nothing else.
             let _ = was_empty.then(|| self.places.make_empty());
         })?;
@@ -184,7 +197,7 @@ impl<'a> Script<'a> {
         let only_here = |why: &str| (Outcome::Alone, Some(why.to_owned()));
         if !ran.status.success() {
             // Maybe because of us, so the next time it does without.
-            verdict::give(self.digest, "it failed", self.cache);
+            verdict::give(self.digest, "it failed", ran.cost, self.cache);
             return (Outcome::Failed, None);
         }
         if !was_empty {
@@ -198,7 +211,7 @@ impl<'a> Script<'a> {
         match protected(|| self.keep(ran, build)) {
             Ok(()) => (Outcome::Kept, None),
             Err(why) => {
-                verdict::give(self.digest, &why, self.cache);
+                verdict::give(self.digest, &why, ran.cost, self.cache);
                 only_here(&why)
             }
         }

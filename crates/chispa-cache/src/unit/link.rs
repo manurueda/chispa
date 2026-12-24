@@ -9,10 +9,12 @@
 //! compiler has never run, does not need it either.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::iter;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use chispa_link::Recipe;
 use chispa_store::{Digest, Store};
@@ -23,7 +25,11 @@ use crate::arguments::Reason;
 use crate::inputs::Inputs;
 use crate::key::Key;
 use crate::record::Said;
-use crate::{archive, beside, libraries, linking, lookup};
+use crate::{archive, beside, libraries, linking, lookup, program};
+
+/// Has the compiler take the debug information out of a program after linking it. Cargo asks for this if a profile has
+/// `debug = 0`.
+const STRIP: &str = "-Cstrip=debuginfo";
 
 /// What the compiler did for the object files of a program.
 #[derive(Serialize, Deserialize)]
@@ -52,16 +58,53 @@ struct Kit {
 impl Unit<'_> {
     /// Whether this is a program that we can link again without the compiler, now or after the next edit.
     pub(super) fn can_link(&self) -> bool {
-        // With these the compiler reads the code of the libraries too, or does something with the program afterwards.
-        let is_more = |it: &String| {
-            [("-Clto", "-Clto=off"), ("-Cstrip", "-Cstrip=none"), ("-Csplit-debuginfo=packed", "")]
+        self.wants_links() && self.needs_compiler().is_none()
+    }
+
+    /// Whether somebody only wants a quick answer from a program.
+    fn wants_links(&self) -> bool {
+        cfg!(target_os = "macos") && self.faces.is_some() && self.is_for_people()
+    }
+
+    /// A setting that only the compiler can link with. It reads the code of the libraries too, or does something with the
+    /// program afterwards that the linker cannot do.
+    fn needs_compiler(&self) -> Option<&String> {
+        let is_more = |it: &&String| {
+            [("-Clto", &["-Clto=off"][..]), ("-Cstrip", &["-Cstrip=none", STRIP]), ("-Csplit-debuginfo=packed", &[])]
                 .iter()
-                .any(|(more, nothing)| it.starts_with(more) && it != nothing)
+                .any(|(more, fine)| it.starts_with(more) && !fine.contains(&it.as_str()))
         };
-        cfg!(target_os = "macos")
-            && self.faces.is_some()
-            && self.is_for_people()
-            && !self.compile.settings.iter().any(is_more)
+        self.compile.settings.iter().find(is_more)
+    }
+
+    /// Why the compiler runs, for whoever wonders why it does after every edit.
+    pub fn explain(&self, why: Reason) -> Reason {
+        match self.needs_compiler().filter(|_| self.wants_links() && self.is_edit()) {
+            Some(setting) => format!("{why}, and only the compiler can link with {setting}"),
+            None => why,
+        }
+    }
+
+    /// Whether the compiler takes the debug information out of the program after linking it.
+    fn is_stripped(&self) -> bool {
+        self.compile.settings.iter().any(|it| it == STRIP)
+    }
+
+    /// Has the compiler start us in the place of the linker. Without that, it will link the program the next time too.
+    pub(super) fn link_through_us(&self, command: &mut Command) {
+        // The first program has to be as the compiler makes it. The others share a part that it does not know of, so it
+        // would not take anything out of there. If it did not do it the last time either, it does all by itself.
+        if self.is_stripped() && self.is_edit() {
+            if !program::lacks_debug_info(&self.second_name(&self.compile.stem())) {
+                return;
+            }
+            command.arg("-C").arg(format!("link-arg={}", chispa_link::WITHOUT_DEBUG_INFO));
+        }
+        if let Ok(linker) = linking::linker(&self.cache.root) {
+            let mut option = OsString::from("linker=");
+            option.push(linker);
+            command.arg("-C").arg(option);
+        }
     }
 
     /// Uses the program that is there, if it is the one that would come out of linking it again with its libraries as
@@ -131,8 +174,23 @@ impl Unit<'_> {
         if !self.is_still(inputs, state) {
             return Err("somebody has changed it since the compiler read it".into());
         }
+        if self.is_stripped() {
+            self.leave_out_debug_info()?;
+        }
         self.write_objects(&objects)?;
         self.has_linked(&objects).map(|()| objects)
+    }
+
+    /// Has whoever links the program again leave out what the compiler has taken out of it.
+    fn leave_out_debug_info(&self) -> Result<(), Reason> {
+        let name = self.compile.stem();
+        // The compiler has another program for this. If that one does not work, it only warns.
+        if !program::lacks_debug_info(&self.output(&name)) {
+            return Err("the compiler has left the debug information in it".into());
+        }
+        // If it has linked it all by itself we cannot do it again, but the next time it does it through us.
+        self.name_twice([name.as_str()]);
+        chispa_link::leave_out_debug_info(&self.output(&name))
     }
 
     /// How a program that rustc has just linked can be linked in another worktree.
@@ -215,11 +273,11 @@ impl Unit<'_> {
         inputs.with_files(|name| if self.is_linked(name) { metadata(name) } else { name.into() })
     }
 
-    /// The compiler is going to make others.
+    /// The compiler is going to make others. If it does not link them through us, nobody else forgets those of before.
     pub(super) fn forget_objects(&self) -> io::Result<()> {
         match fs::remove_file(self.objects_file()) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+            _ => chispa_link::forget(&self.output(&self.compile.stem())),
         }
     }
 

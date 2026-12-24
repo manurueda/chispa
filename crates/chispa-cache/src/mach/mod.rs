@@ -30,6 +30,10 @@ const LC_UUID: u32 = 0x1b;
 const LC_CODE_SIGNATURE: u32 = 0x1d;
 const NLIST_SIZE: usize = 16;
 const N_OSO: u8 = 0x66;
+/// `N_SECT | N_EXT`: something of the program that others can use.
+const GIVEN: u8 = 0xf;
+/// Part of the name of the table that a crate of procedural macros gives to the compiler. It can give nothing else.
+pub(crate) const MACROS: &str = "rustc_proc_macro_decls_";
 /// The pages of Apple silicon, which are larger than those of Intel.
 const PAGE_SIZE: u64 = 0x4000;
 
@@ -81,6 +85,14 @@ pub(crate) fn own_name(library: &Path) -> io::Result<Option<String>> {
     Ok(Program::read(&file)?.and_then(|it| it.own_name()))
 }
 
+/// Whether a library is a crate of macros, which nothing is ever linked with.
+pub(crate) fn has_macros(library: &Path) -> io::Result<bool> {
+    let file = File::open(library)?;
+    let Some(program) = Program::read(&file)? else { return Ok(false) };
+    let given = program.named(&bytes(&file, &program.layout.symbols)?, GIVEN)?;
+    Ok(given.iter().any(|(_, name)| name.trim_start_matches('_').starts_with(MACROS)))
+}
+
 impl<'a> Program<'a> {
     /// Nothing if it is not a program of macOS for one kind of processor.
     pub fn read(file: &'a File) -> io::Result<Option<Self>> {
@@ -114,7 +126,7 @@ impl<'a> Program<'a> {
 
     /// The names of the objects that have the debug information: a file, or `archive(member)`.
     pub fn objects(&self) -> io::Result<Vec<String>> {
-        Ok(self.named(&bytes(self.file, &self.layout.symbols)?)?.into_iter().map(|(_, name)| name).collect())
+        Ok(self.named(&bytes(self.file, &self.layout.symbols)?, N_OSO)?.into_iter().map(|(_, name)| name).collect())
     }
 
     /// Gives other names to some objects. False if the program has something that we cannot write again,
@@ -122,7 +134,7 @@ impl<'a> Program<'a> {
     pub fn rename(mut self, name: impl Fn(&str) -> Option<String>) -> io::Result<bool> {
         let Layout { length, strings, symtab, linkedit, .. } = &self.layout;
         let mut symbols = bytes(self.file, &self.layout.symbols)?;
-        let named = self.named(&symbols)?.into_iter();
+        let named = self.named(&symbols, N_OSO)?.into_iter();
         let renamed: Vec<_> = named.filter_map(|(at, old)| Some((at, name(&old)?))).collect();
         if renamed.is_empty() {
             return Ok(true);
@@ -180,12 +192,12 @@ impl<'a> Program<'a> {
         Ok(true)
     }
 
-    /// Every object with the place of its symbol.
-    fn named(&self, symbols: &[u8]) -> io::Result<Vec<(usize, String)>> {
+    /// The names of all the symbols of a kind, with the place of each one.
+    fn named(&self, symbols: &[u8], kind: u8) -> io::Result<Vec<(usize, String)>> {
         let strings = bytes(self.file, &self.layout.strings)?;
         let name = |symbol: &[u8]| text_at(&strings, u32_at(symbol, 0)? as usize);
-        let objects = symbols.as_chunks::<NLIST_SIZE>().0.iter().enumerate().filter(|(_, symbol)| symbol[4] == N_OSO);
-        Ok(objects.filter_map(|(at, symbol)| Some((at * NLIST_SIZE, name(symbol)?))).collect())
+        let of_the_kind = symbols.as_chunks::<NLIST_SIZE>().0.iter().enumerate().filter(|(_, it)| it[4] == kind);
+        Ok(of_the_kind.filter_map(|(at, symbol)| Some((at * NLIST_SIZE, name(symbol)?))).collect())
     }
 }
 

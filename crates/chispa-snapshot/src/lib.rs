@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 
 mod above;
+mod arguments;
 mod asked;
 mod claim;
 mod complete;
@@ -54,7 +55,7 @@ mod worktree;
 
 pub use asked::NEWEST_RUSTUP;
 pub use claim::{Claim, Kept};
-pub use environment::{Environment, rustc};
+pub use environment::{Environment, rustc, tells_rustc};
 pub use error::Error;
 pub use id::Id;
 pub use ignored::LeftOut;

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{ExitCode, ExitStatus};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use crate::alone::name;
+use crate::alone;
 use crate::arguments::{self, Compile, Reason, Request};
 use crate::behind;
 use crate::cache::Cache;
@@ -19,6 +19,7 @@ use crate::journal::{Entry, Outcome};
 use crate::question;
 use crate::queue::Build;
 use crate::review;
+use crate::room;
 use crate::roots::Roots;
 use crate::script;
 use crate::shared::Shared;
@@ -70,15 +71,26 @@ pub(crate) fn serve(
             let done = protected(|| compile(compiler, args, it, &here, environment, &cache, build));
             let is_ready = done.as_ref().is_ok_and(|it| it.status.success());
             if is_ready && Shared::new(environment).has_package(&here) {
-                script::take_place(it, environment, &cache);
+                script::take_place(it, &here, environment, &cache);
             }
             (it.crate_name.as_str(), done)
         }
         Ok(Request::Question { .. }) => unreachable!("it has its answer"),
-        Err(why) => (name(args), Err(why.clone())),
+        Err(why) => (alone::name(args), Err(why.clone())),
     };
+    let done = done.or_else(|why| leave_alone(words, build, why));
     write_down(&cache, what, here, started, &done);
+    // If this could not be kept for want of room, neither can the next one until somebody makes some.
+    let _ = room::watch(place);
     done.map(|it| code(it.status))
+}
+
+/// Compiles what we cannot share, for this reason, and sees what it costs. It is an error if the compiler has not run.
+fn leave_alone(words: &[String], build: &Build, why: Reason) -> Result<Done, Reason> {
+    let Some(ended) = alone::compile(words, build) else { return Err(why) };
+    let outcome = if ended.status.success() { Outcome::Alone } else { Outcome::Failed };
+    let cost = (ended.cpu_seconds() * 1000.0) as u64;
+    Ok(Done { status: ended.status, outcome, why: None, unshared: Some(why), cost, resumed: false })
 }
 
 /// Tells the journal how something went. It is a pity if it cannot be written, and nothing else.
@@ -181,7 +193,7 @@ fn compile(
         // It is a pity if it does not start, and nothing else.
         let _ = behind::start(words.chain(args.iter().map(OsStr::new)));
     }
-    Ok(Done { status, outcome, why: Some(why), unshared, cost, resumed })
+    Ok(Done { status, outcome, why: Some(unit.explain(why)), unshared, cost, resumed })
 }
 
 /// Compiles once more what is in the cache, if it is the turn of this one. It is an error if the cache is wrong. Then the

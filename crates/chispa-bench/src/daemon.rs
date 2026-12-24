@@ -99,7 +99,7 @@ pub(crate) mod tests {
     impl Drop for Killed {
         fn drop(&mut self) {
             // With all that it started, which is its whole group.
-            let _ = Command::new("kill").args(["-9", &format!("-{}", self.0.id())]).status();
+            let _ = Command::new("kill").args(["-9", "--", &format!("-{}", self.0.id())]).status();
             let _ = self.0.wait();
         }
     }

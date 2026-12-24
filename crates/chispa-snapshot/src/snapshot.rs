@@ -136,9 +136,12 @@ impl Snapshot {
 
     /// How everything is that Git ignores around these files, except caches. It is not part of their name, and builds
     /// and tests may read it all the same: a `.env`, data that somebody has downloaded, what a script has made. Whoever
-    /// repeats an answer should see whether this is as it was.
+    /// repeats an answer should see whether this is as it was. The folders with nothing in them are here too, because
+    /// Git does not know of any, and for Cargo one can be a crate without a manifest.
     pub fn look_at_left_out(&self) -> Result<LeftOut, Error> {
-        Ok(LeftOut::read(self.worktree.root(), &ignored::ignored(self, ignored::MOST)?))
+        let mut around = ignored::ignored(self, ignored::MOST)?;
+        around.empty.extend(self.empty.iter().cloned());
+        Ok(LeftOut::read(self.worktree.root(), &around))
     }
 
     /// Files of the repository that are not on disk, because the worktree is sparse or a submodule

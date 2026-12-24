@@ -28,5 +28,5 @@ fn the_tests_run_with_the_oldest_and_with_the_newest() {
     let ours = include_str!("../../../rust-toolchain.toml");
     assert!(ours.contains(&format!("\nchannel = \"1.{NEWEST_RUST}.")));
     let every_change = include_str!("../../../.github/workflows/rust.yml");
-    assert!(every_change.contains(&format!("CHISPA_OLDER_RUST: 1.{OLDEST_RUST}.")));
+    assert!(every_change.contains(&format!("older: 1.{OLDEST_RUST}.")));
 }

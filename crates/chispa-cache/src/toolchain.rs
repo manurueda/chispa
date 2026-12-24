@@ -35,6 +35,8 @@ pub(crate) struct Toolchain {
     pub host: String,
     /// Its version of Rust: 96 is 1.96.
     pub version: u32,
+    /// It does not take what is not finished of the language.
+    pub is_stable: bool,
 }
 
 /// What we wrote down about a toolchain.
@@ -97,7 +99,7 @@ fn read(rustc: &Path, target: Option<&str>, store: &Store) -> io::Result<Known> 
     let rustc = fs::canonicalize(rustc)?;
     let root = rustc.ancestors().nth(2).ok_or(io::ErrorKind::NotFound)?;
     let (libraries, targets) = (root.join("lib"), root.join("lib/rustlib"));
-    let (host, version) = ask(&rustc)?;
+    let (host, version, is_stable) = ask(&rustc)?;
     // If the sources of the standard library are here, rustc writes where they are.
     let sources = [targets.join("src"), targets.join("src/rust"), targets.join("src/rust/library")];
     let mut stamps = Vec::new();
@@ -141,7 +143,7 @@ fn read(rustc: &Path, target: Option<&str>, store: &Store) -> io::Result<Known> 
         let name = file.strip_prefix(root).unwrap_or(&file);
         key.add(&name.to_string_lossy(), &digest.to_string());
     }
-    Ok(Known { toolchain: Toolchain { identity: key.digest(), host, version }, stamps })
+    Ok(Known { toolchain: Toolchain { identity: key.digest(), host, version, is_stable }, stamps })
 }
 
 /// What is in a file that has this stamp. If somebody has read it since it changed, for another program or another
@@ -161,14 +163,18 @@ fn digest(file: &Path, stamp: Stamp, store: &Store) -> io::Result<Digest> {
     Ok(digest)
 }
 
-/// The kind of machine that the compiler runs on, and its version. It is the only thing that we have to ask it.
-fn ask(rustc: &Path) -> io::Result<(String, u32)> {
+/// The kind of machine that the compiler runs on, its version, and whether it is a stable one. It is the only thing that
+/// we have to ask it.
+fn ask(rustc: &Path) -> io::Result<(String, u32, bool)> {
     let said = Command::new(rustc).arg("-vV").output()?;
     let said = String::from_utf8_lossy(&said.stdout);
     let after = |start: &str| said.lines().find_map(|line| line.strip_prefix(start));
     let host = after("host: ").ok_or_else(|| io::Error::other("it does not say its host"))?;
-    let version = after("release: 1.").and_then(|it| it.split('.').next()?.parse().ok());
-    Ok((host.to_owned(), version.ok_or_else(|| io::Error::other("it does not say its version"))?))
+    let release = after("release: 1.");
+    let version = release.and_then(|it| it.split('.').next()?.parse().ok());
+    // The others say what they are after a `-`: `1.101.0-nightly`.
+    let is_stable = release.is_some_and(|it| !it.contains('-'));
+    Ok((host.to_owned(), version.ok_or_else(|| io::Error::other("it does not say its version"))?, is_stable))
 }
 
 #[cfg(test)]
@@ -218,6 +224,16 @@ mod tests {
 
         fn identity(&self, name: &str, target: Option<&str>) -> Digest {
             of(&self.path(name, "bin/rustc"), target, &self.store).unwrap().identity
+        }
+    }
+
+    #[test]
+    fn a_stable_one_only_says_its_numbers() {
+        for (release, is_stable) in [("1.100.1", true), ("1.100.0-nightly", false), ("1.100.0-beta.2", false)] {
+            let desk = Desk::new();
+            desk.write("nightly", "bin/rustc", &format!("#!/bin/sh\necho host: mine\necho release: {release}\n"));
+            let found = of(&desk.path("nightly", "bin/rustc"), None, &desk.store).unwrap();
+            assert_eq!(found.is_stable, is_stable, "{release}");
         }
     }
 

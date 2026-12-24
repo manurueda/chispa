@@ -183,6 +183,31 @@ fn the_same_goes_for_the_configuration_of_the_user() {
     repo.write("src/lib.rs", "one\r\n");
     repo.git(["add", "-A"]);
     assert_eq!(gap(&repo), paths(&["src/lib.rs"]));
+    // Git does not mind capital letters in what these say.
+    repo.git(["config", "core.autocrlf", "false"]);
+    repo.git(["config", "core.eol", "CRLF"]);
+    repo.write(".gitattributes", "*.rs text\n");
+    repo.commit();
+    assert_eq!(gap(&repo), paths(&[]));
+}
+
+/// Git goes to the top before it looks for them, wherever somebody starts it.
+#[test]
+fn the_files_that_a_configuration_names_are_looked_for_from_the_top() {
+    let repo = small();
+    repo.write("conf/ignore", "*.log\n");
+    repo.write("conf/attributes", "*.rs text\n");
+    repo.git(["config", "core.excludesfile", "conf/ignore"]);
+    repo.git(["config", "core.attributesfile", "conf/attributes"]);
+    repo.write("src/some.log", "");
+    repo.write("src/lib.rs", "one\r\n");
+    repo.git(["add", "-A"]);
+    assert_eq!(repo.git(["ls-files", "src/some.log"]), "");
+    assert!(repo.git(["ls-files", "--eol", "src/lib.rs"]).starts_with("i/lf"));
+    assert_eq!(gap(&repo), paths(&["src/lib.rs"]));
+    // This is how somebody says that there is none.
+    repo.git(["config", "core.excludesfile", ""]);
+    assert_eq!(gap(&repo), paths(&["src/lib.rs", "src/some.log"]));
 }
 
 #[test]

@@ -70,6 +70,11 @@ fn a_program_without_names_can_be_shared() {
 }
 
 #[test]
+fn a_program_without_debug_information_can_be_shared() {
+    assert_eq!(reason("debug = 0", "-Clink-arg=-Wl,-S").is_none(), KNOWN);
+}
+
+#[test]
 fn a_program_with_its_debug_information_apart_can_be_shared() {
     assert_eq!(reason("split-debuginfo = 'packed'", "").is_none(), KNOWN);
 }

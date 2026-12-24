@@ -6,6 +6,9 @@ use std::process::Command;
 
 /// The only variables that a command takes from whoever runs the harness. Anything else that could
 /// change a build has to be written in the scenario, where everybody can see it.
+///
+/// `CI` can never be one of them. Since 1.99 Cargo compiles nothing incrementally if it is set, and the machines of
+/// GitHub set it, so an edit would take longer there than for any person.
 const INHERITED: [&str; 10] =
     ["PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "CARGO_HOME", "RUSTUP_HOME", "DEVELOPER_DIR", "SDKROOT"];
 

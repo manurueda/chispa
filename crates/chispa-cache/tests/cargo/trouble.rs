@@ -63,7 +63,7 @@ fn a_build_that_is_killed_leaves_nothing_wrong_behind() {
     wait_for(|| flag.exists());
     thread::sleep(Duration::from_millis(200));
     // Everything it started goes with it, us included.
-    assert!(Command::new("kill").args(["-KILL", &format!("-{}", build.id())]).status().unwrap().success());
+    assert!(Command::new("kill").args(["-KILL", "--", &format!("-{}", build.id())]).status().unwrap().success());
     build.wait().unwrap();
 
     let (started, two) = (Instant::now(), desk.worktree("two"));
@@ -229,6 +229,24 @@ fn a_damaged_store_is_like_an_empty_one() {
             assert_eq!(desk.worktree(&format!("{kind}-{at}-again")).build("build -p tool"), [""; 0], "{what} {kind}");
         }
     }
+}
+
+/// Whoever makes room can take a part of a result when somebody has just put the rest in its place.
+#[test]
+fn half_of_a_result_is_like_none() {
+    let desk = Desk::new();
+    desk.worktree("one").build("build -p tool");
+    // A library comes after its metadata, and the objects of a program after the program.
+    let is_second = |it: &PathBuf| fs::read(it).unwrap().starts_with(b"!<arch>");
+    let seconds = || files(desk.path("cache/store/blobs")).into_iter().filter(is_second).collect::<Vec<_>>();
+    let gone = seconds();
+    gone.iter().for_each(|it| fs::remove_file(it).unwrap());
+    let two = desk.worktree("two");
+    assert_eq!(two.build("build -p tool"), ["generated", "leaf", "mid", "tool"]);
+    two.output("tool");
+    // On Linux the names of the objects in a library are others each time, so they are not the same files.
+    assert_eq!(seconds().len(), gone.len(), "whoever compiled it has kept it again");
+    assert_eq!(desk.worktree("three").build("build -p tool"), [""; 0]);
 }
 
 #[test]

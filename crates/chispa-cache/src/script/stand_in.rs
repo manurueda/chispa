@@ -8,7 +8,7 @@ use std::process;
 
 use chispa_store::Digest;
 
-use super::{next_to, verdict};
+use super::{is_worth_it, next_to};
 use crate::arguments::{Compile, Product};
 use crate::cache::Cache;
 use crate::inputs::Environment;
@@ -20,11 +20,12 @@ const STAND_IN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/stand-in"));
 pub(super) const SCRIPT: &str = "real-build-script";
 
 /// Leaves a stand-in for a program that is ready, if it is a build script that is worth it. If it does not work, the
-/// script stays where it is.
-pub(crate) fn take_place(compile: &Compile, environment: &Environment, cache: &Cache) {
+/// script stays where it is. `here` is where the compiler ran.
+pub(crate) fn take_place(compile: &Compile, here: &Path, environment: &Environment, cache: &Cache) {
     if !STAND_IN.is_empty() && is_script(compile, environment) {
+        let program = compile.out_dir.join(compile.stem());
         // Without a stand-in it runs in every worktree, and that is all.
-        let _ = put_in_place(&compile.out_dir.join(compile.stem()), |script| verdict::of(script, cache).is_none());
+        let _ = put_in_place(&program, |script| is_worth_it(script, here, environment, cache));
     }
 }
 

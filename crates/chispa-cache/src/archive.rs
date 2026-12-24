@@ -72,18 +72,24 @@ pub(crate) struct Member {
     pub whole: Range<u64>,
 }
 
-/// The files of an archive, in order, whoever wrote it.
+/// The files of an archive, in order, whoever wrote it. What `ar` writes for itself is there too. On Linux the name of
+/// that has only bars, and here it is empty.
 pub(crate) struct Members<'a> {
     archive: &'a File,
     at: u64,
     length: u64,
+    /// On Linux the long names are in a list, before the files that have them.
+    names: Range<u64>,
 }
 
 impl<'a> Members<'a> {
     pub fn of(archive: &'a File) -> io::Result<Self> {
         let mut start = [0; START.len()];
         archive.read_exact_at(&mut start, 0)?;
-        if start != START { Err(broken()) } else { Ok(Self { archive, at: 8, length: archive.metadata()?.len() }) }
+        if start != START {
+            return Err(broken());
+        }
+        Ok(Self { archive, at: START.len() as u64, length: archive.metadata()?.len(), names: 0..0 })
     }
 
     fn read(&mut self) -> io::Result<Member> {
@@ -105,12 +111,26 @@ impl<'a> Members<'a> {
         if content.start > content.end || content.end > self.length {
             return Err(broken());
         }
+        if name.starts_with(b"//") {
+            self.names = content.clone();
+        } else if let Some(Ok(from)) = name.strip_prefix(b"/").map(number) {
+            name_at = self.names.start + from;
+            name = self.long_name(name_at)?;
+        }
         let whole = self.at..content.end;
         // On Linux there is a bar after each name.
         name.truncate(name.iter().rposition(|it| !b"/ \0".contains(it)).map_or(0, |last| last + 1));
         // Every member starts at an even place.
         self.at = content.end.next_multiple_of(2);
         Ok(Member { name, name_at, content, whole })
+    }
+
+    /// The name that starts at a place of the list, where each one has a line.
+    fn long_name(&self, at: u64) -> io::Result<Vec<u8>> {
+        let mut name = vec![0; self.names.end.saturating_sub(at).min(LONGEST) as usize];
+        self.archive.read_exact_at(&mut name, at)?;
+        name.truncate(name.iter().position(|it| *it == b'\n').ok_or_else(broken)?);
+        Ok(name)
     }
 }
 
@@ -171,6 +191,31 @@ mod tests {
         }
     }
 
+    /// As `ar` writes it on Linux: an index, a list of the long names, a file with one of them and another one.
+    fn from_linux() -> String {
+        let list = "one that is not here.o/\na longer name than the others.o/\n";
+        let members = [("/", "an index"), ("//", list), ("/24", "long"), ("b.o/", "even")];
+        let member =
+            |(name, text): (&str, &str)| format!("{name:<48}{:<10}`\n{text}{}", text.len(), &"\n"[..text.len() % 2]);
+        format!("!<arch>\n{}", members.map(member).concat())
+    }
+
+    #[test]
+    fn a_long_name_can_be_in_a_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("archive");
+        let places = ["b.o", "a longer name than the others.o"].map(|it| dir.path().join(it));
+        fs::write(&archive, from_linux()).unwrap();
+        extract(&archive, &places).unwrap();
+        assert_eq!(places.map(|it| fs::read_to_string(it).unwrap()), ["even", "long"]);
+        let file = File::open(&archive).unwrap();
+        let names: Vec<_> = Members::of(&file).unwrap().map(|it| it.unwrap().name).collect();
+        assert_eq!(names, [&b""[..], b"", b"a longer name than the others.o", b"b.o"]);
+        // One that starts after the end of the list is of nobody.
+        fs::write(&archive, from_linux().replace("/24", "/99")).unwrap();
+        assert!(extract(&archive, &[]).is_err());
+    }
+
     #[test]
     fn half_an_archive_is_none() {
         let dir = tempfile::tempdir().unwrap();
@@ -197,9 +242,7 @@ mod tests {
         let places = ["b.o", "a longer name than the others.o"].map(|it| dir.path().join(it));
         places.iter().for_each(|it| fs::write(it, "an object").unwrap());
         write(&places, &archive).unwrap();
-        // The other one is as on Linux.
-        let theirs = format!("!<arch>\n{:<48}{:<10}`\nan index{:<48}{:<10}`\ncode", "/", 8, "b.o/", 4);
-        let samples = [fs::read(&archive).unwrap(), theirs.into_bytes()];
+        let samples = [fs::read(&archive).unwrap(), from_linux().into_bytes()];
         read_damaged(&samples, move |bytes| {
             let archive = dir.path().join("archive");
             fs::write(&archive, bytes).unwrap();

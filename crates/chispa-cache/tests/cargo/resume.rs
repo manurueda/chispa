@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use chispa_cache::{Entry, Journal};
 
-use crate::desk::{Built, Desk, Worktree, files, wait_for};
+use crate::desk::{Built, Desk, Worktree, files, is_before, shares_everything, wait_for};
 
 /// Builds with a cache that keeps what the compiler remembers of every crate, also of these, which are small.
 fn cargo(worktree: &Worktree) -> Command {
@@ -29,11 +29,23 @@ fn last(desk: &Desk, what: &str) -> Entry {
     Journal::new(&desk.path("cache")).entries().into_iter().rfind(|it| it.what == what).unwrap()
 }
 
-/// Waits until what the compiler remembers of so many crates is in the store.
-fn wait_for_sessions(desk: &Desk, crates: usize) {
+/// Whether what the compiler remembers of a program or a macro is kept too. We only know the linker of a Mac.
+const KNOWS_THE_LINKER: bool = cfg!(target_os = "macos");
+
+/// Waits until what the compiler remembers of so many libraries, and of so many programs and macros, is in the store.
+fn wait_for_sessions(desk: &Desk, libraries: usize, linked: usize) {
+    let crates = if KNOWS_THE_LINKER { libraries + linked } else { libraries };
     let records = desk.path("cache/edits/records");
     let is_session = |file: &PathBuf| fs::read_to_string(file).is_ok_and(|it| it.contains("dep-graph.bin"));
     wait_for(|| records.exists() && files(records.clone()).iter().filter(|it| is_session(it)).count() == crates);
+}
+
+/// Makes sure that every crate has started from what is remembered in another worktree, but for those that had to be
+/// compiled here before: what uses a macro, where nobody can watch one, and what is linked with a linker of others.
+#[track_caller]
+fn assert_starts_from_others(desk: &Desk) {
+    let has_started = ["leaf", "mid", "tool"].map(|it| last(desk, it).resumed);
+    assert_eq!(has_started, [true, shares_everything(), KNOWS_THE_LINKER]);
 }
 
 /// The folders where the compiler remembers something of a crate, and the files in them.
@@ -59,12 +71,15 @@ fn assert_uses_old_objects(target: &Path, name: &str) {
 fn desk_with_sessions() -> Desk {
     let desk = Desk::new();
     build(&desk.worktree("first"));
-    wait_for_sessions(&desk, 6);
+    wait_for_sessions(&desk, 3, 3);
     desk
 }
 
 #[test]
 fn the_first_edit_in_a_new_worktree_starts_from_what_is_remembered_in_another() {
+    if is_before(88) {
+        return;
+    }
     let desk = desk_with_sessions();
     let one = desk.worktree("one");
     assert_eq!(build(&one).compiled, [""; 0]);
@@ -75,7 +90,7 @@ fn the_first_edit_in_a_new_worktree_starts_from_what_is_remembered_in_another() 
     let built = one.run(cargo(&one).env("BEFOREHAND", AGE));
     assert!(built.success, "{}", built.said);
     assert_eq!(built.compiled, ["leaf", "mid", "tool"]);
-    assert!(last(&desk, "leaf").resumed && last(&desk, "mid").resumed && last(&desk, "tool").resumed);
+    assert_starts_from_others(&desk);
     assert_uses_old_objects(&target, "leaf");
     assert!(one.output("tool").starts_with("43 "));
 
@@ -88,6 +103,9 @@ fn the_first_edit_in_a_new_worktree_starts_from_what_is_remembered_in_another() 
 /// The compiler would make every object again if it knew that they go to a folder with another name.
 #[test]
 fn the_target_directories_can_be_outside_with_a_name_for_each_worktree() {
+    if is_before(93) {
+        return;
+    }
     let desk = Desk::new();
     let build = |worktree: &Worktree, target: &str, cache: &str| {
         let target = desk.path(target);
@@ -98,12 +116,12 @@ fn the_target_directories_can_be_outside_with_a_name_for_each_worktree() {
         target
     };
     build(&desk.worktree("first"), "first-target", "cache");
-    wait_for_sessions(&desk, 6);
+    wait_for_sessions(&desk, 3, 3);
     let one = desk.worktree("one");
     build(&one, "target of one", "cache");
     one.edit("leaf/src/lib.rs", "a.checked_add(b)", "a.checked_add(b + 40)");
     let target = build(&one, "target of one", "cache");
-    assert!(last(&desk, "leaf").resumed && last(&desk, "mid").resumed && last(&desk, "tool").resumed);
+    assert_starts_from_others(&desk);
     assert_uses_old_objects(&target, "leaf");
     assert!(one.output_in(&target, "tool").starts_with("43 "));
 
@@ -141,6 +159,9 @@ fn library(target: &Path, name: &str) -> String {
 
 #[test]
 fn a_worktree_where_much_is_another_way_gets_what_its_sources_say() {
+    if is_before(88) {
+        return;
+    }
     let desk = desk_with_sessions();
     let one = desk.worktree("one");
     one.write("leaf/src/parser.rs", "pub fn smallest(xs: &[u64]) -> Option<u64> {\n    xs.iter().copied().min()\n}\n");
@@ -158,6 +179,9 @@ fn a_worktree_where_much_is_another_way_gets_what_its_sources_say() {
 
 #[test]
 fn what_the_compiler_says_does_not_change_when_it_crashes_because_of_us() {
+    if is_before(88) {
+        return;
+    }
     let desk = desk_with_sessions();
     let edit = |worktree: &Worktree| {
         worktree.edit("leaf/src/lib.rs", "a.checked_add(b)", "let unused = 1;\n    a.checked_add(b + 40)")
@@ -184,6 +208,9 @@ fn what_the_compiler_says_does_not_change_when_it_crashes_because_of_us() {
 
 #[test]
 fn nothing_appears_in_a_target_directory_after_cargo_is_over() {
+    if is_before(88) {
+        return;
+    }
     let desk = Desk::new();
     let one = desk.worktree("one");
     let [asked, go] = ["asked", "go"].map(|it| desk.path(it).display().to_string());
@@ -204,6 +231,9 @@ fn nothing_appears_in_a_target_directory_after_cargo_is_over() {
 
 #[test]
 fn what_is_damaged_or_gone_is_not_brought() {
+    if is_before(88) {
+        return;
+    }
     let desk = desk_with_sessions();
     let blobs = files(desk.path("cache/edits/blobs"));
     let damage = |worktree: &str, damage: &dyn Fn(&PathBuf)| {
@@ -235,6 +265,9 @@ fn what_is_damaged_or_gone_is_not_brought() {
 /// rustc does not know what the assembler reads, so it uses the object again when another file has changed.
 #[test]
 fn what_the_assembler_read_stays_where_it_was() {
+    if is_before(88) {
+        return;
+    }
     let words = "std::arch::global_asm!(\".globl _words\", \"_words:\", \".incbin \\\"mid/words.txt\\\"\");\n\n\
         unsafe extern \"C\" {\n    #[link_name = \"\\u{1}_words\"]\n    static WORDS: [u8; 3];\n}\n\n\
         pub fn words() -> &'static str {\n    std::str::from_utf8(unsafe { &WORDS }).unwrap()\n}\n";
@@ -245,18 +278,22 @@ fn what_the_assembler_read_stays_where_it_was() {
         ("tool/src/main.rs", "fn main() {\n    println!(\"{} {}\", mid::next(2), mid::words::words());\n}\n"),
     ]);
     build(&desk.worktree("first"));
-    wait_for_sessions(&desk, 5);
+    wait_for_sessions(&desk, 2, 3);
     let one = desk.worktree("one");
     one.write("mid/words.txt", "two");
     one.edit("mid/src/lib.rs", "x + 1", "x + 2");
     build(&one);
     assert_eq!(one.output("tool"), "4 two\n");
-    assert!(!last(&desk, "mid").resumed && last(&desk, "tool").resumed);
+    assert!(!last(&desk, "mid").resumed);
+    assert_eq!(last(&desk, "tool").resumed, KNOWS_THE_LINKER);
 }
 
 /// The compiler remembers its warnings too, and says them again as they were.
 #[test]
 fn a_warning_names_a_file_that_is_there() {
+    if is_before(88) {
+        return;
+    }
     let results = "Vec<Option<Result<String, std::io::Error>>>";
     let long = format!("({results}, {results}, {results}, {results}, {results}, {results})");
     let source = format!("pub fn next(x: u64) -> u64 {{\n    x\n}}\n\npub fn gone(it: &{long}) {{\n    drop(it)\n}}\n");
@@ -264,7 +301,7 @@ fn a_warning_names_a_file_that_is_there() {
     let desk = Desk::with(&[("mid/src/lib.rs", &source), ("tool/src/main.rs", main)]);
     for name in ["first", "one"] {
         let said = build(&desk.worktree(name)).said;
-        wait_for_sessions(&desk, 5);
+        wait_for_sessions(&desk, 2, 3);
         let (_, file) = said.split_once("the full name for the type has been written to '").expect(&said);
         let file = Path::new(file.split('\'').next().unwrap());
         assert!(file.is_absolute() && file.exists(), "{name}: {}", file.display());

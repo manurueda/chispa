@@ -4,7 +4,7 @@ use std::fs;
 
 use chispa_cache::{Entry, Journal};
 
-use crate::desk::{Built, Desk, Worktree, shares_everything, wait_for};
+use crate::desk::{Built, Desk, Worktree, is_before, shares_everything, wait_for};
 
 /// Clippy thinks that this should be `is_empty`.
 const BLANK: &str = "pub fn is_blank(text: &str) -> bool {\n    text.len() == 0\n}\n";
@@ -49,7 +49,7 @@ fn what_it_says_in_one_worktree_it_says_in_all() {
     assert_eq!(one.compiled, TOOL);
     let two = clippy(&desk.worktree("two"), "");
     assert_eq!(two.compiled, [""; 0]);
-    assert!(two.started == 0 || !shares_everything(), "it does not even start: {two:?}");
+    assert!(two.started == 0 || !shares_everything() || is_before(79), "it does not even start: {two:?}");
     for built in [&one, &two] {
         assert!(built.said.contains("clippy::len_zero"), "{}", built.said);
         assert!(built.said.contains("--> leaf/src/parser.rs:6:5"), "{}", built.said);
@@ -161,6 +161,9 @@ fn only_the_packages_that_somebody_names_have_to_please_it() {
 
 #[test]
 fn the_first_edit_in_a_new_worktree_starts_from_what_it_remembers_in_another() {
+    if is_before(88) {
+        return;
+    }
     let desk = desk();
     let run = |worktree: &Worktree| {
         let mut cargo = worktree.clippy("-p leaf", "");

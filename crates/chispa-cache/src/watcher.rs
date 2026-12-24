@@ -146,4 +146,17 @@ mod tests {
         fs::write(&path, damaged).unwrap();
         assert!(library() == Some(path.clone()) && fs::read(path).unwrap() == LIBRARY);
     }
+
+    /// Cargo tells only itself what is in that file, and this goes into the programs of others.
+    #[test]
+    fn rustc_goes_around_its_faults_here_too() {
+        let file = include_str!("../../../.cargo/config.toml");
+        let flags = file.split_once("rustflags = [").unwrap().1.split_once(']').unwrap().0;
+        let mut flags = flags.split('"').skip(1).step_by(2);
+        let told = [
+            include_str!(concat!(env!("OUT_DIR"), "/watcher.told")),
+            include_str!(concat!(env!("OUT_DIR"), "/stand-in.told")),
+        ];
+        assert!(LIBRARY.is_empty() || flags.all(|flag| told.iter().all(|it| it.contains(flag))), "{told:?}");
+    }
 }

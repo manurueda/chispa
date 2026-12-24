@@ -61,6 +61,8 @@ pub trait Machine {
     fn wrapper(&self) -> Option<PathBuf>;
     /// The packages about which the shared cache was wrong.
     fn wrong(&self) -> &[Wrong];
+    /// Whether somebody tells rustc this for every build.
+    fn tells_rustc(&self, words: &str) -> bool;
 }
 
 /// The machine we are on.
@@ -94,6 +96,41 @@ impl Machine for Here<'_> {
     fn wrong(&self) -> &[Wrong] {
         &self.wrong
     }
+
+    fn tells_rustc(&self, words: &str) -> bool {
+        chispa_snapshot::tells_rustc(self.dir, words).unwrap_or(false)
+    }
+}
+
+/// Correct and safe code that some versions of Rust compile wrongly when they optimise.
+struct Fault {
+    /// The first version that has it, and the last.
+    versions: RangeInclusive<(u32, u32, u32)>,
+    /// With this it does not happen.
+    without: Option<&'static str>,
+    advice: &'static str,
+}
+
+const FAULTS: [Fault; 2] = [
+    Fault {
+        versions: (1, 94, 0)..=(1, 96, 0),
+        without: None,
+        advice: "Use 1.98.1, or a newer one with what this command says about it then. \
+                 https://github.com/rust-lang/rust/issues/158206",
+    },
+    Fault {
+        versions: (1, 99, 0)..=(1, 100, 1),
+        without: Some("-enable-dfa-jump-thread=false"),
+        advice: "Until Rust mends it, put this under `[build]` in `.cargo/config.toml`: \
+                 rustflags = [\"-Cllvm-args=-enable-dfa-jump-thread=false\"] \
+                 https://github.com/rust-lang/rust/issues/165528",
+    },
+];
+
+/// What is wrong with a version of Rust. `is_told` says whether somebody tells it something for every build.
+fn fault(version: &str, is_told: impl Fn(&str) -> bool) -> Option<&'static Fault> {
+    let version = numbers(version)?;
+    FAULTS.iter().find(|it| it.versions.contains(&version) && !it.without.is_some_and(&is_told))
 }
 
 /// Looks at everything, the worst first.
@@ -111,9 +148,9 @@ fn rust(machine: &dyn Machine) -> Option<Finding> {
         return not_here("Rust", machine);
     };
     let version = text.lines().find_map(|it| it.strip_prefix("release: ")).unwrap_or("of an unknown version");
-    if numbers(version).is_some_and(|it| ((1, 94, 0)..=(1, 96, 0)).contains(&it)) {
+    if let Some(fault) = fault(version, |it| machine.tells_rustc(it)) {
         let text = format!("Rust {version} can compile correct and safe code wrongly when it optimises.");
-        return problem(&text, "Use 1.96.1 or newer. https://github.com/rust-lang/rust/issues/158206");
+        return problem(&text, fault.advice);
     }
     let known = (1, OLDEST_RUST)..=(1, NEWEST_RUST);
     good_if_known(&format!("Rust {version}"), known, "every worktree compiles everything")
@@ -272,6 +309,7 @@ mod tests {
         variables: BTreeMap<&'static str, &'static str>,
         wrapper: Option<PathBuf>,
         wrong: Vec<Wrong>,
+        flags: &'static str,
     }
 
     impl Fake {
@@ -294,7 +332,8 @@ mod tests {
                 ),
             ];
             let says = says.map(|(k, v)| (k, v.to_owned())).into();
-            Self { says, variables: BTreeMap::new(), wrapper: None, wrong: Vec::new() }
+            let flags = "-Cllvm-args=-enable-dfa-jump-thread=false";
+            Self { says, variables: BTreeMap::new(), wrapper: None, wrong: Vec::new(), flags }
         }
 
         fn but(mut self, command: &'static str, says: &str) -> Self {
@@ -345,6 +384,9 @@ mod tests {
         fn wrong(&self) -> &[Wrong] {
             &self.wrong
         }
+        fn tells_rustc(&self, words: &str) -> bool {
+            self.flags.contains(words)
+        }
     }
 
     #[test]
@@ -367,15 +409,31 @@ mod tests {
 
     #[test]
     fn versions_of_rust_that_compile_wrongly() {
-        let with = |version: &str| Fake::healthy().but("rustc -vV", &format!("rustc {version}\nrelease: {version}\n"));
-        for bad in ["1.94.0", "1.95.0", "1.96.0"] {
-            let (level, text) = with(bad).complaint();
+        let with = |version: &str, flags: &'static str| {
+            let machine = Fake::healthy().but("rustc -vV", &format!("rustc {version}\nrelease: {version}\n"));
+            Fake { flags, ..machine }
+        };
+        for (bad, why) in [("1.94.0", "158206"), ("1.95.0", "158206"), ("1.96.0", "158206"), ("1.99.0", "165528")] {
+            let (level, text) = with(bad, "").complaint();
             assert_eq!(level, Level::Problem);
-            assert!(text.contains(bad) && text.contains("158206") && text.contains("1.96.1"), "{text}");
+            assert!(text.contains(bad) && text.contains(why), "{text}");
         }
-        for good in ["1.78.0", "1.93.1", "1.96.1", "1.100.0-nightly"] {
-            assert_eq!(with(good).complaints(), [], "{good}");
+        for good in ["1.78.0", "1.93.1", "1.96.1", "1.98.1", "1.100.2"] {
+            assert_eq!(with(good, "").complaints(), [], "{good}");
         }
+        // Whoever does what it says has nothing to read any more, if it is about their version.
+        let advice = with("1.100.1", "").complaint().1.leak();
+        assert_eq!(with("1.100.1", advice).complaints(), []);
+        assert_eq!(with("1.96.0", advice).complaint().0, Level::Problem);
+    }
+
+    /// What we hand out is optimised too.
+    #[test]
+    fn we_compile_ourselves_without_the_faults_that_we_know() {
+        let toolchain = include_str!("../../../rust-toolchain.toml");
+        let ours = toolchain.lines().find_map(|it| it.strip_prefix("channel = \"")?.strip_suffix('"')).unwrap();
+        let told = include_str!("../../../.cargo/config.toml");
+        assert!(numbers(ours).is_some() && fault(ours, |it| told.contains(it)).is_none());
     }
 
     #[test]
