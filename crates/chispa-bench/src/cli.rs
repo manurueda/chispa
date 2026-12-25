@@ -17,6 +17,8 @@ Measures builds by the benchmark protocol of Chispa.
   chispa-bench night CHISPA COMMIT NUMBER [TOOLCHAIN...]
                                          say what everything costs with a program of Chispa, a line of JSON for each
                                          question. NUMBER says how many commits `main` had with that one
+  chispa-bench hunts NIGHT.jsonl REPORTS say how many answers the hunts for wrong ones compared that night, and how
+                                         many were wrong. In REPORTS there is a folder for each machine
   chispa-bench news NIGHTS.jsonl         say what has changed in all those nights, and between which commits
 
 It ends with 0 if it did what you asked, with 1 if it could not or somebody stopped it, and with 2 if it did
@@ -47,6 +49,13 @@ pub enum Request {
         number: u64,
         /// Other versions of Rust to compare with.
         others: Vec<String>,
+    },
+    /// Say how the hunts of that night went.
+    Hunts {
+        /// What that night has found out.
+        night: PathBuf,
+        /// What the hunts have left.
+        reports: PathBuf,
     },
     /// Say what has changed.
     News(PathBuf),
@@ -107,6 +116,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Request, String
             let number = words.text("a number")?.parse().map_err(|_| "the number of the commit is not a number")?;
             let others = std::iter::from_fn(|| words.next().map(|it| it.to_string_lossy().into_owned())).collect();
             Request::Night { chispa, commit, number, others }
+        }
+        Some("hunts") => {
+            Request::Hunts { night: words.path("the results of a night")?, reports: words.path("a folder of reports")? }
         }
         Some("news") => Request::News(words.path("the results of all the nights")?),
         Some(other) => return Err(format!("nobody knows how to `{other}`")),
@@ -203,6 +215,8 @@ mod tests {
         let night = Request::Night { chispa: "bin/chispa".into(), commit: "abc".into(), number: 412, others };
         assert_eq!(read("night bin/chispa abc 412 stable nightly"), Ok(night));
         assert!(read("night bin/chispa abc").is_err() && read("night bin/chispa 412 abc").is_err());
+        let hunts = Request::Hunts { night: "night.jsonl".into(), reports: "hunts".into() };
+        assert_eq!(read("hunts night.jsonl hunts"), Ok(hunts));
         assert_eq!(read("news all.jsonl"), Ok(Request::News("all.jsonl".into())));
     }
 

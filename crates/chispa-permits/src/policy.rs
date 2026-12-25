@@ -43,8 +43,8 @@ pub(crate) const STEP: Duration = Duration::from_secs(10);
 /// What a request competes with, and for how much.
 ///
 /// A permit is a small machine of its own for whatever asks for more inside it: that work is already
-/// counted, and must not be counted twice. And whoever has been stopped while it waited, as with Ctrl-Z,
-/// keeps its place but holds up nobody.
+/// counted, and must not be counted twice. Whoever has been stopped while it waited, as with Ctrl-Z,
+/// keeps its place but holds up nobody. And builds have one queue, and [the rest](crate::RESERVED) another.
 pub(crate) fn rivals(
     me: &Claim,
     mut claims: Vec<Claim>,
@@ -56,7 +56,9 @@ pub(crate) fn rivals(
     // One that has outlived the permit it was in counts for itself.
     let outer = |it: &Claim| it.within.and_then(|id| held.iter().find(|outer| outer.0 == id));
     let place = outer(me);
-    claims.retain(|it| outer(it) == place && (it.is_held() || !it.goes_before(me) || !is_stopped(it.process)));
+    let is_in_line =
+        |it: &Claim| it.is_reserved() == me.is_reserved() && !(it.goes_before(me) && is_stopped(it.process));
+    claims.retain(|it| outer(it) == place && (it.is_held() || is_in_line(it)));
     (claims, place.map_or(machine, |it| it.1))
 }
 
@@ -69,10 +71,11 @@ pub(crate) fn may_start(me: &Claim, others: &[Claim], capacity: Capacity, pressu
         return is_next;
     }
 
-    // The system gives the cores to whoever is not behind, so there is no need to wait for those. But the memory of
-    // what is behind is as full as any other.
-    let is_in_my_way = |it: &&Claim| !(me.priority.is_awaited() && it.priority.gives_way());
-    let cores = held().filter(is_in_my_way).fold(me.cores, |sum, it| sum.saturating_add(it.cores));
+    // The system gives the cores to whoever is not behind, so there is no need to wait for those. And there are always
+    // compilers, so what wants half of the machine would never find it free. But any memory is as full as the rest.
+    let leaves_me_cores =
+        |it: &Claim| me.priority.is_awaited() && it.priority.gives_way() || me.is_reserved() && !it.is_reserved();
+    let cores = held().filter(|it| !leaves_me_cores(it)).fold(me.cores, |sum, it| sum.saturating_add(it.cores));
     let bytes = held().fold(me.bytes, |sum, it| sum.saturating_add(it.bytes));
     let room = room(me, capacity, pressure);
     if is_next && cores <= room.cores && bytes <= room.bytes {
@@ -155,8 +158,8 @@ mod tests {
     use Priority::{Answer, Awaited, Background};
 
     use super::*;
-    use crate::Priority;
     use crate::claim::Id;
+    use crate::{Priority, RESERVED};
 
     const GB: u64 = 1 << 30;
     const MACHINE: Capacity = Capacity { cores: 4, bytes: 8 * GB };
@@ -217,6 +220,31 @@ mod tests {
         let large = Claim { bytes: 7 * GB, ..holds(2) };
         assert!(starts(&asks(1, 0), std::slice::from_ref(&large)), "it is the first job of build 1, and it fits");
         assert!(!starts(&asks(1, 0), &[large, holds(1)]), "9 GB do not fit in 8");
+    }
+
+    /// Half of the machine, for what is no build.
+    fn reserves(second: u64) -> Claim {
+        Claim { cores: 2, ..asks(RESERVED, second) }
+    }
+
+    #[test]
+    fn what_is_no_build_waits_for_others_like_it_and_not_for_compilers() {
+        let held = Claim { state: State::Held { threads: 2 }, ..reserves(0) };
+        let mut others = full();
+        for _ in 0..2 {
+            assert!(starts(&reserves(5), &others), "there is room for two, whatever compilers do");
+            others.push(held.clone());
+        }
+        assert!(!may_start(&reserves(5), &others, MACHINE, Normal, at(3600)), "the third one waits, however long");
+        assert!(starts(&asks(2, 5), &others), "and a build has its one job");
+    }
+
+    #[test]
+    fn what_is_no_build_has_a_queue_of_its_own() {
+        let all = vec![holds(1), asks(2, 0), reserves(1)];
+        let seen_by = |me: &Claim| rivals(me, all.clone(), MACHINE, |_| false).0;
+        assert_eq!(seen_by(&asks(3, 5)), all[..2]);
+        assert_eq!(seen_by(&reserves(5)), [holds(1), reserves(1)]);
     }
 
     #[test]
@@ -429,8 +457,8 @@ mod tests {
         assert_eq!(threads(&asks(1, 0), &over, machine), Some(1), "never less than what it asked for");
     }
 
-    /// Six builds for an hour, with more to do than fits every other minute. Everybody who waits looks at
-    /// the table again and again in any order, as the processes do.
+    /// Six builds and what belongs to none for an hour, with more to do than fits every other minute. Everybody who
+    /// waits looks at the table again and again in any order, as the processes do.
     #[test]
     fn in_a_long_day_nothing_is_exceeded_and_nobody_is_forgotten() {
         let mut dice = chispa_vandal::Dice(chispa_vandal::seed(7));
@@ -444,12 +472,13 @@ mod tests {
                 let priority = [Answer, Answer, Answer, Awaited, Background, Background][below(6)];
                 let (cores, bytes) = [(1, GB), (1, GB), (1, 3 * GB), (3, 2 * GB), (9, 9 * GB)][below(5)];
                 let id = Id { arrived: now, row: tick };
-                table.push(Claim { name: String::new(), cores, bytes, priority, id, ..asks(below(6) as u32, 0) });
+                table.push(Claim { name: String::new(), cores, bytes, priority, id, ..asks(below(7) as u32, 0) });
             }
             for _ in 0..table.len() {
                 let index = below(table.len());
                 let me = &table[index];
-                if me.is_held() || !may_start(me, &table, MACHINE, Normal, now) {
+                let (others, _) = rivals(me, table.clone(), MACHINE, |_| false);
+                if me.is_held() || !may_start(me, &others, MACHINE, Normal, now) {
                     continue;
                 }
                 let held = || table.iter().filter(|it| it.is_held());
@@ -457,6 +486,7 @@ mod tests {
                 let first = held().all(|it| it.client != me.client);
                 let bytes = held().map(|it| it.bytes).sum::<u64>() + me.bytes;
                 let in_my_way = held().filter(|it| !(me.priority.is_awaited() && it.priority.gives_way()));
+                let in_my_way = in_my_way.filter(|it| it.is_reserved() || !me.is_reserved());
                 assert!(first || in_my_way.map(|it| it.cores).sum::<u32>() + me.cores <= MACHINE.cores);
                 assert!(first && waited > at(7) || held().count() == 0 || bytes <= MACHINE.bytes);
                 let longest = &mut longest[me.priority as usize];

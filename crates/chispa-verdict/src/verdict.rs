@@ -273,10 +273,10 @@ impl Verdict {
         self
     }
 
-    /// The same, but nobody has asked about this source: we have repeated the last question after an edit, and it is
-    /// only about a part of the project. Whoever edits a package and has only the tests of another one behind them
-    /// would commit what they never tried, so this is not [enough](Self::allows_commit) until somebody
-    /// [asks](crate::book::Book::asked).
+    /// The same, but nobody has asked about this source: we have repeated the last question after an edit, or what is
+    /// around the files has changed before stock Rust could answer, and it is only about a part of the project. Whoever
+    /// edits a package and has only the tests of another one behind them would commit what they never tried, so this is
+    /// not [enough](Self::allows_commit) until somebody [asks](crate::book::Book::asked).
     pub fn unasked(mut self) -> Self {
         self.0.is_unasked = true;
         self

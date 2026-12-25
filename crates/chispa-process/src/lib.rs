@@ -12,7 +12,7 @@ mod sys;
 
 pub use first_launch::Looks;
 pub use hook::{command, is_of_one_command, variables};
-pub use signals::stop_when_asked;
+pub use signals::{stand_for, stop_when_asked};
 pub use sys::{cpu_of_children, largest_child};
 
 use std::io::{self, PipeReader, PipeWriter, Read};
@@ -244,7 +244,7 @@ fn follow(
     if !lines.open.is_empty() {
         lines.end(&mut |it| hear(Some(it)));
     }
-    let mut pauses = pauses();
+    let mut pauses = pauses(Duration::from_millis(1));
     loop {
         if let Some(ended) = ended {
             return Ok(ended);
@@ -257,10 +257,10 @@ fn follow(
     }
 }
 
-/// How long we wait before each look at a program that has closed its output. Nearly always it ends a few microseconds
-/// later. It can also go on, so we cannot just wait for its end.
-fn pauses() -> impl Iterator<Item = Duration> {
-    iter::successors(Some(Duration::from_micros(20)), |last| Some((2 * *last).min(Duration::from_millis(1))))
+/// How long we wait before each look at a program that may end at any moment, such as one that has closed its output.
+/// Nearly always that is a few microseconds later. It can also go on, so we cannot just wait for its end.
+fn pauses(longest: Duration) -> impl Iterator<Item = Duration> {
+    iter::successors(Some(Duration::from_micros(20)), move |last| Some((2 * *last).min(longest)))
 }
 
 /// Cuts what it reads into lines.
@@ -566,8 +566,8 @@ mod tests {
     fn nobody_waits_for_long_once_it_has_closed_its_output() {
         // How long the system really makes us wait is another matter: with a low priority, on a busy Mac, it was more
         // than 3 ms.
-        assert!(pauses().take(5).sum::<Duration>() < Duration::from_millis(1));
-        assert_eq!(pauses().take(1000).max(), Some(Duration::from_millis(1)));
+        assert!(pauses(Duration::from_millis(1)).take(5).sum::<Duration>() < Duration::from_millis(1));
+        assert_eq!(pauses(Duration::from_millis(1)).take(1000).max(), Some(Duration::from_millis(1)));
     }
 
     #[test]

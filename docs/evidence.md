@@ -4,6 +4,8 @@ Every figure and claim that the plan depends on, with where it comes from and [i
 
 Estimates and models live in [their own page](estimates.md). If something here is wrong or old, [tell us](https://github.com/manurueda/chispa/issues/new/choose).
 
+If a page has gone, write `https://web.archive.org/web/2026/` in front of its address. On 25 December 2026 there was a copy of each one that is not on GitHub or of Rust or Apple.
+
 ## What we measured
 
 | Claim | Where |

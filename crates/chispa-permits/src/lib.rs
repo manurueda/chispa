@@ -64,6 +64,9 @@
 //! - Nobody takes the room that the first of the queue is waiting for.
 //! - A build that somebody is waiting for can always run one job, even if every core is taken. So there can
 //!   be more jobs than cores, by one for each build.
+//! - What belongs to [no build](RESERVED) queues apart. It wants half of the machine at once, so if it waited for
+//!   compilers it would wait for ever, and if they waited behind it, they would for minutes. It waits for others like
+//!   it, however long they take.
 //! - What does not fit in memory waits. If its build is doing nothing else it goes ahead in the end, because
 //!   what is in its way may never end: after a minute if it wants all the memory, and sooner if less.
 //! - While macOS says that memory is short, the builds that somebody waits for share half of the machine, and any
@@ -112,7 +115,7 @@ mod pool;
 mod sys;
 mod table;
 
-pub use claim::{Claim, Priority};
+pub use claim::{Claim, Priority, RESERVED};
 pub use peaks::Peaks;
 pub use permits::{Permit, Permits, Request, Turn, Waiting};
 pub use policy::Capacity;

@@ -48,6 +48,12 @@ impl Error {
         Self::cannot_name(path, "it is in the commit, and Git does not have what it says, as in a partial clone")
     }
 
+    /// A commit asks for this version of a submodule, and the one here has never heard of it.
+    pub(crate) fn never_brought(submodule: &[u8], commit: &str) -> Self {
+        let reason = "the commit asks for a version of this submodule that is not here";
+        Self::cannot_name(submodule, &format!("{reason}, {commit}. `git submodule update` brings it"))
+    }
+
     pub(crate) fn io(path: &Path) -> impl FnOnce(io::Error) -> Self {
         move |error| Self::Io { path: path.into(), error }
     }

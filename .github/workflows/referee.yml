@@ -7,6 +7,8 @@ run-name: referee on ${{ inputs.system || 'ubuntu-latest' }}
 #
 #   scripts/hunt.sh repeat <number of the run>
 #
+# When it ends, night.yml begins, and writes down how many answers were compared and how many were wrong.
+#
 # The jobs `answers` and `compare` look for wrong answers of the command. scripts/hunt_answers.py says how to repeat those of
 # the first one, and the page of the run has a command for each one of the second.
 #
@@ -70,7 +72,7 @@ jobs:
         run: cargo --config .github/cargo.toml test --locked --no-fail-fast -p chispa-referee -- --ignored --show-output
       - name: And so does the hunt for what the command answers
         if: ${{ !cancelled() }}
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: python3 scripts/rehearse_answers.py --out "$RUNNER_TEMP/rehearsals"
       # No other job runs these. One waits on purpose, and the rest mount disk images, which only a Mac can do.
       - name: Other disks, one that is full, and an engine that does not stop
@@ -212,8 +214,10 @@ jobs:
         env:
           MINUTES: ${{ inputs.minutes || '40' }}
         run: |
+          mkdir -p reports
           RUSTUP_TOOLCHAIN="$NEWEST_RUST" python3 scripts/hunt_answers.py target/debug/chispa --minutes "$MINUTES" \
-            --seed "${SEED:-$(date +%Y%m%d)0000}" --folder "$RUNNER_TEMP/hunt" | tee -a "$GITHUB_STEP_SUMMARY"
+            --seed "${SEED:-$(date +%Y%m%d)0000}" --folder "$RUNNER_TEMP/hunt" |
+            tee reports/answers.txt | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
       - name: Keep what it says
         if: always()

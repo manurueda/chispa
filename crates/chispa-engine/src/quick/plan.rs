@@ -133,9 +133,15 @@ impl Plan {
         self.watches.iter().find_map(|it| it.changed(files, apart)).map_or(Ok(()), Err)
     }
 
-    /// Has Cargo make again what was made with a link that is gone, or that leads somewhere else now. It only knows
-    /// what was behind it, so it does not see that a file has taken its place.
-    pub fn forget_links(&self, files: &Files) {
+    /// Has Cargo make again what was made with something else than what there is now, if it would not see that.
+    pub fn forget(&self, files: &Files) {
+        self.watches.iter().for_each(|it| it.forget(files));
+        self.forget_links(files);
+    }
+
+    /// Of a link that is gone, or that leads somewhere else now, Cargo only knows what was behind it. So it does not
+    /// see that a file has taken its place.
+    fn forget_links(&self, files: &Files) {
         let now = settings(files);
         let mut links = self.settings.iter().filter(|it| !is_setting(it.0));
         if links.any(|(link, then)| now.get(link) != then) {
@@ -212,7 +218,7 @@ fn parts(did: &Did, all: &Still, files: &Files, is_part: impl Fn(&Artifact) -> b
     let folders: HashSet<_> = homes.chain(all.iter().filter_map(|it| Some(it.0.parent()?.to_owned()))).collect();
     let below = |it: &Part| {
         // Cargo has told us about all that it needed. If there is more, we do not understand how it is made.
-        let below = Recipe::read(&it.home)?.folders?;
+        let below = Recipe::check(&it.home)?.folders?;
         below.iter().all(|it| folders.contains(it)).then_some(below)
     };
     let below: Vec<_> = parts.iter().map(below).collect();
@@ -242,7 +248,7 @@ fn watch(did: &Did, (script, left): &(Script, Still), then: &Moment) -> Result<O
         local.filter_map(|it| it.manifest_path.parent()).filter(|it| it.starts_with(package) && *it != package);
     let inside = others.map(Path::to_owned).collect();
     let said = &String::from_utf8_lossy(&said);
-    Watch::new(&Ran { who, package, inside, is_ours, said, at }, then.files, then.apart)
+    Watch::new(&Ran { who, package, inside, is_ours, said, file, at }, then.files, then.apart)
 }
 
 /// All that says what there is to build, or how, and where each link leads.
@@ -444,7 +450,8 @@ mod tests {
         let below = |folder: &str| {
             let [out, folder] = [homes[1], folder].map(|it| place.path(it).join("out").display().to_string());
             let args = ["--out-dir", &out, "-L", &format!("dependency={folder}")].map(Into::into).into();
-            let launch = Launch { program: "rustc".into(), args, dir: "/".into(), variables: Variables::new() };
+            let mut launch = Launch { program: "rustc".into(), args, dir: "/".into(), variables: Variables::new() };
+            Recipe::date(&mut launch);
             Recipe::write(&launch, "", &Variables::new());
             let plan = learned(&place, artifacts().into()).unwrap();
             plan.parts.into_iter().find(|it| it.home == place.path(homes[1])).unwrap().below

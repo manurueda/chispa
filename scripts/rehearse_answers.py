@@ -17,6 +17,7 @@ import os
 import random
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -45,11 +46,28 @@ MISTAKES = {
     'alone': 'it takes for its answer that a test fails without another one that it needs',
     'hidden': 'it does not think of what Git was told not to look at, and a commit has that',
     'modes': 'the guard goes by who can execute a file here, and a commit by what Git has written down',
+    'index': 'the guard looks at what is staged, also if somebody commits only some files, or all of them with `-a`',
+    'worktree': 'in a linked worktree the guard looks at what is staged in the main one',
+    'solved': 'the guard lets through whatever comes out of a conflict',
+    'rebased': 'the guard lets everything through in the middle of a rebase',
+    'checked': 'it takes for the answer of Clippy what `cargo check` says',
+    'settings': 'it does not see that the settings of Clippy have come or gone',
 }
 # What has to be in all the projects, or the hunt may not meet the mistake.
 MACROS = ['--ahead', '0', '--whispers', '1']
 NEEDS = {'ahead': ['--ahead', '1'], 'cases': MACROS, 'built': MACROS, 'more': ['--ahead', '0', '--more', '1'],
-         'alone': ['--order', '1']}
+         'alone': ['--order', '1'], 'checked': ['--builds', '1'], 'settings': ['--builds', '1'],
+         **{it: ['--commits', '1'] for it in ('index', 'worktree', 'solved', 'rebased')}}
+# Asks the stand-in, which is in another process, and ends as it says.
+CLIENT = '''#!/bin/sh
+[ "$1" != _committed ] || exit 0
+printf '%s\\n' "$PWD" "$GIT_INDEX_FILE" "$@" > "{home}/asks"
+read code < "{home}/hears"
+exit "$code"
+'''
+HOOK = '''#!/bin/sh
+chispa guard || exit 1
+'''
 
 
 class Known(SimpleNamespace):
@@ -96,7 +114,7 @@ class StandIn:
     def run(self, root, programs):
         """What fails, and leaves what the tests leave."""
         fails = self.lane.expected(root, programs)
-        compiles = not {'it does not compile', 'leaf twice'} & set(fails)
+        compiles = not {'it does not compile', 'leaf twice', 'strict', 'half a package'} & set(fails)
         for name, who in [('itself', hunt.APP_TESTS), ('left', hunt.LEAVES)]:
             if compiles and who in programs and name not in self.marks(root):
                 place = next(it for it in hunt.CELLS if it.name == name).place(root)
@@ -120,8 +138,9 @@ class StandIn:
     def seen(self, fails):
         return [] if fails == [self.mistake] else fails
 
-    def answer(self, args, dir):
-        """The code, what goes to the standard output, and what goes to the other one."""
+    def answer(self, args, dir, index=None):
+        """The code, what goes to the standard output, and what goes to the other one. In a hook of a commit, `index`
+        has what will be in it."""
         root = next(it for it in self.lane.trees if dir.is_relative_to(it))
         verb, rest = args[0], [it for it in args[1:] if it not in ('--json', '--again')]
         if verb == 'test':
@@ -135,8 +154,17 @@ class StandIn:
             return said
         if verb == 'ahead' and root in self.last:
             self.test(root, self.last[root][0], False, has_asked=False)  # Nobody hears it.
+        if verb in hunt.VERBS:
+            question = os.path.relpath(dir, root).removeprefix('.'), tuple(self.lane.for_cargo(root, '', args))
+            return self.test(root, question, True)
+        if verb == 'guard' and 'install' in rest:
+            hook = root / '.git/hooks/pre-commit'
+            hook.parent.mkdir(exist_ok=True)
+            hook.write_text(HOOK)
+            hook.chmod(0o755)
+            return 0, '', ''
         if verb == 'guard':
-            return self.guard(root)
+            return self.guard(root, index)
         return self.look(root, verb == 'wait') if verb in ('status', 'wait') else (0, '', '')
 
     def look(self, root, is_waiting):
@@ -163,7 +191,7 @@ class StandIn:
     def settle(self, root, now, question, has_asked, fails=None):
         """Stock Rust answers about what there is now."""
         if fails is None:
-            fails = self.seen(self.lane.expected(root, self.programs(question)))
+            fails = self.seen(self.what_fails(root, question))
         self.known[root].append(Known(question=question, source=now, marks=self.marks(root), fails=fails, is_sure=True,
                                       has_asked=has_asked))
         return self.known[root][-1]
@@ -179,6 +207,8 @@ class StandIn:
         if same and not self.has_more:
             same[-1].has_asked |= has_asked
             return 101 if same[-1].fails else 0, self.word(root, same[-1]), 'Reused the answer'
+        if question[1][:1] and question[1][0] in hunt.VERBS:
+            return self.build_only(root, question, now)
         fails = self.run(root, self.programs(question))
         if is_sure and self.mistake == 'built' and hunt.APP in self.programs(question):
             fails = self.build(root, fails)
@@ -189,8 +219,31 @@ class StandIn:
         self.known[root].append(this)
         return 101 if fails else 0, self.word(root, this), ''
 
-    def guard(self, root):
-        added = None if self.mistake == 'added' else self.lane.added(root)
+    def build_only(self, root, question, now):
+        fails = self.what_fails(root, question)
+        if self.mistake == 'checked':
+            fails = [it for it in fails if it not in hunt.LINTS]
+        if self.mistake == 'settings':
+            fails = [it for it in fails if it != 'settings of Clippy']
+        this = self.settle(root, now, question, True, fails)
+        return 101 if fails else 0, self.word(root, this), ''
+
+    def what_fails(self, root, question, added=None):
+        return self.lane.what_fails(root, question[0], list(question[1]), added)
+
+    def lets_all_through(self, root):
+        """Whether it does, because of what Git is doing there."""
+        there = {'solved': ['MERGE_HEAD', 'CHERRY_PICK_HEAD'], 'rebased': ['rebase-merge']}.get(self.mistake, [])
+        return any((Path(self.lane.head(root, '--absolute-git-dir')) / it).exists() for it in there)
+
+    def guard(self, root, index=None):
+        if self.lets_all_through(root):
+            return 0, json.dumps({'may_commit': True}), ''
+        if self.mistake == 'worktree' and root != self.lane.trees[0]:
+            index = Path(self.lane.head(self.lane.trees[0], '--absolute-git-dir')) / 'index'
+        if self.mistake == 'index':
+            index = None
+        added = None if self.mistake == 'added' else self.lane.added(root, index, 'added, for the stand-in')
         source = self.source(root, added)
 
         def stock(programs):
@@ -223,11 +276,12 @@ class StandIn:
 
     @staticmethod
     def programs(question):
-        return next(it[2] for it in [*hunt.ASKS, *hunt.NAMED] if (it[0], tuple(it[1])) == question)
+        return next((it[2] for it in [*hunt.ASKS, *hunt.NAMED] if (it[0], tuple(it[1])) == question), set())
 
     def word(self, root, known):
         word = ('confirmed' if known.is_sure else 'provisional') + ('_fail' if known.fails else '_pass')
-        command = {'dir': known.question[0], 'args': ['test', *known.question[1]]}
+        dir, words = known.question
+        command = {'dir': dir, 'args': [*words] if words[:1] and words[0] in hunt.VERBS else ['test', *words]}
         is_enough = word == 'confirmed_pass' and known.has_asked and hunt.is_enough(known.question[1])
         may_commit = is_enough and (self.mistake == 'hidden' or not self.lane.lacks_files(root))
         return json.dumps({'verdict': word, 'may_commit': may_commit, 'command': command})
@@ -238,12 +292,37 @@ class Lane(hunt.Lane):
 
     mistake = 'none'
 
+    def program(self):
+        for it in ('asks', 'hears'):
+            os.mkfifo(self.home / it)
+        client = self.home / 'client'
+        client.write_text(CLIENT.format(home=self.home))
+        client.chmod(0o755)
+        return client
+
+    def answer_hooks(self, child):
+        """Answers what the hooks of this command of Git ask, until it ends."""
+        def end():
+            child.wait()
+            (self.home / 'asks').write_text('')
+
+        threading.Thread(target=end).start()
+        while asked := (self.home / 'asks').read_text():
+            dir, index, *args = asked.split('\n')[:-1]
+            code, _, _ = self.stand_in.answer(args, Path(dir), Path(dir) / index if index else None)
+            (self.home / 'hears').write_text(f'{code}\n')
+        return child
+
     def start(self, args, dir, more=None):
+        if args[0] == 'git':
+            return self.answer_hooks(super().start(args, dir, more))
         if args[0] == self.options.chispa:
             self.stand_in = getattr(self, 'stand_in', None) or StandIn(self, self.mistake)
-            return SimpleNamespace(said=self.stand_in.answer([str(it) for it in args[1:]], Path(dir)))
+            said = self.stand_in.answer([str(it) for it in args[1:]], Path(dir))
+            return SimpleNamespace(said=said, poll=lambda: None)  # It is on its way until somebody hears it.
         if args[0] == 'cargo':
-            return SimpleNamespace(said=self.cargo([it for it in args[2:] if it != '--no-fail-fast'], Path(dir)))
+            verb, *words = [it for it in args[1:] if it != '--no-fail-fast']
+            return SimpleNamespace(said=self.cargo(verb, words, Path(dir)))
         return super().start(args, dir, more)
 
     def finish(self, child, limit=600):
@@ -255,9 +334,11 @@ class Lane(hunt.Lane):
                 del under_way[root]
         return child.said
 
-    def cargo(self, words, dir):
+    def cargo(self, verb, words, dir):
         root = next(it for it in self.trees if dir.is_relative_to(it))
         inside = '' if dir == root else os.path.relpath(dir, root)
+        if verb in hunt.VERBS:
+            return 101 if self.does_not_build(root, inside, [verb, *words]) else 0, '', ''
         if '--no-run' in words and hasattr(self, 'stand_in'):
             self.stand_in.built[root] = self.stand_in.whispered(root)
         for where, args, programs in [*hunt.ASKS, *hunt.NAMED]:
@@ -269,15 +350,16 @@ class Lane(hunt.Lane):
 
 
 def hunts_well(mistake, options, seed):
-    """Whether the hunt finds this mistake, or nothing if there is none."""
+    """Whether the hunt finds this mistake and blames `chispa` for it, or finds nothing if there is none."""
+    out = options.out / mistake
     with tempfile.TemporaryDirectory(prefix='rehearsal-') as folder:
-        sys.argv = ['hunt', 'stand-in', '--folder', folder, '--out', str(options.out / mistake), '--steps', '60',
+        sys.argv = ['hunt', 'stand-in', '--folder', folder, '--out', str(out), '--steps', '60',
                     '--minutes', str(options.seconds / 60), '--seed', str(seed), '--lanes', str(options.lanes),
                     '--without', 'halfway,cargo test', *NEEDS.get(mistake, [])]
         try:
             hunt.main()
         except SystemExit as end:
-            return end.code == (0 if mistake == 'none' else 1)
+            return end.code == 0 if mistake == 'none' else any(out.glob('finding-*'))
     return False
 
 

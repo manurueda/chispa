@@ -10,7 +10,7 @@ Chispa can ask another compiler first, and stock Rust [confirms what it says](ar
 |---|---|---|---|---|
 | [**Ohm**](https://github.com/astral-experiments/ohm) | 1.100.0-18, of 14 December 2026 | Everything | It works | Nobody has tried it |
 | [**Forge**](https://github.com/0xtlt/forge) | 0.2.3, of 18 December 2026 | `check` | It works | The same |
-| [**rustc with Cranelift**](https://github.com/rust-lang/rustc_codegen_cranelift) | The nightly of 23 December 2026 | `build` and `test` | It works in a small workspace. In ripgrep it [cannot tell](#rustc-with-cranelift). | The same |
+| [**rustc with Cranelift**](https://github.com/rust-lang/rustc_codegen_cranelift) | `nightly-2026-12-23` | `build` and `test` | It works in a small workspace. In ripgrep it [cannot tell](#rustc-with-cranelift). | The same |
 
 *It works* means three things. It keeps [all our rules](adding-an-engine.md#the-rules). Stock Rust confirms what it says about the program, both when that is right and when something is wrong in it. And when it is the engine that is wrong, because we have made it so, the verdict says it. We saw that on 24 December 2026, on the machines of GitHub, in a small workspace of our own and in ripgrep 16.0.0. Then we asked them about five more public projects: hexyl, fd, just, zoxide and tokei, as they are and with a type that is wrong. They answered in the five, and stock Rust confirmed every answer. [A job](../.github/workflows/engines.yml) looks again every week on Linux, at these releases and at the newest ones, and on a Mac when a maintainer asks for it. *It is written, and it has not run yet.*
 
@@ -23,6 +23,8 @@ On 25 December we asked them about [twenty popular crates](../experiments/fast-c
 | **Cranelift** | `test` | 12 | 20 |
 
 In the end the 120 verdicts were what stock Rust says. [One script](../experiments/fast-compilers/README.md) asks all of it again, with these releases or with others.
+
+And we gave them what [the tests of rustc itself](https://github.com/rust-lang/rust/tree/1.100.1/tests/ui) expect to be refused: some 7,000 programs that each fit in one file and need no nightly. A compiler that accepts one of them is wrong in a way that no test of yours would show. Ohm and Forge refused them all. The nightly with Cranelift accepted nine, and it does so with LLVM too, because a newer Rust accepts them. So on Linux and with these releases, **none of the three accepts what its own Rust refuses.** The same script asks for them with `refused`.
 
 How fast they are is not here. We publish that when [their authors have seen it](../DELEGATION.md#wp-207-adapter-ohm-forge-and-cranelift).
 

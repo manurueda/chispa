@@ -1376,6 +1376,59 @@ fn heavy_work_of_others_waits_for_room_and_ends_as_always() {
     assert!(code == Some(2) && err.contains("did not start"), "{err}");
 }
 
+/// Each command of an agent comes from another shell, and so do those of another agent. A compiler may start for each
+/// of them, but this takes half of the machine and minutes.
+#[test]
+fn heavy_work_from_many_shells_only_runs_while_there_are_cores() {
+    let desk = Desk::new();
+    let agent = || {
+        // With something else to do, the shell stays between.
+        let script = "chispa reserve -- sh -c 'echo it runs; cat; chispa reserve echo inside' 2>&1; true";
+        let mut shell = desk.command("sh");
+        let mut shell = shell.args(["-c", script]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut said = BufReader::new(shell.stdout.take().unwrap()).lines();
+        let first = said.next().unwrap().unwrap();
+        (first, said, shell)
+    };
+    let cores = thread::available_parallelism().unwrap().get();
+    let mut running: Vec<_> = iter::repeat_with(agent).take(cores / cores.div_ceil(2)).collect();
+    assert_eq!(running[0].0, "it runs");
+    let (first, mut said, mut last) = agent();
+    assert_eq!(first, "chispa: sh waits until there is room. Running now: sh");
+    running.iter_mut().for_each(|it| drop(it.2.stdin.take()));
+    assert_eq!(said.next().unwrap().unwrap(), "it runs", "it gets the cores of who ends");
+    drop(last.stdin.take());
+    for (_, said, mut shell) in running.into_iter().chain([(first, said, last)]) {
+        assert_eq!(Vec::from_iter(said.map(Result::unwrap)), ["inside"], "what is under one of them has its cores");
+        assert!(shell.wait().unwrap().success());
+    }
+}
+
+/// What it runs has the terminal, so that one hears Ctrl-C by itself, and some go on after it. But who ends a command
+/// that takes too long may only know about us.
+#[test]
+fn what_is_reserved_hears_who_asks_it_to_stop() {
+    let desk = Desk::new();
+    let reserve = |script: &str, signals: &[&str]| {
+        let mut chispa = desk.command("chispa");
+        let mut chispa = chispa.args(["reserve", "--", "sh", "-c", script]).stdout(Stdio::piped()).spawn().unwrap();
+        let mut said = BufReader::new(chispa.stdout.take().unwrap()).lines();
+        assert_eq!(said.next().unwrap().unwrap(), "it runs");
+        for signal in signals {
+            Command::new("kill").args(["-s", signal, &chispa.id().to_string()]).status().unwrap();
+        }
+        chispa.wait().unwrap().code()
+    };
+    // If nobody tells it, it ends by itself, and well.
+    let waits = "i=0; while [ $i -lt 50 ]; do i=$((i + 1)); sleep 0.1; done";
+    for signal in ["TERM", "HUP"] {
+        let script = format!("trap 'exit 9' {signal}; echo it runs; {waits}");
+        assert_eq!(reserve(&script, &[signal]), Some(9), "{signal}");
+    }
+    let goes_on = "echo it runs; sleep 1; exit 5";
+    assert_eq!(reserve(goes_on, &["INT", "INT"]), Some(5), "we stay for as long as it does");
+}
+
 /// Its compilers do not ask for a turn. Without this, each one would take the whole machine.
 #[test]
 fn an_engine_of_others_gets_its_share_of_a_busy_machine() {

@@ -16,7 +16,9 @@ use std::{mem, thread};
 
 use chispa::links::Ourselves;
 use chispa_engine::kit::{Project, RULES, ask, tests};
-use chispa_engine::{Action, Answer, Around, Cargo, Description, Engine, Outcome, Question, Quick, Reason};
+use chispa_engine::{
+    Action, Answer, Around, Cargo, Description, Engine, Outcome, Question, Quick, Reason, forget_made, profiles,
+};
 use chispa_process::write_script;
 use chispa_vandal::Dice;
 use common::{Desk, LEAF, Said};
@@ -277,9 +279,9 @@ const WE_LINK: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
 
 /// Where the engine keeps what it knows. The first one has a file for each question, and the others are in the home of
 /// each thing that is built.
-const PLANS: &str = "target/chispa/plans-7";
+const PLANS: &str = "target/chispa/plans-8";
 const UNIT: &str = "unit-3.chispa";
-const RECIPE: &str = "recipe-2.chispa";
+const RECIPE: &str = "recipe-3.chispa";
 
 const NEW: usize = 2;
 const SETTING: usize = 3;
@@ -719,6 +721,65 @@ fn a_module_that_comes_or_goes_does_not_need_cargo() {
     it.is_known(ALL_TESTS);
     it.write("crates/native/src/deep/new.rs", "");
     assert_eq!(it.why(ALL_TESTS), Some(Reason::Watched("native".into())));
+    it.is_known(ALL_TESTS);
+}
+
+/// The command looks at the source before we do, and the second file for a module can come in between. Cargo does not
+/// see it, so we learn that all is well. When the command looks again and has that package made again, it is.
+#[test]
+fn what_somebody_wants_made_again_is_whatever_we_have_learned() {
+    let it = Place::asked(ALL_TESTS);
+    it.write("plain/src/one.rs", "");
+    it.replace("plain/src/main.rs", "fn main", "mod one;\n\nfn main");
+    // As Cargo leaves it.
+    fs::remove_dir_all(it.path(PLANS)).unwrap();
+    assert_eq!(it.why(ALL_TESTS), Some(Reason::New));
+    let ask = || it.ask_this(&it.question(ALL_TESTS));
+    it.write("plain/src/one/mod.rs", "");
+    assert_eq!(ask().0.outcome, Outcome::Passed);
+    forget_made(&profiles(&it.path("target/chispa")), [it.path("plain")].into_iter()).unwrap();
+    let (answer, said, _) = ask();
+    assert!(answer.outcome == Outcome::Failed && said.contains("E0761"), "{said}");
+}
+
+/// If a script does not say what it reads, Cargo goes by the last date in its package. So it does not see this.
+#[test]
+fn a_file_that_is_gone_counts_for_the_script_that_reads_it() {
+    const DATA: &str = "crates/loose/data/loose.txt";
+    let it = Place::asked(ALL_TESTS);
+    it.replace("crates/loose/src/lib.rs", "it_is_loose", "it_is_still_loose");
+    it.why(ALL_TESTS);
+    it.is_known(ALL_TESTS);
+    fs::remove_file(it.path(DATA)).unwrap();
+    for _ in 0..2 {
+        let (answer, said, _) = it.ask_this(&it.question(ALL_TESTS));
+        let is_right = matches!(&answer.outcome, Outcome::Unanswered(why) if why.contains("custom build command"));
+        assert!(is_right, "{:?}\n{said}", answer.outcome);
+    }
+    it.write(DATA, "loose\n");
+    it.why(ALL_TESTS);
+    it.is_known(ALL_TESTS);
+}
+
+/// So it is too if somebody ends us while Cargo builds. This package has in a variable what its script has said, and
+/// whoever asks something for the first time after that hears from Cargo that all is as it has to be.
+#[test]
+fn what_cargo_has_made_without_telling_us_is_not_made_as_the_time_before() {
+    let it = Place::asked(ALL_TESTS);
+    // If not, Cargo runs it after each edit, and we hear how the rest is made.
+    let says = "fn main() {\n    println!(\"cargo::rerun-if-changed=data\");";
+    it.replace("crates/loose/build.rs", "fn main() {", says);
+    it.why(ALL_TESTS);
+    it.is_known(ALL_TESTS);
+    it.write("crates/loose/data/loose.txt", "tight\n");
+    let question = Question { rustc_wrapper: None, variables: Vec::new(), ..it.question(ALL_TESTS) };
+    assert_eq!(ask(&Cargo::stock(), &question).0.outcome, Outcome::Failed);
+    fs::remove_dir_all(it.path(PLANS)).unwrap();
+    assert_eq!(it.why(ALL_TESTS), Some(Reason::New));
+    for (old, new) in [("it_is_loose", "it_is_still_loose"), ("it_is_still_loose", "it_is_loose")] {
+        it.replace("crates/loose/src/lib.rs", old, new);
+        it.why(ALL_TESTS);
+    }
     it.is_known(ALL_TESTS);
 }
 

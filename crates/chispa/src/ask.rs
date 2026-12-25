@@ -361,9 +361,8 @@ impl Asker<'_> {
         say: &mut dyn FnMut(&str),
     ) -> Result<(Verdict, Vec<TestName>), Trouble> {
         let (verdict, flipped) = self.ask_them(ask, source, subject, who, known, say)?;
-        let is_unasked = self.is_ahead
-            && known.is_none_or(Verdict::is_unasked)
-            && may_leave_some_out(self.desk, &subject.command, &ask.args);
+        let is_unasked =
+            self.is_ahead && known.is_none_or(Verdict::is_unasked) && may_leave_some_out(self.desk, &subject.command);
         Ok((if is_unasked { verdict.unasked() } else { verdict }, flipped))
     }
 
@@ -528,9 +527,10 @@ fn with_what_is_left(verdict: Verdict, asked: &Subject, left: Option<Digest>) ->
 
 /// Whether somebody could commit after this command although it may not be about every package. If Cargo does not say
 /// which ones there are, it may not.
-fn may_leave_some_out(desk: &Desk, command: &Command, args: &[OsString]) -> bool {
-    let is_about_all = || command.is_about_all().or_else(|| Cargo::takes_all(&desk.dir(), args).ok());
-    command.runs_every_test() && is_about_all() != Some(true)
+pub fn may_leave_some_out(desk: &Desk, command: &Command) -> bool {
+    let args: Vec<_> = command.args.iter().map(OsString::from).collect();
+    let takes_all = || Cargo::takes_all(&desk.root().join(&command.dir), &args).ok();
+    command.runs_every_test() && command.is_about_all().or_else(takes_all) != Some(true)
 }
 
 /// Whether nobody knows, though stock Rust might.

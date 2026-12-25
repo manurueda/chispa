@@ -192,7 +192,7 @@ Know where the time goes and what already exists, before writing anything big.
 - [x] **011.8** Decide whether rustd deserves the time, since nobody seems to maintain it. *Not now ([D28](docs/decisions.md)).*
 - [x] **011.9** Build twice with nothing changed, and list what each engine rebuilds anyway. *On Linux. What Blaze builds again is not known, because it does not say.*
 - [x] **011.10** Apply edits E1 to E9 and measure the time to a verdict. *On Linux, in hexyl and ripgrep, and E1, E3, E4 and E7 in wasm-tools. The figures wait for their authors.*
-- [ ] **011.11** Feed each engine the programs that rustc's own tests expect to be refused, and count the ones it accepts
+- [x] **011.11** Feed each engine the programs that rustc's own tests expect to be refused, and count the ones it accepts. *On Linux, [some 7,000 of them](docs/engines.md#what-we-have-tried): none accepts one that its own Rust refuses.*
 - [x] **011.12** Record memory and disk used, with one worktree and with four. *The same.*
 - [x] **011.13** Classify every difference: too permissive, too strict, wrong behaviour, not supported. *In our notes, until their authors have seen it.*
 - [ ] **011.14** Report wrong results to their authors. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
@@ -206,7 +206,7 @@ Know where the time goes and what already exists, before writing anything big.
 - [x] **012.4** Write the rule for copied code: where it lives, its notice, its origin and its version. *[Here](docs/blaze.md#how-we-reuse)*
 - [x] **012.5** Try the build-script report of Blaze on the workloads, as a list of what scripts read. *Dropped: it says what a script [was allowed to read](docs/blaze.md#what-we-can-reuse), and not what it read. Our cache writes that down itself.*
 - [x] **012.6** Extract the sandbox profile for tests and scripts, and document what it allows. *[What it allows](docs/blaze.md#what-its-sandbox-allows). We copy it when something uses it (103.11).*
-- [ ] **012.7** Take the method of its comparison tools: programs that must be refused, seeded edits, reduction with two judges. *[The referee](crates/chispa-referee/README.md) has the edits and the reduction. The programs that must be refused are missing.*
+- [x] **012.7** Take the method of its comparison tools: programs that must be refused, seeded edits, reduction with two judges. *[The referee](crates/chispa-referee/README.md) has the edits and the reduction, and [a script](experiments/fast-compilers/README.md#run-it) the programs.*
 - [x] **012.8** Take its rule for skipping tests, and write down when it is valid. *[Here](docs/blaze.md#when-a-test-may-be-skipped). Only the idea.*
 - [x] **012.9** Study its Mach-O writer as a reference for the image checker. *[What it knows](docs/blaze.md#what-its-mach-o-writer-knows)*
 - [x] **012.10** List what we decided not to reuse, and why. *[Of Blaze](docs/blaze.md#what-we-leave), and [of the caches](docs/decisions.md)*
@@ -288,14 +288,14 @@ Several agents on one Mac without fighting: a shared cache, proof that it is rig
 - [x] **104.11** Run it against our shared cache. *It finds [four differences, all of them in the bytes and all known](crates/chispa-referee/README.md#what).*
 - [ ] **104.12** Automate nightly runs in CI. *[It is written](.github/workflows/referee.yml), and [one command](scripts/hunt.sh) does the same anywhere. It has not run at night yet.*
 - [x] **104.13** Write how to add a new system to the referee
-- [ ] **104.14** Put the wrong results that a reviewer found by hand back into our cache, one at a time, and measure how long the referee takes to find each. *[It finds nine of the ten](crates/chispa-referee/README.md#what-it-finds-and-how-fast) with one step each. Nobody has seen it find the other one, two toolchains with the same version and other sources, which needs `--other-rust`. How long a hunt takes to get there by chance is not measured for all of them yet, and two do not show on Linux with the steps that should show them.*
+- [ ] **104.14** Put the wrong results that a reviewer found by hand back into our cache, one at a time, and measure how long the referee takes to find each. *It finds [nine of the ten](crates/chispa-referee/README.md#what-it-finds-and-how-fast) with one step each, and seven of them by chance too, in 3 seconds to 6 minutes. Two only show on a Mac, and nobody has hunted them there: a disk that writes whole seconds, and something that comes back to a folder that is gone. Nobody has seen it find the tenth, two toolchains with the same version and other sources.*
 
 ### WP-105 One pool of threads for the whole Mac
 
 - [x] **105.1** Count runnable threads with several agents today, as evidence that the problem exists. *30 for 4 processors, with eight agents and plain Cargo [on Linux](experiments/0013-several-agents/README.md#nothing-is-built).*
 - [x] **105.2** Study the existing shared jobservers and why each one is limited. *[Here](docs/architecture/sharing.md#why-one-pool-for-all-does-not-exist)*
-- [ ] **105.3** Try `mbx reserve` around test programs, simulators and other languages, and note what it does not cover. *We have `chispa reserve`. Nobody has tried either of them around those.*
-- [ ] **105.4** Find out which programs a build starts without going through Cargo, and bring them in. *Test programs and documentation tests ask for no permit, [on purpose](docs/architecture/sharing.md#why-tests-do-not-ask). What build scripts start [is known](docs/architecture/sharing.md#what-build-scripts-do), and asks for none either.*
+- [ ] **105.3** Try `mbx reserve` around test programs, simulators and other languages, and note what it does not cover. *[With `chispa reserve`](docs/architecture/sharing.md#threads), on Linux: Rust's test programs, `make`, Node, Python, Go and containers. Nobody has tried a simulator.*
+- [x] **105.4** Find out which programs a build starts without going through Cargo, and bring them in. *They are known, and we bring none in. Test programs and documentation tests ask for no permit [on purpose](docs/architecture/sharing.md#why-tests-do-not-ask): with one, most waits were longer. What build scripts start [has the threads of its own Cargo](docs/architecture/sharing.md#what-build-scripts-do).*
 - [x] **105.5** Test that Cargo and rustc behave with an inherited named-pipe jobserver on macOS. *It [is not safe](docs/architecture/sharing.md#threads).*
 - [x] **105.6** Give each client its own channel, so that its tokens can be written off when it dies
 - [x] **105.7** Reserve a minimum per client so that nobody starves
@@ -839,7 +839,7 @@ Work that never belongs to one phase.
 - [x] **902.2** Run the smoke suite on the current stable, beta and nightly every week. *[On Linux](.github/workflows/weekly.yml). On a Mac only [before a version](docs/releasing.md#what-only-a-mac-can-say).*
 - [ ] **902.3** Run it when a new Xcode or macOS version appears
 - [x] **902.4** Detect unknown compiler versions at run time and bypass. *Then each part [does without what it knows by heart](docs/rfcs/0000-command-line.md#with-a-rust-that-we-do-not-know), and `chispa doctor` says it.*
-- [ ] **902.5** Pin the version of each engine and cache, and test a new one before recommending it
+- [x] **902.5** Pin the version of each engine and cache, and test a new one before recommending it. *[The script that brings the engines](scripts/engine.sh) has the release and the checksum of each. [A job](.github/workflows/engines.yml) tries those and the newest ones, and [a test](crates/chispa/tests/supported.rs) compares [what we say of them](docs/engines.md#what-we-have-tried) with the script. Of the caches of others we have only run sccache, in [one release](crates/chispa-referee/README.md#in-what-others-have-published), and we recommend none.*
 - [x] **902.6** Track changes to Cargo's build directory layout, which is not a stable interface. *[A script shows them](docs/new-rust.md) for each new version, with all else that we count on, and [a test](crates/chispa-engine/tests/layout.rs) says what is new and what is gone.*
 - [x] **902.7** Publish the table, with the date of each check. *[The table](docs/supported.md#versions-of-rust) has them for Rust, and a test compares them with what we wrote down that day.*
 - [x] **902.8** Test the most used Cargo tools: nextest, clippy, Miri, rust-analyzer, cross-compiling to iOS. *[On Linux](docs/supported.md#tools-that-call-cargo), where only `check` can be tried for iOS*
@@ -852,7 +852,7 @@ Work that never belongs to one phase.
 - [ ] **903.3** Store results in a format that outlives the dashboard. *Lines of JSON, in the branch `nights`. No night has written any there yet.*
 - [ ] **903.4** Detect change points instead of comparing with yesterday. *Written, with tests that make up the noise. There are no real nights yet.*
 - [ ] **903.5** Alert with the suspicious range of commits. *Written: the workflow fails, and its summary has a link to them. It has not run yet.*
-- [ ] **903.6** Track wrong results, store size and memory along with time. *Only the size of the program and of what it keeps.*
+- [ ] **903.6** Track wrong results, store size and memory along with time. *[Written](docs/benchmark-protocol.md#every-night), and it worked by hand. The workflow has not run yet.*
 - [ ] **903.7** Track upstream too: what stable and nightly gained on their own. *Written: they answer the same questions, with plain Cargo. It worked by hand, and the workflow has not run yet.*
 - [ ] **903.8** Publish the dashboard
 - [ ] **903.9** Review thresholds every quarter
@@ -887,7 +887,7 @@ Work that never belongs to one phase.
 
 ### WP-906 Evidence upkeep
 
-- [ ] **906.1** Check external links every month and archive the important ones. *All of them answered on 24 December 2026. None is archived.*
+- [ ] **906.1** Check external links every month and archive the important ones. *The first time was on 24 and 25 December 2026: all of them answered, and those that need a copy have one. [How to do it again](docs/upstream.md#once-a-month).*
 - [x] **906.2** Search for figures without a label and fix them. *Dropped: done by hand on 24 December 2026, and a script that looks for new ones does not pay. We tried one on 25 December that wants a label in each section with a time, a size or a share: it named 35 sections outside of the experiments, and two had a figure without one. The others have it at the top of the page or in a link, or have limits and settings, which need none. It also misses a new figure next to one that has its label. Whoever reviews a patch looks at that.*
 - [ ] **906.3** Update each estimate when a measurement replaces it
 - [x] **906.4** Keep a list of our wrong predictions and why they were wrong. *[Here](docs/evidence.md#what-we-have-got-wrong-since-then), after [those of the first draft](docs/evidence.md#what-the-first-draft-got-wrong). Whoever finds another one adds it.*

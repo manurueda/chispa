@@ -121,7 +121,10 @@ pub(crate) fn as_committed(
         if entry.mode == SUBMODULE {
             if here.is_some_and(|it| look.submodules.contains(&it)) {
                 let submodule = of.submodule(path)?;
-                let commit = submodule.commit(entry.oid)?;
+                let commit = submodule.commit(entry.oid).map_err(|error| match error {
+                    Error::Git(_) => Error::never_brought(path, &entry.oid.to_hex(submodule.format)),
+                    other => other,
+                })?;
                 let seen = submodule.read_index(&submodule.index)?;
                 let below = as_committed(&submodule, &names.below(path), &commit, &seen, &submodule.index)?;
                 files.add_below(path, below);

@@ -425,7 +425,9 @@ impl<'a> Unit<'a> {
     ) {
         let Some(list) = outputs.list.as_ref().filter(|_| self.may_have_lender()) else { return };
         let looked = seen().ok().and_then(|seen| self.looked_at(list, seen, started).ok());
-        outputs.names = looked.and_then(|it| self.names(&it.sources).ok());
+        // That reads them again, and somebody can have changed one just before.
+        let names = |it: Looked| self.names(&it.sources).ok().filter(|_| self.is_still(&it.inputs, it.state));
+        outputs.names = looked.and_then(names);
         outputs.waiting = outputs.names.and_then(|it| self.lender(it.shows, made)).filter(|it| self.prepare(it));
     }
 

@@ -72,6 +72,6 @@ Whoever changes one of these raises its number in the same pull request:
 | What has a name in the cache, or what is stored under it | `SCHEMA` in [`key.rs`](../crates/chispa-cache/src/key.rs) |
 | How the store is laid out | `FORMAT` in [`chispa-store`](../crates/chispa-store/src/lib.rs) |
 | What is next to a program that is linked in two parts, and the part that several share | `FORMAT` in [`record.rs`](../crates/chispa-link/src/record.rs), and in [`part.rs`](../crates/chispa-link/src/part.rs) |
-| What `quick` leaves in target directories | In the names of the files: `plans-7`, `unit-3.chispa`, `recipe-2.chispa` |
+| What `quick` leaves in target directories | In the names of the files: `plans-8`, `unit-3.chispa`, `recipe-3.chispa` |
 
 The files where every line is a fact have none. There, something new gets [a new word](rfcs/0000-command-line.md#migration-and-exit).

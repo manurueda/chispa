@@ -86,6 +86,8 @@ Edits are not enough. On 24 December 2026 a reviewer found ten wrong results in 
 
 To know that this is enough we put the old mistakes back, one at a time, and [measured how long it takes to find each one](../../crates/chispa-referee/README.md#what-it-finds-and-how-fast). A hunt that finds nothing does not say whether it could have found anything. So first each mistake gets the steps that should show it, written by hand. That is how we saw that the referee could not see five of them, or hardly, however long it hunted. For one, the edits that arrive during a build had never tested our cache on a Mac. A review by somebody who wants to break it goes on being necessary: it says what the referee does not know that it does not know.
 
+**One answer is still not explained.** On 25 December 2026 a first answer said that a test failed, and it passed: its program had a constant from before the last edit of the package below. Asked again, it failed again. In the copy where stock Rust confirms, it passed, so whoever waited heard that the two did not agree. Since then the hunts have compared more than 500,000 answers on Linux (measured), many of them after the same edits, and it has not come back. If it does, the hunt keeps the whole folder of that project, and there we can see who left the old program.
+
 ### Fault injection
 
 | Fault | Expected |

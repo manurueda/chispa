@@ -920,6 +920,7 @@ def main():
         print(f"WRONG, {count} times: {kind}")
     if not FOUND:
         print("`chispa test` was never wrong.")
+    print(f"{COUNTS['compared']} comparisons, {sum(FOUND.values())} wrong.")
     return bool(FOUND) or not COUNTS["compared"]
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""look.py crates|edits|room|words [ENGINE...]: what the fast compilers of others do, next to stock Rust.
+"""look.py crates|edits|room|words|refused [ENGINE...]: what the fast compilers of others do, next to stock Rust.
 
 It asks those that are installed, so another version is another run: `sh scripts/engine.sh ohm newest` installs one.
 Without names it asks all that it finds: ohm, cranelift and forge. The README next to it says what each part looks
@@ -10,6 +10,7 @@ at, and what that does not say. Standard library only, for Linux.
   edits   the edits of workloads/, with chispa-bench: how long until there is an answer, and until stock confirms it
   room    memory and disk from nothing and after an edit, with one worktree and with four at once
   words   a small project: how each one ends and what it prints when all is well and when something is not
+  refused the programs that rustc's own tests expect to be refused, some thousands: which of them each engine accepts
 
   --out DIRECTORY     where the answers go, `results` next to this file if it is not there
   --work DIRECTORY    where to build. It needs some 20 GB
@@ -29,6 +30,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import Counter
@@ -556,9 +558,105 @@ def words(options, here):
     (options.out / 'words.json').write_text(json.dumps(found, indent=1))
 
 
+# What rustc's own tests expect to be refused
+
+# What a test may ask for and still be asked like this, with Cargo and in a file of its own.
+HARMLESS = ('edition', 'check-fail', 'build-fail', 'run-rustfix', 'rustfix-only-machine-applicable', 'error-pattern',
+            'dont-require-annotations', 'normalize-', 'reference')
+
+
+def wrong_programs(options):
+    """Those that rustc's tests expect to be refused: by its name, the file and the edition that it is written in. Not
+    those that need a nightly, other files, or words for rustc."""
+    release = must('rustc', '--version').split()[1]
+    at = options.work / f'rust-{release}'
+    if not at.exists():
+        must('git', 'clone', '-q', '--depth', '1', '--filter=blob:none', '--sparse', '--branch', release,
+             'https://github.com/rust-lang/rust', at)
+        must('git', '-C', at, 'sparse-checkout', 'set', 'tests/ui')
+    found = {}
+    for file in sorted((at / 'tests/ui').rglob('*.rs')):
+        text = file.read_text(errors='replace')
+        asks = re.findall(r'^\s*//@ *(.+)', text, re.M)
+        is_one = '//~' in text and 'fn main' in text and all(it.startswith(HARMLESS) for it in asks)
+        if is_one and not re.search(r'#!\[(feature|crate_name|crate_type)\b', text):
+            year = re.search(r'^\s*//@ *edition\D*(\d{4})', text, re.M)
+            name = 'it_' + re.sub(r'\W', '_', str(file.relative_to(at / 'tests/ui').with_suffix('')))
+            found[name] = file, year[1] if year else '2015'
+    return found
+
+
+def lay_out(programs, at):
+    """A workspace with all of them, 500 in each package at most."""
+    for number, (name, (file, year)) in enumerate(programs.items()):
+        package = f'from-{year}-{number // 500}'
+        sources = at / package / 'src/bin'
+        if not sources.exists():
+            sources.mkdir(parents=True)
+            (at / package / 'Cargo.toml').write_text(f'[package]\nname = "{package}"\nversion = "0.1.0"\nedition = "{year}"\n')
+        shutil.copy(file, sources / f'{name}.rs')
+    (at / 'Cargo.toml').write_text('[workspace]\nmembers = ["from-*"]\nresolver = "2"\n')
+    must('cargo', 'generate-lockfile', '--offline', cwd=at)
+    return at
+
+
+def verdicts(cargo, verb, env, at):
+    """What it says of each program: the codes of its errors, `accepted`, or `crashed` if it ends without a reason."""
+    with tempfile.TemporaryDirectory(dir=at.parent) as target:
+        env = {**os.environ, **env, 'CARGO_TARGET_DIR': target, 'CARGO_INCREMENTAL': '0', 'CARGO_PROFILE_DEV_DEBUG': '0'}
+        command = [*cargo, verb, '--workspace', '--keep-going', '--offline', '--message-format=json']
+        done = subprocess.run(command, cwd=at, env=env, text=True, errors='replace', stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=5000)
+    said = {it.stem: [] for it in at.glob('*/src/bin/*.rs')}
+    for line in done.stdout.splitlines():
+        if not line.startswith('{'):
+            continue
+        it = json.loads(line)
+        name, message = it.get('target', {}).get('name'), it.get('message') or {}
+        if it['reason'] == 'compiler-artifact' and name in said:
+            said[name] = ['accepted']
+        elif 'internal compiler error' in message.get('level', ''):
+            said[name] = ['crashed']
+        elif message.get('level') == 'error' and 'aborting due to' not in message['message']:
+            said[name].append((message.get('code') or {}).get('code') or message['message'][:80])
+    if not any(said.values()):
+        raise RuntimeError(f'{verb} ends with {done.returncode} and says nothing: {done.stderr[-2000:]}')
+    return {name: sorted(set(it)) or ['crashed'] for name, it in said.items()}
+
+
+def is_refused(codes):
+    """Whether it is, and not because another file is not next to it."""
+    return not {'E0583', 'accepted', 'crashed'} & set(codes) and not any("couldn't read" in it for it in codes)
+
+
+def refused(options, here):
+    """What each engine says of what stock Rust refuses. If it adds something, also what it says without that."""
+    programs, stock, found = wrong_programs(options), {}, {}
+    with tempfile.TemporaryDirectory(dir=options.work) as work:
+        everything = lay_out(programs, Path(work) / 'everything')
+        for engine in options.engines:
+            it, verb = here[engine], 'check' if action(engine) == 'check' else 'build'
+            if verb not in stock:
+                said = verdicts(['cargo'], verb, {}, everything)
+                stock[verb] = {name: codes for name, codes in said.items() if is_refused(codes)}
+            print(f'== {engine}: {len(stock[verb])} programs of {len(programs)}', flush=True)
+            at = lay_out({name: programs[name] for name in stock[verb]}, Path(work) / engine)
+            said = verdicts(it['cargo'], verb, it['env'], at)
+            plain = verdicts(it['plain'][0], verb, it['plain'][1], at) if 'plain' in it else {}
+            odd = {name: codes for name, codes in said.items() if codes in (['accepted'], ['crashed'])}
+            note(options, f'{engine} | {verb} | {len(said)} programs that stock Rust refuses | {len(odd)} not refused')
+            for name, codes in odd.items():
+                alone = f'; without what it adds: {" ".join(plain[name])}' if plain else ''
+                note(options, f'{engine} | {name} | {codes[0]}, and stock Rust says {" ".join(stock[verb][name])}{alone}')
+            found[engine] = {'stock': stock[verb], 'said': said, 'plain': plain}
+    (options.out / 'refused.json').write_text(json.dumps(found, indent=1))
+
+
 def versions(here):
     """Which ones they are."""
-    asked = {name: ['rustc', '-vV'] for name in here} | {'chispa': ['chispa', '--version']}
+    asked = {name: ['rustc', '-vV'] for name in here}
+    if shutil.which('chispa'):
+        asked['chispa'] = ['chispa', '--version']
     if 'forge' in here:
         asked['forge'] = [*here['forge']['cargo'], '--forge-version']
     return {name: run(command, HERE, here.get(name, {}).get('env'))['said'].strip() for name, command in asked.items()}
@@ -566,7 +664,7 @@ def versions(here):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parts = {'crates': crates, 'edits': edits, 'room': room, 'words': words}
+    parts = {'crates': crates, 'edits': edits, 'room': room, 'words': words, 'refused': refused}
     names = lambda text: text.split(',')
     parser.add_argument('what', choices=parts)
     parser.add_argument('engines', nargs='*')
@@ -588,7 +686,7 @@ def main():
     options.out, options.work = options.out.resolve(), options.work.resolve()
     options.out.mkdir(parents=True, exist_ok=True)
     options.work.mkdir(parents=True, exist_ok=True)
-    if shutil.which('chispa') is None or shutil.which('chispa-bench') is None:
+    if options.what != 'refused' and None in (shutil.which('chispa'), shutil.which('chispa-bench')):
         must('cargo', 'build', '--release', '--locked', '-p', 'chispa', '-p', 'chispa-bench', cwd=REPOSITORY)
         os.environ['PATH'] = f"{REPOSITORY / 'target/release'}:{os.environ['PATH']}"
     said = versions(here)

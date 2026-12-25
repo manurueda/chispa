@@ -5,6 +5,7 @@
 //! Then there is a [`Lesson`] for the next time.
 
 use std::fs::TryLockError;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -31,18 +32,19 @@ use crate::cargo::Heard;
 /// Whoever waits longer for somebody else who is building hears why.
 const MOMENT: Duration = Duration::from_millis(300);
 
-/// Gives what Cargo would give. If only Cargo can, it says why. Most of the times that is before anything has started,
-/// and if not, people read twice what has been said until then. What has been made is not lost if whoever is in the
-/// place of rustc remembers it.
+/// Gives what Cargo would give, by the plan in this file. If only Cargo can, it says why. Most of the times that is
+/// before anything has started, and if not, people read twice what has been said until then. What has been made is not
+/// lost if whoever is in the place of rustc remembers it.
 pub(super) fn build(
     question: &Question,
+    file: &Path,
     files: &Files,
     links: &dyn Links,
     stop: &AtomicBool,
     hear: &mut dyn FnMut(Heard),
 ) -> Result<Build, Reason> {
     let begin = Instant::now();
-    let (plan, starts, apart, _lock) = prepare(question, files, stop, hear)?;
+    let (plan, starts, apart, _lock) = prepare(question, file, files, stop, hear)?;
     let now = Moment { world: asked::world(question, &plan.settings)?, apart: &apart, files };
     let before = plan.before(&now)?;
     let ours = asked::variables(question);
@@ -64,19 +66,19 @@ pub(super) fn build(
 /// then nobody has looked at what was built, and from then on nobody else can change it.
 fn prepare(
     question: &Question,
+    file: &Path,
     files: &Files,
     stop: &AtomicBool,
     hear: &mut dyn FnMut(Heard),
 ) -> Result<(Plan, Vec<Start>, Apart, Lock), Reason> {
-    let file = asked::file(question)?;
     loop {
-        let plan = Plan::read(&file)?;
+        let plan = Plan::read(file)?;
         let starts = plan.starts(&asked::variables_of_tests(question), &asked::words(&question.args));
         // They are nearly always the same ones, also if in the end it is Cargo who builds them.
         hear(Heard::Programs(plan.programs()));
         hear(Heard::Order(starts.iter().flatten().map(|it| &it.launch).collect()));
         let apart = Apart::new(question)?;
-        plan.check(files, &apart).inspect_err(|_| plan.forget_links(files))?;
+        plan.check(files, &apart).inspect_err(|_| plan.forget(files))?;
         match Lock::take(&plan.places) {
             Ok(lock) => return Ok((plan, starts.ok_or(Reason::New)?, apart, lock)),
             // Whoever has it may leave another plan.
@@ -126,20 +128,22 @@ fn make_known(parts: &[Part]) {
 /// What there is to remember of a build by Cargo, so that the next one can do without it.
 pub(super) struct Lesson<'a> {
     question: &'a Question,
+    /// Where the plan goes, if there can be one.
+    file: Option<PathBuf>,
     did: Did,
     /// How to start the tests, if everything has been built. If only Cargo can, why.
     starts: Option<Result<Vec<Written>, Reason>>,
 }
 
 impl<'a> Lesson<'a> {
-    pub fn new(question: &'a Question, did: Did, built: &Build) -> Self {
+    pub fn new(question: &'a Question, file: Option<PathBuf>, did: Did, built: &Build) -> Self {
         let (ours, words) = (asked::variables_of_tests(question), asked::words(&question.args));
         let write = |it| Written::new(it, &ours, &words);
         let starts = match built {
             Build::Ready(ready) => ready.starts.iter().map(write).collect::<Option<_>>().map(Ok),
             Build::Over(_) => did.unseen.clone().map(Err),
         };
-        Self { question, did, starts }
+        Self { question, file, did, starts }
     }
 
     /// Writes it down, given the worktree as it was before Cargo began. If something of it cannot be written, Cargo
@@ -155,7 +159,7 @@ impl<'a> Lesson<'a> {
             let is_needed = |it: &&Launch| !it.is_download() || it.package().is_some_and(|it| above.contains(&it));
             self.did.compiles.iter().filter(is_needed).for_each(|it| Recipe::write(it, &then.world, &ours));
         }
-        if let (Some(starts), Ok(file)) = (self.starts, asked::file(self.question)) {
+        if let (Some(starts), Some(file)) = (self.starts, self.file) {
             _ = Plan::write(&file, &then.and_then(|then| Plan::learn(&self.did, starts?, &then)));
         }
     }
@@ -173,7 +177,9 @@ mod tests {
         let args = ["--out-dir".into(), place.path("debug/build/leaf/1/out").into()].into();
         let cargo = Launch { program: "rustc".into(), args, dir: "/".into(), variables: Variables::new() };
         let edited = above(&[], place.library("debug/build/leaf/1"));
-        Recipe::write(&cargo, "today", &ours);
+        let mut said = cargo.clone();
+        Recipe::date(&mut said);
+        Recipe::write(&said, "today", &ours);
         let mut all = [edited, above(&[], place.library("debug/build/leaf/2"))];
         assert_eq!(launch(&all[0], &all, "today", &ours).unwrap(), cargo);
         all[1].below = None;

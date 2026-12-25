@@ -5,6 +5,12 @@ use std::num::ParseIntError;
 use std::str::FromStr;
 use std::time::Duration;
 
+/// The client of what belongs to no build, such as whatever `chispa reserve` starts. No process has this number.
+///
+/// A build can always run one job. That is little if it is a compiler, but these take half of the machine for minutes,
+/// and each command of an agent comes from another shell. So all of them count as one.
+pub const RESERVED: u32 = 0;
+
 /// Who goes first. What a person is waiting for comes before what nobody is looking at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Priority {
@@ -117,6 +123,11 @@ impl Claim {
     /// Whether it has started. If not, it is waiting for its turn.
     pub fn is_held(&self) -> bool {
         matches!(self.state, State::Held { .. })
+    }
+
+    /// Whether it belongs to no build.
+    pub(crate) fn is_reserved(&self) -> bool {
+        self.client == RESERVED
     }
 
     /// Its place in the queue: the lowest goes first.

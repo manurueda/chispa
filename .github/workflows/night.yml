@@ -1,15 +1,17 @@
 name: night
 
 # Says every night what everything costs that people ask all the time, and since when, if it is not what it was. How it is
-# measured is in docs/benchmark-protocol.md. The results are in the branch `nights`, a line of JSON for each question.
+# measured is in docs/benchmark-protocol.md. The results are in the branch `nights`, a line of JSON for each question, and
+# one for each hunt of referee.yml. So this begins when those of the night have ended, however that went.
 #
 # `news` fails if something is worse since the last night, and the next night it does not fail for the same thing. To find
 # the commit that did it, measure some of those in between:
 #
 #   gh workflow run night.yml -f commit=COMMIT
 on:
-  schedule:
-    - cron: "37 1 * * *"
+  workflow_run:
+    workflows: [referee]
+    types: [completed]
   workflow_dispatch:
     inputs:
       commit:
@@ -21,7 +23,13 @@ permissions:
 
 jobs:
   measure:
+    # Not after a hunt that somebody has asked for.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'schedule'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # To read what the hunts have left.
+      actions: read
     # The first whole night took 5 minutes, and the build before it 2.
     timeout-minutes: 40
     steps:
@@ -38,7 +46,7 @@ jobs:
       # Whoever asks is always the newest one, so that everybody is asked the same.
       - name: Build
         env:
-          COMMIT: ${{ inputs.commit || 'HEAD' }}
+          COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha || 'HEAD' }}
         run: |
           git worktree add --detach ../subject "$COMMIT"
           (cd ../subject && cargo build --release --locked -p chispa)
@@ -50,6 +58,20 @@ jobs:
           number="$(git -C ../subject rev-list --count --first-parent HEAD)"
           cargo run --release --locked -p chispa-bench -- \
             night ../subject/target/release/chispa "$commit" "$number" stable nightly > night.jsonl
+      - name: What the hunts have left
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          pattern: reports-*
+          path: hunts
+      - name: How many answers they compared, and how many were wrong
+        if: github.event_name == 'workflow_run'
+        # Without them the night still has all the rest.
+        run: |
+          target/release/chispa-bench hunts night.jsonl hunts > hunts.jsonl || echo "::warning::nobody knows how the hunts went"
+          cat hunts.jsonl >> night.jsonl
       - uses: actions/upload-artifact@v7
         with:
           name: night

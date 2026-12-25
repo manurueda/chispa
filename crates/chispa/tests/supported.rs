@@ -38,6 +38,21 @@ fn the_documents_have_the_versions_that_the_code_goes_by() {
     assert!(readme.contains(&format!("Rust {oldest} to {newest}")));
 }
 
+/// What we say of the compilers of others is about the releases that we have tried, and no others.
+#[test]
+fn the_page_about_the_engines_has_the_releases_that_the_script_brings() {
+    let page = include_str!("../../../docs/engines.md");
+    let script = include_str!("../../../scripts/engine.sh");
+    for (engine, before, after) in
+        [("Ohm", "/ohm-", "/"), ("Forge", " --version v", "\n"), ("rustc with Cranelift", "day=", "\n")]
+    {
+        let brought = script.split_once(before).and_then(|it| it.1.split_once(after)).map(|it| it.0);
+        let row = page.lines().find(|it| it.starts_with(&format!("| [**{engine}**]("))).unwrap();
+        let release = row.split(" | ").nth(1).unwrap();
+        assert!(brought.is_some_and(|it| release.contains(it)), "{engine}: {release}, and the script has {brought:?}");
+    }
+}
+
 /// Without that, nobody could say that they are supported.
 #[test]
 fn the_tests_run_with_the_oldest_and_with_the_newest() {

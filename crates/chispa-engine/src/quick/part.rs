@@ -142,10 +142,7 @@ impl Part {
 
     /// When rustc started to make it, by the clock that dates the files.
     pub fn started(&self) -> Option<(i64, i64)> {
-        let files = fs::read_dir(self.notes()).ok()?.flatten().map(|it| it.path());
-        let files = files.filter(|it| it.extension().is_some_and(|it| it == "timestamp"));
-        // There are two if one Cargo has been here after another, and only the last one has made what there is.
-        files.filter_map(|it| stamp(&it)).map(time).max()
+        started(&self.home)
     }
 
     /// Deletes what Cargo knows about it, so that it makes it again.
@@ -188,6 +185,14 @@ impl Part {
     fn notes(&self) -> PathBuf {
         self.home.join(NOTES)
     }
+}
+
+/// When rustc started to make what is in a home, by the clock that dates the files.
+pub(super) fn started(home: &Path) -> Option<(i64, i64)> {
+    let files = fs::read_dir(home.join(NOTES)).ok()?.flatten().map(|it| it.path());
+    let files = files.filter(|it| it.extension().is_some_and(|it| it == "timestamp"));
+    // There are two if one Cargo has been here after another, and only the last one has made what there is.
+    files.filter_map(|it| stamp(&it)).map(time).max()
 }
 
 /// Puts a copy of a file in the place of what there is, as Cargo does.

@@ -20,7 +20,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use chispa_process::files::if_there;
 use toml::Table;
 
-use super::noted;
+use super::{asked, noted};
 
 /// Two moments of a file, by the clock that dates files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -316,7 +316,10 @@ pub(super) fn forget(
 }
 
 /// Has Cargo make again all that it has made in the directories of these `profiles` of the packages in these others.
+/// Whoever does without Cargo there has to ask it too: they may have looked at the source after whatever has changed,
+/// and before anybody knew that something was to be made again.
 pub fn forget_made(profiles: &[PathBuf], packages: impl Iterator<Item = PathBuf>) -> io::Result<()> {
+    asked::forget_plans(profiles)?;
     made(profiles, &by_name(packages)).iter().try_for_each(Made::forget)
 }
 

@@ -163,7 +163,11 @@ impl Inputs {
             state.add(&input.to_string(), &how);
             inputs.push(input.with_stamp(&here.notes));
         }
-        match here.moved(&inputs, since) {
+        if let Some(twin) = watched.twins.iter().find(|it| !is_older(&here.roots.path(it))) {
+            return Err(format!("{twin} came while compiling"));
+        }
+        match here.moved(inputs.iter().filter_map(Input::place).chain(watched.twins.iter().map(String::as_str)), since)
+        {
             Some(folder) => Err(format!("./{folder} may have been moved while compiling")),
             None => Ok((Self(inputs), state.digest())),
         }
@@ -370,13 +374,12 @@ impl Here<'_> {
     /// A folder that may have taken the place of another one since a moment, of those that lead to these. The files in
     /// such a one keep their times. It has a new one itself, and so does the folder that it is in. Whoever saves a file
     /// changes only the folder where that is.
-    fn moved(&self, inputs: &[Input], since: Moment) -> Option<String> {
+    fn moved<'a>(&self, places: impl Iterator<Item = &'a str>, since: Moment) -> Option<String> {
         let is_new = |it: io::Result<Metadata>| it.is_ok_and(|it| !Stamp::new(&it).is_older_than(since));
         let is_moved = |it: &PathBuf| {
             is_new(fs::symlink_metadata(it)) && it.parent().is_some_and(|parent| is_new(fs::metadata(parent)))
         };
-        let folders: BTreeSet<_> =
-            inputs.iter().filter_map(Input::place).flat_map(|it| self.roots.leading_to(it)).collect();
+        let folders: BTreeSet<_> = places.flat_map(|it| self.roots.leading_to(it)).collect();
         // The deepest one comes last, and says most.
         folders.iter().rfind(|it| is_moved(it)).map(|it| self.roots.name(&it.to_string_lossy()))
     }
@@ -485,6 +488,7 @@ mod tests {
 
     use super::*;
     use crate::arguments::Compile;
+    use crate::dep_info::DepInfo;
     use crate::rlib::testing::library;
     use crate::shared::Shared;
 
@@ -981,6 +985,36 @@ mod tests {
         desk.is_tomorrow.set(true);
         let watched = Watched { date: true, ..Watched::default() };
         assert!(desk.at("one", &[], |here| Inputs::take(watched, here, Moment::now())).is_err(), "it was midnight");
+    }
+
+    /// rustc refuses a module with two files. If the second one comes when it has already looked, only we can tell.
+    #[test]
+    fn a_second_file_for_a_module_that_came_while_compiling_is_not_taken() {
+        let read = DepInfo::read("a.d: leaf/src/parser.rs\n\nleaf/src/parser.rs:\n", &Default::default()).unwrap();
+        for from in [None, Some("folder")] {
+            let desk = Desk::new();
+            let take = |since| desk.at("one", &[], |here| Inputs::take(Watched::new(&read, here.roots), here, since));
+            if let Some(folder) = from {
+                fs::create_dir(desk.path("one", folder)).unwrap();
+                fs::write(desk.path("one", folder).join("mod.rs"), "").unwrap();
+                sleep(Duration::from_millis(20));
+            }
+            let started = Moment::now();
+            sleep(Duration::from_millis(20));
+            let (inputs, state) = take(started).unwrap();
+            match from {
+                Some(folder) => fs::rename(desk.path("one", folder), desk.path("one", "parser")).unwrap(),
+                None => {
+                    fs::create_dir(desk.path("one", "parser")).unwrap();
+                    fs::write(desk.path("one", "parser/mod.rs"), "").unwrap();
+                }
+            }
+            assert_ne!(desk.state(&inputs, "one", &[]), state);
+            let why = take(started).unwrap_err();
+            assert!(why.contains("while compiling") && why.contains("leaf/src/parser"), "{why}");
+            sleep(Duration::from_millis(20));
+            assert!(take(Moment::now()).is_ok(), "if it was there before, it is not a module");
+        }
     }
 
     /// As when somebody goes to another branch, where a link leads to another file that has always been there.

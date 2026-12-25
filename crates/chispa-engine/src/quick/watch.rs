@@ -17,6 +17,8 @@ use crate::cargo;
 pub(super) struct Watch {
     /// The package of the script.
     pub who: String,
+    /// The file with what it said. Without it Cargo runs the script again.
+    file: PathBuf,
     what: What,
     /// How all of that was, as one hash.
     how: String,
@@ -43,7 +45,8 @@ pub(super) struct Ran<'a> {
     /// Whether Cargo thinks that somebody works in that package.
     pub is_ours: bool,
     pub said: &'a str,
-    /// The file with what it said. Its time is when it started.
+    /// The file with that. Its time is when the script started.
+    pub file: &'a Path,
     pub at: Stamp,
 }
 
@@ -69,7 +72,7 @@ impl Watch {
         // If any of it changed after the start, nobody knows what the script saw.
         let look = what.look(files).ok().filter(|it| it.newest < time(ran.at));
         let how = look.ok_or_else(|| Reason::Restless(ran.who.into()))?.name();
-        Ok(Some(Self { who: ran.who.into(), what, how, seen }))
+        Ok(Some(Self { who: ran.who.into(), file: ran.file.into(), what, how, seen }))
     }
 
     /// Why the script has to run again, if it does.
@@ -77,8 +80,19 @@ impl Watch {
         if let Some(variable) = apart.changed(&self.seen) {
             return Some(Reason::Variable(variable.into()));
         }
-        let is_same = self.what.look(files).is_ok_and(|it| it.name() == self.how);
-        (!is_same).then(|| Reason::Watched(self.who.clone()))
+        (!self.is_same(files)).then(|| Reason::Watched(self.who.clone()))
+    }
+
+    /// Has Cargo run the script again if any of that has changed. If the script has not named anything, Cargo goes by
+    /// the last date in the package, so it does not see that a file is gone.
+    pub fn forget(&self, files: &Files) {
+        if !self.is_same(files) {
+            _ = fs::remove_file(&self.file);
+        }
+    }
+
+    fn is_same(&self, files: &Files) -> bool {
+        self.what.look(files).is_ok_and(|it| it.name() == self.how)
     }
 }
 
@@ -195,7 +209,8 @@ mod tests {
 
         fn ran<'a>(&'a self, said: &'a str) -> Ran<'a> {
             let inside = [self.root.join("inner")].into();
-            Ran { who: "leaf", package: &self.root, inside, is_ours: true, said, at: [0, i64::MAX, 0, 0] }
+            let file = Path::new("/nobody/keeps/what/it/said");
+            Ran { who: "leaf", package: &self.root, inside, is_ours: true, said, file, at: [0, i64::MAX, 0, 0] }
         }
 
         /// Whether a script that said this has to run again after an edit.
@@ -266,6 +281,18 @@ mod tests {
         let ran = Ran { is_ours: false, at: [0; 4], ..package.ran("") };
         let watch = Watch::new(&ran, &package.files(), &apart(&[]));
         assert_eq!(watch, Ok(None), "nobody changes what Cargo has downloaded");
+    }
+
+    #[test]
+    fn it_runs_again_if_something_is_gone() {
+        let (package, kept) = (Package::new(), tempfile::NamedTempFile::new().unwrap());
+        let ran = Ran { file: kept.path(), ..package.ran("") };
+        let watch = Watch::new(&ran, &package.files(), &apart(&[])).unwrap().unwrap();
+        watch.forget(&package.files());
+        assert!(kept.path().exists(), "nothing has changed");
+        fs::remove_file(package.root.join("data/one")).unwrap();
+        watch.forget(&package.files());
+        assert!(!kept.path().exists());
     }
 
     #[test]

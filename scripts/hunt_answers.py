@@ -8,14 +8,16 @@ leads, who may read a key, what another test has left. So what `cargo test` woul
 nothing has to be built to know it. Where `chispa` says something else, a clean build decides who is right.
 
 It finds what the referee does not look for: names of sources and of what is around them that leave something out,
-answers that are repeated and should not be, what our own engine remembers, and what the guard lets through. It only
-knows a few questions, and of each answer only whether everything passes.
+answers that are repeated and should not be, what our own engine remembers, and what the guard lets through, also when
+it is a hook of Git and people commit in the ways that they have. It only knows a few questions, and of each answer only
+whether everything passes.
 
 It ends with 1 if something was wrong, and in `reports/answers` there is a text about each mistake, with all that was
 done until then. Each project has its own seed, which that text says: with it and with `--lanes 1` the hunt begins there
 again. `rehearse_answers.py` makes mistakes on purpose, to see that this finds them.
 """
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -36,8 +38,8 @@ LONG_AGO = 1_000_000_000 * 10**9
 
 # The programs with tests, by package and kind.
 LEAF, LEAF_DOC, APP, APP_TESTS = 'leaf', 'leaf.doc', 'app', 'app.tests'
-QUIET, EXTRA, LEAVES, ORDER = 'quiet', 'extra', 'leaves', 'order'
-ALL = {LEAF, LEAF_DOC, APP, APP_TESTS, QUIET, EXTRA, ORDER}
+QUIET, EXTRA, LEAVES, ORDER, STRICT = 'quiet', 'extra', 'leaves', 'order', 'strict'
+ALL = {LEAF, LEAF_DOC, APP, APP_TESTS, QUIET, EXTRA, ORDER, STRICT}
 # What somebody asks: where, how, and what runs then.
 ASKS = [
     ('', ['--workspace'], ALL),
@@ -46,7 +48,7 @@ ASKS = [
     ('', [], ALL),
     ('', ['-p', 'app'], {APP, APP_TESTS}),
     ('', ['-p', 'leaf'], {LEAF, LEAF_DOC}),
-    ('', ['--workspace', '--lib'], {LEAF, APP, QUIET, EXTRA}),
+    ('', ['--workspace', '--lib'], {LEAF, APP, QUIET, EXTRA, STRICT}),
     ('', ['--workspace', '--tests'], ALL - {LEAF_DOC}),
     ('', ['--workspace', '--no-fail-fast'], ALL),
     ('crates/app', [], {APP, APP_TESTS}),
@@ -63,6 +65,23 @@ NAMED = [
     ('crates/app', ['-m../../crates/leaf/Cargo.toml'], {LEAF, LEAF_DOC}),
     ('crates/leaf', ['-m=../../Cargo.toml', '--workspace'], ALL),
 ]
+# What is asked without running any test: where, and how.
+VERBS = 'check', 'clippy', 'build'
+BUILDS = [
+    ('', ['check', '--workspace']),
+    ('', ['check', '--workspace', '--all-targets']),
+    ('crates/app', ['check']),
+    ('', ['check', '-p', 'strict']),
+    ('', ['build', '--workspace']),
+    ('', ['build', '-p', 'app']),
+    ('crates/strict', ['build']),
+    ('', ['clippy', '--workspace']),
+    ('', ['clippy', '-p', 'strict', '--', '-D', 'warnings']),
+    ('', ['clippy', '-p', 'strict', '--', '-D', 'warnings']),
+    ('crates/strict', ['clippy', '--', '-D', 'warnings']),
+]
+# How people commit.
+COMMITS = 'commit', 'commit -a', 'commit FILE', 'commit --amend', 'merge', 'cherry-pick', 'stash', 'rebase -x'
 
 
 def takes_short_names():
@@ -74,7 +93,7 @@ def takes_short_names():
 def is_enough(args):
     """Whether this runs every test of the packages that it names. That is enough for a commit if somebody has asked it
     about exactly that source, whatever the other packages say (`0000-what-a-verdict-is.md`)."""
-    return not {'--lib', '--tests', '--test'} & set(args)
+    return not {'--lib', '--tests', '--test', *VERBS} & set(args)
 
 
 FILES = {
@@ -522,6 +541,26 @@ fn place() {
     'crates/app/data/public.txt': 'for everybody\n',
     'crates/app/data/run.sh': '#!/bin/sh\n',
     'crates/app/data/always.sh': '#!/bin/sh\n',
+    'crates/strict/Cargo.toml': '[package]\nname = "strict"\nversion = "0.1.0"\nedition = "2021"\n\n'
+                                '[lib]\ndoctest = false\n',
+    'crates/strict/data/strict.txt': 'good1\n',
+    # It does not compile if that file is evil, and Clippy can say something that nobody else does.
+    'crates/strict/src/lib.rs': '''const SAID: &[u8] = include_bytes!("../data/strict.txt");
+const _: () = assert!(SAID[0] == b'g');
+
+pub fn same(number: u32) -> u32 {
+    number
+}
+
+pub fn sum(one: u32, two: u32, three: u32, four: u32) -> u32 {
+    one + two + three + four
+}
+
+#[test]
+fn adds() {
+    assert_eq!(sum(1, 2, 3, same(4)), 10);
+}
+''',
     'vendor/one/Cargo.toml': '[package]\nname = "pick"\nversion = "0.1.0"\nedition = "2021"\n',
     'vendor/one/src/lib.rs': 'pub const PICK: &str = "good1";\n',
     'vendor/two/Cargo.toml': '[package]\nname = "pick"\nversion = "0.1.0"\nedition = "2021"\n',
@@ -661,6 +700,9 @@ class Word(Cell):
 
     def make(self, lane, root, good):
         path, word = self.place(root), lane.word(good, self.word(root))
+        if self.pattern is None and not good and lane.dice.random() < .1:
+            remove(path)
+            return 'gone'
         if self.pattern is None:
             return lane.put(path, word + '\n')
         text = read(path)
@@ -672,8 +714,9 @@ class Part(Word):
     """A module, which can be in either of two places."""
 
     def place(self, root):
-        folder = root / 'crates/leaf/src'
-        return next((it for it in (folder / 'parts.rs', folder / 'parts/mod.rs') if exists(it)), folder / 'parts.rs')
+        both = [root / it for it in Twice.PLACES]
+        there = [it for it in both if it.exists()] or [it for it in both if exists(it)]
+        return (there or both)[0]
 
 
 class Line(Cell):
@@ -695,9 +738,9 @@ class Line(Cell):
 class Presence(Cell):
     """Something that no test wants there, whatever it is. A folder with nothing in it is nothing for Git."""
 
-    def __init__(self, name, path, kinds, *where, **more):
+    def __init__(self, name, path, kinds, *where, text='evil\n', **more):
         super().__init__(name, path, *where, **more)
-        self.kinds = kinds
+        self.kinds, self.text = kinds, text
 
     def is_good(self, lane, root):
         return not exists(self.place(root))
@@ -714,7 +757,7 @@ class Presence(Cell):
         elif kind == 'link':
             path.symlink_to('nowhere')
         else:
-            path.write_text('evil\n')
+            path.write_text(self.text)
         return kind
 
 
@@ -726,7 +769,9 @@ class NewFile(Word):
         self.files = files
 
     def is_good(self, lane, root):
-        return not exists(self.place(root)) or super().is_good(lane, root)
+        # Without one of the others, such as its manifest, nobody runs it.
+        is_whole = all(exists(root / it) for it in self.files)
+        return not is_whole or super().is_good(lane, root)
 
     def make(self, lane, root, good):
         if good and lane.dice.random() < .6:
@@ -746,7 +791,7 @@ class Twice(Cell):
     PLACES = 'crates/leaf/src/parts.rs', 'crates/leaf/src/parts/mod.rs'
 
     def is_good(self, lane, root):
-        return sum(exists(root / it) for it in self.PLACES) == 1
+        return sum((root / it).exists() for it in self.PLACES) == 1  # A link that leads nowhere is none for rustc.
 
     def make(self, lane, root, good):
         there = [root / it for it in self.PLACES if exists(root / it)]
@@ -921,22 +966,52 @@ CELLS = [
     Mark('left', 'local/left/mark', False),
     Mark('itself', 'local/left/itself', True),
     Word('order', 'crates/order/data/order.txt', ORDER),
+    Word('strict', 'crates/strict/data/strict.txt', STRICT),
+    Line('lint', 'crates/strict/src/lib.rs', '    number', '    return number;'),
+    Presence('settings of Clippy', 'clippy.toml', ['file'], text='too-many-arguments-threshold = 3\n'),
 ]
+# What only Clippy sees.
+LINTS = {'lint', 'settings of Clippy'}
 # What the tests leave.
 LEFT = {'left', 'itself'}
+# Without this file all is as the tests want it.
+SETTINGS = '.cargo/config.toml'
 # What Git does not write down in a commit, so what is on the disk counts: who may read something, and what is in the
 # repository of somebody else.
 UNWRITTEN = {'key', 'public', 'theirs'}
 # What only a macro reads. No engine sees an edit there, and stock Rust has to (`0000-engine-interface.md`).
 WHISPERS = {'whispered', 'whispered outside', 'cases'}
+# What a build script reads without saying so. Cargo does not see that this file has gone, and an engine only does for what
+# somebody has asked there before (`0000-engine-interface.md`).
+UNSAID = 'notes of a script', 'crates/quiet/notes.txt'
 # What people type in: the hunt can always do something as long as nobody has found the mistakes in all of them.
 TYPED = [it for it in CELLS if isinstance(it, Word) and it.path and not it.ignored
          and it.name not in WHISPERS | {'order'}]
 # Where somebody works who does not need `quiet`, and Git can leave out the rest. On this package depends no other one.
 AT_WORK = ['.cargo', 'shared', 'cases', 'vendor', 'aside', 'theirs', 'crates/app', 'crates/extra', 'crates/leaf',
-           'crates/macros', 'crates/order']
+           'crates/macros', 'crates/order', 'crates/strict']
 # If one of these is not there, nothing of the package compiles.
 NEEDED = ['crates/app/data/compiled.txt', 'crates/app/data/compiled-link', 'shared/words.txt', 'local/compiled.dat']
+# The same for each package that somebody builds, and for its tests.
+SOURCES = {
+    'app': [*NEEDED, 'crates/app/config.txt', 'crates/app/src/lib.rs'],
+    'leaf': ['crates/leaf/src/lib.rs'],
+    'quiet': ['crates/quiet/notes.txt'],
+    'extra': ['crates/extra/src/lib.rs'],
+    'macros': ['crates/macros/src/lib.rs'],
+    'strict': ['crates/strict/src/lib.rs'],
+}
+OF_TESTS = ['crates/app/data/whispered.txt', 'shared/whispered.txt']
+# In the place of `chispa`, for whoever commits: it writes down what the commit would have, and how the guard ends.
+WITNESS = '''#!/bin/sh
+if [ "$1" != guard ]; then exec "{program}" "$@"; fi
+cp "${{GIT_INDEX_FILE:-$(git rev-parse --git-path index)}}" "{home}/index"
+GIT_INDEX_FILE="{home}/index" git write-tree > "{home}/tree"
+"{program}" "$@"
+code=$?
+echo $code > "{home}/code"
+exit $code
+'''
 
 
 class Wrong(Exception):
@@ -951,7 +1026,7 @@ class Lane:
         self.folder = options.folder / f'{seed}'
         remove(self.folder)
         self.work, self.home, self.log = self.folder / 'work', self.folder / 'home', []
-        self.variables, self.commits, self.answered, self.modes = {}, [], {}, True
+        self.variables, self.commits, self.answered, self.modes, self.compared = {}, [], {}, True, 0
         for it in ('tmp', 'cache'):
             (self.home / it).mkdir(parents=True)
         self.has_many = self.dice.random() < .3
@@ -1014,8 +1089,24 @@ class Lane:
         for root in self.trees:
             self.furnish(root)
             self.marks[root], self.others[root], self.moves[root] = self.marks_in(root), {}, 0
+        self.kinds = [it for it in COMMITS if it not in options.without]
+        self.install_guard()
         self.say(f'many: {self.has_many}, a wrapper: {self.has_wrapper}, chispa ahead: {self.says_edits}, '
                  f'whispers: {self.has_whispers}, more: {self.has_more}')
+
+    def install_guard(self):
+        """In front of what people commit from here on. The hunt itself goes past it."""
+        program = self.home / 'bin/chispa'
+        program.parent.mkdir()
+        program.write_text(WITNESS.format(program=self.program(), home=self.home))
+        program.chmod(0o755)
+        code, _, err = self.finish(self.start([self.options.chispa, 'guard', 'install'], self.trees[0]))
+        if code != 0:
+            raise RuntimeError(f'the guard is not there: {err}')
+
+    def program(self):
+        """What the hooks start."""
+        return self.options.chispa
 
     def furnish(self, root):
         """What Git does not have, if it is not there."""
@@ -1062,6 +1153,9 @@ class Lane:
         env.update(CHISPA_HOME=str(self.home / 'chispa'), CHISPA_CACHE_DIR=str(self.home / 'cache'),
                    CHISPA_UPDATE='off', TMPDIR=str(self.home / 'tmp'), GIT_CONFIG_GLOBAL='/dev/null',
                    GIT_CONFIG_SYSTEM='/dev/null',
+                   # If there is no repository there, nothing happens to the one of whoever hunts. For everybody,
+                   # because a hook with one variable more would be about something that nobody has asked.
+                   GIT_CEILING_DIRECTORIES=str(self.work),
                    GIT_AUTHOR_NAME='a', GIT_AUTHOR_EMAIL='a@example.com', GIT_COMMITTER_NAME='a',
                    GIT_COMMITTER_EMAIL='a@example.com')
         if self.has_wrapper:
@@ -1070,18 +1164,20 @@ class Lane:
         env.update(more or {})
         return env
 
-    def git(self, root, *args):
+    def git(self, root, *args, index=None):
         command = ['git', *map(str, args)]
-        # If there is no repository there, nothing happens to the one of whoever hunts.
-        env = self.environment({'GIT_CEILING_DIRECTORIES': str(self.work)})
+        more = {'GIT_EDITOR': 'true'}
+        env = self.environment({**more, 'GIT_INDEX_FILE': str(index)} if index else more)
         done = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
         return done.returncode == 0, done.stdout
 
     def commit(self, root):
-        self.git(root, 'commit', '-q', '--allow-empty', '-m', f'number {len(self.commits)}')
-        is_good, name = self.git(root, 'rev-parse', 'HEAD')
-        if is_good:
-            self.commits.append(name.strip())
+        self.git(root, 'commit', '-q', '--no-verify', '--allow-empty', '-m', f'number {len(self.commits)}')
+        self.commits.append(self.head(root))
+        return self.commits[-1]
+
+    def head(self, root, of='HEAD'):
+        return self.git(root, 'rev-parse', of)[1].strip()
 
     def start(self, args, dir, more=None):
         # Files and not pipes: whoever works behind may hold a pipe for longer than the command.
@@ -1184,15 +1280,15 @@ class Lane:
     def around(self, root, added=None, left=None):
         """What else the tests see, but for what they have `left`: what Git ignores, variables, folders with nothing in
         them, and who may read a file, if that is not what Git gives."""
-        states, ignores_theirs = [], '/theirs' in (read(root / '.gitignore') or '')
+        states, ignores_theirs = [], self.ignores_theirs(root)
         for cell in CELLS:
             place = cell.place(root)
             if cell.name == 'outside' and self.has_more:
                 continue
             if cell.name == 'theirs' and not ignores_theirs and (added or read(place) == 'good1\n'):
                 # It has only one commit, and from the first `git add` on Git writes down which one it is.
-                is_known = added or self.git(root, 'ls-files', 'theirs')[1]
-                states.append('as in its commit' if is_known else 'nobody has added it')
+                is_known = self.has_theirs(root, added) if added else self.git(root, 'ls-files', 'theirs')[1]
+                states.append('as in its commit' if is_known else f'not in it, {bool(added)}')
             elif cell.ignored and cell.name not in LEFT:
                 states.append(repr((cell.state(self, root), self.counts_by_date(place) and date(place))))
             elif isinstance(cell, Presence):
@@ -1225,15 +1321,38 @@ class Lane:
         tell one from the other. Until then a mark is a file like any other one that Git ignores."""
         return {it for where, it in self.came if where == root}
 
+    def rest(self, root):
+        """What counts for `chispa` and none of the tests looks at, so it is not in `source`: folders with nothing in
+        them, where the links of ignored files have led, and what Git writes in the repository inside. When nobody reads
+        so many files, their dates count too."""
+        found = []
+        for folder, inside, files in os.walk(root):
+            here = Path(folder)
+            if here == root:
+                inside[:] = [it for it in inside if it not in ('.git', 'target')]
+            found += [str(here)] * (not inside and not files)
+            is_ignored = here.is_relative_to(root / 'local') or here.is_relative_to(root / 'theirs')
+            for path in (here / it for it in files if is_ignored or it.endswith('.dat')):
+                it = os.lstat(path)
+                is_read = not self.has_many and stat.S_ISREG(it.st_mode)
+                what = hashlib.sha256(path.read_bytes()).hexdigest() if is_read else (it.st_size, it.st_mtime_ns)
+                found.append((str(path), what))
+        return hash(tuple(sorted(found, key=str)))
+
     def tell(self, root, source, question, is_known=True):
         """Somebody asks this there."""
-        self.told.setdefault((root, source), {})[question] = self.moves[root] if is_known else None
+        self.told.setdefault((root, source), {})[question] = (self.moves[root] if is_known else None, self.rest(root))
+
+    def told_now(self, root, source):
+        """What somebody has asked there when all was as it is, with the moves of then."""
+        rest = self.rest(root)
+        return {it: moves for it, (moves, then) in self.told.get((root, source), {}).items() if then == rest}
 
     def goes_by_now(self, root, source, question):
         """Whether what somebody was told there counts for how it is now. If tests have left something since then, or
         somebody has taken that away, they go by what they were told until they ask again (`verdicts.md`). By then stock
         Rust may have looked at any moment in between."""
-        then = self.told.get((root, source), {}).get(question)
+        then, _ = self.told.get((root, source), {}).get(question, (None, None))
         return not self.left_in(root) or then == self.moves[root]
 
     def may_be_the_one_of_before(self, root, added):
@@ -1265,8 +1384,21 @@ class Lane:
         else:
             self.go_on(root)
 
+    def comes_around(self, cell, root, change):
+        """Makes a change, and says how. And whether now there is something around the files that was not there. While
+        tests run, `chispa` takes that for something that they leave (`verdicts.md`)."""
+        def is_there():
+            return unusual(place) if isinstance(cell, Mode) else exists(place)
+
+        place = cell.place(root)
+        was_there, way = is_there(), change()
+        is_around = cell.ignored or isinstance(cell, Mode) or isinstance(cell, Presence) and is_folder(place)
+        return way, bool(is_around and not was_there and is_there())
+
     def change(self, cell, root, good):
-        way = cell.make(self, root, good)
+        way, has_come = self.comes_around(cell, root, lambda: cell.make(self, root, good))
+        if has_come and self.says_edits:
+            self.came.add((root, cell.name))  # Somebody may be answering ahead.
         self.say(f'{root.name}: {cell.name} is {"good" if good else "evil"} ({way})')
         if cell.is_good(self, root) != good:
             raise RuntimeError(f'{cell.name} is not {"good" if good else "evil"} after {way}')
@@ -1288,7 +1420,8 @@ class Lane:
 
         def stash():
             if self.git(root, 'stash', 'push', '-q', *dice.choice([[], ['-u']]))[0]:
-                self.git(root, 'stash', dice.choice(['pop', 'pop', 'drop']), '-q')
+                if not self.git(root, 'stash', dice.choice(['pop', 'pop', 'drop']), '-q')[0]:
+                    self.forget_the_stash(root)
 
         def go_to_a_commit():
             self.git(root, 'add', '-A')
@@ -1405,7 +1538,42 @@ class Lane:
         needed = [(root if it.startswith('local/') else added or root) / it for it in NEEDED]
         if programs & {APP, APP_TESTS, LEAVES} and not all(it.exists() for it in needed):
             bad.append('it does not compile')
+        if self.has_half_a_package(added or root):
+            bad.append('half a package')
         return bad
+
+    def has_half_a_package(self, top):
+        """Whether there is a package without its manifest or without its sources, as when somebody commits only some of
+        its files, or a link and not what it leads to. Then Cargo does nothing."""
+        packages = [it for it in (top / 'crates').iterdir() if any(files for _, _, files in os.walk(it))]
+        return any(not (it / path).exists() for it in packages for path in ('Cargo.toml', 'src/lib.rs'))
+
+    def what_fails(self, root, dir, words, added=None):
+        """What makes a question fail, or nothing if nobody knows this question. The words are those after `test`, or
+        all of them for what runs no test."""
+        if words and words[0] in VERBS:
+            return self.does_not_build(root, dir, words, added)
+        programs = self.programs(dir, words)
+        return self.expected(root, programs, added) if programs else None
+
+    def does_not_build(self, root, dir, words, added=None):
+        """Why this does not compile, or why Clippy refuses it. A test that would fail is no reason."""
+        top = added or root
+        package = words[words.index('-p') + 1] if '-p' in words else Path(dir).name
+        packages = {'app': ['app', 'leaf', 'macros'], '': list(SOURCES)}.get(package, [package])
+        packages = [it for it in packages if exists(top / f'crates/{it}/Cargo.toml')]
+        files = [file for it in packages for file in SOURCES[it]]
+        if '--all-targets' in words:
+            files += OF_TESTS + [it for it in ['crates/app/tests/extra.rs'] if exists(top / it)]
+        bad = [it for it in files if not ((root if it.startswith('local/') else top) / it).exists()]
+        cells = {it.name: it for it in CELLS}
+        names = ['leaf twice'] * ('leaf' in packages) + ['strict'] * ('strict' in packages)
+        if 'strict' in packages and 'warnings' in words:
+            names += sorted(LINTS)
+        bad += [it for it in names if not cells[it].is_good(self, top)]
+        if 'leaf' in packages and not cells['leaf part'].place(top).exists():
+            bad.append('leaf part')
+        return bad + ['half a package'] * self.has_half_a_package(top)
 
     def is_here(self, cell, root):
         """Whether its package is there. Without it nobody runs that test."""
@@ -1413,6 +1581,10 @@ class Lane:
         return all(exists(root / f'crates/{it}/Cargo.toml') for it in own)
 
     def is_good(self, cell, root, added=None):
+        if cell.path == SETTINGS and not exists((added or root) / SETTINGS):
+            return True
+        if cell.name == 'theirs' and not self.has_theirs(root, added):
+            return False
         if not added or not (cell.ignored or cell.name in UNWRITTEN):
             return cell.is_good(self, added or root)
         here, there = cell.place(root), cell.place(added)
@@ -1425,6 +1597,14 @@ class Lane:
             # Git does not know the link, and it does know where that leads.
             return (read(added / os.path.relpath(aside, root)) or '').startswith('good')
         return cell.is_good(self, root)
+
+    def ignores_theirs(self, root):
+        return '/theirs' in (read(root / '.gitignore') or '')
+
+    def has_theirs(self, root, added):
+        """Whether the repository inside is there. A commit only has it if somebody has added it, unless Git ignores it,
+        and then the one on the disk counts."""
+        return not added or self.ignores_theirs(root) or exists(added / 'theirs')
 
     def lacks_files(self, root):
         """Whether a commit goes on having something that is not here, because Git was told not to look at it, or not to
@@ -1443,14 +1623,16 @@ class Lane:
         added = self.added(root) if unseen else None
         return bool(added) and any(says(root / it) != says(added / it) for it in unseen)
 
-    def added(self, root):
-        """Writes in another folder what a commit would have now, if Git lets anybody commit."""
-        if self.git(root, 'ls-files', '--unmerged')[1]:
+    def added(self, root, index=None, place='added'):
+        """Writes in another folder what a commit would have now, if Git lets anybody commit. Or what is in this
+        index."""
+        if self.git(root, 'ls-files', '--unmerged', index=index)[1]:
             return None
-        folder = self.folder / 'added' / root.name
+        folder = self.folder / place / root.name
         remove(folder)
         folder.mkdir(parents=True)
-        done = self.git(root, 'checkout-index', '-q', '-a', '-f', '--ignore-skip-worktree-bits', f'--prefix={folder}/')
+        words = '-q', '-a', '-f', '--ignore-skip-worktree-bits', f'--prefix={folder}/'
+        done = self.git(root, 'checkout-index', *words, index=index)
         if not done[0]:
             raise RuntimeError('Git does not write what was added')
         return folder
@@ -1528,10 +1710,15 @@ class Lane:
         try:
             time.sleep(dice.random() ** 2 * 3)
             good = not cell.is_good(self, root)
-            way = cell.make(self, root, good)
+            way, has_come = self.comes_around(cell, root, lambda: cell.make(self, root, good))
             self.say(f'{root.name}: meanwhile {cell.name} is {"good" if good else "evil"} ({way})')
             self.say_that_it_was_edited(root)
-            self.judge(root, ['test', '--json', *args], dir, programs, is_alone=False)
+            now = self.expected(root, programs), self.marks_in(root), self.source(root)
+            said = self.finish(self.start([self.options.chispa, 'test', '--json', *args], root / dir))
+            if has_come and first.poll() is not None:
+                self.say(f'{root.name}: they ask again when the first one has ended: {said[0]}')
+            else:
+                self.judge(root, ['test', '--json', *args], dir, programs, said, now, is_alone=False)
         finally:
             code, _, _ = self.finish(first)
         if (cell.ignored or isinstance(cell, (Mode, Presence))) and not (self.has_more and cell.name == 'outside'):
@@ -1556,49 +1743,67 @@ class Lane:
             said = {'verdict': 'no JSON'}
         word = said.get('verdict') or ('error' if 'error' in said else 'nothing')
         is_reused = 'Reused the answer' in err
-        if args[0] != 'test':
-            command = said.get('command') or {}
-            programs = self.programs(command.get('dir', ''), (command.get('args') or [None])[1:])
+        question = self.question_in(said)
+        if args[0] in VERBS:
+            question = dir, self.for_cargo(root, dir, args)
         self.answered[args[0], word] = self.answered.get((args[0], word), 0) + 1
         self.answered['reused'] = self.answered.get('reused', 0) + is_reused
-        bad = self.expected(root, programs) if programs else None
+        bad = self.expected(root, programs) if args[0] == 'test' else self.what_fails(root, *question)
         bad = self.sure(bad, root, args, dir, said, before, marks, source, is_alone)
         again, truth = ', again the same' if is_reused else '', 'nobody knows' if bad is None else bad or 'all is good'
         self.say(f'{root.name}{"/" + dir if dir else ""}: {" ".join(args)}: {word}{again}, {code}, '
                  f'{time.time() - started:.1f} s; {truth}')
         # What was not there has made it fail, and now it is there. That is no reason for `chispa` to ask again.
         self.is_over = self.is_over or args[0] == 'test' and before == ['itself'] and not bad and code == 101
-        why = None
+        why, is_known = None, True
         if (args[0], word, code) in [('status', 'error', 2), ('wait', 'error', 2)] and self.leads_out(root):
             pass
         elif code == 'it hangs' or word in ('error', 'nothing', 'no JSON'):
             why = f'{word}, {code}'
         elif word != 'unanswered' and code not in (0, 2, 101):
             why = f'{word}, {code}'  # Without an answer it ends as plain Cargo, which has more codes: rustdoc has 1.
-        elif bad is None or args[0] == 'test' and word == 'unanswered':
-            pass  # Nobody knows, or plain Cargo has answered, with all that it does not see.
+        elif bad is None or args[0] in ('test', *VERBS) and word == 'unanswered':
+            is_known = False  # Nobody knows, or plain Cargo has answered, with all that it does not see.
         elif bad and (word.endswith('_pass') if args[0] == 'status' else code == 0):
             why = f'{word}, {code}, and it should fail: {bad}'
         elif not bad and (word.endswith('_fail') if args[0] == 'status' else code == 101):
             why = f'{word}, {code}, and it should pass'
         if said.get('may_commit') and self.lacks_files(root):
             why = why or 'they may commit it, and a commit has something else'
+        if said.get('may_commit') and args[0] in VERBS:
+            why = why or 'they may commit it, and no test has run'
         if word == 'unanswered' and code != 0:
             self.tell_why(said.get('why') or '')
+        self.compared += is_known
         if why:
             self.report(root, args, dir, why, bad, said, err)
         return code, word
 
+    def question_in(self, said):
+        """Which question an answer is about: where, and the words as `what_fails` wants them."""
+        command = said.get('command') or {}
+        args = command.get('args') or []
+        return command.get('dir', ''), args if args[:1] and args[0] in VERBS else args[1:]
+
+    def ask_to_build(self, root):
+        """Asks Cargo's other questions. Stock Rust answers them there and then."""
+        dir, (verb, *words) = self.dice.choice(BUILDS)
+        self.judge(root, [verb, '--json', *words], dir)
+
     def commit_it(self, root):
         """Asks whether all that there is may be committed. Whoever hears no edits something and tries again."""
         dice = self.dice
-        itself = next((it for it in self.cells if it.name == 'itself'), None)
-        if itself and (root, 'itself') not in self.came and itself.is_good(self, root) and dice.random() < .3:
-            self.change(itself, root, False)
+        self.forget_itself(root)
         if self.guard(root) == 1 and dice.random() < .5:
             cell = next(it for it in CELLS if it.name == 'tracked')
             self.change(cell, root, cell.is_good(self, root))
             self.guard(root)
+
+    def forget_itself(self, root):
+        """Sometimes what one of the tests has to have left is not there."""
+        itself = next((it for it in self.cells if it.name == 'itself'), None)
+        if itself and (root, 'itself') not in self.came and itself.is_good(self, root) and self.dice.random() < .3:
+            self.change(itself, root, False)
 
     def unwritten(self, root):
         """What the tests see and is not in a commit, so nobody can say what the guard has to make of it."""
@@ -1612,7 +1817,18 @@ class Lane:
         self.git(root, 'add', '-A')
         if self.dice.random() < .3:
             self.disturb(root)  # Somebody goes on working, and that is not in the commit.
-        added = self.added(root)
+        added, args = self.added(root), ['guard', '--json']
+        ruling = self.ruling(root, added)
+        if ruling is None:
+            return None
+        said = self.finish(self.start([self.options.chispa, *args], root))
+        if self.asks_for_another(root):
+            return self.judge_another(root, added, args, said)
+        return self.judge_guard(root, added, ruling, said, args)
+
+    def ruling(self, root, added):
+        """What the guard has to say about a commit with what is in `added`: what fails, whether somebody has asked for
+        enough tests of exactly that, and whether what fails is in none of those. Nothing if nobody knows."""
         if not added or self.leads_out(root) or self.leads_out(added):
             return None
         source = self.source(root, added)
@@ -1624,17 +1840,42 @@ class Lane:
         bad += [it.name for it in CELLS if it.name in is_nothing - set(bad) and not it.is_good(self, root)]
         if bad and set(bad) <= self.left_in(root) | is_nothing:
             return None
+        # What stock Rust has refused stays, also if it is only for Clippy.
+        lints = {where: [name for (there, it), asked in self.told.items() if it == source and (there == root) == where
+                         for dir, words in asked if words and words[0] in VERBS
+                         for name in self.what_fails(root, dir, words, added)] for where in (True, False)}
+        if lints[False] and not bad + lints[True]:
+            return None  # Somebody has heard that in the other worktree.
         # Whoever has asked about some packages of exactly this has said that their tests are enough. Without that, the
         # guard asks about all of them.
-        fails = any(set(self.expected(root, self.programs(*it), added)) - is_nothing for it in asked)
-        is_settled = any(is_enough(args) for _, args in asked)
-        code, out, err = self.finish(self.start([self.options.chispa, 'guard', '--json'], root))
+        def rule(asked):
+            fails = any(set(self.what_fails(root, *it, added)) - is_nothing for it in asked)
+            is_settled = any(is_enough(args) for _, args in asked)
+            return bad + lints[True], is_settled, bool(bad and is_settled and not fails)
+
+        if self.says_edits and not bad and any(it[:2] == (root, source[0]) for it in self.failed):
+            return None  # As in `sure`: what came while somebody answered ahead may be what failed.
+        if self.says_edits and not bad + lints[True]:
+            # Somebody repeats the last question after each edit, and what stock Rust refuses then stays too.
+            asked_here = {it for (there, _), them in self.told.items() if there == root for it in them}
+            if any(self.what_fails(root, *it, added) for it in asked_here if it[1] and it[1][0] in VERBS):
+                return None
+        # Nobody knows what they were told who did not wait for the end, nor whether something that no test looks at
+        # makes this another source.
+        heard = [it for it, moves in self.told_now(root, source).items() if moves is not None]
+        return rule(asked) if rule(asked) == rule(heard) else None
+
+    def judge_guard(self, root, added, ruling, said, args):
+        """Whether the guard has said what it has to say."""
+        (bad, is_settled, may_pass), (code, out, err) = ruling, said
+        is_answered = code == 0 or 'stock Rust says' in out + err
         if not is_settled:
-            self.tell(root, source, ('', ('--workspace',)))
-        self.answered['guard', str(code)] = self.answered.get(('guard', str(code)), 0) + 1
-        may_pass = bad and is_settled and not fails
-        self.say(f'{root.name}: guard: {code}; {bad or "all is good"}{", but not what they asked" if may_pass else ""}')
-        only_here = re.search(r'passes in the copy: (.+?)\. ', out)
+            self.tell(root, self.source(root, added), ('', ('--workspace',)), is_known=is_answered)
+        self.answered[args[0], str(code)] = self.answered.get((args[0], str(code)), 0) + 1
+        self.say(f'{root.name}: {" ".join(args)}: {code}; {bad or "all is good"}'
+                 f'{", but not what they asked" if may_pass else ""}'
+                 f'{"" if is_answered else ", and nobody has answered: " + (out + err)[-300:].strip()}')
+        only_here = re.search(r'passes in the copy: (.+?)\. ', out + err)
         names = {it.split('::')[-1].replace('_', ' ') for it in only_here[1].split(', ')} if only_here else {''}
         if not bad and names <= WHISPERS:
             # `quick` has not seen an edit, and what it has built goes on failing here. Then the copy cannot tell, until
@@ -1643,18 +1884,171 @@ class Lane:
         if self.has_more and code == 1 and not bad:
             # It goes by what stock Rust said before, because that repository is not in the commit (`verdicts.md`).
             return None
+        self.compared += 1
         right = 1 if bad else 0
         if code != right and not (code == 0 and may_pass):
-            why = f'{code}, and it should be {right}: {bad}'
-            self.leave_what_was_added(root, added)
-            self.report(root, ['guard', '--json'], '', why, bad, {'guard': out[-3000:]}, err)
+            self.blame_guard(root, added, args, f'{code}, and it should be {right}: {bad}', bad, said)
         return code
+
+    def blame_guard(self, root, added, args, why, bad, said):
+        self.leave_what_was_added(root, added)
+        self.report(root, args, '', why, bad, {'guard': said[1][-3000:]}, said[2])
+
+    # How people commit, with the guard in front.
+
+    def commit_for_real(self, root):
+        """Commits in one of the ways that people have, and looks at what went in, or at what was refused."""
+        kind = self.dice.choice(self.kinds)
+        self.say(f'{root.name}: somebody commits: {kind}')
+        self.forget_itself(root)
+        ways = {'merge': self.solve, 'cherry-pick': self.solve, 'stash': self.commit_around_a_stash,
+                'rebase -x': self.rebase}
+        ways.get(kind, self.commit_plainly)(root, kind)
+        self.notice(root)
+        self.mend_what_git_took(root)
+
+    def commit_plainly(self, root, kind):
+        dice = self.dice
+        if kind == 'commit' or dice.random() < .5:
+            self.git(root, 'add', '-A')
+        if dice.random() < (.3 if kind == 'commit' else .8):
+            self.disturb(root)  # Of this Git has not heard, but for `-a` and for whoever names the file.
+        more = ['-a'] if kind == 'commit -a' else []
+        if kind == 'commit --amend':
+            more = ['--amend', *dice.choice([[], ['-a']])]
+        if kind == 'commit FILE':
+            changed = [it for it in self.git(root, 'diff', '--name-only', '-z', 'HEAD')[1].split('\0') if it]
+            if not changed:
+                self.change(next(it for it in CELLS if it.name == 'tracked'), root, dice.random() < .5)
+                changed = ['crates/app/data/tracked.txt']
+            files = dice.sample(changed, dice.randint(1, min(3, len(changed))))
+            more = [*dice.choice([[], ['--only'], ['--include']]), '--', *files]
+        self.commit_with_guard(root, kind, 'commit', '-q', '--allow-empty', '-m', 'by somebody', *more)
+
+    def commit_around_a_stash(self, root, kind):
+        """What is staged and nothing else is there while they commit. Then the rest comes back."""
+        self.git(root, 'add', '-A')
+        self.disturb(root)
+        has_rest = self.git(root, 'stash', 'push', '-q', '--keep-index', *self.dice.choice([[], ['-u']]))[0]
+        has_rest = has_rest and self.git(root, 'rev-parse', '-q', '--verify', 'refs/stash')[0]
+        self.commit_with_guard(root, kind, 'commit', '-q', '--allow-empty', '-m', 'without the rest')
+        if has_rest and not self.git(root, 'stash', 'pop', '-q')[0]:
+            self.forget_the_stash(root)
+
+    def forget_the_stash(self, root):
+        """After it did not come back, because two have changed the same line."""
+        self.git(root, 'reset', '-q', '--hard')
+        self.git(root, 'stash', 'drop', '-q')
+
+    def solve(self, root, kind):
+        """Two have changed the same line, and somebody chooses one of them, or writes something else."""
+        dice = self.dice
+        self.git(root, 'add', '-A')
+        base = self.commit(root)
+        cell = dice.choice([it for it in self.cells if it in TYPED and self.is_here(it, root)])
+        self.change(cell, root, dice.random() < .5)
+        theirs = cell.word(root)
+        self.git(root, 'add', '-A')
+        side = self.commit(root)
+        self.git(root, 'checkout', '-q', '-f', '--detach', base)
+        self.mend_what_git_took(root)
+        for _ in range(9):
+            self.change(cell, root, dice.random() < .5)
+            if cell.word(root) != theirs:
+                break
+        if dice.random() < .5:
+            self.disturb(root)
+        self.git(root, 'add', '-A')
+        self.commit(root)
+        words = ['merge', '-q', '--no-ff', '--no-commit', side] if kind == 'merge' else ['cherry-pick', side]
+        self.git(root, *words)
+        for path in {it.split('\t')[1] for it in self.git(root, 'ls-files', '-z', '-u')[1].split('\0') if it}:
+            if not self.git(root, 'checkout', '-q', dice.choice(['--ours', '--theirs']), '--', path)[0]:
+                self.git(root, 'rm', '-q', '-f', '--', path)  # One of the two has none.
+        self.mend_what_git_took(root)
+        if dice.random() < .4:
+            self.disturb(root)
+        self.git(root, 'add', '-A')
+        ends = [['commit', '-q', '--allow-empty', '--no-edit']]
+        if kind == 'cherry-pick' and exists(Path(self.head(root, '--absolute-git-dir')) / 'CHERRY_PICK_HEAD'):
+            ends.append(['cherry-pick', '--continue'])
+        if self.commit_with_guard(root, kind, *dice.choice(ends)) and dice.random() < .5:
+            self.commit(root)  # Whoever is refused can go past it.
+        self.git(root, kind, '--abort')
+
+    def rebase(self, root, kind):
+        """Git makes the last commit again, and has something asked about it."""
+        self.git(root, 'add', '-A')
+        self.commit(root)
+        asks = self.dice.choice(['chispa guard', 'git commit -q --amend --allow-empty --no-edit', 'false'])
+        words = 'rebase', '-q', '--force-rebase', '-x', asks, 'HEAD~1'
+        if asks == 'false':
+            # It stops there, and somebody asks before they go on.
+            self.git(root, *words)
+            self.mend_what_git_took(root)
+            self.ask(root)
+            self.git(root, 'add', '-A')
+            if not self.git(root, 'rebase', '--continue')[0]:
+                self.git(root, 'rebase', '--abort')
+        elif self.commit_with_guard(root, kind, *words) is not None:
+            self.git(root, 'rebase', '--abort')
+
+    def commit_with_guard(self, root, kind, *words):
+        """How the guard has ended when Git did this, or nothing if nobody asked it or nobody knows what is right."""
+        for it in ('index', 'tree', 'code'):
+            remove(self.home / it)
+        before = self.head(root)
+        path = f'{self.home / "bin"}:{os.environ["PATH"]}'
+        more = {'PATH': path, 'GIT_EDITOR': 'true'}
+        ended, out, err = said = self.finish(self.start(['git', *words], root, more))
+        tree, code = ((read(self.home / it) or '').strip() for it in ('tree', 'code'))
+        now, args = self.head(root), ['guard', f'(git {kind})']
+        self.say(f'{root.name}: git {" ".join(words)}: {ended}, the guard: {code or "nobody asked it"}')
+        count = 'commit', kind, root.name, code or 'not asked'
+        self.answered[count] = self.answered.get(count, 0) + 1
+        if now != before:
+            self.commits.append(now)
+        if ended == 'it hangs':
+            self.report(root, args, '', 'it hangs', None, {}, err)
+        if not code or not tree:
+            return None
+        remove(self.home / 'index')
+        self.git(root, 'read-tree', tree, index=self.home / 'index')
+        added = self.added(root, self.home / 'index')
+        if self.asks_for_another(root, self.home / 'index'):
+            return self.judge_another(root, added, args, (int(code), out, err))
+        ruling = self.ruling(root, added)
+        # In a rebase there is a new commit before anybody asks.
+        if kind != 'rebase -x' and code != '0' and now != before:
+            self.blame_guard(root, added, args, 'it refused, and there is a commit', None, said)
+        if now != before and code == '0' and self.head(root, 'HEAD^{tree}') != tree:
+            self.blame_guard(root, added, args, 'the commit has something that nobody asked about', None, said)
+        if ruling is None:
+            if not self.leads_out(added):
+                self.tell(root, self.source(root, added), ('', ('--workspace',)), is_known=False)
+            return int(code)
+        if code == '0' and now != before and 'has not confirmed' in err and not self.says_edits:
+            self.blame_guard(root, added, args, 'it lets it through, and then nobody has confirmed it', None, said)
+        self.judge_guard(root, added, ruling, (int(code), out, err), args)
+        return int(code)
+
+    def asks_for_another(self, root, index=None):
+        """Whether a commit has a version of the repository inside that is only in the one of another worktree."""
+        mode, version = (*self.git(root, 'ls-files', '--stage', 'theirs', index=index)[1].split(), '', '')[:2]
+        is_there = exists(root / 'theirs/.git') and mode == '160000'
+        return is_there and not self.git(root / 'theirs', 'cat-file', '-e', version)[0]
+
+    def judge_another(self, root, added, args, said):
+        """Then nobody can test it, and the guard has to say how to bring that version."""
+        if said[0] != 2 or 'git submodule update' not in said[2]:
+            self.blame_guard(root, added, args, f'{said[0]}, and not all of this commit is here', None, said)
+        return said[0]
 
     def sure(self, bad, root, args, dir, said, before, marks, source, is_alone):
         """What has to fail, or nothing if that depends on what the tests have left, or on who was told what."""
-        command, now = said.get('command') or {}, self.marks_in(root)
+        now = self.marks_in(root)
         is_provisional = str(said.get('verdict')).startswith('provisional')
-        if args[0] == 'test':
+        if args[0] in ('test', *VERBS):
             # Plain Cargo does not say to anybody what it has answered. And before anything runs, Cargo may write other
             # versions in its `Cargo.lock`. Then this is about what there is after that.
             is_known = said.get('verdict') != 'unanswered'
@@ -1663,11 +2057,17 @@ class Lane:
                 self.tell(root, it, question, is_known)
                 if str(said.get('verdict')).endswith('_fail'):
                     self.failed.add((root, it[0], question))
+        if args[0] in VERBS:
+            return bad  # What tests leave is nothing for these.
         if bad is None or self.has_whispers and is_provisional and set(bad) <= WHISPERS:
+            return None
+        if is_provisional and set(bad) == {UNSAID[0]} and not exists(root / UNSAID[1]):
             return None
         if self.has_more and (args[0] == 'status' or not is_alone) and is_provisional and set(bad) <= {'outside'}:
             # That is what an engine found the last time, or what it is saying to somebody else who has asked before.
             # Nobody says that it is sure.
+            return None
+        if self.says_edits and bad and set(bad) <= self.left_in(root):
             return None
         if args[0] == 'test':
             if now == marks or set(bad) & set(before) or is_alone and not set(before) & LEFT:
@@ -1675,13 +2075,14 @@ class Lane:
             # What was not there has made one fail. Then it was, and `quick` tries again what fails next to others.
         else:
             seen = self.ahead | {(where, it[0]) for where, it in self.told}
-            is_new = all(it is None for it in self.told.get((root, source), {}).values()) and (root, source[0]) in seen
+            is_new = all(it is None for it in self.told_now(root, source).values()) and (root, source[0]) in seen
             if args[0] == 'status' and is_new and said.get('verdict') != 'confirmed_pass':
                 # While an answer waits, it says what was known when somebody asked, or when it was answered ahead,
                 # although something around the files has changed since. But never that they can commit
                 # (`0000-command-line.md`).
                 return None
-            question = command.get('dir', ''), tuple((command.get('args') or [])[1:])
+            dir, words = self.question_in(said)
+            question = dir, tuple(words)
             if self.says_edits and not bad and (root, source[0], question) in self.failed:
                 # What comes while somebody answers ahead counts as what tests leave, also if a person has made it. When
                 # it goes, they go by what they were told until they ask again (`verdicts.md`).
@@ -1694,7 +2095,8 @@ class Lane:
         """What Cargo hears of a question, with the paths from where they are."""
         ours = '--json', '--again'
         words = [it.replace(f'{root}/', '../' * len(Path(dir).parts)) for it in args[1:] if it not in ours]
-        return words[2:] if '--engine' in words[:1] else words
+        words = words[2:] if '--engine' in words[:1] else words
+        return [args[0], *words] if args[0] in VERBS else words
 
     def tell_why(self, why):
         name = re.sub(r'[\w./"\'-]*/[\w./"\' -]*|\d+', '…', why)[:150]
@@ -1702,11 +2104,19 @@ class Lane:
 
     def report(self, root, args, dir, why, bad, said, err):
         """Asks a clean build who is right, and writes down all that helps to understand it."""
-        command = said.get('command') or {'dir': '', 'args': ['test', '--workspace']}
-        asked = self.for_cargo(root, dir, args) if args[0] == 'test' else command['args'][1:]
-        # What is for Cargo goes before what is for the tests, and once.
-        plain = ['cargo', 'test', '--no-fail-fast', *(it for it in asked if it != '--no-fail-fast')]
-        where = root / (dir if args[0] == 'test' else command['dir'])
+        is_asked = args[0] in ('test', *VERBS)
+        in_it, asked = (dir, self.for_cargo(root, dir, args)) if is_asked else self.question_in(said)
+        if args[0] == 'guard' and bad and set(bad) <= LINTS:
+            in_it, asked = '', ['clippy', '-p', 'strict', '--', '-D', 'warnings']
+        where = root / in_it
+        self.keep(root)
+        if asked and asked[0] in VERBS:
+            verb, asked = asked[0], asked[1:]
+            plain = ['cargo', verb, *asked]
+        else:
+            # What is for Cargo goes before what is for the tests, and once.
+            verb, asked = 'test', asked or ['--workspace']
+            plain = ['cargo', 'test', '--no-fail-fast', *(it for it in asked if it != '--no-fail-fast')]
         target = self.folder / 'control'
         remove(target)
         for cell in CELLS:
@@ -1723,7 +2133,7 @@ class Lane:
         if is_ours and bad is not None:
             for name, command in [
                     ('status', ['status', '--json']), ('explain', ['explain']), ('wait', ['wait', '--json']),
-                    ('once more', ['test', '--json', *asked]), ('again', ['test', '--again', '--json', *asked])]:
+                    ('once more', [verb, '--json', *asked]), ('again', [verb, '--again', '--json', *asked])]:
                 code, out, err = self.finish(self.start([self.options.chispa, *command], where))
                 text += ['', f'then {name} ends with {code}:', out[-1500:], err[-1500:]]
         # The first ones say how this project is.
@@ -1733,6 +2143,14 @@ class Lane:
         (self.options.out / f'{kind}-{self.seed}-{number}.txt').write_text('\n'.join(text))
         print(f'{kind}: ' + '\n'.join(text[:2]), flush=True)
         raise Wrong(f'{"" if is_ours else "hunt: "}{args[0]}: {bad or why}')
+
+    def keep(self, root):
+        """Keeps what there is in a worktree and in our folders, before the next command changes it. Whoever looks for
+        the cause finds there which program is the wrong one, and who made it."""
+        places = [os.path.relpath(it, self.folder) for it in (root, self.home)]
+        words = '--exclude=target/debug', '--exclude=shadow*', '--exclude=*.o'
+        file = self.options.out / f'state-{self.seed}-{self.steps}.tar.gz'
+        subprocess.run(['tar', '-czf', file, *words, '-C', self.folder, *places], capture_output=True)
 
     def stop_halfway(self, root):
         """Somebody ends the command, or edits while it runs. Only what comes later matters."""
@@ -1781,7 +2199,7 @@ class Lane:
                 self.disturb(root)
             if self.dice.random() < .5:
                 self.judge(root, ['status', '--json'])
-            if self.dice.random() < .08 and 'halfway' not in self.without:
+            if self.dice.random() < self.options.halfway and 'halfway' not in self.without:
                 self.stop_halfway(root)
             if self.dice.random() < .08 and 'meanwhile' not in self.without:
                 self.ask_meanwhile(root)
@@ -1791,6 +2209,10 @@ class Lane:
                 self.judge(root, ['wait', '--json'])
             if self.dice.random() < .15 and 'guard' not in self.without:
                 self.commit_it(root)
+            if self.dice.random() < self.options.builds and 'builds' not in self.without:
+                self.ask_to_build(root)
+            if self.dice.random() < self.options.commits and self.kinds:
+                self.commit_for_real(root)
 
 
 def work(number, options, until, found, totals, lock):
@@ -1809,6 +2231,7 @@ def work(number, options, until, found, totals, lock):
             lane.hunt(until, options.steps)
         except Wrong as wrong:
             with lock:
+                totals['wrong'] += not str(wrong).startswith('hunt: ')
                 for name in re.findall(r"'([^']*)'", str(wrong)) or [str(wrong)]:
                     found[name] = found.get(name, 0) + 1
         except Exception as error:
@@ -1821,6 +2244,7 @@ def work(number, options, until, found, totals, lock):
                 for name, times in lane.answered.items():
                     totals[name] = totals.get(name, 0) + times
                 totals['steps'] = totals.get('steps', 0) + lane.steps
+                totals['compared'] += lane.compared
             # Whoever works behind for it sees that its home is gone, and ends.
             shutil.rmtree(lane.folder, ignore_errors=True)
             shutil.rmtree(lane.folder, ignore_errors=True)
@@ -1842,6 +2266,12 @@ def main():
                         help='in how many of those without `chispa ahead` nobody can look at all that is there, of 1')
     parser.add_argument('--order', type=float, default=.1,
                         help='in how many projects a test needs another one, and those of others disturb it, of 1')
+    parser.add_argument('--commits', type=float, default=.15,
+                        help='after how many of the steps somebody commits with the guard as a hook, of 1')
+    parser.add_argument('--halfway', type=float, default=.08,
+                        help='in how many of the steps somebody ends a command, or edits while it runs, of 1')
+    parser.add_argument('--builds', type=float, default=.15,
+                        help='after how many of the steps somebody asks for a build, a check or Clippy, of 1')
     parser.add_argument('--folder', type=lambda it: Path(it).resolve(), help='where the projects are, for a while')
     parser.add_argument('--out', type=lambda it: Path(it).resolve(), default=Path('reports/answers').resolve())
     options = parser.parse_args()
@@ -1850,7 +2280,7 @@ def main():
     options.folder = options.folder or Path(tempfile.mkdtemp(prefix='hunt-')).resolve()
     options.folder.mkdir(parents=True, exist_ok=True)
     options.named = NAMED if takes_short_names() else [it for it in NAMED if not it[1][0].startswith('-m')]
-    until, found, totals, lock = time.time() + options.minutes * 60, {}, {}, threading.Lock()
+    until, found, totals, lock = time.time() + options.minutes * 60, {}, {'compared': 0, 'wrong': 0}, threading.Lock()
     shared = options, until, found, totals, lock
     lanes = [threading.Thread(target=work, args=(it, *shared)) for it in range(options.lanes)]
     for lane in lanes:
@@ -1859,6 +2289,7 @@ def main():
         lane.join()
     for name, times in sorted(totals.items(), key=str):
         print(f'{times:6} {name if isinstance(name, str) else ": ".join(name)}')
+    print(f"{totals['compared']} comparisons, {totals['wrong']} wrong.")
     print('wrong:', json.dumps(found, indent=1, ensure_ascii=False) if found else 'nothing')
     sys.exit(1 if found else 0)
 

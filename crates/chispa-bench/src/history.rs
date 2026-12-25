@@ -50,6 +50,10 @@ pub struct Point {
     /// Those of whoever answered, divided by those of stock Cargo on the same machine and in the same hour.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ratios: BTreeMap<String, f64>,
+    /// How many answers somebody compared with the right one, if this is about a hunt. On a fast machine there are
+    /// more, so nobody compares this with another night.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compared: Option<u64>,
 }
 
 /// Reads the whole file. Says which line is wrong, and why.
@@ -157,6 +161,7 @@ mod tests {
             counts: [("files opened".into(), opened)].into(),
             seconds: BTreeMap::new(),
             ratios: [("time".into(), time)].into(),
+            compared: None,
         }
     }
 

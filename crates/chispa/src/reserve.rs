@@ -2,13 +2,12 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::os::unix::process::parent_id;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use chispa_permits::{Capacity, Peaks, Permit, Priority, Request, Turn};
+use chispa_permits::{Capacity, Peaks, Permit, Priority, RESERVED, Request, Turn};
 
 const TEST_THREADS: &str = "RUST_TEST_THREADS";
 /// How long to wait in silence.
@@ -48,7 +47,7 @@ pub fn reserve(
         }
     }
     let child = command.spawn().map_err(|error| format!("{name} did not start: {error}"))?;
-    let ended = chispa_process::wait(child).map_err(text)?;
+    let ended = chispa_process::stand_for(&child).map_err(text)?;
     // Not knowing it only makes the next time less exact. Without a permit, that directory may not be only ours.
     if let Some(permit) = &permit {
         _ = permit.remember(&peaks, &name, ended.largest_process, ended.status.success());
@@ -72,7 +71,7 @@ fn wait_for_room(
     let permits = chispa_cache::permits(cache).map_err(text)?;
     let cores = half_the_cores()?;
     let bytes = peaks.expected(name);
-    let request = Request { name: name.into(), client: parent_id(), cores, bytes, priority: Priority::Answer };
+    let request = Request { name: name.into(), client: RESERVED, cores, bytes, priority: Priority::Answer };
     let turn = permits.ask(request, SILENCE).map_err(text)?;
     let is_over = || stop.load(Ordering::Relaxed);
     if matches!(turn, Turn::NotYet(_)) && !is_over() {

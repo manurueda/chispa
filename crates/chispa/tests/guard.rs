@@ -4,7 +4,7 @@ mod common;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
@@ -199,6 +199,36 @@ fn what_git_ignores_counts_for_a_commit_too() {
     desk.project.write(".env", "PORT=2");
     assert!(guard(), "this is not");
     assert!(!guard());
+}
+
+/// Stock Rust answers about what there is around the source by then. Whoever has asked for the tests of one package
+/// before that has not said that they are enough for it.
+#[test]
+fn what_comes_after_a_question_about_one_package_needs_every_test() {
+    let desk = Desk::new();
+    desk.project.write(".gitignore", "/target\n/.env\n");
+    let test = "#[test]\nfn nothing_is_around() {\n    assert!(!std::path::Path::new(\"../.env\").exists());\n}\n";
+    desk.project.write("leaf/tests/around.rs", test);
+    desk.close_gate();
+    assert!(desk.git(&["add", "-A"]).status.success());
+    for question in [&["-p", "leaf", "--lib"][..], &["-p", "plain"]] {
+        assert_eq!(desk.chispa(&[&["test"][..], question].concat()).code, Some(0));
+    }
+    let mut waits = desk.command("chispa");
+    let mut waits = waits.arg("wait").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    desk.until("stock Rust has both questions, and is busy with the first one", || {
+        let diary = desk.diary();
+        let last = diary.lines().rfind(|it| it.contains("\"started\"")).unwrap_or_default();
+        last.contains("--lib") && last.contains("plain") && desk.is_at_the_gate()
+    });
+    desk.project.write(".env", "");
+    desk.open_gate();
+    assert!(waits.wait().unwrap().success());
+    let said = desk.json(&["status"]);
+    assert_eq!((&said["verdict"], &said["may_commit"]), (&"confirmed_pass".into(), &false.into()), "{said}");
+    assert!(said["next"].as_str().unwrap().contains("nobody has asked"), "{said}");
+    let ruling = desk.json(&["guard"]);
+    assert!(ruling["may_commit"] == false && ruling.to_string().contains("nothing_is_around"), "{ruling}");
 }
 
 /// In a large repository somebody may only have the crate where they work. Whoever uses it is not there, and breaks.

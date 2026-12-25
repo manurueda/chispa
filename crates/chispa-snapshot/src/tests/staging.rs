@@ -547,6 +547,19 @@ fn what_git_does_not_see_in_a_submodule_is_in_no_commit() {
     assert!(repo.snapshot().lacks_files());
 }
 
+/// Somebody pulls a commit that asks for another version of a submodule, and Git does not bring that one by itself. Or
+/// the version is only in the submodule of another worktree, which has its own repository.
+#[test]
+fn a_commit_that_asks_for_a_version_of_a_submodule_that_is_not_here_says_how_to_bring_it() {
+    let repo = with_submodule();
+    let missing = "1".repeat(40);
+    let index = ["update-index", "--cacheinfo", &format!("160000,{missing},vendor/library")];
+    repo.git(index);
+    let Err(Error::CannotName { path, reason }) = repo.worktree().staged() else { panic!("nobody can know it") };
+    assert_eq!(path, Path::new("vendor/library"));
+    assert!(reason.contains(&missing) && reason.contains("git submodule update"), "{reason}");
+}
+
 #[test]
 fn a_submodule_that_is_not_there_is_mentioned() {
     let repo = with_submodule();

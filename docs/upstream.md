@@ -58,6 +58,15 @@ grep -oE 'github\.com/[^/ ]+/[^/ ]+/(issues|pull)/[0-9]+' docs/upstream.md | sor
 3. The four rows without a page of their own are the caches, the compilers, nextest and the last one. Look at their releases.
 4. Put the new day above and in the command, and write below what changed for us, in one line. If nothing did, say that.
 
+This one says which links of all the documents do not answer any more, and takes a few minutes. Some sites refuse whoever is not a browser, so look at those by hand:
+
+```sh
+grep -rhoE '\]\(https?://[^) ]+' *.md docs | cut -c3- | sed 's/#.*//' | sort -u |
+  while read -r it; do curl -sLo /dev/null -m 30 -w "%{http_code} $it\n" "$it"; done | grep -v '^200'
+```
+
+If a new page is not on GitHub and we lean on it, open `https://web.archive.org/save/` with its address behind. That leaves a copy there.
+
 | Looked at | What changed for us |
 |---|---|
 | 25 December 2026 | The first time. From Cargo 1.103 on, libraries come without their metadata inside, and our cache knows it since that day. The first version of Cargo's own cache will leave out more than we thought. |

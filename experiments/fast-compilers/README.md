@@ -21,6 +21,7 @@ The first line also takes `cranelift` and `forge`, and `known` for the release t
 | `edits` | Makes the edits E1 to E9 of [our workloads](../../workloads/README.md) and measures the time until there is an answer and until stock Rust confirms it, with [`chispa-bench`](../../crates/chispa-bench/src/scenario.rs) |
 | `room` | Builds from nothing and after an edit, in one worktree and in four at once, and notes the memory and the disk |
 | `words` | Asks for `check`, `build` and `test` in a small project, right and wrong, and notes how each engine ends and what it prints |
+| `refused` | Gives each engine the programs that [the tests of rustc itself](https://github.com/rust-lang/rust/tree/main/tests/ui) expect to be refused, some thousands, and notes which ones it accepts |
 
 It prints only what it is doing. What differs is in `found.txt`, and the times and everything that the engines said are in the files next to it.
 
@@ -42,6 +43,6 @@ We chose them by hand on 25 December 2026: many people use them, their tests run
 
 - Whether each answer after an edit is right, except where `chispa` asks, because there stock Rust confirms it. Many of the edits come with a test that fails if the program is an old one.
 - Nothing about a Mac. There the code, the linker and the panics are others.
-- Three wrong programs are few. Those that [the tests of rustc itself](../../CHECKLIST.md#wp-011-first-look-at-the-fast-compilers) expect to be refused are another task.
+- `refused` leaves out the programs that need a nightly, a second file or words for rustc. It only asks whether each one is refused, and not whether that is for the same reason.
 - The memory is that of the whole machine, 50 times a second. If something else runs there, it counts too.
 - On a machine that others share, the times are an indication. The [protocol](../../docs/benchmark-protocol.md) says what a claim would need.

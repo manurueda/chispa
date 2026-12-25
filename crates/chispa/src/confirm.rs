@@ -19,7 +19,7 @@ use chispa_verdict::secrets::Secrets;
 use chispa_verdict::trial::{Rerun, Ruling, judge};
 use chispa_verdict::verdict::{Command, Digest, Stock, Subject, Verdict, Word};
 
-use crate::ask::{Asker, Trouble};
+use crate::ask::{Asker, Trouble, may_leave_some_out};
 use crate::clean;
 use crate::desk::{Desk, Source, nobody, now, question};
 use crate::diary::{Line, TheCopy, last_time};
@@ -179,6 +179,9 @@ fn try_to_confirm(
         let is_same = (tools, left) == (source.tools(), verdict.subject().left);
         let told = (!is_same && tools == source.tools()).then(|| verdict.clone().with_left(left));
         let verdict = if is_same { verdict } else { unanswered(&verdict, tools, left) };
+        // Whoever asked about some packages has not said that they are enough for what came later.
+        let is_enough = tools == source.tools() || !may_leave_some_out(desk, &verdict.subject().command);
+        let verdict = if is_enough { verdict } else { verdict.unasked() };
         let command = &verdict.subject().command;
         let there = There::new(desk, &mut copy, &copied.environment, command, work, say);
         there.empty_tmp(STOCK)?;

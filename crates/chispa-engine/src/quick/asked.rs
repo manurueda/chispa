@@ -4,6 +4,8 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
+use std::time::SystemTime;
+use std::{fs, io};
 
 use blake3::Hasher;
 
@@ -16,11 +18,17 @@ use crate::Question;
 use crate::options::{self, Word};
 
 /// Where the plans are, in the directory where Cargo builds. The number is that of their format.
-const PLANS: &str = "plans-7";
+const PLANS: &str = "plans-8";
+
+/// Next to them, when somebody [forgot](forget_plans) them the last time.
+const FORGOTTEN: &str = "forgotten";
 
 /// The file where what Cargo did for a question is remembered. It is another one with other tools, and nobody can find
 /// out from its name what is in any variable. Whoever is mending something asks for one test and then for another, and
 /// what there is to build is the same, so the [`words`] for the tests are not in it.
+///
+/// It is also another one once somebody has [forgotten](forget_plans) them. So whoever wants to remember something
+/// needs the one from before Cargo began.
 pub(super) fn file(question: &Question) -> Result<PathBuf, Reason> {
     let directory = question.target_dir.as_ref().ok_or(Reason::Unprepared)?;
     understand(&question.args)?;
@@ -29,7 +37,18 @@ pub(super) fn file(question: &Question) -> Result<PathBuf, Reason> {
     let places = [&question.root, &question.dir, directory].map(|it| it.as_os_str());
     places.into_iter().chain(for_cargo(&question.args)).for_each(|it| add(&mut key, it));
     talk(&ours).for_each(|it| add(&mut key, it));
-    Ok(directory.join(PLANS).join(notes::hash(&key)))
+    let plans = directory.join(PLANS);
+    // From now on, whoever forgets them finds where to say it.
+    _ = fs::create_dir(&plans);
+    add(&mut key, OsStr::from_bytes(&fs::read(plans.join(FORGOTTEN)).unwrap_or_default()));
+    Ok(plans.join(notes::hash(&key)))
+}
+
+/// Nobody finds the plans any more that are in one of these directories, nor what somebody learns there who has
+/// already begun. Without a plan it is Cargo who builds, and only Cargo sees that something has to be made again.
+pub(super) fn forget_plans(directories: &[PathBuf]) -> io::Result<()> {
+    let mut all = directories.iter().filter(|it| it.ends_with(PLANS));
+    all.try_for_each(|it| fs::write(it.join(FORGOTTEN), format!("{:?}", SystemTime::now())))
 }
 
 /// A name for all that makes Cargo compile something in a way and not in another, if we leave out what it says when it
@@ -177,7 +196,7 @@ mod tests {
     #[test]
     fn the_same_question_has_the_same_file_and_no_other_one_has() {
         let known = file(&question("-p leaf")).unwrap();
-        assert!(known.starts_with("/work/target/plans-7"));
+        assert!(known.starts_with("/work/target/plans-8"));
         let mut same = question("-p leaf");
         same.variables.push(("CHISPA_CACHE_DIR".into(), "/x".into()));
         assert_eq!(file(&same).unwrap(), known, "this one means nothing");
@@ -198,6 +217,22 @@ mod tests {
         }
         assert_eq!(file(&Question { around: None, ..question("") }), Err(Reason::Unprepared));
         assert_eq!(file(&Question { target_dir: None, ..question("") }), Err(Reason::Unprepared));
+    }
+
+    #[test]
+    fn what_was_learned_before_somebody_forgot_the_plans_is_not_found() {
+        let place = tempfile::tempdir().unwrap();
+        let question = Question { target_dir: Some(place.path().into()), ..question("-p leaf") };
+        let (first, plans) = (file(&question).unwrap(), place.path().join(PLANS));
+        assert_eq!(file(&question).unwrap(), first);
+        let mut known = vec![first];
+        for _ in 0..2 {
+            forget_plans(&[place.path().join("debug"), plans.clone()]).unwrap();
+            let next = file(&question).unwrap();
+            assert!(!known.contains(&next));
+            known.push(next);
+        }
+        assert!(!place.path().join("debug").exists());
     }
 
     #[test]

@@ -86,7 +86,11 @@ What is not Rust does not ask either. Put this before anything heavy that an age
 chispa reserve -- make assets
 ```
 
-It waits until half of the cores and the memory that this command took the last time are free, says for whom it is waiting, and ends as the command does. Tell your agents which commands need it. It is not for `cargo` or `chispa`, which ask by themselves.
+Two of those run at once, each one with half of the cores. The next one waits, and says for whom. It also waits for the memory that this command took the last time, and it ends as the command does. Tell your agents which commands need it.
+
+- It is not for `cargo` or `chispa`, which ask by themselves.
+- It is not for what never ends, such as a watcher or a server. That would keep its half for as long as it runs.
+- Some programs count the cores by themselves. Tell them how many they have, here on a Mac with 16: `node --test --test-concurrency=8`, `pytest -n 8`, `GOMAXPROCS=8 go build`, `docker run --cpus 8`.
 
 ## 6. The disk
 

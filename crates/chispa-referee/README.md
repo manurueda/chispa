@@ -209,47 +209,53 @@ other work (load averages of 12 to 83). The steps of a seed are the same on any 
 | A file that only the assembler reads can be that of another worktree | `plain` | `edit` of `assembled` | 14 | seed 1, step 26, 5 min |
 | A library in C with the size and the date of the last one is taken for it | `plain` | `edit` of `native` | 14 | seed 1, step 20, 4 min |
 | On a disk that writes whole seconds, a change in the same second is not seen | `old-disk` | `during-build` | 18 | nobody has measured it |
-| Behind a link everything is taken for a download, and nobody asks what its macros read | `linked` | `edit` of `quiet-file` | 9 | nobody has measured it |
+| Behind a link everything is taken for a download, and nobody asks what its macros read | `linked` | `edit` of `quiet-file` | 9 | on Linux, below |
 | Something comes back to a target directory that somebody has removed | `plain` | `gone` | 13 | nobody has measured it |
-| A warning in generated code names the folder of another profile | `plain` | `errand`, another profile | 14 | nobody has measured it |
-| A package that is not in the workspace says how another worktree gets to it | `nested` | `switch` | 6 | nobody has measured it |
-| A warning sends people to a file that is not there | `plain` | `clean` | 9 | nobody has measured it |
+| A warning in generated code names the folder of another profile | `plain` | `errand`, another profile | 14 | on Linux, below |
+| A package that is not in the workspace says how another worktree gets to it | `nested` | `switch` | 6 | on Linux, below |
+| A warning sends people to a file that is not there | `plain` | `clean` | 9 | on Linux, below |
 
 The one of the link was made as on a machine where nobody sees what macros read, and the one of `gone` in
 incremental builds.
 
 Two toolchains with the same version and other sources of the standard library only show with `--other-rust`.
 
-Then we put four of them back on a machine of GitHub with Linux, 4 cores and Rust 1.100.1, and hunted each with two seeds
-at once, one of them incremental. No new seed began after four minutes. These are the seconds of the steps and of judging
-them, without those of making the steps fewer. It is one run of each, so they are
-indications too.
+Then we put them back on machines of GitHub with Linux, 4 cores and Rust 1.100.1, and hunted each with two seeds at once,
+one of them incremental, for 4 minutes at most the first time and for 20 the second. These are the seconds of the steps
+and of judging them, without those of making the steps fewer. Each number is one run, so they are indications too.
 
 | What we put back | Seconds, usual | Seconds, incremental |
 |---|---|---|
-| A warning sends people to a file that is not there | 9 | 3 |
+| A warning sends people to a file that is not there | 9, 5 | 3, 3 |
 | A file that only the assembler reads | 13 | 53 |
+| A package that is not in the workspace | 118 | 93 |
 | A library in C with the size and the date of the last one | 232 | 63 |
-| The folder of another profile | 133 | 219 |
+| The folder of another profile | 133, 192 | 219, 55 |
+| Behind a link everything is taken for a download | 351 | 342 |
 
 The first time, nobody found the one of the profile in 291 seconds, and the incremental hunt ended early because of a
-fault of our own step `pruned`. So a hunt of four minutes that finds nothing says little.
+fault of our own step `pruned`. So a hunt of four minutes that finds nothing says little. One of 20 has found each of
+these.
 
-Two more do not show on Linux with the steps that should show them, so there is nothing to hunt. When compilers go on
-without Cargo, the step only takes 370 seconds more. And two toolchains with other sources give what they should also if
-our cache does not look at the sources. Nobody knows yet why, so on Linux only the tests of the cache look at those two.
+Three more do not show on Linux with the steps that should show them, so there is nothing to hunt. When compilers go on
+without Cargo, the step only takes 370 seconds more. Two toolchains with other sources give what they should also if our
+cache does not look at the sources. And nothing comes back to a target directory that somebody has removed. Nobody knows
+yet why, so on Linux only the tests of the cache look at those three. The disk that writes whole seconds is only there on
+a Mac.
 
 We also broke some things of our own:
 
 | What we broke | Layout | Steps that show it | Seconds | By chance |
 |---|---|---|---|---|
 | What a macro found in a folder above one worktree is good for all | `nested` | `switch` | 12 | nobody has measured it |
-| What the compiler remembers goes to others with the name of a file that they do not have | `plain` | `switch`, `clean` | 14 | nobody has measured it |
+| What the compiler remembers goes to others with the name of a file that they do not have | `plain` | `switch`, `clean` | 14 | on Linux, 705 and 7 s |
 | Only the files of a folder count, and not which ones there are | `plain` | `edit` of `folder` | 8 | nobody has measured it |
 | Nobody looks at the configuration of Clippy | `plain` | `errand`, Clippy | 9 | nobody has measured it |
-| The `.d` files name the sources of another worktree | `plain` | `switch` | 11 | nobody has measured it |
+| The `.d` files name the sources of another worktree | `plain` | `switch` | 11 | on Linux, 20 and 7 s |
 | What is broken in the store is left out, and nobody says so | `plain` | `damage` | 7 | nobody has measured it |
-| What comes from the store is as old as when it was made | `plain` | `clean` | 7 | nobody has measured it |
+| What comes from the store is as old as when it was made | `plain` | `clean` | 7 | on Linux, 13 and 6 s |
+
+The other four do not show on Linux. The first and the third are about what macros read, and there nobody sees that.
 
 And it has found what nobody had put there:
 
@@ -289,17 +295,22 @@ one step. If it did not, we would not believe it when it finds nothing.
   [met something like the second one](https://github.com/intent-hq/intentd/pull/3876) with 0.17: a file in such a folder got
   another name, and the program went on with the old one.
 
-`replay` ends with 1 for each of these. We ran them on 25 December 2026 on Linux, with Rust 1.100.1:
+`replay` ends with 1 for each of these. We ran them on 25 December 2026 on Linux, with Rust 1.100.1 and this file of
+sccache, whose checksum is the one that GitHub gives:
 
 ```sh
+sccache=sccache-v0.22.0-x86_64-unknown-linux-musl
+curl -fLO "https://github.com/mozilla/sccache/releases/download/v0.22.0/$sccache.tar.gz"
+echo "4b3f16ecc0fb2062961848ec79443fe1a925be80b9d1f9a6985a4fbd839e357c  $sccache.tar.gz" | sha256sum -c -
+tar xzf "$sccache.tar.gz"
 scripts/hunt.sh build
 chispa-referee replay crates/chispa-referee/known/cargo-1.101.json
-chispa-referee replay crates/chispa-referee/known/sccache-0.22-module.json --wrapper ~/sccache-0.22.0/sccache
-chispa-referee replay crates/chispa-referee/known/sccache-0.22-folder.json --wrapper ~/sccache-0.22.0/sccache
+chispa-referee replay crates/chispa-referee/known/sccache-0.22-module.json --wrapper "$PWD/$sccache/sccache"
+chispa-referee replay crates/chispa-referee/known/sccache-0.22-folder.json --wrapper "$PWD/$sccache/sccache"
 ```
 
 The first one is about the Rust that the referee was compiled for. If ours is newer than 1.101, write
-`NEWEST_RUST=1.101.0` in front of the first line.
+`NEWEST_RUST=1.101.0` in front of `scripts/hunt.sh build`.
 
 ## What it does not see
 

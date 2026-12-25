@@ -16,7 +16,8 @@ use crate::questions::{self, Desk, OURS, Size};
 use crate::random::Random;
 use crate::stats;
 
-/// How many times to count in a new project. Now and then somebody has to look again for something.
+/// How many times to count in a new project, and to look at the memory. Now and then somebody has to look again for
+/// something.
 const LIVES: usize = 3;
 
 /// How often each of them is asked everything. The first time does not count.
@@ -41,7 +42,11 @@ pub fn measure(subject: &Subject, others: &[String], say: &dyn Fn(&str)) -> Resu
     let mut points = Vec::new();
     for size in [Size::SMALL, Size::LARGE] {
         say(&format!("counting in {size}"));
-        points.extend(count(subject, size, &blank)?);
+        let mut counted = count(subject, size, &blank)?;
+        for (point, most) in counted.iter_mut().zip(memory(subject, size)?) {
+            point.counts.insert("KB of memory".into(), most);
+        }
+        points.extend(counted);
     }
     say("timing");
     points.extend(time(subject, others, &blank)?);
@@ -73,15 +78,34 @@ fn count(subject: &Subject, size: Size, blank: &Point) -> Result<Vec<Point>, Str
     let lives = (0..LIVES).map(|_| questions::ask(subject.chispa, size)).collect::<Result<Vec<_>, _>>()?;
     let point = |at: usize| {
         let numbers: Vec<_> = lives.iter().map(|it| it[at].counts.numbers()).collect();
-        let middle = |which: usize| {
-            let mut each: Vec<u64> = numbers.iter().map(|it| it[which].1).collect();
-            each.sort_unstable();
-            (numbers[0][which].0.to_owned(), each[LIVES / 2])
-        };
-        let counts = (0..numbers[0].len()).map(middle).collect();
+        let count =
+            |which: usize| (numbers[0][which].0.to_owned(), middle(numbers.iter().map(|it| it[which].1).collect()));
+        let counts = (0..numbers[0].len()).map(count).collect();
         Point { project: size.to_string(), question: lives[0][at].question.into(), counts, ..blank.clone() }
     };
     Ok((0..lives[0].len()).map(point).collect())
+}
+
+/// The most memory that one of our processes has for each question, in their order. It is not counted at the same time,
+/// because here everything ends a little later.
+fn memory(subject: &Subject, size: Size) -> Result<Vec<u64>, String> {
+    let desk = Desk::new("memory", subject.chispa, size)?;
+    let mut days = Vec::new();
+    for day in 0..=LIVES {
+        let mut seen = Vec::new();
+        desk.day(day + 1, |_, at| {
+            seen.push(desk.memory(at)?);
+            desk.run(&["wait"], at)
+        })?;
+        days.push(seen);
+    }
+    // Whoever asks for the first time finds less than anybody later.
+    Ok((0..days[0].len()).map(|at| middle(days[1..].iter().map(|it| it[at]).collect())).collect())
+}
+
+fn middle(mut numbers: Vec<u64>) -> u64 {
+    numbers.sort_unstable();
+    numbers[numbers.len() / 2]
 }
 
 /// Somebody who answers, in a project of their own.

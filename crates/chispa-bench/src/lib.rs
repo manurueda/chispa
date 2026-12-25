@@ -18,6 +18,7 @@ pub mod daemon;
 pub mod edits;
 pub mod environment;
 pub mod history;
+pub mod hunts;
 pub mod launch;
 pub mod machine;
 pub mod measure;

@@ -8,9 +8,11 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
-use std::{env, fmt, fs, io};
+use std::time::Duration;
+use std::{env, fmt, fs, io, thread};
 
 use crate::counts::{Counts, STRACE};
+use crate::daemon::families;
 use crate::source::git;
 use crate::workshop::Workshop;
 
@@ -19,6 +21,24 @@ const PLACE: &str = "/tmp/chispa-questions";
 
 /// The name of the program that we count.
 pub(crate) const OURS: &str = "chispa";
+
+/// Has every program wait a moment, 20 ms, before it ends or becomes another one. The system keeps the most memory that
+/// a program has had, and forgets it with the program, so without this whoever looks may come too late.
+const LINGER: [&str; 10] = [
+    "strace",
+    "-f",
+    "-qq",
+    "--seccomp-bpf",
+    "-e",
+    "trace=execve,exit_group",
+    "-e",
+    "inject=execve,exit_group:delay_enter=20000",
+    "-o",
+    "/dev/null",
+];
+
+/// How often we look at them, which is several times while they wait.
+const LOOK: Duration = Duration::from_millis(4);
 
 /// Whoever confirms behind starts with `nice`. This one starts nobody, so it is confirmed when we say.
 const NICE: &str = "#!/bin/sh\n";
@@ -145,7 +165,7 @@ impl Desk {
         ask("a body in a new worktree", &there)
     }
 
-    fn run(&self, words: &[&str], at: &Path) -> Result<(), String> {
+    pub(crate) fn run(&self, words: &[&str], at: &Path) -> Result<(), String> {
         done(self.command(OURS, at).args(words))
     }
 
@@ -158,6 +178,25 @@ impl Desk {
         let counts = Counts::read(&seen, OURS).map_err(text)?;
         fs::remove_dir_all(&seen).map_err(text)?;
         Ok(counts)
+    }
+
+    /// The most memory that one of our processes had while the tests ran there, in KB. Compilers are not ours. All of
+    /// ours together would depend on how many there happen to be at once.
+    pub(crate) fn memory(&self, at: &Path) -> Result<u64, String> {
+        let mut command = self.command(LINGER[0], at);
+        command.args(&LINGER[1..]).args([OURS, "test"]);
+        let mut most = 0;
+        thread::scope(|scope| {
+            let asked = scope.spawn(|| done(&mut command));
+            while !asked.is_finished() {
+                let there = families(vec![process::id()]).into_iter();
+                let about = there.filter_map(|it| fs::read_to_string(format!("/proc/{it}/status")).ok());
+                most = about.filter_map(|it| peak(&it, OURS)).fold(most, u64::max);
+                thread::sleep(LOOK);
+            }
+            asked.join().map_err(|_| "nobody could ask".to_owned())?
+        })?;
+        if most > 0 { Ok(most) } else { Err("nobody saw our program while it ran".into()) }
     }
 
     pub(crate) fn command(&self, program: &str, at: &Path) -> Command {
@@ -234,6 +273,13 @@ fn programs(chispa: &Path, bin: &Path) -> io::Result<OsString> {
     env::join_paths([bin, &cargo, "/usr/bin".as_ref(), "/bin".as_ref()]).map_err(io::Error::other)
 }
 
+/// The most memory that a process has had, in KB, by what Linux says about it. Nothing if it is another program.
+fn peak(about: &str, program: &str) -> Option<u64> {
+    let value = |name| about.lines().find_map(|it| it.strip_prefix(name)).map(str::trim);
+    value("Name:").filter(|it| *it == program)?;
+    value("VmHWM:")?.strip_suffix(" kB")?.parse().ok()
+}
+
 /// Runs a command until it ends. If that does not go well, the error has everything that it said.
 fn done(command: &mut Command) -> Result<(), String> {
     let output = command.output().map_err(|error| format!("{command:?}: {error}"))?;
@@ -256,6 +302,32 @@ mod tests {
         let last = code(Size::LARGE, 59, 7);
         assert!(last.contains("part() + crate0::part() + crate57::part() + crate58::part()"), "{last}");
         assert!(last.contains("1 + 7") && !last.contains("::total()"), "{last}");
+    }
+
+    #[test]
+    fn the_most_that_a_program_has_had_is_its_own() {
+        let about = "Name:\tchispa\nVmPeak:\t  90000 kB\nVmHWM:\t   8120 kB\nVmRSS:\t   4000 kB\n";
+        assert_eq!(peak(about, "chispa"), Some(8120));
+        assert_eq!(peak(about, "rustc"), None);
+        assert_eq!(peak("Name:\tchispa\nState:\tZ (zombie)\n", "chispa"), None);
+    }
+
+    /// It has 64 MB only at the very end, and somebody else has six times as much.
+    #[test]
+    fn memory_is_seen_however_short_it_lasts_and_only_ours() {
+        if !can_count() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let chispa = dir.path().join(OURS);
+        let other = "system('perl', '-e', '$n = 384 << 20; $x = \"a\" x $n')";
+        fs::write(&chispa, format!("#!/usr/bin/perl\n{other};\n$n = 64 << 20;\n$x = 'a' x $n;\n")).unwrap();
+        fs::set_permissions(&chispa, fs::Permissions::from_mode(0o755)).unwrap();
+        let desk = Desk::new("peak", &chispa, Size { crates: 1, modules: 0, others: 0 }).unwrap();
+        for _ in 0..3 {
+            let most = desk.memory(&desk.project()).unwrap();
+            assert!((64 << 10..256 << 10).contains(&most), "{most} KB");
+        }
     }
 
     #[test]

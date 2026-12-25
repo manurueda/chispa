@@ -8,11 +8,12 @@ use std::process::ExitCode;
 use chispa_bench::cli::{self, Order, Request};
 use chispa_bench::clock::ThisClock;
 use chispa_bench::conclusions::Conclusions;
+use chispa_bench::history::Point;
 use chispa_bench::machine::{self, ThisMachine};
 use chispa_bench::results::Run;
 use chispa_bench::run::{self, End, World};
 use chispa_bench::scenario::Scenario;
-use chispa_bench::{history, night, report, summary};
+use chispa_bench::{history, hunts, night, report, summary};
 
 /// Where everything is built. Spotlight does not look into directories with this ending.
 const WORK: &str = "chispa-bench.noindex";
@@ -43,11 +44,17 @@ fn answer(request: &Request) -> Result<(), String> {
         Request::Run(order) => measure(order)?,
         Request::Night { chispa, commit, number, others } => {
             let subject = night::Subject { chispa, commit, number: *number };
-            for point in night::measure(&subject, others, &|line| eprintln!("{line}"))? {
-                println!("{}", serde_json::to_string(&point).map_err(|error| error.to_string())?);
-            }
+            write_down(&night::measure(&subject, others, &|line| eprintln!("{line}"))?)?;
         }
+        Request::Hunts { night, reports } => write_down(&hunts::of(&read(night, history::read)?, reports)?)?,
         Request::News(nights) => tell(nights)?,
+    }
+    Ok(())
+}
+
+fn write_down(points: &[Point]) -> Result<(), String> {
+    for point in points {
+        println!("{}", serde_json::to_string(point).map_err(|error| error.to_string())?);
     }
     Ok(())
 }

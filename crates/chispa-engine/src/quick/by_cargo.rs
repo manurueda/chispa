@@ -26,6 +26,7 @@ use super::build::{Build, Ready, Start};
 use super::files::Still;
 use super::launch::{COMPILE, Launch, TESTS};
 use super::reason::Reason;
+use super::recipe::Recipe;
 use crate::cargo::{self, Artifact, Heard, Script, Target, Transcript};
 use crate::{Event, Question, options};
 
@@ -296,13 +297,14 @@ pub fn helper() {
 
 /// Says how Cargo wants to have something compiled.
 fn tell_compile(me: PathBuf, args: Vec<OsString>) {
-    let Ok(launch) = Launch::here(me, args) else { return };
+    let Ok(mut launch) = Launch::here(me, args) else { return };
     let name = launch.after("--crate-name").next();
     // It also asks rustc who it is, and about what it can do.
     let is_compile = name.is_some() && name == launch.variable("CARGO_CRATE_NAME");
     // Nobody edits what is downloaded, but it can be made with something that people do edit. And if one is made with
     // nothing, as most build scripts, that is worth knowing too.
     if is_compile {
+        Recipe::date(&mut launch);
         // If nobody hears it, only Cargo can do it the next time.
         _ = launch.say(COMPILE);
     }

@@ -160,9 +160,11 @@ impl Quick {
         let mut early = Early::new(slots.div_ceil(2), &runner);
         // Whoever only builds the tests may have a reason not to run them, not even for a moment.
         let only_builds = options::has(&question.args, "--no-run");
+        // Before Cargo makes anything, so that nobody goes by this once that has to be made again.
+        let plan = asked::file(question);
         // Before anybody reads a source, so that whatever changes later counts as an edit.
         let files = Files::read(&question.root);
-        let (built, did) = self.build(question, &files, stop, why, &mut |heard| {
+        let (built, did) = self.build(question, &plan, &files, stop, why, &mut |heard| {
             match heard {
                 Heard::Line(line) | Heard::Diagnostic(line) => say(line),
                 _ if only_builds => {}
@@ -178,7 +180,7 @@ impl Quick {
             }
             early.look(say);
         })?;
-        let lesson = did.map(|did| Lesson::new(question, did, &built));
+        let lesson = did.map(|did| Lesson::new(question, plan.ok(), did, &built));
         let built = match built {
             Build::Ready(built) => built,
             Build::Over(events) => {
@@ -223,16 +225,19 @@ impl Quick {
         Ok(tests.into_iter().map(Event::Test).chain([Event::Done(done)]).collect())
     }
 
-    /// Builds what a question needs. If Cargo had to do it, says also what it did, and leaves the reason in `why`.
+    /// Builds what a question needs, by the `plan` in this file. If Cargo had to do it, says also what it did, and
+    /// leaves the reason in `why`.
     fn build(
         &self,
         question: &Question,
+        plan: &Result<PathBuf, Reason>,
         files: &Files,
         stop: &AtomicBool,
         why: &mut Option<Reason>,
         hear: &mut dyn FnMut(Heard),
     ) -> io::Result<(Build, Option<Did>)> {
-        let reason = match again::build(question, files, &*self.links, stop, hear) {
+        let known = |file: &PathBuf| again::build(question, file, files, &*self.links, stop, hear);
+        let reason = match plan.as_ref().map_err(Clone::clone).and_then(known) {
             Ok(built) => return Ok((built, None)),
             Err(_) if stop.load(Ordering::Relaxed) => return Err(io::Error::other("it was stopped")),
             Err(reason) => reason,

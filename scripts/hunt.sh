@@ -120,8 +120,10 @@ compare() {
   local ours
   ours="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
   renew target/release/chispa
+  mkdir -p reports
   echo "## \`chispa test\` next to \`cargo test\`" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-  python3 scripts/compare_answers.py "$2" --minutes "$1" --rust "${NEWEST_RUST:-$ours}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  python3 scripts/compare_answers.py "$2" --minutes "$1" --rust "${NEWEST_RUST:-$ours}" |
+    tee reports/compare.txt | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 }
 
 case "$1" in

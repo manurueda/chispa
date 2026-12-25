@@ -142,6 +142,12 @@ pub(crate) fn kill_group(group: u32) {
     }
 }
 
+/// Sends a signal to a child. It has to be there, dead or alive, so that the number means nobody else.
+pub(crate) fn tell(child: u32, signal: libc::c_int) {
+    // SAFETY: it takes no pointers.
+    unsafe { libc::kill(child.cast_signed(), signal) };
+}
+
 /// Whether this process ignores a signal. Nobody but us changes that, so before we do it is what we were started with.
 pub(crate) fn is_ignored(signal: libc::c_int) -> bool {
     let mut action = MaybeUninit::<libc::sigaction>::zeroed();

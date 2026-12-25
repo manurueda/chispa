@@ -25,6 +25,9 @@ pub(crate) struct Watched {
     pub present: BTreeSet<String>,
     /// What must go on not being there.
     pub absent: BTreeSet<String>,
+    /// Other places of modules where there is something too. rustc refuses a module with two files, so one of them is
+    /// not a module, or it has come since rustc looked.
+    pub twins: BTreeSet<String>,
     /// What must go on leading to the same place.
     pub links: BTreeSet<String>,
     pub variables: BTreeSet<String>,
@@ -55,11 +58,11 @@ impl Watched {
         let files: BTreeSet<_> = read.files.iter().map(|it| roots.name(it)).collect();
         // What Cargo downloads does not change. It is where every worktree has it, so its name is the whole path.
         let may_change = |it: &&String| !roots.is_download || !it.starts_with('/');
-        // If both are there, one of them is not a module.
-        let twins = files.iter().filter(may_change).filter_map(|it| twin(it)).filter(|it| !roots.path(it).exists());
-        let (absent, variables) = (twins.collect(), read.variables.iter().cloned().collect());
+        let twins = files.iter().filter(may_change).filter_map(|it| twin(it));
+        let (twins, absent) = twins.partition(|it| roots.path(it).exists());
+        let variables = read.variables.iter().cloned().collect();
         let in_profile = files.iter().filter(|it| it.starts_with(PROFILE)).cloned().collect();
-        Self { absent, variables, in_profile, files, ..Self::default() }
+        Self { absent, twins, variables, in_profile, files, ..Self::default() }
     }
 
     /// Adds what macros looked at.
@@ -154,6 +157,7 @@ mod tests {
         let files = ["leaf/src/a.rs", "leaf/src/b.rs", "leaf/src/lib.rs"];
         assert_eq!(watched.files, set(&files), "each one once, under one name");
         assert_eq!(watched.absent, set(&["leaf/src/a/mod.rs", "leaf/src/lib/mod.rs"]));
+        assert_eq!(watched.twins, set(&["leaf/src/b/mod.rs"]));
         assert_eq!(watched.variables, set(&["A", "B"]));
         assert!(watched.folders.is_empty() && watched.present.is_empty());
     }

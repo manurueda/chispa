@@ -235,7 +235,8 @@ impl Look<'_> {
             (true, _) => print(&summary, out)?,
             (false, None) => write!(out, "{summary}")?,
             (false, Some(report)) => {
-                writeln!(out, "{report}\nTo repeat it: chispa-referee replay {}", file.display())?;
+                writeln!(out, "{report}\n{judged} comparisons, 1 wrong.")?;
+                writeln!(out, "To repeat it: chispa-referee replay {}", file.display())?;
             }
         }
         Ok(report.is_none())

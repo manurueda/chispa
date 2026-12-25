@@ -154,7 +154,9 @@ Counting has limits. It does not see time spent on computing, waiting or locks, 
 
 ## Every night
 
-[A workflow](../.github/workflows/night.yml) starts `chispa-bench night` every night, on a machine of GitHub. It asks the same questions in a project with 10 crates and in one with 60, and in the small one it also takes the time, next to stock Cargo with our Rust and with others. On 24 December 2026 a whole one took 311 s there, without the build (*an indication*). The workflow itself has not run yet.
+[A workflow](../.github/workflows/night.yml) starts `chispa-bench night` every night, on a machine of GitHub. It asks the same questions in a project with 10 crates and in one with 60, and looks at the most memory that one of our processes has for each. In the small one it also takes the time, next to stock Cargo with our Rust and with others. On 24 December 2026 a whole one took 311 s there, without the build (*an indication*). The workflow itself has not run yet.
+
+It begins when [the hunts for wrong results](../crates/chispa-referee/README.md) of that night have ended, and measures the commit that they hunted in. For each hunt there is one line more: how many answers it compared, and how many were wrong. The first number depends on the machine, so `news` only looks at the second one. A hunt that says nothing has no line, and that is not the same as nothing wrong.
 
 What it writes is a line of JSON for each question and each one who answers: [`history.rs`](../crates/chispa-bench/src/history.rs) has the fields. The workflow keeps them in the branch `nights`, because the artifacts of GitHub last 90 days at most and a branch comes with `git clone`. Seconds of two nights are never compared, because the machine can be another one. What is compared is each time divided by that of stock Cargo with our Rust in the same hour.
 
