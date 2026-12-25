@@ -1,8 +1,8 @@
 //! Apple's compiler for C and the tools around it.
 //!
-//! They belong to the system and do not let us in. Which ones they are, and with which SDK, is in `linker`. What a script
-//! gives them to compile is in their words, and the compiler itself writes down every header that it reads. Nobody says
-//! where it looked for a header before it found it, so the names of all that is in those folders count too.
+//! They belong to the system and do not let us in. Which ones they are, and with which SDK, is in `linker`. What a
+//! script gives them to compile is in their words, and the compiler itself writes down every header that it reads.
+//! Nobody says where it looked for a header before it found it, so the names of all that is in those folders count too.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -23,8 +23,6 @@ pub(super) const COMPILERS: [&str; 6] = ["c++", "cc", "clang", "clang++", "g++",
 
 /// Where it looks for headers before it looks in the SDK.
 const USUAL: &str = "/usr/local/include";
-/// Options for all that it compiles, if somebody has written them there.
-const SETTINGS: &str = "/etc/clang.cfg";
 
 /// Variables that make these tools read other files or say other things. We do not follow them. All the others count by
 /// their values.
@@ -56,8 +54,9 @@ const ASKED: &[&str] = &["--version", "-?", "-E", "-c"];
 
 /// Options with a folder where it looks.
 const WITH_FOLDER: &[&str] = &["-I", "-iquote", "-isystem"];
-/// The option with a header that comes before a source.
-const BEFORE: &str = "-include";
+/// The two ways of writing the option with a header that comes before a source. With a sign at the end, the header is
+/// always in the same word.
+const BEFORE: &[&str] = &["-include", "--include="];
 /// If one of these is next to that header, the compiler takes it in its place and does not say so.
 const PREPARED: [&str; 2] = ["pch", "gch"];
 /// Options with something else in the next word.
@@ -153,10 +152,9 @@ pub(super) fn compiles(start: &Start, folder: &Path, looks: &mut Looks) -> Resul
     // What a definition says ends up in the source.
     start.words.iter().try_for_each(|it| is_plain(it.as_bytes(), it))?;
     looks.searches(USUAL, folder)?;
-    looks.looks_for(SETTINGS, folder)?;
     let (mut words, mut output) = (start.words.iter().map(String::as_str), None);
     while let Some(word) = words.next() {
-        if let Some(header) = with_path(&[BEFORE], word, &mut words) {
+        if let Some(header) = with_path(BEFORE, word, &mut words) {
             comes_before(header, folder, looks)?;
         } else if let Some(place) = with_path(WITH_FOLDER, word, &mut words) {
             looks.searches(place, folder)?;
@@ -182,10 +180,12 @@ pub(super) fn compiles(start: &Start, folder: &Path, looks: &mut Looks) -> Resul
     }
 }
 
-/// The path that comes with one of these options, in the same word or in the next one. There are other options that start
-/// like them and go on with a dash, and we do not know those.
+/// The path that comes with one of these options, in the same word or in the next one. There are other options that
+/// start like them and go on with a dash, and we do not know those.
 fn with_path<'a>(options: &[&str], word: &'a str, next: &mut impl Iterator<Item = &'a str>) -> Option<&'a str> {
-    let path = match options.iter().find_map(|it| word.strip_prefix(it))? {
+    let (option, path) = options.iter().find_map(|it| Some((it, word.strip_prefix(it)?)))?;
+    let path = match path {
+        "" if option.ends_with('=') => return None,
         "" => next.next()?,
         path => path,
     };
@@ -259,7 +259,7 @@ pub(super) fn included(report: &str, starts: &[Start], looks: &mut Looks) -> Res
 /// Whether a compiler gets a path from where it works, and then what it writes down is from there too.
 fn names_something_near(start: &Start) -> bool {
     let is_near = |word: &String| {
-        let path = WITH_FOLDER.iter().chain([&BEFORE]).find_map(|it| word.strip_prefix(it)).unwrap_or(word);
+        let path = WITH_FOLDER.iter().chain(BEFORE).find_map(|it| word.strip_prefix(it)).unwrap_or(word);
         !path.is_empty() && !path.starts_with(['-', '/'])
     };
     COMPILERS.iter().any(|it| start.program.ends_with(it)) && start.words.iter().any(is_near)
@@ -293,7 +293,8 @@ pub(super) fn asks(start: &Start, looks: &mut Looks) -> Result<(), Reason> {
 fn uses_tools(start: &Start, looks: &mut Looks) -> Result<(), Reason> {
     looks.uses_tools();
     let is_new = |name: &&str| !FROM_A_SCRIPT.contains(name);
-    // Apple's programs give that one to all that they start, as `git` to a hook, and to its compiler in any case.
+    // Apple's programs give that one to all that they start, as `git` to a hook. We always look at what is in that
+    // folder, and whether the variable is there counts as with all the others.
     let says_nothing = |name: &str, value: &str| (name, value) == ("CPATH", USUAL);
     let is_there = |name: &&str| looks.environment.get(*name).is_some_and(|it| !says_nothing(name, it));
     // It also changes something if the script keeps for itself what we have looked at.
@@ -311,12 +312,13 @@ mod tests {
     use super::super::super::looked::Looked;
     use super::*;
 
-    /// Whether we answer for what the script of the first worktree starts, if its compilers say that they included this.
+    /// Whether we answer for what the script of the first worktree starts, if its compilers say that they included
+    /// this.
     fn follow(bench: &Bench, starts: &[Start], report: &str, more: &[(&str, &str)]) -> Result<Looked, Reason> {
         bench.at("one", more, |places, here| {
             let acts = Acts { starts: starts.to_vec(), ..Acts::default() };
             let mut ran = ran(Acts::default());
-            (ran.tools, ran.included) = (linker::identity(here.environment).ok(), report.into());
+            (ran.tools, ran.included) = (linker::tools(here.environment).ok(), report.into());
             Looked::take(&ran, &acts, places, here).map(|it| it.0)
         })
     }
@@ -346,8 +348,9 @@ mod tests {
                 "c++",
                 "-std=c++17 -isystem OTHER/include -IOTHER/include -include OTHER/include/b.h -c OUT/b.c -o OUT/b.o",
             ),
-            // As `aws-lc-sys` does.
+            // As `aws-lc-sys` 0.48.0 and 0.47.0 do.
             ("cc", "-IOTHER/include -includeOTHER/include/b.h -c src/a.c -o OUT/a.o"),
+            ("cc", "-IOTHER/include --include=OTHER/include/b.h -c src/a.c -o OUT/a.o"),
             // As `zstd-sys` does.
             ("cc", "-fmerge-all-constants -c src/a.c -o OUT/a.o"),
             ("clang", "--version"),
@@ -378,10 +381,13 @@ mod tests {
             ("cc", "-c src/a.c -o OUT/a.o -multi-lib-config=/x", "-multi-lib-config=/x"),
             ("cc", "-c src/a.c -o OUT/a.o -DWHEN=__TIME__", "asks for the time"),
             ("cc", "-c src/a.c -o OUT/a.o -D WHEN=__DATE__", "asks for the time"),
+            ("cc", "-DWHEN=__TIME__ -c src/a.c -o OUT/a.o", "asks for the time"),
             ("cc", "-c src/a.c -o OUT/a.o -Wl,-rpath,x", "-Wl"),
             ("cc", "-c src/a.c -o OUT/a.o -MF OTHER/a.d", "-MF"),
             ("cc", "-c src/a.c -o OUT/a.o -isysroot /x", "-isysroot"),
             ("cc", "-c src/a.c -o OUT/a.o -include-pch src/a.pch", "-include-pch"),
+            ("cc", "-c src/a.c -o OUT/a.o --include= include/a.h", "with --include="),
+            ("cc", "-c src/a.c -o OUT/a.o --include-directory=/x", "--include-directory=/x"),
             ("cc", "-c src/a.c -o OUT/a.o -isystem-after/x", "-isystem-after/x"),
             ("cc", "-c src/a.c -o OUT/a.o -I- -Iinclude", "-I-"),
             ("cc", "-c src/a.c -o OUT/a.o -I", "with -I"),
@@ -428,17 +434,15 @@ mod tests {
     fn where_it_looks_without_being_told_counts() {
         let looked = one(&Bench::new(), "cc", "-c src/a.c -o OUT/a.o").unwrap();
         let list = serde_json::to_string(&looked).unwrap();
-        for place in [USUAL, SETTINGS] {
-            assert!(list.contains(place), "{place}: {list}");
-        }
+        assert!(list.contains(USUAL), "{list}");
     }
 
     #[test]
     fn variables_that_lead_somewhere_else_are_not_followed() {
         let bench = Bench::new();
         let cc = start("cc", "--version");
-        let with = |name: &str| Start { given: vec![format!("{name}=1")], ..cc.clone() };
-        for name in ["CPATH", "TOOLCHAINS", "CC_PRINT_HEADERS_FORMAT", "XCC_C_INCLUDE_PATH"] {
+        let with = |name: &str| Start { given: vec!["LANG=C".into(), format!("{name}=1")], ..cc.clone() };
+        for name in ["CCC_OVERRIDE_OPTIONS", "CPATH", "TOOLCHAINS", "CC_PRINT_HEADERS_FORMAT", "XCC_C_INCLUDE_PATH"] {
             assert!(follow(&bench, std::slice::from_ref(&cc), "", &[(name, "1")]).unwrap_err().contains(name));
         }
         let by_apple = [("CPATH", USUAL), ("LIBRARY_PATH", "/usr/local/lib")];
@@ -503,7 +507,8 @@ mod tests {
     #[test]
     fn a_header_that_is_prepared_is_not_followed() {
         let bench = Bench::new();
-        for words in ["-include include/a.h -c src/a.c -o OUT/a.o", "-includeinclude/a.h -c src/a.c -o OUT/a.o"] {
+        for header in ["-include include/a.h", "-includeinclude/a.h", "--include=include/a.h"] {
+            let words = &format!("{header} -c src/a.c -o OUT/a.o");
             let looked = one(&bench, "cc", words).unwrap();
             let state = || bench.at("two", &[], |places, here| looked.state(places, here));
             let before = state();
@@ -529,9 +534,12 @@ mod tests {
         bench.write(&format!("one/{OUT}/a.c"), "");
         assert!(follow(&bench, std::slice::from_ref(&here), "include/a.h\n", &[]).is_ok());
         let whole = format!("-c {own}/a.c -o {own}/a.o");
-        for words in ["-c a.c -o a.o".into(), format!("-includea.h {whole}"), format!("-I. {whole}")] {
-            let why = follow(&bench, &[here.clone(), there(&words)], "include/a.h\n", &[]).unwrap_err();
-            assert!(why.contains("several folders"), "{words}: {why}");
+        let near = ["-includea.h", "--include=a.h", "-I.", "-iquote.", "-isystem."].map(|it| format!("{it} {whole}"));
+        for words in near.into_iter().chain(["-c a.c -o a.o".into()]) {
+            for starts in [[here.clone(), there(&words)], [there(&words), here.clone()]] {
+                let why = follow(&bench, &starts, "include/a.h\n", &[]).unwrap_err();
+                assert!(why.contains("several folders"), "{words}: {why}");
+            }
         }
         // With whole paths there is no doubt.
         assert!(follow(&bench, &[here, there(&whole)], "include/a.h\n", &[]).is_ok());

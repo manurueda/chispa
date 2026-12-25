@@ -51,7 +51,8 @@ pub(crate) fn read(
 
 /// What a file says, wherever its name leads. If it is a pipe or a device, that could go on forever, so it is an error.
 pub(crate) fn whole(path: &Path) -> io::Result<Vec<u8>> {
-    let is_file = |it: fs::Metadata| if it.is_file() { Ok(()) } else { Err(io::Error::other("it is not a file")) };
+    let not_a_file = || io::Error::new(ErrorKind::InvalidInput, "it is not a file");
+    let is_file = |it: fs::Metadata| if it.is_file() { Ok(()) } else { Err(not_a_file()) };
     // To open a pipe is not harmless: whoever is writing there would go on.
     is_file(fs::metadata(path)?)?;
     let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;

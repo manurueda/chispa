@@ -31,8 +31,12 @@ const BEGINNINGS_OF_CARGO: &[&str] = &[
 const ABOUT_THE_WORK: &[&str] =
     &["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS", "NUM_JOBS", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER"];
 
-/// Variables that are not the same in two terminals or for two agents, and mean nothing to a compiler. This is only for the
-/// crate `cc`, which copies them all to look for the few that it knows.
+/// Variables that are not the same in two terminals or for two agents, and mean nothing to a compiler. This is only for
+/// the crate `cc`, which copies them all to look for the few that it knows. If a script asks for one by its name, it
+/// counts.
+///
+/// Each one is in the documents or the sources of the program that sets it: terminals, shells and what people add to
+/// them, editors, agents, `npm run`, systemd, rustup and the test harness of Rust.
 const OF_A_SESSION: &[&str] = &[
     "AI_AGENT",
     "COLORTERM",
@@ -40,29 +44,40 @@ const OF_A_SESSION: &[&str] = &[
     "COREPACK_ENABLE_AUTO_PIN",
     "EDITOR",
     "FPATH",
+    "GEMINI_CLI",
     "GIT_EDITOR",
     "GIT_PAGER",
     "INFOPATH",
+    "INIT_CWD",
+    "INVOCATION_ID",
+    "JOURNAL_STREAM",
     "LESS",
     "LINES",
     "LSCOLORS",
     "LS_COLORS",
     "LaunchInstanceID",
     "MANPATH",
+    "MISE_SHELL",
+    "NVIM",
     "NoDefaultCurrentDirectoryInExePath",
     "OLDPWD",
     "OSLogRateLimit",
     "PAGER",
     "PWD",
+    "RUST_RECURSION_COUNT",
+    "RUST_TEST_THREADS",
     "SECURITYSESSIONID",
     "SHELL",
+    "SHELL_SESSION_ID",
     "SHLVL",
+    "SYSTEMD_EXEC_PID",
     "TMPDIR",
     "VISUAL",
     "WINDOWID",
     "_",
 ];
 const BEGINNINGS_OF_A_SESSION: &[&str] = &[
+    "ATUIN_",
     "CARGO_BUILD_",
     "CARGO_TARGET_DIR",
     "CARGO_TERM_",
@@ -70,18 +85,25 @@ const BEGINNINGS_OF_A_SESSION: &[&str] = &[
     "CLAUDE",
     "CODEX_",
     "CURSOR_",
+    "DIRENV_",
     "GHOSTTY_",
     "ITERM_",
     "KITTY_",
+    "KONSOLE_",
     "LC_TERMINAL",
     "SSH_",
+    "STARSHIP_",
     "TERM",
     "TMUX",
     "VSCODE_",
     "WEZTERM_",
     "XPC_",
     "ZED_",
+    "ZELLIJ",
     "__CF",
+    "__INTELLIJ_",
+    "__MISE_",
+    "npm_",
 ];
 
 /// Whether Cargo says something of the package or of the build with a variable.
@@ -138,11 +160,34 @@ mod tests {
 
     #[test]
     fn what_can_mean_something_is_not_of_a_session() {
-        for name in ["CC", "CFLAGS", "HOME", "LANG", "PATH", "SDKROOT", "SOMETHING_NEW", "USER"] {
+        for name in ["CC", "CFLAGS", "HOME", "LANG", "PATH", "SDKROOT", "RUSTFLAGS", "SOMETHING_NEW", "USER"] {
             assert!(!is_of_a_session(name) && !is_of_cargo(name) && !is_about_the_work(name), "{name}");
         }
         for name in ["TERM", "TERM_SESSION_ID", "TMPDIR", "CLAUDECODE", "CHISPA_CACHE_DIR"] {
             assert!(is_of_a_session(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn what_other_programs_say_of_a_session_does_not_count() {
+        for name in [
+            "ATUIN_SESSION",
+            "DIRENV_DIFF",
+            "INVOCATION_ID",
+            "JOURNAL_STREAM",
+            "RUST_RECURSION_COUNT",
+            "RUST_TEST_THREADS",
+            "STARSHIP_SESSION_KEY",
+            "ZELLIJ",
+            "ZELLIJ_PANE_ID",
+            "__MISE_DIFF",
+            "npm_lifecycle_event",
+        ] {
+            assert!(is_of_a_session(name), "{name}");
+        }
+        // Some look like them, and somebody could mean something with them.
+        for name in ["MISE_ENV", "NVIM_SDK", "RUST_TARGET_PATH", "RUST_TEST", "INVOCATION"] {
+            assert!(!is_of_a_session(name), "{name}");
         }
     }
 }

@@ -1,5 +1,7 @@
 //! Who gives memory to a program. rustc writes some functions for each one, which the stable part calls too.
 
+#![cfg(all(target_os = "macos", target_arch = "aarch64"))]
+
 use crate::project::Project;
 
 const COUNTER: &str = r#"

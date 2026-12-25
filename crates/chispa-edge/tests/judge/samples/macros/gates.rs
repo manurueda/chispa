@@ -30,3 +30,22 @@ macro_rules! apply {
         $name! { $($word)* }
     };
 }
+
+macro_rules! parts {
+    () => {
+        macro_rules! halved {
+            ($a:expr) => {
+                $a / two()
+            };
+        }
+
+        mod hidden;
+        pub mod shown;
+    };
+}
+
+macro_rules! word {
+    [macro_rules] => {
+        "macro_rules"
+    };
+}

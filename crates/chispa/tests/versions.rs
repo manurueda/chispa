@@ -7,6 +7,7 @@ use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::thread;
 
 use common::Desk;
@@ -14,13 +15,14 @@ use common::Desk;
 /// Something that only a newer version would write where every line is a fact.
 const NEWER: &str = "\n{\"at\":1,\"dreamt\":{\"of\":\"sheep\"}}\n";
 
-/// How the README goes back to an older version. Whoever changes it there has to do the same in the last test.
-const GUIDE: [&str; 6] = [
-    "\nchispa guard remove ",
+/// How `docs/versions.md` goes back to an older version. Whoever changes it there has to do the same in the last test.
+const GUIDE: [&str; 7] = [
+    "`chispa guard remove`",
     "\ncargo install --path crates/chispa --locked\n",
-    "\nchispa guard install ",
+    "`chispa guard install`",
     "\nrm -rf ~/Library/\"Application Support\"/chispa\n",
     "\nrm -rf ~/Library/Caches/chispa\n",
+    "type it once more",
     "`cargo clean`",
 ];
 
@@ -38,8 +40,8 @@ fn only(directory: &Path) -> PathBuf {
 /// Changes a file into one that only a newer version would write, and returns what it says then.
 fn write_as_a_newer_one(file: &Path) -> String {
     let old = fs::read_to_string(file).unwrap_or_default();
-    let (one, two) = ("\"schema\":1", "\"schema\":2");
-    let newer = if old.contains(one) { old.replace(one, two) } else { old + NEWER };
+    let (ours, theirs) = ("\"schema\":2", "\"schema\":3");
+    let newer = if old.contains(ours) { old.replace(ours, theirs) } else { old + NEWER };
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(file, &newer).unwrap();
     newer
@@ -94,9 +96,12 @@ fn what_a_newer_version_has_written_is_left_alone() {
 
 /// Puts a program where another one was, as installers do: it is never there by half.
 fn install(place: &Path, program: &[u8]) {
-    let new = place.with_extension("new");
-    fs::write(&new, program).unwrap();
-    fs::set_permissions(&new, fs::Permissions::from_mode(0o755)).unwrap();
+    let [written, new] = ["written", "new"].map(|it| place.with_extension(it));
+    fs::write(&written, program).unwrap();
+    fs::set_permissions(&written, fs::Permissions::from_mode(0o755)).unwrap();
+    // Somebody else writes the one that runs. What another test starts at this moment has our open files too, for an
+    // instant, and Linux runs nothing that is open to write in it.
+    assert!(Command::new("cp").args([&written, &new]).status().unwrap().success());
     fs::rename(new, place).unwrap();
 }
 
@@ -153,9 +158,9 @@ fn whoever_confirms_finishes_that_when_a_newer_version_starts_to_write() {
 /// A rehearsal, with somebody of the newer version still at work behind.
 #[test]
 fn whoever_follows_the_guide_comes_back_to_an_older_version() {
-    let readme = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md")).unwrap();
-    let guide = readme.split_once("## Going back to an older version").unwrap().1;
-    GUIDE.iter().for_each(|it| assert!(guide.contains(it), "the README says something else than {it}"));
+    let page = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/versions.md")).unwrap();
+    let guide = page.split_once("## Going back to an older version").unwrap().1;
+    GUIDE.iter().for_each(|it| assert!(guide.contains(it), "the page says something else than {it}"));
 
     let desk = Desk::new();
     let does = |args: &[&str]| assert_eq!(desk.chispa(args).code, Some(0), "{args:?}");
@@ -176,7 +181,10 @@ fn whoever_follows_the_guide_comes_back_to_an_older_version() {
         said.err
     );
 
-    ["state", "cache"].iter().for_each(|it| fs::remove_dir_all(home.join(it)).unwrap());
+    // Whoever is still behind can write there at that very moment, and the guide says to do it once more then.
+    for folder in ["state", "cache"].map(|it| home.join(it)) {
+        desk.until("nothing is left", || fs::remove_dir_all(&folder).is_ok() || !folder.exists());
+    }
     assert!(desk.command("cargo").arg("clean").status().unwrap().success());
     desk.until("whoever was behind has given up", || desk.processes().is_empty());
     assert!(!home.join("state").exists(), "and does not bring back what was deleted");

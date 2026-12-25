@@ -51,11 +51,19 @@ use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 use entry::{INSERTED, Kind};
 
 /// The library, or nothing if we were compiled for another kind of machine.
 const LIBRARY: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/witness"));
+
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Whether anybody can look into programs on this kind of machine.
+pub const fn can_look() -> bool {
+    !LIBRARY.is_empty()
+}
 
 /// A way to look into programs.
 pub struct Witness {
@@ -109,7 +117,8 @@ pub struct Compiled {
     /// As if all the macros were one program, whose `files` have their libraries too. The compiler itself can be in
     /// `programs`, if it was started in another way, and then in `all_variables`.
     pub macros: Seen,
-    /// The libraries that the compiler opened, by the path that it gave.
+    /// The libraries that the compiler opened, by the path that it gave. Of some it only opens the metadata, and those
+    /// of the crate that it makes are here too.
     pub opened: BTreeSet<PathBuf>,
     /// The programs that it started, by the path that it gave, which may be only a name. Nobody saw what they did.
     pub started: BTreeSet<PathBuf>,
@@ -128,20 +137,9 @@ pub struct Blind {
 }
 
 impl Witness {
-    /// `folder` is where the library stays. It is written there once, whole or not at all. Nothing if we cannot look
-    /// into programs here.
+    /// `folder` is where the library stays. Nothing if we cannot look into programs here.
     pub fn new(folder: &Path) -> Option<Self> {
-        let mut name = DefaultHasher::new();
-        LIBRARY.hash(&mut name);
-        let library = std::path::absolute(folder).ok()?.join(format!("witness-{:016x}.dylib", name.finish()));
-        // The system separates several libraries with a colon.
-        if LIBRARY.is_empty() || library.as_os_str().as_bytes().contains(&b':') {
-            return None;
-        }
-        // A program that finds a damaged library does not start.
-        if !fs::read(&library).is_ok_and(|it| it == LIBRARY) {
-            write_whole(&library).ok()?;
-        }
+        let library = can_look().then(|| install(folder, "witness", LIBRARY)).flatten()?;
         Some(Self { library })
     }
 
@@ -154,8 +152,8 @@ impl Witness {
         self.enter_with(entry::LOG, program, log)
     }
 
-    /// The same for a compiler, or for a program that chooses one and puts it in its place, as rustup does. Only what
-    /// its macros do is written down, and nobody goes with the programs that they start.
+    /// The same for a compiler, or for a program that starts one, as rustup does once it has chosen it. Only what its
+    /// macros do is written down, and nobody goes with the programs that they start.
     pub fn enter_compiler(&self, compiler: &mut Command, log: &Path) -> io::Result<()> {
         self.enter_with(entry::LOG_OF_MACROS, compiler, log)
     }
@@ -208,8 +206,8 @@ pub fn read(log: &Path, own: &[PathBuf], knows: &dyn Fn(&Closed) -> Option<Known
 /// Makes sense of the log of a compiler, which can still be running. Then it is what its macros have done so far.
 /// Nothing if we are not in it, and if it could not start either, that can be because of us.
 ///
-/// `knows` hears of each program that a macro started, as in [`read`]. For the reason why nobody can know what they did,
-/// they are one program: "runs git, which nobody can look into".
+/// `knows` hears of each program that a macro started, as in [`read`]. For the reason why nobody can know what they
+/// did, they are one program: "runs git, which nobody can look into".
 pub fn read_compiler(log: &Path, knows: &dyn Fn(&Closed) -> Option<Known>) -> Result<Option<Compiled>, Blind> {
     story::tell_of_compiler(&log::read(log)?, knows)
 }
@@ -254,21 +252,98 @@ fn kind_of(program: &Path) -> io::Result<Kind> {
     Ok(entry::kind(&|place, bytes| file.read_at(bytes, place).unwrap_or(0)))
 }
 
+/// Writes a library that goes into programs in a folder, once, whole or not at all, and says where it is. Its name
+/// starts with this word, and each content has another one. Nothing if that cannot be done there.
+pub fn install(folder: &Path, word: &str, content: &[u8]) -> Option<PathBuf> {
+    let mut name = DefaultHasher::new();
+    content.hash(&mut name);
+    let library = std::path::absolute(folder).ok()?.join(format!("{word}-{:016x}.dylib", name.finish()));
+    // The system separates several libraries with a colon.
+    if library.as_os_str().as_bytes().contains(&b':') {
+        return None;
+    }
+    // A program that finds a damaged library does not start, or it dies when it gets to the damage.
+    if !fs::read(&library).is_ok_and(|it| it == content) {
+        write_whole(&library, content).ok()?;
+    }
+    // If that is not possible, it goes away sooner and comes back.
+    let _ = note_use(&library);
+    Some(library)
+}
+
+/// Leaves a trace of when somebody used a library, once a day. Every version of us has its own, and no program starts
+/// without the one that it has to take in. So one goes away only when nobody has used it for long.
+fn note_use(library: &Path) -> io::Result<()> {
+    let is_recent = |it: SystemTime| it.elapsed().is_ok_and(|ago| ago < DAY);
+    if fs::metadata(library)?.modified().is_ok_and(is_recent) {
+        return Ok(());
+    }
+    File::open(library)?.set_modified(SystemTime::now())
+}
+
 /// Writes the library where nobody sees half of it, not even other threads that do the same. Whoever could change it
 /// would be in every program.
-fn write_whole(library: &Path) -> io::Result<()> {
+fn write_whole(library: &Path, content: &[u8]) -> io::Result<()> {
     static COUNT: AtomicU64 = AtomicU64::new(0);
     let count = COUNT.fetch_add(1, Ordering::Relaxed);
     let unfinished = library.with_extension(format!("{}-{count}", std::process::id()));
     let file = File::options().write(true).create_new(true).mode(0o600).open(&unfinished);
-    file.and_then(|mut it| it.write_all(LIBRARY)).and_then(|()| fs::rename(&unfinished, library)).inspect_err(|_| {
+    file.and_then(|mut it| it.write_all(content)).and_then(|()| fs::rename(&unfinished, library)).inspect_err(|_| {
         let _ = fs::remove_file(&unfinished);
     })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+
     use super::*;
+
+    #[test]
+    fn a_damaged_library_is_written_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let install = || install(folder.path(), "witness", b"a library").unwrap();
+        let library = install();
+        // As long as the whole one.
+        fs::write(&library, "a damaged").unwrap();
+        thread::scope(|scope| (0..8).for_each(|_| _ = scope.spawn(install)));
+        assert_eq!(fs::read(&library).unwrap(), b"a library");
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1, "nothing else stays");
+    }
+
+    #[test]
+    fn a_folder_with_a_colon_is_of_no_use() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().join("a:b");
+        fs::create_dir(&folder).unwrap();
+        assert!(install(&folder, "witness", b"a library").is_none());
+    }
+
+    /// Everybody could read it in our program.
+    #[test]
+    fn it_does_not_say_where_it_was_built() {
+        let folder = env!("OUT_DIR").as_bytes();
+        assert!(!LIBRARY.windows(folder.len()).any(|it| it == folder));
+    }
+
+    #[test]
+    fn the_date_of_a_library_says_when_somebody_used_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path().join("witness.dylib");
+        assert!(note_use(&library).is_err() && !library.exists(), "it does not come back");
+        fs::write(&library, "whole").unwrap();
+        let now = SystemTime::now();
+        // The last one is what a clock that was ahead leaves.
+        for (last, is_enough) in [(now - DAY / 2, true), (now - 2 * DAY, false), (now + 9 * DAY, false)] {
+            File::open(&library).unwrap().set_modified(last).unwrap();
+            let before = fs::metadata(&library).unwrap().modified().unwrap();
+            note_use(&library).unwrap();
+            let after = fs::metadata(&library).unwrap().modified().unwrap();
+            assert_eq!(after == before, is_enough);
+            assert!(is_enough || after.elapsed().unwrap() < DAY / 2);
+        }
+        assert_eq!(fs::read(&library).unwrap(), b"whole");
+    }
 
     /// Cargo tells only itself what is in that file, and this goes into the programs of others.
     #[test]

@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use chispa_store::Digest;
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,12 @@ pub(crate) struct Notes {
 }
 
 impl Notes {
+    /// Those of a crate, given the folder of its outputs and how their names start. Whoever wants them asks here. Our
+    /// linker does too, which is another process and only hears what to make.
+    pub fn of(out_dir: &Path, stem: &str) -> Self {
+        Self::new(beside::ours(out_dir).join(format!("{stem}.chispa")))
+    }
+
     /// Reads what somebody wrote in a file, if it can be understood.
     pub fn new(file: PathBuf) -> Self {
         let before = fs::read(&file).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
@@ -69,6 +75,11 @@ impl Notes {
     pub fn stamped(&self, what: &str) -> Option<(Stamp, Digest)> {
         let Note(stamp, digest) = *self.now.borrow().get(what)?;
         Some((stamp?, digest))
+    }
+
+    /// How everything was that somebody looked at now.
+    pub fn all(&self) -> BTreeMap<String, Digest> {
+        self.now.borrow().iter().map(|(what, note)| (what.clone(), note.1)).collect()
     }
 
     /// Something that is not as it was the last time.
@@ -129,6 +140,18 @@ mod tests {
         assert_eq!(Notes::new(file).digest("src/lib.rs", stamp(5), unread).unwrap(), Digest::of(b"two"));
         let gone = Notes::new(PathBuf::from("/nowhere")).digest("x", stamp(1), || Err(io::ErrorKind::NotFound.into()));
         assert!(gone.is_err());
+    }
+
+    #[test]
+    fn a_file_that_can_change_again_with_the_same_stamp_is_read_the_next_time_too() {
+        let (_dir, file) = compiled();
+        // It is as if somebody were writing it at this moment.
+        let now = stamp(i64::MAX);
+        for content in [b"one", b"two"] {
+            let notes = Notes::new(file.clone());
+            assert_eq!(notes.digest("src/lib.rs", now, || Ok(Digest::of(content))).unwrap(), Digest::of(content));
+            notes.save().unwrap();
+        }
     }
 
     #[test]

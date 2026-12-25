@@ -1,11 +1,12 @@
 //! What a file holds: its name, a quick way to check it, and a copy of it.
 
 use std::fmt;
-use std::fs::File;
+use std::fs::{self, File, FileTimes};
 use std::hash::Hasher;
 use std::io::{self, Write};
 use std::os::unix::fs::FileExt;
 use std::path::Path;
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 use twox_hash::XxHash3_64;
@@ -50,13 +51,36 @@ pub(crate) fn identify(file: &File) -> io::Result<(Digest, Check)> {
     Ok((digest.into(), Check(check.finish())))
 }
 
-/// Makes `to`, a new file with the same content, which shares its blocks if the volume can.
+/// Makes `to`, a new file with the same content and the date of now, which shares its blocks if the volume can.
 pub(crate) fn copy(from: &File, to: &Path) -> io::Result<()> {
-    if sys::clone(from, to)? {
+    if clone(from, to)? {
         return Ok(());
     }
     let mut copy = File::create_new(to)?;
     for_each_piece(from, |piece| copy.write_all(piece))
+}
+
+/// The same if the volume can share blocks. If not, it does nothing.
+pub(crate) fn clone(from: &File, to: &Path) -> io::Result<bool> {
+    let is_cloned = sys::clone(from, to)?;
+    if is_cloned {
+        // It comes with the date of the original. Whatever is written gets one from its disk, and that has to stay: if
+        // the disk is in another computer, it is the clock of that one that everything else there goes by.
+        fs::set_times(to, FileTimes::new().set_modified(SystemTime::now()))?;
+    }
+    Ok(is_cloned)
+}
+
+/// Writes in a new file what another one holds. Gives that new file, and the check of what is in it, from reading the
+/// other one once.
+pub(crate) fn copy_and_check(from: &File, to: &Path) -> io::Result<(File, Check)> {
+    let mut copy = File::options().read(true).write(true).create_new(true).open(to)?;
+    let mut check = XxHash3_64::new();
+    for_each_piece(from, |piece| {
+        check.write(piece);
+        copy.write_all(piece)
+    })?;
+    Ok((copy, Check(check.finish())))
 }
 
 /// Reads a whole file, however much of it was read before.

@@ -102,8 +102,8 @@ pub(crate) fn name_outputs(file: &Path, heard: &Path, asked: &Path) -> io::Resul
     beside::write(file, &text[1..])
 }
 
-/// Whether a crate comes from outside the workspace, given the file. Cargo writes the whole path of its sources, and those
-/// of the workspace from its directory.
+/// Whether a crate comes from outside the workspace, given the file. Cargo writes the whole path of its sources, and
+/// those of the workspace from its directory.
 pub(crate) fn is_from_elsewhere(file: &Path) -> io::Result<bool> {
     // It can be long, and the first source comes right after the first output.
     let mut start = Vec::new();

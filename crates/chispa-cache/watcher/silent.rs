@@ -1,7 +1,7 @@
 //! What goes into something written in C and the compiler does not write down. It only names the headers.
 //!
-//! Both sides use this. A script can take away what it compiles before anybody else sees it, so our library looks at each
-//! source when its compiler starts. The headers, whose names nobody knows before, are for the other side
+//! Both sides use this. A script can take away what it compiles before anybody else sees it, so our library looks at
+//! each source when its compiler starts. The headers, whose names nobody knows before, are for the other side
 //! (`src/script/programs/c.rs`).
 
 use core::ffi::CStr;
@@ -9,14 +9,18 @@ use core::ffi::CStr;
 const FILES: &CStr = c"compiles C that brings in files in a way that nobody writes down";
 const TIME: &CStr = c"compiles C that asks for the time";
 
-/// What a script does if it compiles a text that has more in it than itself and its headers. Nothing if there is no more.
+/// What a script does if it compiles a text that has more in it than itself and its headers. Nothing if there is no
+/// more.
 pub(crate) fn silent(text: &[u8]) -> Option<&'static CStr> {
     let is_at = |at: usize, word: &[u8]| text[at..].starts_with(word);
+    // The assembler does not mind capitals.
+    let is_like =
+        |at: usize, word: &[u8]| text.get(at..at + word.len()).is_some_and(|it| it.eq_ignore_ascii_case(word));
     // In assembly this one comes before a name. In C it is the end of many names of files.
     let is_named = |at: usize| text.get(at + b".include".len()).is_some_and(|it| b" \t\"\\".contains(it));
     text.iter().enumerate().find_map(|(at, it)| match it {
-        b'i' if is_at(at, b"incbin") => Some(FILES),
-        b'.' if is_at(at, b".include") && is_named(at) => Some(FILES),
+        b'i' | b'I' if is_like(at, b"incbin") => Some(FILES),
+        b'.' if is_like(at, b".include") && is_named(at) => Some(FILES),
         b'#' if text[at + 1..].trim_ascii_start().starts_with(b"embed") => Some(FILES),
         b'_' if is_at(at, b"__has_embed") || (is_at(at, HAS_INCLUDE) && asks_elsewhere(text, at)) => Some(FILES),
         b'_' if [&b"__DATE__"[..], b"__TIMESTAMP__", b"__TIME__"].iter().any(|it| is_at(at, it)) => Some(TIME),
@@ -54,6 +58,8 @@ mod tests {
         for (text, what) in [
             ("__asm__(\".incbin \\\"a\\\"\");", FILES),
             ("  .include \"a\"\n", FILES),
+            ("  .INCBIN \"a\"\n", FILES),
+            ("  .Include \"a\"\n", FILES),
             ("__asm__(\".include \\\"a\\\"\");", FILES),
             ("int a[] = {\n#  embed <a>\n};", FILES),
             ("#embed \"a\"", FILES),

@@ -1,6 +1,6 @@
 //! Does as if the compiler had run.
 
-use std::io::{self, Write};
+use std::io;
 use std::iter;
 
 use chispa_store::{Digest, Store};
@@ -22,12 +22,13 @@ pub(crate) struct Miss {
 }
 
 impl Unit<'_> {
-    /// Uses what somebody compiled from the same inputs. Cargo hears nothing until everything is in its place.
+    /// Uses what somebody compiled from the same inputs. Whoever asks [says](Self::say) what the compiler said.
     pub fn reuse(&self) -> Result<Record, Miss> {
         let mut miss = None;
         for inputs in self.cache.lists(&self.key) {
-            let result = self.result(inputs.state(&self.here));
-            match self.reuse_one(&result) {
+            let state = inputs.state(&self.here);
+            let result = self.result(state);
+            match self.reuse_one(&result, || self.is_still(&inputs, state)) {
                 Ok(record) => {
                     // Without this the next one would only be slower.
                     let _ = inputs.renewed(&self.here.notes).map(|it| self.cache.store.record(&self.key, &it, &[]));
@@ -39,16 +40,23 @@ impl Unit<'_> {
             }
         }
         let source = || Inputs::only(&self.compile.source, self.here.roots);
+        // Whoever has lists knows the crate with these options, so what it looks at is not the same here.
+        let otherwise = match miss {
+            Some(_) => "it had only been compiled from other files or libraries",
+            None => "nobody had compiled this yet",
+        };
         let (obstacle, result) = miss.unwrap_or_else(|| (None, self.result(source().state(&self.here))));
         let changed = || self.here.notes.difference().map(|it| format!("{it} changed"));
-        let why = obstacle.or_else(changed).unwrap_or_else(|| "nobody had compiled this yet".into());
+        let why = obstacle.or_else(changed).unwrap_or_else(|| otherwise.into());
         Err(Miss { why, result })
     }
 
     /// Uses one of the results with a name. Otherwise says what was wrong with the first one, if there is any.
-    fn reuse_one(&self, result: &Digest) -> Result<Record, Option<Reason>> {
+    /// `is_still` says whether what they were made from is still what is here.
+    fn reuse_one(&self, result: &Digest, is_still: impl Fn() -> bool) -> Result<Record, Option<Reason>> {
         let mut obstacle = None;
         for (store, record) in self.results(*result) {
+            let record = self.named(record, &is_still);
             // Whoever wants to be sure gets what rustc made of this very text.
             let placed = record.placed.filter(|_| self.faces.is_some());
             if let Some(first) = placed.and_then(|it| self.reuse_first(&it)) {
@@ -94,7 +102,7 @@ impl Unit<'_> {
         is_drawn_for_another.then(|| "its messages were drawn for a terminal of another width".into())
     }
 
-    /// Puts everything in its place, and then says what the compiler said.
+    /// Puts everything in its place, and the list of what was read last.
     fn restore(&self, store: &Store, record: &Record) -> Result<(), Reason> {
         match self.put_back(store, record) {
             Ok(true) => Ok(()),
@@ -106,10 +114,11 @@ impl Unit<'_> {
     fn put_back(&self, store: &Store, record: &Record) -> io::Result<bool> {
         let made = record.outputs.iter().find(|(name, _)| kind(name) == Some(Kind::Metadata));
         let lender = record.shows.zip(made).and_then(|(shows, (_, made))| self.lender(shows, *made));
-        let mut outputs = Vec::new();
+        let (mut outputs, mut is_new) = (Vec::new(), false);
         for (name, blob) in &record.outputs {
             let (file, wanted) = (self.output(name), lender.as_ref().map_or(*blob, |it| it.digest(name, *blob)));
-            if self.is_there(name, wanted) {
+            let is_there = self.is_there(name, wanted);
+            if is_there {
                 // Only its date can be wrong.
             } else if !store.restore(blob, &file)? {
                 return Ok(false);
@@ -124,25 +133,29 @@ impl Unit<'_> {
             {
                 return Err(io::Error::other("it cannot be moved to another directory"));
             }
+            // Cargo deletes a library before it asks for it. For those above, the same one is not new when it comes
+            // back.
+            is_new |= !is_there && self.here.digests.last(&file) != Some(wanted);
             outputs.push((file, wanted));
         }
-        self.renew(&outputs.iter().map(|(file, _)| file.as_path()).collect::<Vec<_>>())?;
+        self.renew(record.outputs.iter().map(|(name, _)| name.as_str()), is_new)?;
         self.here.digests.learn(&outputs)?;
         self.name_twice(record.outputs.iter().map(|(name, _)| name.as_str()));
         self.remember(record, lender.as_ref());
-        self.say(&record.said)?;
+        self.leave_list(&record.said)?;
         Ok(true)
     }
 
-    /// Says what the compiler said. Everything has to be in its place.
-    pub(super) fn say(&self, said: &Said) -> io::Result<()> {
+    /// Writes the list of what the compiler read, for Cargo.
+    pub(super) fn leave_list(&self, said: &Said) -> io::Result<()> {
         let (list, read) = &said.list;
         let read = read.with_paths(|it| self.here.roots.local(it));
-        beside::write(&self.output(list), read.write(self.here.environment))?;
+        beside::write(&self.output(list), read.write(self.here.environment))
+    }
+
+    /// Says what the compiler said. Everything has to be in its place, because then Cargo goes on.
+    pub fn say(&self, said: &Said) {
         let messages = said.messages.iter().map(|it| it.line(&self.compile.out_dir, self.here.roots) + "\n");
-        // If Cargo is not there any more, there is nobody to tell.
-        let _ = io::stdout().write_all(said.stdout.as_bytes()).and_then(|()| io::stdout().flush());
-        let _ = io::stderr().write_all(messages.collect::<String>().as_bytes());
-        Ok(())
+        (self.worker.say)(&said.stdout, &messages.collect::<String>());
     }
 }

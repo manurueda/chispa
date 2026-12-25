@@ -1,16 +1,24 @@
 //! The files that a test may read while it runs, and whether any of them has changed.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::borrow::Borrow;
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::ffi::OsString;
 use std::fs::{self, DirEntry, Metadata};
+use std::hash::Hash;
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
+use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
-use std::process;
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
+use std::{mem, process, thread};
 
 use blake3::Hasher;
+use chispa_process::files::is_called_as_by_emacs;
 use serde::{Deserialize, Serialize};
+
+use super::many;
 
 /// What tells whether a file has changed without reading it: size, time (two numbers) and identity.
 pub(super) type Stamp = [i64; 4];
@@ -32,9 +40,14 @@ fn stamp_to_read(it: &Metadata) -> Stamp {
     [size, seconds, nanoseconds, identity ^ last]
 }
 
-/// How something is to which a link leads.
-fn behind(link: &Path) -> Option<Stamp> {
-    fs::metadata(link).ok().map(|it| stamp_to_read(&it))
+/// Whether it came to its place after somebody had written it, as `mv` and `rsync` leave it.
+fn came_later(it: &Metadata) -> bool {
+    (it.mtime(), it.mtime_nsec()) < (it.ctime(), it.ctime_nsec())
+}
+
+/// How a file is now, or where it leads if it is a link. A date that somebody has put back hides nothing.
+pub(super) fn full_stamp(path: &Path) -> Option<Stamp> {
+    fs::metadata(path).ok().map(|it| stamp_to_read(&it))
 }
 
 /// When a file was written.
@@ -99,8 +112,8 @@ impl<'a> FromIterator<&'a Still> for Still {
     }
 }
 
-/// What is in a directory. If it is there and nobody can look into it now, as when there are too many files open, that is
-/// not the same as nothing.
+/// What is in a directory. If it is there and nobody can look into it now, as when there are too many files open, that
+/// is not the same as nothing.
 fn entries(dir: &Path) -> io::Result<Vec<DirEntry>> {
     match fs::read_dir(dir) {
         // The tests do not see anything there either.
@@ -115,76 +128,177 @@ fn never_again() -> Stamp {
     [-1, now.as_secs().cast_signed(), now.subsec_nanos().into(), process::id().into()]
 }
 
-/// Every file of a worktree with its stamp, except what tools build or download.
+/// Where Git keeps what all the worktrees of a repository share, if there is one of them here.
+fn repository(dir: &Path) -> Option<PathBuf> {
+    // In a submodule and in a linked worktree, a file says where it is.
+    let text = fs::read_to_string(dir.join(".git")).unwrap_or_default();
+    let git = dir.join(text.strip_prefix("gitdir: ").map_or(".git", str::trim_end));
+    let shared = fs::read_to_string(git.join("commondir")).unwrap_or_default();
+    git.join(shared.trim_end()).canonicalize().ok()
+}
+
+/// Whether these are two worktrees of the same repository. Then somebody does something else in the other one, as
+/// agents do in `.claude/worktrees`.
+fn are_both_worktrees(one: &Path, other: &Path) -> bool {
+    one != other && repository(one).is_some_and(|it| repository(other) == Some(it))
+}
+
+/// From so many directories on, several threads look into them. Before that they would have nothing to share.
+const MANY: usize = 64;
+
+/// A directory where nobody has looked yet.
+struct Folder {
+    path: PathBuf,
+    /// Whether somebody has moved it. What is in it came with it, and keeps its own dates.
+    has_moved: bool,
+}
+
+/// Every file of a worktree with its stamp, except what tools build or download, what is in another worktree of the
+/// same repository, and what Emacs leaves next to a file that nobody has saved.
 #[derive(Default)]
 pub(super) struct Files {
-    all: BTreeMap<PathBuf, Stamp>,
+    /// In the order of their bytes. To compare two paths folder by folder takes much longer, and there can be
+    /// thousands.
+    all: BTreeMap<OsString, Stamp>,
     /// Those that are links. Their stamps are their own, and not of what they lead to.
     links: BTreeSet<PathBuf>,
+    /// Those that may look older than they are here.
+    older: Vec<PathBuf>,
     /// Every directory where we have looked.
     directories: BTreeSet<PathBuf>,
     /// What we have not looked at and is not from Cargo or Git.
     hidden: BTreeSet<PathBuf>,
-    /// The manifests and lock files above, if it is a part of a larger workspace.
+    /// The manifests and lock files above, if it is a part of a larger workspace. Those of another worktree of the same
+    /// repository, with this one inside of it, are not here.
     above: Still,
 }
 
 impl Files {
     pub fn read(root: &Path) -> Self {
-        let (mut it, mut pending) = (Self::default(), vec![root.to_owned()]);
-        while let Some(dir) = pending.pop() {
-            // If somebody created this one before Cargo did, it has no mark.
-            let target = dir.join("Cargo.toml").exists().then(|| dir.join("target"));
-            let entries = entries(&dir).unwrap_or_else(|_| {
-                it.all.insert(dir.clone(), never_again());
-                Vec::new()
-            });
-            for entry in entries {
-                let (path, name) = (entry.path(), entry.file_name());
-                let Ok(data) = entry.metadata() else { continue };
-                if Some(&path) == target.as_ref() || name == ".git" && data.is_dir() {
-                    // Nobody reads this.
-                } else if !data.is_dir() {
-                    if data.is_symlink() {
-                        it.links.insert(path.clone());
-                    }
-                    it.all.insert(path, stamp_to_read(&data));
-                } else if name == "node_modules" || path.join("CACHEDIR.TAG").exists() {
-                    // `cargo` and others leave this mark in what can be made again.
-                    it.hidden.insert(path);
-                } else {
-                    pending.push(path);
+        let top = Folder { path: root.to_owned(), has_moved: false };
+        let (mut it, mut pending) = (Self::default(), VecDeque::from([top]));
+        while let Some(dir) = pending.pop_front() {
+            pending.extend(it.look_into(dir, root));
+            if pending.len() >= MANY {
+                it.look_below(mem::take(&mut pending).into(), root);
+            }
+        }
+        let above = root.ancestors().skip(1).filter(|it| !are_both_worktrees(it, root));
+        let above = above.flat_map(|it| ["Cargo.toml", "Cargo.lock"].map(|name| it.join(name)));
+        it.above = above.map(|it| (it.clone(), full_stamp(&it))).collect();
+        it
+    }
+
+    /// Adds what is in a directory of the worktree in `root`, and gives those in it where there is more to look at.
+    fn look_into(&mut self, folder: Folder, root: &Path) -> Vec<Folder> {
+        let Folder { path: dir, has_moved } = folder;
+        let mut below = Vec::new();
+        // If somebody created this one before Cargo did, it has no mark.
+        let target = dir.join("Cargo.toml").exists().then(|| dir.join("target"));
+        let entries = entries(&dir).unwrap_or_else(|_| {
+            self.all.insert(dir.clone().into(), never_again());
+            Vec::new()
+        });
+        if entries.iter().any(|it| it.file_name() == ".git") && are_both_worktrees(&dir, root) {
+            return below;
+        }
+        for entry in entries {
+            let (path, name) = (entry.path(), entry.file_name());
+            let Ok(data) = entry.metadata() else { continue };
+            let is_of_emacs = || data.is_symlink() && is_called_as_by_emacs(&path) && !path.exists();
+            if Some(&path) == target.as_ref() || name == ".git" && data.is_dir() || is_of_emacs() {
+                // Nobody reads this.
+            } else if !data.is_dir() {
+                if data.is_symlink() {
+                    self.links.insert(path.clone());
+                }
+                if has_moved || data.is_symlink() || came_later(&data) {
+                    self.older.push(path.clone());
+                }
+                self.all.insert(path.into(), stamp_to_read(&data));
+            } else if name == "node_modules" || path.join("CACHEDIR.TAG").exists() {
+                // `cargo` and others leave this mark in what can be made again.
+                self.hidden.insert(path);
+            } else {
+                below.push(Folder { path, has_moved: has_moved || came_later(&data) });
+            }
+        }
+        self.directories.insert(dir);
+        below
+    }
+
+    /// Adds all that is below these directories, with several threads. Nearly all of the time goes in asking the system
+    /// about each file.
+    fn look_below(&mut self, tops: Vec<Folder>, root: &Path) {
+        let tops = Mutex::new(tops);
+        let next = || tops.lock().unwrap_or_else(PoisonError::into_inner).pop();
+        let look = || {
+            let mut it = Self::default();
+            while let Some(top) = next() {
+                let mut pending = vec![top];
+                while let Some(dir) = pending.pop() {
+                    pending.extend(it.look_into(dir, root));
                 }
             }
-            it.directories.insert(dir);
-        }
-        let above = root.ancestors().skip(1).flat_map(|it| ["Cargo.toml", "Cargo.lock"].map(|name| it.join(name)));
-        it.above = above.map(|it| (it.clone(), stamp(&it))).collect();
-        it
+            it
+        };
+        thread::scope(|scope| {
+            let others: Vec<_> = (1..many::threads()).map(|_| scope.spawn(look)).collect();
+            self.add(look());
+            others.into_iter().for_each(|it| self.add(it.join().unwrap_or_else(|panic| resume_unwind(panic))));
+        });
+    }
+
+    /// Adds what somebody has found in other directories.
+    fn add(&mut self, mut other: Self) {
+        self.all.append(&mut other.all);
+        self.links.append(&mut other.links);
+        self.older.append(&mut other.older);
+        self.directories.append(&mut other.directories);
+        self.hidden.append(&mut other.hidden);
     }
 
     /// How a file was, if it was there and is not a link.
     pub fn get(&self, path: &Path) -> Option<Stamp> {
-        self.all.get(path).filter(|_| !self.links.contains(path)).copied()
+        self.all.get(path.as_os_str()).filter(|_| !self.is_link(path)).copied()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Path, Stamp)> {
-        self.all.iter().map(|(path, stamp)| (path.as_path(), *stamp))
+        self.all.iter().map(|(path, stamp)| (Path::new(path), *stamp))
+    }
+
+    /// The directories with a manifest of Cargo.
+    pub fn packages(&self) -> impl Iterator<Item = PathBuf> {
+        self.iter().filter(|it| it.0.ends_with("Cargo.toml")).filter_map(|it| it.0.parent()).map(Path::to_owned)
+    }
+
+    /// Those that came to their place after somebody had written them, alone or with their directory, and the links,
+    /// which can lead to one from any time.
+    pub fn older(&self) -> &[PathBuf] {
+        &self.older
     }
 
     /// Whether nobody has changed one of them since we looked.
     pub fn is_still(&self, path: &Path) -> bool {
-        self.all.get(path).copied() == fs::symlink_metadata(path).ok().map(|it| stamp_to_read(&it))
+        self.all.get(path.as_os_str()).copied() == fs::symlink_metadata(path).ok().map(|it| stamp_to_read(&it))
     }
 
-    /// Those in a directory and in all that are in it.
+    /// Those in a directory and in all that are in it, and the directory if it is a link or nobody could look into it.
     pub fn below(&self, directory: &Path) -> impl Iterator<Item = (&Path, Stamp)> {
-        let after = self.all.range(directory.to_owned()..);
-        after.take_while(move |it| it.0.starts_with(directory)).map(|(path, stamp)| (path.as_path(), *stamp))
+        let itself = self.all.get_key_value(directory.as_os_str());
+        // With the slash at the end, because `a-b` comes between `a` and what is in it.
+        let inside = directory.join("").into_os_string();
+        let after = self.all.range(inside.clone()..);
+        let below = after.take_while(move |it| it.0.as_bytes().starts_with(inside.as_bytes()));
+        itself.into_iter().chain(below).map(|(path, stamp)| (Path::new(path), *stamp))
     }
 
     pub fn links(&self) -> impl Iterator<Item = &Path> {
         self.links.iter().map(PathBuf::as_path)
+    }
+
+    pub fn is_link(&self, path: &Path) -> bool {
+        self.links.contains(path)
     }
 
     pub fn directories(&self) -> &BTreeSet<PathBuf> {
@@ -207,7 +321,7 @@ impl Files {
             }
             for path in self.below(&place).map(|it| it.0).filter(|it| counts(it)) {
                 let there = self.links.get(path).and_then(|it| it.canonicalize().ok()).filter(|it| it.is_dir());
-                let now = there.is_none().then(|| self.get(path).or_else(|| behind(path))).flatten();
+                let now = there.is_none().then(|| self.get(path).or_else(|| full_stamp(path))).flatten();
                 found.0.insert(path.to_owned(), now);
                 pending.extend(there.filter(|it| !seen.contains(it)));
             }
@@ -216,33 +330,19 @@ impl Files {
         Some(found)
     }
 
-    /// Adds to `key` what a test of a package may read: the files in the directory of the package and
-    /// those of the workspace that belong to no package, with what is behind their links. Not what belongs to
-    /// `others`. Nothing if there can be more than we have seen.
-    ///
-    /// The sources count too, although they are already in the program. An edit that changes no code, such as a comment,
-    /// leaves the program as it was, and a script that a test starts may look at the text.
-    pub fn add_to(&self, key: &mut Hasher, root: &Path, package: &Path, others: &[&Path]) -> Option<()> {
-        if !package.starts_with(root) {
-            return None;
-        }
-        // Other packages of the workspace, even those that nobody has told us about.
-        let foreign: HashSet<&Path> =
-            self.all.keys().filter(|it| it.ends_with("Cargo.toml")).filter_map(|it| it.parent()).collect();
-        let is_foreign =
-            |file: &Path| file.ancestors().skip(1).take_while(|it| *it != root).any(|it| foreign.contains(it));
-        for (file, stamp) in &self.all {
-            let readable = if file.starts_with(package) {
-                // Whatever is inside, other projects used as test cases included, except known packages.
-                !others.iter().any(|it| it.starts_with(package) && *it != package && file.starts_with(it))
-            } else {
-                !is_foreign(file)
-            };
-            if readable {
-                add(key, file, *stamp);
-                if self.links.contains(file) {
-                    self.add_behind(key, file)?;
-                }
+    /// Adds the names of a directory and of some of those below it to `key`, because one can be there with nothing in
+    /// it.
+    fn add_directories(&self, key: &mut Hasher, top: &Path, is_readable: impl Fn(&Path) -> bool) {
+        let below = self.directories.range(top.to_owned()..).take_while(|it| it.starts_with(top));
+        below.filter(|it| is_readable(it)).for_each(|it| add(key, it, Stamp::default()));
+    }
+
+    /// Adds some of these to `key`, with what is behind their links. Nothing if there can be more than we have seen.
+    fn add_to<'a>(&self, key: &mut Hasher, some: impl Iterator<Item = (&'a Path, Stamp)>) -> Option<()> {
+        for (file, stamp) in some {
+            add(key, file, stamp);
+            if self.is_link(file) {
+                self.add_behind(key, file)?;
             }
         }
         Some(())
@@ -255,7 +355,7 @@ impl Files {
         if there.is_dir() {
             self.reached(&there, &BTreeSet::new())?.add_to(key);
         } else {
-            add(key, &there, behind(&there).unwrap_or_default());
+            add(key, &there, full_stamp(&there).unwrap_or_default());
         }
         Some(())
     }
@@ -266,10 +366,73 @@ fn add(key: &mut Hasher, file: &Path, stamp: Stamp) {
     stamp.iter().for_each(|it| _ = key.update(&it.to_le_bytes()));
 }
 
+/// What the tests of each package may read: the files in the directory of the package and those of the workspace that
+/// belong to no package, with what is behind their links, and the names of the directories.
+///
+/// The sources count too, although they are already in the program. An edit that changes no code, such as a comment,
+/// leaves the program as it was, and a script that a test starts may look at the text.
+pub(super) struct Workspace<'a> {
+    root: &'a Path,
+    files: &'a Files,
+    /// The directories of the packages that have test programs.
+    packages: HashSet<PathBuf>,
+    /// The name of what belongs to no package. It is the same for all of them, and to go through all the files again
+    /// for each test program takes longer than to run it. Nothing if there can be more than we have seen.
+    common: Option<blake3::Hash>,
+}
+
+impl<'a> Workspace<'a> {
+    pub fn new(root: &'a Path, files: &'a Files, packages: HashSet<PathBuf>) -> Self {
+        let mut key = Hasher::new();
+        // Also the packages that nobody has told us about.
+        let all = files.iter().map(|it| it.0).filter(|it| it.as_os_str().as_bytes().ends_with(b"/Cargo.toml"));
+        let all: HashSet<&Path> = all.filter_map(Path::parent).collect();
+        files.add_directories(&mut key, root, |it| !is_in(it, root, &all));
+        // There are only directories there, so what is true of a file is true of those next to it, and they come
+        // together.
+        let mut last = (None, false);
+        let common = files.iter().filter(|(file, _)| {
+            if last.0 != Some(file.parent()) {
+                last = (Some(file.parent()), is_in(file, root, &all));
+            }
+            !last.1
+        });
+        let common = files.add_to(&mut key, common).map(|()| key.finalize());
+        Self { root, files, packages, common }
+    }
+
+    /// The name of a test program and of all that it depends on, if we know all of it. It starts with that of the
+    /// program, which says nothing of those that it can run and are `untold`.
+    pub fn name(&self, own_key: Hasher, package: &Path, untold: Vec<PathBuf>) -> Option<String> {
+        let own = own_key.finalize();
+        let mut key = self.add_files(own_key, package)?;
+        Still::built(untold).add_to(&mut key);
+        Some(format!("{own}{}", key.finalize()))
+    }
+
+    /// Adds to a key the files that the tests of a package may read, if we know them all.
+    fn add_files(&self, mut key: Hasher, package: &Path) -> Option<Hasher> {
+        if !package.starts_with(self.root) {
+            return None;
+        }
+        key.update(self.common?.as_bytes());
+        // Whatever is inside, other projects used as test cases included, except known packages.
+        let is_own = |path: &Path| !is_in(path, package, &self.packages);
+        self.files.add_directories(&mut key, package, is_own);
+        let own = self.files.below(package).filter(|it| is_own(it.0));
+        self.files.add_to(&mut key, own)?;
+        Some(key)
+    }
+}
+
+/// Whether a file is in one of these directories, or is one of them. Only those that are below `top` count.
+fn is_in<T: Borrow<Path> + Eq + Hash>(file: &Path, top: &Path, directories: &HashSet<T>) -> bool {
+    file.ancestors().take_while(|it| *it != top).any(|it| directories.contains(it))
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
-    use std::thread;
     use std::time::{Duration, SystemTime};
 
     use super::*;
@@ -315,8 +478,9 @@ mod tests {
 
         fn key_of(&self, package: &str) -> Option<blake3::Hash> {
             let root = &self.0.path().canonicalize().unwrap();
-            let mut key = Hasher::new();
-            Files::read(root).add_to(&mut key, root, &root.join(package), &[&root.join("a/inner")])?;
+            let packages = ["a", "a/inner"].map(|it| root.join(it)).into();
+            let key =
+                Workspace::new(root, &Files::read(root), packages).add_files(Hasher::new(), &root.join(package))?;
             Some(key.finalize())
         }
 
@@ -340,6 +504,8 @@ mod tests {
             "a/src/lib.rs",
             "a/Cargo.toml",
             "a/tests/ui/bad.rs",
+            // Nobody builds there, because it has no manifest next to it.
+            "a/data/target/x",
             "Cargo.lock",
             "shared/case.json",
         ] {
@@ -352,15 +518,53 @@ mod tests {
     }
 
     #[test]
+    fn a_directory_with_nothing_in_it_counts_too() {
+        for (path, counts) in [
+            ("a/data/new", true),
+            ("a/tests/ui/new", true),
+            ("shared/new", true),
+            ("a/inner/new", false),
+            ("b/new", false),
+            ("a/target/new", false),
+        ] {
+            let tree = Tree::new();
+            let (before, new) = (tree.key(), tree.0.path().join(path));
+            fs::create_dir(&new).unwrap();
+            assert_eq!(tree.key() != before, counts, "{path}");
+            fs::remove_dir(new).unwrap();
+            assert_eq!(tree.key(), before, "{path} is gone again");
+        }
+    }
+
+    #[test]
+    fn what_is_above_is_remembered_too() {
+        let tree = Tree::new();
+        let part = tree.0.path().canonicalize().unwrap().join("a");
+        let then = Files::read(&part);
+        assert_eq!(Files::read(&part).above().difference(then.above()), None);
+        tree.write("Cargo.lock", "something longer than any path");
+        let lock = part.with_file_name("Cargo.lock");
+        assert_eq!(Files::read(&part).above().difference(then.above()), Some(&*lock));
+    }
+
+    #[test]
     fn a_date_that_somebody_puts_back_hides_nothing() {
-        let (tree, name) = (Tree::new(), "a/data/in.txt");
-        let path = tree.0.path().join(name);
-        let (before, date) = (tree.key(), fs::metadata(&path).unwrap().modified().unwrap());
-        // On Linux the clock that dates the files stands still for some milliseconds.
-        thread::sleep(Duration::from_millis(20));
-        tree.write(name, &name.to_uppercase());
-        fs::File::options().write(true).open(&path).unwrap().set_modified(date).unwrap();
+        let tree = Tree::new();
+        let edit = |name: &str| {
+            let path = tree.0.path().join(name);
+            let date = fs::metadata(&path).unwrap().modified().unwrap();
+            // On Linux the clock that dates the files stands still for some milliseconds.
+            thread::sleep(Duration::from_millis(20));
+            tree.write(name, &name.to_uppercase());
+            fs::File::options().write(true).open(&path).unwrap().set_modified(date).unwrap();
+        };
+        let before = tree.key();
+        edit("a/data/in.txt");
         assert_ne!(tree.key(), before);
+        let look = || Files::read(&tree.0.path().canonicalize().unwrap().join("a"));
+        let before = look();
+        edit("Cargo.lock");
+        assert!(look().above().difference(before.above()).is_some(), "above it too");
     }
 
     #[test]
@@ -370,6 +574,19 @@ mod tests {
         {
             assert!(!Tree::new().changes_with(path), "{path}");
         }
+    }
+
+    #[test]
+    fn for_the_package_at_the_top_all_counts_except_the_packages_that_we_know() {
+        let tree = Tree::new();
+        let changes_with = |path: &str| {
+            let before = tree.key_of("");
+            assert!(before.is_some() && before == tree.key_of(""));
+            tree.write(path, "something longer than any path");
+            before != tree.key_of("")
+        };
+        assert!(changes_with("shared/case.json") && changes_with("b/src/lib.rs"));
+        assert!(!changes_with("a/src/lib.rs") && !changes_with("a/inner/src/lib.rs"));
     }
 
     #[test]
@@ -459,6 +676,7 @@ mod tests {
             (still(&[("a", one), ("b", one), ("c", one)]), "c"),
             (still(&[("a", one), ("c", None)]), "b"),
             (still(&[("a", one), ("b", one), ("c", None), ("d", one)]), "d"),
+            (still(&[("a", one), ("bb", one), ("c", None)]), "bb"),
         ] {
             assert_eq!(now.difference(&then), Some(Path::new(different)));
             assert_ne!(name(&now), name(&then), "{different}");
@@ -466,6 +684,29 @@ mod tests {
         let together: Still = [&then, &still(&[("d", one)])].into_iter().collect();
         assert_eq!((together.get(Path::new("c")), together.get(Path::new("d"))), (None, one));
         assert_eq!(together.difference(&then), Some(Path::new("d")));
+    }
+
+    /// As agents have them. In a submodule a file says where Git keeps its things too, and that is a part of this one.
+    #[test]
+    fn what_somebody_does_in_a_worktree_inside_of_this_one_is_not_seen_here() {
+        let tree = Tree::new();
+        tree.write(".git/worktrees/one/commondir", "../..\n");
+        tree.write(".git/modules/sub/HEAD", "");
+        let root = tree.0.path().canonicalize().unwrap();
+        tree.write("a/one/.git", &format!("gitdir: {}\n", root.join(".git/worktrees/one").display()));
+        tree.write("a/sub/.git", "gitdir: ../../.git/modules/sub\n");
+        assert!(!tree.changes_with("a/one/src/lib.rs") && tree.changes_with("a/sub/src/lib.rs"));
+        let files = Files::read(&root);
+        assert_eq!(["a/one", "a/sub"].map(|it| files.directories().contains(&root.join(it))), [false, true]);
+        assert_eq!(files.reached(&root.join("a/one"), &BTreeSet::new()), None, "if a link leads there");
+
+        // For whoever is in there, what is above is of somebody else.
+        let look = |part: &str| Files::read(&root.join(part));
+        let before = ["a/one", "a/sub"].map(look);
+        assert_eq!(before[0].all.len(), 2);
+        tree.write("Cargo.lock", "something longer than any path");
+        let differs = |at: usize, part: &str| look(part).above().difference(before[at].above()).is_some();
+        assert!(!differs(0, "a/one") && differs(1, "a/sub"));
     }
 
     #[test]
@@ -501,6 +742,52 @@ mod tests {
         assert_eq!(all.get(&root.join("a/src/other.rs")), all.get(&root.join("a/src/lib.rs")), "what it leads to");
         symlink("../../target", root.join("b/src/away")).unwrap();
         assert_eq!(reached("b/src", &[]), None, "we do not look there");
+    }
+
+    /// Then several threads look into them.
+    #[test]
+    fn it_finds_all_that_there_is_in_a_worktree_with_many_directories() {
+        let tree = Tree::new();
+        let root = tree.0.path().canonicalize().unwrap();
+        let few = Files::read(&root);
+        for number in 0..2 * MANY {
+            tree.write(&format!("many/{number}/src/deep/file"), "");
+            tree.write(&format!("many/{number}/node_modules/file"), "");
+            tree.link("src", &format!("many/{number}/link"));
+        }
+        let files = Files::read(&root);
+        let more = |few: usize, each: usize| few + 2 * MANY * each;
+        assert_eq!(files.all.len(), more(few.all.len(), 2));
+        assert_eq!(files.links.len(), more(few.links.len(), 1));
+        assert_eq!(files.hidden.len(), more(few.hidden.len(), 1));
+        assert_eq!(files.directories.len(), more(few.directories.len() + 1, 3));
+        assert!(files.iter().all(|it| files.is_still(it.0)));
+
+        thread::sleep(Duration::from_millis(20));
+        fs::rename(root.join("many"), root.join("moved")).unwrap();
+        let files = Files::read(&root);
+        let came = files.older().iter().filter(|it| it.starts_with(root.join("moved")));
+        assert_eq!(came.count(), more(0, 2), "every thread knows that it came with its directory");
+    }
+
+    #[test]
+    fn a_directory_is_not_mixed_with_those_that_begin_like_it() {
+        let tree = Tree::new();
+        ["a-b/in.txt", "a.txt", "a b/in.txt", "ab/in.txt"].iter().for_each(|it| tree.write(it, ""));
+        let root = tree.0.path().canonicalize().unwrap();
+        let mut files = Files::read(&root);
+        let names =
+            |all: Vec<&Path>| all.iter().map(|it| it.strip_prefix(&root).unwrap().to_owned()).collect::<Vec<_>>();
+        let below = |files: &Files, directory: &str| names(files.below(&root.join(directory)).map(|it| it.0).collect());
+        assert_eq!(below(&files, "a-b"), [Path::new("a-b/in.txt")]);
+        let in_a = names(files.iter().map(|it| it.0).filter(|it| it.starts_with(root.join("a"))).collect());
+        assert_eq!((in_a.len(), below(&files, "a")), (7, in_a.clone()));
+        assert_eq!(below(&files, "").len(), files.all.len());
+        assert_eq!(files.below(Path::new("/")).count(), files.all.len());
+
+        // Nobody could look into this one, so what is in it is never the same as before.
+        files.all.insert(root.join("a").into(), never_again());
+        assert_eq!(below(&files, "a").len(), in_a.len() + 1);
     }
 
     #[test]

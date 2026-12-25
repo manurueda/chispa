@@ -1,62 +1,43 @@
 //! What can happen to a file.
 
+use crate::dice::Dice;
+
 /// No version is this much longer than its sample, however often something is repeated in it.
 const LONGER: usize = 256 << 10;
 
-/// Numbers that look random and are always the same ones. Source: Sebastiano Vigna's `splitmix64`, in the public
-/// domain.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mixed = (self.0 ^ self.0 >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        let mixed = (mixed ^ mixed >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
-        mixed ^ mixed >> 31
-    }
-
-    fn below(&mut self, limit: usize) -> usize {
-        (self.next() % limit.max(1) as u64) as usize
-    }
-
-    fn pick<'a, T>(&mut self, from: &'a [T]) -> &'a T {
-        &from[self.below(from.len())]
-    }
-}
-
 /// One of the samples, damaged in a few places. The same case is always the same.
 pub fn damaged(samples: &[&[u8]], case: u64) -> Vec<u8> {
-    let mut random = Random(case.wrapping_mul(0x1_0000_0001));
-    let mut file = random.pick(samples).to_vec();
+    let mut dice = Dice(case.wrapping_mul(0x1_0000_0001));
+    let mut file = dice.pick(samples).to_vec();
     let longest = file.len() + LONGER;
-    for _ in 0..=random.below(3) {
-        damage(&mut file, random.pick(samples), &mut random);
+    for _ in 0..=dice.roll(3) {
+        damage(&mut file, dice.pick(samples), &mut dice);
         file.truncate(longest);
     }
     file
 }
 
-fn damage(file: &mut Vec<u8>, other: &[u8], random: &mut Random) {
-    let place = place(file, random);
+fn damage(file: &mut Vec<u8>, other: &[u8], dice: &mut Dice) {
+    let place = place(file, dice);
     // The end of a piece that starts there, and most pieces are short.
-    let end = (place + (1 << random.below(7))).min(file.len());
-    match random.below(16) {
+    let end = (place + (1 << dice.roll(7))).min(file.len());
+    match dice.roll(16) {
         // Somebody was killed while they wrote it.
         0 => file.truncate(place),
         1 => drop(file.drain(place..end)),
         2 => {
-            let piece = file[place..end].repeat(1 << random.below(12));
+            let piece = file[place..end].repeat(1 << dice.roll(12));
             file.splice(place..place, piece);
         }
         // Two of them were written at the same time.
         3 => {
             file.truncate(place);
-            file.extend(&other[random.below(other.len() + 1)..]);
+            file.extend(&other[dice.roll(other.len() + 1)..]);
         }
-        4 => _ = file.splice(place..place, random.pick::<&[u8]>(ODD).iter().copied()),
-        5..8 => change_text_number(file, place, random),
-        8..12 => change_number(file, place, random),
-        _ if place < file.len() => file[place] ^= 1 << random.below(8),
+        4 => _ = file.splice(place..place, dice.pick(ODD).iter().copied()),
+        5..8 => change_text_number(file, place, dice),
+        8..12 => change_number(file, place, dice),
+        _ if place < file.len() => file[place] ^= 1 << dice.roll(8),
         _ => {}
     }
 }
@@ -90,39 +71,39 @@ const ODD: &[&[u8]] = &[
 
 /// Somewhere in a file, most often near its beginning and where there is something: most of a program is zeros that
 /// nobody reads.
-fn place(file: &[u8], random: &mut Random) -> usize {
-    let near = *random.pick(&[64, 1024, usize::MAX, usize::MAX]);
+fn place(file: &[u8], dice: &mut Dice) -> usize {
+    let near = *dice.pick(&[&64, &1024, &usize::MAX, &usize::MAX]);
     let is_something = |it: &usize| file[*it..].iter().take(8).any(|it| *it != 0);
-    let mut anywhere = || random.below(file.len().saturating_add(1).min(near));
+    let mut anywhere = || dice.roll(file.len().saturating_add(1).min(near));
     let first = anywhere();
     if is_something(&first) { first } else { (0..8).map(|_| anywhere()).find(is_something).unwrap_or(first) }
 }
 
 /// Changes a number as programs write it. Those that say how much there is of something are the interesting ones.
-fn change_number(file: &mut [u8], place: usize, random: &mut Random) {
-    let size = *random.pick(&[1, 2, 4, 8]);
+fn change_number(file: &mut [u8], place: usize, dice: &mut Dice) {
+    let size = *dice.pick(&[&1, &2, &4, &8]);
     // They usually start where their size says.
-    let place = if random.below(4) == 0 { place } else { place - place % size };
+    let place = if dice.roll(4) == 0 { place } else { place - place % size };
     let end = (place + size).min(file.len());
-    let value = match random.below(6) {
-        0 => random.next(),
+    let value = match dice.roll(6) {
+        0 => dice.number(),
         1 => u64::MAX,
-        2 => 1 << random.below(64),
-        3 => (1 << random.below(64)) - 1,
-        4 => (file.len() as u64 + random.below(3) as u64).wrapping_sub(1),
+        2 => 1 << dice.roll(64),
+        3 => (1 << dice.roll(64)) - 1,
+        4 => (file.len() as u64 + dice.roll(3) as u64).wrapping_sub(1),
         _ => 0,
     };
-    let bytes = if random.below(2) == 0 { value.to_le_bytes() } else { (value << (64 - 8 * size)).to_be_bytes() };
+    let bytes = if dice.roll(2) == 0 { value.to_le_bytes() } else { (value << (64 - 8 * size)).to_be_bytes() };
     file[place..end].copy_from_slice(&bytes[..end - place]);
 }
 
 /// Changes a number that people could read: the one that is there, or the next one.
-fn change_text_number(file: &mut Vec<u8>, place: usize, random: &mut Random) {
+fn change_text_number(file: &mut Vec<u8>, place: usize, dice: &mut Dice) {
     let is_digit = |it: &u8| it.is_ascii_digit();
     let Some(digit) = file[place..].iter().position(is_digit).map(|it| place + it) else { return };
     let start = file[..digit].iter().rposition(|it| !is_digit(it)).map_or(0, |it| it + 1);
     let end = file[digit..].iter().position(|it| !is_digit(it)).map_or(file.len(), |it| digit + it);
-    let other = *random.pick(&[
+    let other = dice.pick(&[
         "",
         "0",
         "-1",

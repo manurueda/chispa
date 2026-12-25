@@ -1,0 +1,87 @@
+E8 of wasm-tools: the macro behind every error of wasmparser also notes which line made it.
+
+Exercises: macro expansion: wasmparser uses this macro all over its source, and most crates are above it.
+Noticed by: --manifest-path crates/wasmparser/Cargo.toml --lib error::tests::an_error_knows_which_line_made_it
+Not in answer.sh: the program never shows that line.
+
+The code around the change is part of wasm-tools, https://github.com/bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, at c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c.
+LICENSE-MIT is next to this file.
+
+diff --git a/crates/wasmparser/src/error.rs b/crates/wasmparser/src/error.rs
+index 0e48f96..278e0a0 100644
+--- a/crates/wasmparser/src/error.rs
++++ b/crates/wasmparser/src/error.rs
+@@ -18,6 +18,7 @@ pub(crate) struct ErrorInner {
+     kind: ErrorKind,
+     offset: u64,
+     needed_hint: Option<usize>,
++    made_at: &'static str,
+ }
+ 
+ #[derive(Debug, Clone, Copy)]
+@@ -51,6 +52,7 @@ impl Error {
+                 message,
+                 offset,
+                 needed_hint: None,
++                made_at: "",
+             }),
+         }
+     }
+@@ -75,8 +77,10 @@ impl Error {
+     }
+ 
+     #[cold]
+-    pub(crate) fn fmt(args: fmt::Arguments<'_>, offset: u64) -> Self {
+-        Error::new(args.to_string(), offset)
++    pub(crate) fn fmt(args: fmt::Arguments<'_>, offset: u64, made_at: &'static str) -> Self {
++        let mut err = Error::new(args.to_string(), offset);
++        err.inner.made_at = made_at;
++        err
+     }
+ 
+     #[cold]
+@@ -100,6 +104,12 @@ impl Error {
+         self.inner.offset
+     }
+ 
++    /// Get the line of this crate that made this error, for whoever reports a
++    /// bug. It is empty if nobody noted it.
++    pub fn made_at(&self) -> &'static str {
++        self.inner.made_at
++    }
++
+     /// Returns `Some` if this error is due to a disabled Wasm feature.
+     ///
+     /// If the `features` crate feature is enabled, a returned [`WasmFeatures`]
+@@ -132,3 +142,13 @@ impl Error {
+         self
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    #[test]
++    fn an_error_knows_which_line_made_it() {
++        let error = format_err!(0, "something is wrong");
++        assert!(error.made_at().contains("error.rs:"));
++        assert!(error.made_at().ends_with("see issue 4242"));
++    }
++}
+diff --git a/crates/wasmparser/src/lib.rs b/crates/wasmparser/src/lib.rs
+index ebbf930..de3c0d1 100644
+--- a/crates/wasmparser/src/lib.rs
++++ b/crates/wasmparser/src/lib.rs
+@@ -1260,7 +1260,11 @@ pub use _for_each_visit_simd_operator_impl as for_each_visit_simd_operator;
+ 
+ macro_rules! format_err {
+     ($offset:expr, $($arg:tt)*) => {
+-        crate::Error::fmt(format_args!($($arg)*), $offset)
++        crate::Error::fmt(
++            format_args!($($arg)*),
++            $offset,
++            concat!(file!(), ":", line!(), ", see issue 4242"),
++        )
+     }
+ }
+ 

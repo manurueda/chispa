@@ -4,20 +4,14 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// Git in a directory.
+use chispa_process::ask;
+
+/// Git in a directory. If it is Git that has started us, as `git bisect run` does, its variables say which repository
+/// is its own, and they would win over the directory.
 pub fn git(directory: &Path) -> Command {
-    let mut git = Command::new("git");
+    let mut git = chispa_process::command("git");
     git.arg("-C").arg(directory);
     git
-}
-
-/// What it says, or what is wrong.
-pub fn read(command: &mut Command) -> io::Result<Vec<u8>> {
-    let output = command.output()?;
-    match output.status.success() {
-        true => Ok(output.stdout),
-        false => Err(io::Error::other(String::from_utf8_lossy(&output.stderr).trim())),
-    }
 }
 
 /// Makes a repository in a new directory. It has a commit, because without one there can be no more worktrees, and
@@ -35,6 +29,11 @@ pub fn add_worktree(repository: &Path, directory: &Path) -> io::Result<()> {
     ours(repository, &["worktree", "add", "--quiet", "--detach", "--no-checkout", &directory])
 }
 
+/// Removes a worktree, whatever there is in it.
+pub fn remove_worktree(repository: &Path, directory: &Path) -> io::Result<()> {
+    ours(repository, &["worktree", "remove", "--force", &directory.to_string_lossy()])
+}
+
 /// Tells a repository and one of its worktrees where they are, when somebody has moved any of them.
 pub fn repair(repository: &Path, worktree: &Path) -> io::Result<()> {
     ours(repository, &["worktree", "repair", &worktree.to_string_lossy()])
@@ -43,7 +42,7 @@ pub fn repair(repository: &Path, worktree: &Path) -> io::Result<()> {
 /// Does something in a repository of ours, whatever the person has in their settings.
 fn ours(directory: &Path, arguments: &[&str]) -> io::Result<()> {
     let settings = [("GIT_CONFIG_GLOBAL", "/dev/null"), ("GIT_CONFIG_NOSYSTEM", "1")];
-    read(git(directory).envs(settings).args(arguments)).map(drop)
+    ask(git(directory).envs(settings).args(arguments)).map(drop)
 }
 
 #[cfg(test)]
@@ -58,14 +57,37 @@ mod tests {
         init(&one).unwrap();
         add_worktree(&one, &two).unwrap();
         let top = |directory: &Path| {
-            let said = read(git(directory).args(["rev-parse", "--show-toplevel"])).unwrap();
+            let said = ask(git(directory).args(["rev-parse", "--show-toplevel"])).unwrap();
             String::from_utf8(said).unwrap().trim().to_owned()
         };
         assert_eq!([top(&one), top(&two)], [&one, &two].map(|it| it.display().to_string()));
         std::fs::rename(&one, &moved).unwrap();
         let two = moved.join("inside/two");
-        assert!(read(git(&two).args(["rev-parse", "HEAD"])).is_err());
+        assert!(ask(git(&two).args(["rev-parse", "HEAD"])).is_err());
         repair(&moved, &two).unwrap();
         assert_eq!(top(&two), two.display().to_string());
+    }
+
+    /// This one starts itself as `git bisect run` and `git rebase --exec` start things in a linked worktree.
+    #[test]
+    fn whoever_is_started_by_git_leaves_that_repository_alone() {
+        const INSIDE: &str = "CHISPA_REFEREE_INSIDE";
+        if let Some(directory) = std::env::var_os(INSIDE) {
+            return init(Path::new(&directory)).unwrap();
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let [theirs, ours] = ["theirs", "ours"].map(|name| directory.path().join(name));
+        init(&theirs).unwrap();
+        let state = || {
+            let settings = std::fs::read_to_string(theirs.join(".git/config")).unwrap();
+            (settings, ask(git(&theirs).args(["log", "--all", "--format=%H"])).unwrap())
+        };
+        let before = state();
+        let mut inside = Command::new(std::env::current_exe().unwrap());
+        inside.args(["--exact", "git::tests::whoever_is_started_by_git_leaves_that_repository_alone"]);
+        let output = inside.env(INSIDE, &ours).env("GIT_DIR", theirs.join(".git")).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+        assert!(ours.join(".git").is_dir(), "it has a repository of its own");
+        assert_eq!(state(), before);
     }
 }

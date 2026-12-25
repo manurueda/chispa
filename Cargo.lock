@@ -57,11 +57,13 @@ name = "chispa"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "chispa-bench",
  "chispa-cache",
  "chispa-engine",
  "chispa-permits",
  "chispa-process",
  "chispa-snapshot",
+ "chispa-trace",
  "chispa-update",
  "chispa-vandal",
  "chispa-verdict",
@@ -76,6 +78,7 @@ name = "chispa-bench"
 version = "0.0.0"
 dependencies = [
  "chispa-process",
+ "chispa-trace",
  "libc",
  "serde",
  "serde_json",
@@ -92,7 +95,9 @@ dependencies = [
  "chispa-link",
  "chispa-permits",
  "chispa-process",
+ "chispa-reach",
  "chispa-store",
+ "chispa-toolchain",
  "chispa-vandal",
  "chispa-witness",
  "libc",
@@ -124,6 +129,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "chispa-process",
+ "chispa-toolchain",
  "chispa-vandal",
  "serde",
  "serde_json",
@@ -145,15 +151,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "chispa-ld"
+version = "0.0.0"
+dependencies = [
+ "chispa-image",
+ "chispa-vandal",
+ "object",
+ "serde",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "chispa-link"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "chispa-ld",
  "chispa-vandal",
  "object",
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
 ]
 
@@ -161,6 +179,7 @@ dependencies = [
 name = "chispa-permits"
 version = "0.0.0"
 dependencies = [
+ "chispa-process",
  "chispa-vandal",
  "jobserver",
  "libc",
@@ -173,6 +192,16 @@ version = "0.0.0"
 dependencies = [
  "libc",
  "signal-hook",
+ "tempfile",
+]
+
+[[package]]
+name = "chispa-reach"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "chispa-vandal",
+ "object",
  "tempfile",
 ]
 
@@ -191,6 +220,8 @@ name = "chispa-snapshot"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "chispa-process",
+ "chispa-toolchain",
  "chispa-vandal",
  "rustix",
  "sha1",
@@ -214,6 +245,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "chispa-toolchain"
+version = "0.0.0"
+dependencies = [
+ "chispa-vandal",
+ "tempfile",
+]
+
+[[package]]
+name = "chispa-trace"
+version = "0.0.0"
+dependencies = [
+ "chispa-vandal",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "chispa-update"
 version = "0.0.0"
 dependencies = [
@@ -230,6 +278,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "chispa-engine",
+ "chispa-trace",
  "chispa-vandal",
  "serde",
  "serde_json",
@@ -316,6 +365,18 @@ name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
+
+[[package]]
+name = "floors"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "chispa-bench",
+ "libc",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
 
 [[package]]
 name = "getrandom"

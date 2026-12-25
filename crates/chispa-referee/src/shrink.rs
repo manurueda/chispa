@@ -3,8 +3,9 @@
 /// Takes away what is not needed, and then changes each thing for the first of its `simpler` forms
 /// that will do. `fails` is asked about every candidate, and may give up.
 ///
-/// The first part is [delta debugging](https://www.debuggingbook.org/html/DeltaDebugger.html): it
-/// tries to remove large pieces first. The result fails, and removing any one thing stops it.
+/// It begins with the last few, because what goes wrong at the end has usually begun shortly before. Then comes
+/// [delta debugging](https://www.debuggingbook.org/html/DeltaDebugger.html), which tries to remove large pieces first.
+/// The result fails, and removing any one thing stops it.
 pub fn shrink<T: Clone + PartialEq, E>(
     mut list: Vec<T>,
     simpler: impl Fn(&T) -> Vec<T>,
@@ -22,12 +23,28 @@ pub fn shrink<T: Clone + PartialEq, E>(
         }
         Ok(failed)
     };
+    keep_the_last(&mut list, &mut fails)?;
     loop {
         remove(&mut list, &mut fails)?;
         if !simplify(&mut list, &simpler, &mut fails)? {
             return Ok(list);
         }
     }
+}
+
+/// Leaves only the last ones, if a part of them is enough. All the tries together have about as many things as the
+/// list.
+fn keep_the_last<T: Clone, E>(list: &mut Vec<T>, fails: &mut dyn FnMut(&[T]) -> Result<bool, E>) -> Result<(), E> {
+    let mut count = 1;
+    while count < list.len() {
+        let last = list[list.len() - count..].to_vec();
+        if fails(&last)? {
+            *list = last;
+            break;
+        }
+        count *= 2;
+    }
+    Ok(())
 }
 
 /// Takes away everything it can, in pieces that get smaller.
@@ -91,6 +108,16 @@ mod tests {
         let (short, asked) = shrunk(&list, |it| it.contains(&37));
         assert_eq!(short, [37]);
         assert!(asked < 30, "it asked {asked} times");
+    }
+
+    #[test]
+    fn what_began_at_the_end_is_found_at_once() {
+        let list: Vec<u32> = (1..=64).collect();
+        // Whether it is enough, and whether nothing at all is.
+        assert_eq!(shrunk(&list, |it| it.contains(&64)), (vec![64], 2));
+        let (short, asked) = shrunk(&list, |it| it.contains(&62) && it.contains(&64));
+        assert_eq!(short, [62, 64]);
+        assert!(asked < 12, "it asked {asked} times");
     }
 
     #[test]

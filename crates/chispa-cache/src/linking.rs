@@ -2,11 +2,12 @@
 //! answer.
 //!
 //! rustc starts us as `cc`, which is how we know what it wants. The first time that a program is linked somewhere, it
-//! comes out as rustc asked, because that one goes to the store and everybody can use it. What is new is that everything
-//! that is needed to link it again stays next to it.
+//! comes out as rustc asked, because that one goes to the store and everybody can use it. What is new is that
+//! everything that is needed to link it again stays next to it.
 //!
 //! After an edit, what nobody edits is not linked again: the program shares it with others. Making that part takes
-//! longer than a link, so nobody waits for it. Until it is there, programs are linked in one piece.
+//! longer than a link, so nobody waits for it. Until it is there, and until somebody has seen what a program asks of
+//! the system, programs are linked in one piece.
 
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -17,25 +18,26 @@ use std::os::unix::fs::{DirBuilderExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command, ExitCode};
 
-use chispa_link::{How, Stable};
+use chispa_link::{How, Shelf, Stable};
 use chispa_store::Digest;
 
 use crate::arguments::Reason;
 use crate::behind;
-use crate::compiler::code;
 use crate::dep_info;
 use crate::digests::Digests;
-use crate::inputs::Environment;
+use crate::inputs::{Environment, Here};
+use crate::notes::Notes;
 use crate::review;
 use crate::roots::profile;
 use crate::stamp::Stamp;
+use crate::worker::Worker;
 
 /// What rustc starts to link if nobody says anything, and what it finds. We are only here if it is that one.
-const NAME: &str = "cc";
+pub(crate) const NAME: &str = "cc";
 const REAL: &str = "/usr/bin/cc";
 
-/// The folder in the cache with our program under that name.
-const LINKERS: &str = "linkers";
+/// The folder in the cache with our program under that name, in a folder for each place where there is one.
+pub(crate) const LINKERS: &str = "linkers";
 
 /// The folder in the cache with the parts that many programs share.
 pub(crate) const PARTS: &str = "parts";
@@ -62,24 +64,25 @@ pub(crate) fn is_linker(us: &OsStr) -> bool {
 
 /// Links what rustc wants. Without a cache, as if we were not here. `place` is the one of everybody.
 pub(crate) fn link(args: &[OsString], place: Option<&Path>, environment: &Environment) -> ExitCode {
-    let digests = Digests::default();
+    let (digests, shelf) = (Digests::default(), Shelf::default());
     let program = args.iter().skip_while(|it| *it != "-o").nth(1).map(Path::new);
     let cache = place.and_then(|it| review::cache(it, program, environment).ok());
-    // Whoever compiled it left its notes there.
-    let is_new = program.is_none_or(|it| !it.with_added_extension("chispa").exists());
+    let is_new = program.is_none_or(is_new);
     let identity = |library: &Path| if is_new { None } else { identity(library, &digests) };
     let linked = match &cache {
         Some(cache) => {
-            let stable = Stable { shared: &cache.join(PARTS), identity: &identity };
+            let (shared, shelf) = (&cache.join(PARTS), &shelf);
+            let stable = Stable { shared, identity: &identity, environment, shelf, run: &|mut it| it.output() };
             chispa_link::link(Path::new(REAL), args, stable).map(|(status, how)| {
-                program.iter().for_each(|it| prepare_behind(&how, it));
+                // The next time it will be the same as now, and nothing worse.
+                let _ = program.and_then(|it| needed(&how, it)).map(behind::start);
                 status
             })
         }
         None => Command::new(REAL).args(args).status(),
     };
     match linked {
-        Ok(status) => code(status),
+        Ok(status) => chispa_process::code(status).into(),
         Err(error) => {
             eprintln!("chispa: {REAL} cannot run: {error}");
             ExitCode::FAILURE
@@ -87,27 +90,38 @@ pub(crate) fn link(args: &[OsString], place: Option<&Path>, environment: &Enviro
     }
 }
 
+/// Whether nobody has compiled a program here before. Whoever did has left its notes, and they also decide whether this
+/// one is for everybody (`is_edit` in `unit`).
+pub(crate) fn is_new(program: &Path) -> bool {
+    let notes = || Some(Notes::of(program.parent()?, program.file_name()?.to_str()?));
+    notes().is_none_or(|it| !it.exist())
+}
+
 /// Links a program again with its libraries as they are now. Its object files have to be the right ones.
-pub(crate) fn link_again(program: &Path, cache: &Path, digests: &Digests) -> Result<(), Reason> {
-    let identity = |library: &Path| identity(library, digests);
-    let how = chispa_link::repeat(program, Stable { shared: &cache.join(PARTS), identity: &identity })?;
-    prepare_behind(&how, program);
+pub(crate) fn link_again(program: &Path, cache: &Path, here: &Here, worker: &Worker) -> Result<(), Reason> {
+    let identity = |library: &Path| identity(library, &here.digests);
+    let (shared, environment, shelf) = (&cache.join(PARTS), here.environment, &*worker.shelf);
+    let stable = Stable { shared, identity: &identity, environment, shelf, run: worker.run };
+    let how = chispa_link::repeat(program, stable)?;
+    let _ = needed(&how, program).map(|it| (worker.behind)(&it));
     Ok(())
 }
 
-/// Has somebody make the part that a program could have shared, if it is not there yet.
-fn prepare_behind(how: &How, program: &Path) {
-    if *how == How::NotReady {
-        // The next time it will be the same as now, and nothing worse.
-        let _ = behind::start([OsStr::new(behind::PREPARE_PART), program.as_os_str()]);
-    }
+/// What to tell somebody behind so that the next link of a program is of two parts, if this one could not be yet.
+fn needed<'a>(how: &How, program: &'a Path) -> Option<[&'a OsStr; 2]> {
+    (*how == How::NotReady).then(|| [OsStr::new(behind::PREPARE_PART), program.as_os_str()])
 }
 
-/// Makes the part that a program can share with others. It waits until nobody is making another one.
+/// Makes the part that a program can share with others, and learns from the program what it asks of the system. It
+/// waits until nobody is making another part.
 pub(crate) fn prepare(program: &Path, place: &Path, environment: &Environment) -> Result<(), Reason> {
     let (digests, cache) = (Digests::default(), review::cache(place, Some(program), environment)?);
     let identity = |library: &Path| identity(library, &digests);
-    chispa_link::prepare(program, Stable { shared: &cache.join(PARTS), identity: &identity })
+    let (shared, shelf) = (&cache.join(PARTS), &Shelf::default());
+    chispa_link::prepare(
+        program,
+        Stable { shared, identity: &identity, environment, shelf, run: &|mut it| it.output() },
+    )
 }
 
 /// What tells the content of a library from any other, if nobody edits it.

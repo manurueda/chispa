@@ -73,18 +73,22 @@ fn a_macro_that_we_do_not_see_well_hides_nothing() {
     let define = "macro_rules! m { () => { 0 } }";
     for unclear in [
         "macro_rules! $a { () => { 0 } }",
-        "macro_rules",
         "macro_rules! m",
+        "macro_rules m",
         "macro_rules m { () => { 0 } }",
         "macro_rules! m { () => { macro_rules! n { () => { 0 } } } }",
         &format!("other! {{ {define} }}"),
         &format!("mod a {{ other::when! {{ {define} }} }}"),
         &format!("#[other::changed] {define}"),
+        &format!("mod z {{}} #[other::changed] {define}"),
         &format!("#[other::changed] mod a {{ {define} }}"),
         &format!("#[cfg_attr(unix, changed)] {define}"),
         &format!("#[other::written({define})] mod a {{}}"),
     ] {
         check(Same::Nothing, &[&format!("{} when! {{ {unclear} }} pub fn f() {{ 1 }}", PASS[2])]);
+    }
+    for call in [format!("when![ {define} ];"), format!("when!( {define} );")] {
+        check(Same::Nothing, &[&format!("use other::when; {call} pub fn f() {{ 1 }}")]);
     }
     for unclear in [
         &format!("#[other::changed] {define}"),
@@ -140,6 +144,8 @@ fn a_macro_can_call_one_by_the_name_that_it_receives() {
         "macro_rules! apply { ($m:ident, $a:expr) => { $m!($a) } }",
         "macro_rules! apply { ($m:path, $a:expr) => { $m! { $a } } }",
         "macro_rules! apply { ($($m:ident)::*, $a:expr) => { $($m)::*![$a] } }",
+        "macro_rules! apply { ($($m:ident)::+, $a:expr) => { $($m)::+![$a] } }",
+        "macro_rules! apply { ($($m:ident)?, $a:expr) => { $($m)?!($a) } }",
         "macro_rules! apply { ($m:ident, $a:expr) => { then!($m, $a) } } \
          macro_rules! then { ($m:ident, $a:expr) => { $m!($a) } }",
         "macro_rules! apply { ($m:ident, $a:expr) => { then!(($m, $a)) } } \
@@ -148,5 +154,67 @@ fn a_macro_can_call_one_by_the_name_that_it_receives() {
         check(Same::Nothing, &[&format!("{apply} {make} pub fn f() {{ apply!(make, 1) }}")]);
         check(Same::Interface, &[&format!("{apply} {quiet} pub fn f() {{ apply!(make, 1) }}")]);
         check(Same::Interface, &[&format!("{apply} {make} pub fn f() {{ 1 }}")]);
+    }
+}
+
+#[test]
+fn the_word_that_defines_macros_is_not_a_definition() {
+    let token = "macro_rules! T { [macro_rules] => { 0 }; [fn] => { 3 } }";
+    check(
+        Same::Interface,
+        &[
+            &format!("{token} pub fn f() {{ T![macro_rules]; 1 }}"),
+            &format!("{token} pub fn f() {{ assert!(g(T![macro_rules]), 1) }}"),
+            "pub fn f() { linked::T![macro_rules]; 1 }",
+            "#[linked::watched] fn f(macro_rules: u8) {} pub fn g() { 1 }",
+        ],
+    );
+    check(
+        Same::Nothing,
+        &[
+            "#[linked::watched] fn f() { macro_rules! m { () => { 0 } } } pub fn g() { 1 }",
+            "pub fn f() { linked::T![macro_rules m { () => { 0 } }]; 1 }",
+            "pub fn f() { linked::T!([macro_rules] m { () => { 0 } }); 1 }",
+            "pub fn f() { linked::T!((macro_rules) ! m); 1 }",
+            "pub fn f() { linked::T!([macro_rules], macro_rules! m { () => { 0 } }); 1 }",
+        ],
+    );
+}
+
+#[test]
+fn a_macro_can_receive_the_word_and_define_another_one() {
+    for define in [
+        "macro_rules! define { ($word:ident) => { $word! m { () => { 0 } } } }",
+        "macro_rules! define { ($word:ident $name:ident) => { $word! $name { () => { 0 } } } }",
+        "macro_rules! define { ($word:tt) => { then! { $word } } } \
+         macro_rules! then { ($word:ident) => { $word! m { () => { 0 } } } }",
+    ] {
+        check(Same::Nothing, &[&format!("{define} define!(macro_rules); pub fn f() {{ 1 }}")]);
+        check(Same::Interface, &[&format!("{define} pub fn f() {{ 1 }}")]);
+    }
+}
+
+#[test]
+fn we_see_what_a_macro_writes_if_it_is_always_the_same() {
+    let parts = |body: &str| format!("macro_rules! parts {{ () => {{ {body} }} }} parts!();");
+    let add = "macro_rules! add { ($a:expr) => { $a + helper() } }";
+    check(Same::Interface, &[&format!("{} pub fn f() {{ add!(1) }}", parts(add))]);
+    check(
+        Same::Nothing,
+        &[
+            &parts("macro_rules! add { ($a:expr) => { $a + 1 } }"),
+            &format!("{} pub fn f<T>() {{ add!(0) }} fn helper() -> [u8; 1] {{}}", parts(add)),
+            &format!(
+                "{} pub fn f() {{ make!(1) }}",
+                parts("macro_rules! make { ($a:expr) => { impl A for [(); $a] {} } }")
+            ),
+            &format!("{} pub fn f() {{ 1 }}", parts("other! { macro_rules! add { () => { 0 } } }")),
+            &format!("{} pub fn f() {{ 1 }}", parts("#[other::changed] macro_rules! add { () => { 0 } }")),
+            &format!("{} pub fn f() {{ 1 }}", parts("macro_rules! add { () => { macro_rules! a { ($a:tt) => {} } } }")),
+        ],
+    );
+    for rules in ["($a:tt) => { ADD }", "() => { ADD }; ($a:tt) => { ADD }"] {
+        let parts = format!("macro_rules! parts {{ {} }}", rules.replace("ADD", add));
+        check(Same::Nothing, &[&format!("{parts} pub fn f() {{ 1 }}")]);
     }
 }

@@ -15,7 +15,7 @@ use super::log::{Acts, Start};
 use super::places::{Place, Places};
 use super::real::Ran;
 use super::said::Said;
-use super::{programs, variables};
+use super::{last, programs, variables};
 use crate::arguments::Reason;
 use crate::inputs::{Environment, Here, Inputs};
 use crate::key::Key;
@@ -46,6 +46,9 @@ struct More {
     tools: bool,
     /// Whether all the variables count, because we do not know which ones somebody looked at.
     variables: bool,
+    /// Whether that is only so for those that somebody there [could ask for](super::unasked).
+    #[serde(default)]
+    only_asked: bool,
     /// Whether it looked at something near the worktree, and then it counts where that is.
     near: bool,
 }
@@ -59,13 +62,16 @@ pub(super) struct Looks<'a> {
 }
 
 impl Looked {
-    /// Finds out what a script looked at and says how it was. It is an error if we cannot follow it, or if some of that has
-    /// changed since it started.
+    /// Finds out what a script looked at and says how it was. It is an error if we cannot follow it, or if some of that
+    /// has changed since it started.
     pub fn take(ran: &Ran, acts: &Acts, places: &Places, here: &Here) -> Result<(Self, Digest), Reason> {
         let (environment, more) = (here.environment, More { variables: acts.has_copied, ..More::default() });
         let mut looks = Looks { places, environment, watched: Watched::default(), more };
         looks.see(&acts.seen)?;
-        for library in acts.loaded.iter().filter(|it| !it.ends_with(super::stand_in::SCRIPT)) {
+        let mut libraries = acts.loaded.iter().filter(|it| !it.ends_with(super::stand_in::SCRIPT)).peekable();
+        // The copy could be for something in one of them, where nobody looks for the names.
+        looks.more.only_asked = libraries.peek().is_none();
+        for library in libraries {
             looks.reads(library, &places.package)?;
         }
         for place in &acts.written {
@@ -79,7 +85,7 @@ impl Looked {
         looks.hear(&Said::read(&String::from_utf8_lossy(&ran.stdout)))?;
 
         let Looks { watched, more, .. } = looks;
-        if more.tools && linker::identity(environment).ok() != ran.tools {
+        if more.tools && linker::tools(environment).ok() != ran.tools {
             return Err("somebody installed other tools in the meantime".into());
         }
         let how = more.state(places, here, Some(ran.started))?;
@@ -92,6 +98,11 @@ impl Looked {
         // Nobody has taken anything for which there is no answer, so nothing is found.
         let how = self.more.state(places, here, None).unwrap_or(Digest::of(b"a mystery"));
         whole(self.inputs.state(here), how)
+    }
+
+    /// Whether all the variables count, but for those that nobody could ask for.
+    pub fn has_all_variables(&self) -> bool {
+        self.more.variables
     }
 
     /// The same list, if we had to read a file that the next ones do not have to.
@@ -111,32 +122,45 @@ impl More {
     /// How it is. If `since` is given, it is an error if some of it is newer.
     fn state(&self, places: &Places, here: &Here, since: Option<Moment>) -> Result<Digest, Reason> {
         let mut key = Key::new("more");
+        // For the journal, which says what is another one the next time.
+        let note = |what: &str, how: &str| here.notes.add(what, Digest::of(how.as_bytes()));
         for program in &self.programs {
-            for found in search::all(Path::new(program), here.environment) {
-                key.add(program, &here.roots.neutral(&found.to_string_lossy()));
-            }
+            let found = search::all(Path::new(program), here.environment);
+            let found: Vec<_> = found.map(|it| here.roots.neutral(&it.to_string_lossy())).collect();
+            found.iter().for_each(|it| key.add(program, it));
+            note(&format!("the program {program}"), &format!("{found:?}"));
         }
         for tree in &self.trees {
             let names = names_below(&here.roots.path(tree), since)?;
             key.add(tree, &names.to_string());
+            note(&format!("the list of files in {tree}"), &names.to_string());
         }
-        if self.tools {
-            key.add("tools", &linker::identity(here.environment)?.to_string());
+        let tools = self.tools.then(|| linker::tools(here.environment)).transpose()?;
+        if let Some(tools) = tools {
+            key.add("tools", &tools.to_string());
+            note("the tools of Xcode", &tools.to_string());
         }
-        for (name, value) in here.environment.iter().filter(|(name, _)| self.variables && counts_for_c(name)) {
-            key.add(name, &here.roots.neutral(value));
+        let is_unasked =
+            |name: &str| self.only_asked && places.unasked.get().is_some_and(|unasked| unasked.has(name, tools));
+        let counts = |name: &str| self.variables && counts_for_c(name) && !is_unasked(name);
+        for (name, value) in here.environment.iter().filter(|(name, _)| counts(name)) {
+            let value = here.roots.neutral(value);
+            key.add(name, &value);
+            // Without the secret, the journal only says less.
+            let _ = here.secret.digest(&value).map(|it| here.notes.add(&last::any_variable(name), it));
         }
         if self.near {
             key.add("way up", &places.way_up());
+            note("the folder of the worktree", &places.way_up());
         }
         Ok(key.digest())
     }
 }
 
-/// Whether a variable can mean something to the crate `cc` or to a C compiler. They read many, and there are more in every
-/// version, so it is any that we do not know. The path is in the names of the programs, and what is of Cargo is in the name
-/// of the script.
-fn counts_for_c(name: &str) -> bool {
+/// Whether a variable can mean something to the crate `cc` or to a C compiler. They read many, and there are more in
+/// every version, so it is any that we do not know. The path is in the names of the programs, and what is of Cargo is
+/// in the name of the script.
+pub(super) fn counts_for_c(name: &str) -> bool {
     name != "PATH"
         && !variables::is_of_cargo(name)
         && !variables::is_about_the_work(name)
@@ -164,7 +188,8 @@ fn names_below(folder: &Path, since: Option<Moment>) -> Result<Digest, Reason> {
             let (path, kind) = (entry.path(), entry.file_type().map_err(unknown)?);
             let from_here = path.strip_prefix(folder).unwrap_or(&path);
             key.add("name", &String::from_utf8_lossy(from_here.as_os_str().as_bytes()));
-            // A link to a folder is one too, for a compiler. To ask about the others would take longer than to list them.
+            // A link to a folder is one too, for a compiler. To ask about the others would take longer than to list
+            // them.
             if kind.is_dir() || (kind.is_symlink() && path.is_dir()) {
                 folders.push(path);
             }
@@ -184,8 +209,8 @@ impl Looks<'_> {
             let was_there = seen.present.contains(place);
             let program = self.program_at(place);
             let found = match &program {
-                // It is there because of `PATH`, and not because of where the worktree is. If a worktree has a folder with
-                // programs of its own, what the others have in theirs counts by its name.
+                // It is there because of `PATH`, and not because of where the worktree is. If a worktree has a folder
+                // with programs of its own, what the others have in theirs counts by its name.
                 Some(_) => self.places.find(place, package).unwrap_or(Place::Nowhere),
                 None => self.find(place, package)?,
             };
@@ -253,7 +278,8 @@ impl Looks<'_> {
         Ok(found.is_ok())
     }
 
-    /// A compiler looks for files in a folder. It says which ones it finds, so this is for those that it could find later.
+    /// A compiler looks for files in a folder. It says which ones it finds, so this is for those that it could find
+    /// later.
     pub fn searches(&mut self, path: &str, folder: &Path) -> Result<(), Reason> {
         match self.find(path, folder)? {
             Place::Other(name) if self.places.roots.path(&name).is_dir() => {
@@ -286,8 +312,8 @@ impl Looks<'_> {
         }
     }
 
-    /// Somebody asks for a variable. To look for a program, the system reads `PATH` by itself. Whoever asks for that one
-    /// can do anything with it, and then its value counts.
+    /// Somebody asks for a variable. To look for a program, the system reads `PATH` by itself. Whoever asks for that
+    /// one can do anything with it, and then its value counts.
     pub fn asks_for(&mut self, name: &str) {
         // The rest is in the name of the script, or does not change anything.
         if !variables::is_of_cargo(name) && !variables::is_about_the_work(name) {
@@ -328,7 +354,8 @@ impl Looks<'_> {
         Ok(())
     }
 
-    /// Hears when Cargo has to run it again. That is what the script says of itself, so it counts even if we saw nothing.
+    /// Hears when Cargo has to run it again. That is what the script says of itself, so it counts even if we saw
+    /// nothing.
     fn hear(&mut self, said: &Said) -> Result<(), Reason> {
         if said.is_wrong {
             return Err("it says that something is wrong".into());
@@ -369,11 +396,11 @@ mod tests {
         let mut acts = Acts::default();
         acts.seen.files = texts(&["src/lib.rs", &bench.text("shared"), &format!("{other}/b.h"), &format!("{own}/a.c")]);
         acts.seen.folders = texts(&["src", &other]);
-        acts.seen.present = texts(&["include", &bench.text("folder")]);
+        acts.seen.present = texts(&["include", &bench.text("folder"), &bench.text("present")]);
         acts.seen.absent = texts(&[&bench.text("absent"), &bench.text("tools/helper")]);
         acts.seen.links = texts(&[&bench.text("link")]);
-        acts.seen.variables = texts(&["CC", "OUT_DIR", "NUM_JOBS"]);
-        acts.loaded = texts(&[&bench.text("one/real-build-script"), &bench.text("library.dylib")]);
+        acts.seen.variables = texts(&["CC", "OUT_DIR", "NUM_JOBS", "PAGER"]);
+        acts.loaded = ["another.dylib", "library.dylib", "one/real-build-script"].map(|it| bench.text(it)).into();
         acts.written = texts(&[&own, &format!("{own}/a.o")]);
         acts.links =
             vec![(format!("{own}/a"), "a.o".into()), (format!("{own}/b"), bench.text(&format!("{PACKAGE}/src")))];
@@ -389,7 +416,8 @@ mod tests {
     /// What a script finds on the machine.
     fn bench() -> Bench {
         let bench = Bench::new();
-        for file in ["shared", "folder/a", "library.dylib", "one/real-build-script", "tools/other"] {
+        let libraries = ["another.dylib", "library.dylib"];
+        for file in ["shared", "folder/a", "present", "one/real-build-script", "tools/other"].iter().chain(&libraries) {
             bench.write(file, "1");
         }
         symlink("folder", bench.path("link")).unwrap();
@@ -404,7 +432,7 @@ mod tests {
     fn take(bench: &Bench, acts: &Acts, then: impl FnOnce(&mut Ran)) -> Result<(Looked, Digest), Reason> {
         bench.at("one", &[("PATH", &path(bench)), ("CC", "cc")], |places, here| {
             let mut ran = ran(Acts::default());
-            ran.tools = linker::identity(here.environment).ok();
+            ran.tools = linker::tools(here.environment).ok();
             then(&mut ran);
             Looked::take(&ran, acts, places, here)
         })
@@ -424,7 +452,7 @@ mod tests {
     fn everything_that_can_change_what_it_does_counts() {
         type Change = (&'static str, fn(&Bench), &'static [(&'static str, &'static str)]);
         let nothing = |_: &Bench| {};
-        let changes: [Change; 16] = [
+        let changes: [Change; 20] = [
             ("a file of the package", |it| it.write(&format!("{PACKAGE}/src/lib.rs"), "2"), &[]),
             ("a source in C", |it| it.write(&format!("{PACKAGE}/src/a.c"), "2"), &[]),
             ("a file of the machine", |it| it.write("shared", "2"), &[]),
@@ -432,13 +460,17 @@ mod tests {
             ("a new header there", |it| it.write(&format!("two/{OTHER}/include/deep/c.h"), ""), &[]),
             ("a new file in a folder that it lists", |it| it.write(&format!("{PACKAGE}/src/new.rs"), ""), &[]),
             ("something that has gone", |it| fs::remove_dir_all(it.path("folder")).unwrap(), &[]),
+            ("another thing that has gone", |it| fs::remove_file(it.path("present")).unwrap(), &[]),
             ("something that has come", |it| it.write("absent", ""), &[]),
             ("a link", |it| fs::remove_file(it.path("link")).unwrap(), &[]),
             ("a library that it loads", |it| it.write("library.dylib", "2"), &[]),
+            ("the other library", |it| it.write("another.dylib", "2"), &[]),
             ("a program for which it looks", |it| it.program("tools/helper"), &[]),
-            ("another program with the same name", |it| it.program("tools/cc"), &[]),
+            ("another program with the same name", |it| it.program("tools/ar"), &[]),
+            ("another compiler", |it| it.program("tools/cc"), &[]),
             ("a program that was not where it is", |it| it.program("special-cc"), &[]),
             ("a variable that it asks for", nothing, &[("CC", "clang")]),
+            ("one of the terminal, which it also asks for", nothing, &[("PAGER", "less")]),
             ("a variable that the compiler reads", nothing, &[("MACOSX_DEPLOYMENT_TARGET", "12.0")]),
             ("other tools", nothing, &[("DEVELOPER_DIR", "/nowhere")]),
         ];
@@ -498,15 +530,17 @@ mod tests {
         bench.write("elsewhere/d.h", "");
         assert_ne!(names().unwrap(), before);
         assert!(names_since(Some(started)).unwrap_err().contains("changed in the meantime"));
-        // Going round has no end.
+        // Going round has no end. Linux can say so first: it goes through 40 links for a path, and if it has to look
+        // twice it counts them twice.
         ["round", "again"].iter().for_each(|it| symlink(".", bench.path(&format!("tree/{it}"))).unwrap());
-        assert!(names().unwrap_err().contains("too much"));
+        let why = names().unwrap_err();
+        assert!(why.contains("too much") || why.contains("Too many levels of symbolic links"), "{why}");
     }
 
     #[test]
     fn what_changes_while_it_runs_is_not_for_others() {
         type Change = fn(&Bench);
-        let changes: [(&str, Change); 9] = [
+        let changes: [(&str, Change); 10] = [
             ("shared", |it| it.write("shared", "2")),
             ("shared", |it| fs::remove_file(it.path("shared")).unwrap()),
             ("a.c", |it| fs::remove_file(it.path(PACKAGE).join("src/a.c")).unwrap()),
@@ -516,6 +550,7 @@ mod tests {
             ("absent", |it| it.write("absent", "")),
             ("helper", |it| it.program("tools/helper")),
             ("cc", |it| it.program("tools/cc")),
+            ("ar was not the same program", |it| it.program("tools/ar")),
         ];
         for (what, change) in changes {
             let bench = bench();
@@ -535,6 +570,8 @@ mod tests {
         let list: Vec<(&str, Act)> = vec![
             ("it writes in", Box::new(|it| _ = it.written.insert("src/new.rs".into()))),
             ("it writes in", Box::new(|it| _ = it.written.insert("/usr/local/lib/x".into()))),
+            // Before the ones that are its own.
+            ("it writes in", Box::new(|it| _ = it.written.insert("/Library/x".into()))),
             (
                 "it looks at",
                 Box::new({
@@ -567,7 +604,7 @@ mod tests {
                 "it makes a link",
                 Box::new({
                     let own = mine(OUT);
-                    move |it| it.links.push((format!("{own}/x"), "/usr".into()))
+                    move |it| it.links.insert(0, (format!("{own}/x"), "/usr".into()))
                 }),
             ),
             (
@@ -588,6 +625,17 @@ mod tests {
             let why = take(&bench, &acts, |_| {}).unwrap_err();
             assert!(why.contains(reason), "{why}");
         }
+    }
+
+    #[test]
+    fn a_variable_counts_for_whoever_asks_for_no_other() {
+        let bench = bench();
+        let mut asks = Acts::default();
+        asks.seen.variables.insert("MODE".into());
+        let (looked, before) = take(&bench, &asks, |_| {}).unwrap();
+        let state = |variables: &[(&str, &str)]| bench.at("two", variables, |places, here| looked.state(places, here));
+        assert_eq!(state(&[("OTHER", "1")]), before);
+        assert_ne!(state(&[("MODE", "1")]), before);
     }
 
     #[test]
@@ -681,8 +729,42 @@ mod tests {
         for name in ["CFLAGS", "TARGET_CC", "SDKROOT", "HOME", "SOMETHING_NEW"] {
             assert_ne!(state(&[(name, "1")]), usual, "{name}");
         }
-        for name in ["SHLVL", "TERM_SESSION_ID", "TMPDIR", "NUM_JOBS", "RUSTC_WRAPPER"] {
+        for name in ["SHLVL", "TERM_SESSION_ID", "TMPDIR", "DIRENV_DIR", "NUM_JOBS", "RUSTC_WRAPPER"] {
             assert_eq!(state(&[(name, "1")]), usual, "{name}");
         }
+        // Whoever asks for one by its name does something with it.
+        let mut asks = Acts { has_copied: true, ..Acts::default() };
+        asks.seen.variables.insert("DIRENV_DIR".into());
+        let (looked, before) = take(&bench, &asks, |_| {}).unwrap();
+        let path = path(&bench);
+        let with = |more: (&str, &str)| {
+            let variables = [("PATH", &*path), ("CC", "cc"), more];
+            bench.at("two", &variables, |places, here| looked.state(places, here))
+        };
+        assert_eq!(with(("DIRENV_FILE", "1")), before);
+        assert_ne!(with(("DIRENV_DIR", "1")), before);
+    }
+
+    #[test]
+    fn how_it_looks_at_each_thing_is_left_for_the_journal() {
+        let bench = bench();
+        let mut acts = acts(&bench);
+        acts.has_copied = true;
+        let notes = |more: (&str, &str)| {
+            let variables = [("PATH", &*path(&bench)), ("CC", "cc"), more];
+            bench.at("two", &variables, |places, here| {
+                take(&bench, &acts, |_| {}).unwrap().0.state(places, here);
+                here.notes.all()
+            })
+        };
+        let (one, two) = (notes(("CFLAGS", "-O1")), notes(("CFLAGS", "-O2")));
+        let name = last::any_variable("CFLAGS");
+        assert_eq!(one.keys().collect::<Vec<_>>(), two.keys().collect::<Vec<_>>());
+        for (what, how) in &one {
+            assert_eq!(two[what] != *how, *what == name, "{what}");
+        }
+        assert!(one.contains_key("the program ar") && one.contains_key("the tools of Xcode"), "{one:?}");
+        // Whoever reads the record cannot try values until one fits.
+        assert_ne!(one[&name], Digest::of(b"-O1"));
     }
 }

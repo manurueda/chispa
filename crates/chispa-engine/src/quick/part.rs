@@ -14,12 +14,13 @@ use serde::{Deserialize, Serialize};
 
 use super::dep_info::DepInfo;
 use super::files::{Stamp, Still, stamp, time};
-use crate::cargo::{Artifact, Built};
+use crate::cargo::{self, Artifact, Built};
 
 /// Where Cargo keeps what it knows, in a home.
 const NOTES: &str = "fingerprint";
 
-/// The file that it leaves there when it starts rustc.
+/// The file that it leaves there when it starts rustc. Since 1.102 the name says what it makes, as
+/// `lib-leaf.timestamp`.
 const STARTED: &str = "invoked.timestamp";
 
 /// Something that Cargo makes with one run of rustc.
@@ -56,13 +57,17 @@ impl Part {
 
     /// Its package, as Cargo calls it when it says what a build script has said: `leaf@0.1.0`.
     pub fn package(&self) -> String {
-        let id = &self.artifact.package_id;
-        format!("{}@{}", package(id), id.rsplit(['#', '@']).next().unwrap_or_default())
+        label(&self.artifact.package_id)
     }
 
     /// What Cargo names.
     pub fn names(&self) -> impl Iterator<Item = &Path> {
         self.artifact.filenames.iter().map(PathBuf::as_path)
+    }
+
+    /// Whether somebody works on its sources here. Cargo does not look at those of the others.
+    pub fn is_local(&self) -> bool {
+        cargo::is_local(&self.artifact.package_id)
     }
 
     /// Whether Cargo found it as it had to be.
@@ -96,14 +101,26 @@ impl Part {
     }
 
     /// A name for what others see of it when they are compiled. rustc reads the metadata of a library, and runs a
-    /// macro.
+    /// macro. Nobody is compiled with a program, and it takes a while to read one, so there it is enough to know
+    /// whether it is another one.
     pub fn face(&self) -> io::Result<String> {
-        let is_metadata = |it: &&PathBuf| it.extension().is_some_and(|it| it == "rmeta");
-        let metadata: Vec<_> = self.files.iter().filter(is_metadata).collect();
-        let seen = if metadata.is_empty() { self.files.iter().collect() } else { metadata };
         let mut key = Hasher::new();
-        seen.into_iter().try_for_each(|it| key.update_reader(File::open(it)?).map(drop))?;
+        if self.is_for_others() {
+            let is_metadata = |it: &&PathBuf| it.extension().is_some_and(|it| it == "rmeta");
+            let metadata: Vec<_> = self.files.iter().filter(is_metadata).collect();
+            let seen = if metadata.is_empty() { self.files.iter().collect() } else { metadata };
+            seen.into_iter().try_for_each(|it| key.update_reader(File::open(it)?).map(drop))?;
+        } else {
+            self.files.iter().try_for_each(|it| fs::metadata(it).map(drop))?;
+            self.outputs().add_to(&mut key);
+        }
         Ok(key.finalize().to_string())
+    }
+
+    /// Whether others can be compiled with it.
+    fn is_for_others(&self) -> bool {
+        let is_for_others = |kind: &String| ["lib", "rlib", "dylib", "proc-macro"].contains(&kind.as_str());
+        !self.artifact.profile.test && self.artifact.target.kind.iter().any(is_for_others)
     }
 
     /// What rustc read to make it, and the directory where it was.
@@ -125,15 +142,21 @@ impl Part {
 
     /// When rustc started to make it, by the clock that dates the files.
     pub fn started(&self) -> Option<(i64, i64)> {
-        stamp(&self.notes().join(STARTED)).map(time)
+        let files = fs::read_dir(self.notes()).ok()?.flatten().map(|it| it.path());
+        let files = files.filter(|it| it.extension().is_some_and(|it| it == "timestamp"));
+        // There are two if one Cargo has been here after another, and only the last one has made what there is.
+        files.filter_map(|it| stamp(&it)).map(time).max()
+    }
+
+    /// Deletes what Cargo knows about it, so that it makes it again.
+    pub fn forget(&self) -> io::Result<()> {
+        fs::read_dir(self.notes())?.try_for_each(|it| fs::remove_file(it?.path()))
     }
 
     /// Leaves everything as Cargo does before it starts rustc. Whatever happens to us then, Cargo knows that nobody has
     /// ended this, and does it itself the next time that it runs.
     pub fn clear(&self) -> io::Result<()> {
-        for note in fs::read_dir(self.notes())? {
-            fs::remove_file(note?.path())?;
-        }
+        self.forget()?;
         for (file, named) in self.pairs() {
             // rustc prefers the code of a library, even if what it shows is newer. And some linkers write into the file
             // that is there, which can be the one that people have.
@@ -229,6 +252,11 @@ pub(super) fn package(id: &str) -> &str {
     rest.split_once('@').map_or_else(|| place.rsplit('/').next().unwrap_or(place), |it| it.0)
 }
 
+/// The package with its version: `leaf@0.1.0`.
+pub(super) fn label(id: &str) -> String {
+    format!("{}@{}", package(id), id.rsplit(['#', '@']).next().unwrap_or_default())
+}
+
 /// The variables that the sources of something ask for, given how all that Cargo named was when it had made it.
 pub(super) fn variables(artifact: &Artifact, left: &Still) -> Option<Vec<String>> {
     Some(read(&home(artifact, left)?)?.variables)
@@ -322,7 +350,7 @@ pub(super) mod testing {
         }
 
         /// Writes down that rustc starts now, as Cargo does.
-        fn start(&self, home: &str) {
+        pub fn start(&self, home: &str) {
             tick();
             self.write(&format!("{home}/{NOTES}/{STARTED}"), "");
         }
@@ -367,6 +395,8 @@ pub(super) mod testing {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::testing::{Place, tick};
     use super::*;
 
@@ -396,6 +426,22 @@ mod tests {
         it.replace("debug/my-app", "what is this");
         let artifact = it.artifact("bin", "my-app", false, &["debug/my-app"]);
         assert!(Part::find(&artifact, &Still::built(artifact.filenames.clone())).is_none());
+    }
+
+    #[test]
+    fn it_started_when_the_last_cargo_says() {
+        let it = Place::new();
+        let home = "debug/build/leaf/1";
+        let part = it.library(home);
+        let first = part.started();
+        tick();
+        it.write(&format!("{home}/{NOTES}/lib-leaf.timestamp"), "");
+        let second = part.started();
+        assert!(first.is_some() && second > first, "since 1.102 it has another name");
+        it.start(home);
+        assert!(part.started() > second, "and somebody can go back to an older one");
+        fs::remove_file(it.path(home).join(NOTES).join(STARTED)).unwrap();
+        assert_eq!(part.started(), second, "one is enough");
     }
 
     #[test]
@@ -450,6 +496,9 @@ mod tests {
         assert!(library.face().is_err());
         let macros = it.program("debug/build/leaf/2", "proc-macro", "my_app", "debug/my-app");
         let face = macros.face().unwrap();
+        tick();
+        it.replace("debug/build/leaf/2/out/my_app", "debug/build/leaf/2");
+        assert_eq!(macros.face().unwrap(), face, "somebody has made the same again");
         it.write("debug/build/leaf/2/out/my_app", "other code");
         assert_ne!(macros.face().unwrap(), face);
         let is_linked = |kind: &str, is_test| {
@@ -460,6 +509,22 @@ mod tests {
             assert!(is_linked(kind, false), "{kind}");
         }
         assert!(is_linked("lib", true) && !is_linked("lib", false) && !is_linked("rlib", false));
+    }
+
+    #[test]
+    fn nobody_reads_a_program_to_know_whether_it_is_another_one() {
+        let (it, file) = (Place::new(), "debug/build/leaf/1/out/leaf-1");
+        for (kind, is_test) in [("bin", false), ("custom-build", false), ("lib", true), ("proc-macro", true)] {
+            it.write(file, "code");
+            let program = Part::find(&it.artifact(kind, "leaf", is_test, &[file]), &Still::default()).unwrap();
+            fs::set_permissions(it.path(file), fs::Permissions::from_mode(0o000)).unwrap();
+            let face = program.face().unwrap();
+            assert_eq!(program.face().unwrap(), face, "{kind}");
+            it.replace(file, "longer code");
+            assert_ne!(program.face().unwrap(), face, "{kind}");
+            fs::remove_file(it.path(file)).unwrap();
+            assert!(program.face().is_err(), "{kind}");
+        }
     }
 
     #[test]

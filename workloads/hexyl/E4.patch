@@ -1,0 +1,93 @@
+E4 of hexyl: the public function that builds a printer can fail, and its callers say what happens then.
+
+Exercises: propagation from a library to the crates that call it: the program, an example and a test.
+Noticed by: --test integration_tests display_settings::fails_with_too_many_panels
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/examples/simple.rs b/examples/simple.rs
+index f90a620..1f5c86f 100644
+--- a/examples/simple.rs
++++ b/examples/simple.rs
+@@ -19,6 +19,7 @@ fn main() {
+         .enable_squeezing(false)
+         .num_panels(2)
+         .group_size(1)
+-        .build();
++        .build()
++        .unwrap();
+     printer.print_all(&input[..]).unwrap();
+ }
+diff --git a/src/lib.rs b/src/lib.rs
+index e52e182..2d8e316 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -195,6 +195,9 @@ impl BorderStyle {
+     }
+ }
+ 
++/// Each panel takes memory in every line.
++const MOST_PANELS: u64 = 4242;
++
+ pub struct PrinterBuilder<'a, Writer: Write> {
+     writer: &'a mut Writer,
+     show_color: bool,
+@@ -276,8 +279,12 @@ impl<'a, Writer: Write> PrinterBuilder<'a, Writer> {
+         self
+     }
+ 
+-    pub fn build(self) -> Printer<'a, Writer> {
+-        Printer::new(
++    pub fn build(self) -> io::Result<Printer<'a, Writer>> {
++        if self.panels > MOST_PANELS {
++            let message = format!("there can be {MOST_PANELS} panels at most");
++            return Err(io::Error::new(io::ErrorKind::InvalidInput, message));
++        }
++        Ok(Printer::new(
+             self.writer,
+             self.show_color,
+             self.show_char_panel,
+@@ -289,7 +296,7 @@ impl<'a, Writer: Write> PrinterBuilder<'a, Writer> {
+             self.base,
+             self.endianness,
+             self.char_table,
+-        )
++        ))
+     }
+ }
+ 
+diff --git a/src/main.rs b/src/main.rs
+index 7cee640..b32d98e 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -506,7 +506,7 @@ fn run() -> Result<()> {
+         .with_base(base)
+         .endianness(endianness)
+         .char_table(char_table)
+-        .build();
++        .build()?;
+     printer.display_offset(skip_offset + display_offset);
+     printer.print_all(&mut reader).map_err(|e| anyhow!(e))?;
+ 
+diff --git a/tests/integration_tests.rs b/tests/integration_tests.rs
+index fc10dfa..5daa38f 100644
+--- a/tests/integration_tests.rs
++++ b/tests/integration_tests.rs
+@@ -276,6 +276,16 @@ mod display_settings {
+             );
+     }
+ 
++    #[test]
++    fn fails_with_too_many_panels() {
++        hexyl()
++            .arg("ascii")
++            .arg("--panels=99999")
++            .assert()
++            .failure()
++            .stderr(predicates::str::contains("4242 panels at most"));
++    }
++
+     #[test]
+     fn no_position() {
+         hexyl()

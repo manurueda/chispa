@@ -57,6 +57,12 @@ when! {
     }
 }
 
+/// It writes one.
+#[proc_macro]
+pub fn tool(_: TokenStream) -> TokenStream {
+    quote! { #[doc = #text] impl Tool for #name {} }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -78,8 +84,9 @@ fn other_rules_have_another_name() {
         for (_, text) in &library {
             hasher.update(&serde_json::to_vec(&Summary::of(text.as_bytes())).unwrap());
         }
-        for is_test in [false, true] {
-            hasher.update(format!("{:?}", digests(&library, &Compile { is_test, ..LIBRARY })).as_bytes());
+        for (is_test, has_macros) in [(false, false), (true, false), (false, true)] {
+            let compile = Compile { is_test, has_macros, ..LIBRARY };
+            hasher.update(format!("{:?}", digests(&library, &compile)).as_bytes());
         }
     }
     let name = &hasher.finalize().to_hex()[..16];

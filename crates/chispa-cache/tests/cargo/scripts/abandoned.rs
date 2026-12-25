@@ -1,7 +1,6 @@
 //! Build scripts that go on when nobody wants what they do any more.
 //!
-//! Cargo runs only one at a time in each directory, but if somebody kills it, what it had started does not end. Where
-//! nothing of ours is between Cargo and the script, that is so with us too, and there is nothing to test.
+//! Cargo runs only one at a time in each directory, but if somebody kills it, what it had started does not end.
 
 use std::process::{Child, Stdio};
 use std::thread::sleep;
@@ -92,9 +91,6 @@ fn script_of(cargo: &Child) -> Option<String> {
 
 #[test]
 fn an_abandoned_script_does_not_write_over_the_next_build() {
-    if !shares_everything() {
-        return;
-    }
     let desk = desk(PATIENT);
     let one = desk.worktree("one");
     describe(&desk, "slow");
@@ -111,17 +107,14 @@ fn an_abandoned_script_does_not_write_over_the_next_build() {
 
 #[test]
 fn what_is_there_after_cargo_is_gone_is_not_kept() {
-    if !shares_everything() {
-        return;
-    }
     let desk = desk(PATIENT);
     let [one, two, three] = ["one", "two", "three"].map(|it| desk.worktree(it));
     describe(&desk, "quick");
     three.build("build");
     describe(&desk, "slow");
     let mut waiting = Waiting::until_it_waits(&one);
-    // The script ends well, but before we know there is something else in its place. As we are still there, whoever puts it
-    // there waits a little for us, and then does without us.
+    // The script ends well, but before we know there is something else in its place. As we are still there, whoever
+    // puts it there waits a little for us, and then does without us.
     signal("-STOP", &waiting.us);
     waiting.go();
     wait_for(|| waiting.out().join("done").exists());
@@ -137,9 +130,6 @@ fn what_is_there_after_cargo_is_gone_is_not_kept() {
 
 #[test]
 fn whoever_waits_for_the_same_script_and_is_abandoned_does_nothing() {
-    if !shares_everything() {
-        return;
-    }
     let desk = desk(PATIENT);
     let [one, two] = ["one", "two"].map(|it| desk.worktree(it));
     describe(&desk, "slow");
@@ -158,9 +148,6 @@ fn whoever_waits_for_the_same_script_and_is_abandoned_does_nothing() {
 
 #[test]
 fn whoever_has_lost_cargo_before_it_begins_does_nothing() {
-    if !shares_everything() {
-        return;
-    }
     let desk = desk(r#"words("done");"#);
     let one = desk.worktree("one");
     one.build("build");
@@ -185,9 +172,6 @@ fn whoever_has_lost_cargo_before_it_begins_does_nothing() {
 
 #[test]
 fn what_a_script_started_ends_with_it() {
-    if !shares_everything() {
-        return;
-    }
     let desk = desk(
         r#"
         if var("CARGO_PKG_DESCRIPTION").unwrap() == "slow" {
@@ -219,14 +203,16 @@ fn a_script_that_leaves_something_behind_is_not_for_everybody() {
         Command::new("/bin/sleep").arg("20").stdin(none()).stdout(none()).stderr(none()).spawn().unwrap();
         "#,
     );
-    runs_in_every_worktree(&desk, "something that it started is still there");
+    for name in ["one", "two"] {
+        assert!(desk.worktree(name).build("build").has("script"), "{name}");
+        // Each time somebody looks again: the next script may find there what this one has started.
+        assert_eq!(why(&desk), "something that it started is still there");
+        assert!(runs(&desk).iter().all(|it| it.why.is_some()), "{:?}", runs(&desk));
+    }
 }
 
 #[test]
 fn a_stand_in_in_the_place_of_the_script_says_so_and_nothing_more() {
-    if !shares_everything() {
-        return;
-    }
     let desk = desk(r#"words(var("WORDS")); println!("cargo::rerun-if-env-changed=WORDS");"#);
     let one = desk.worktree("one");
     one.build("build");

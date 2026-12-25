@@ -4,6 +4,6 @@ mod compact;
 mod dwarf;
 mod saved;
 
-pub(crate) use compact::{Encoding, Entry, Unwind};
+pub(crate) use compact::{Entry, Unwind};
 pub(crate) use dwarf::{Dwarf, Kept};
 pub(crate) use saved::difference;

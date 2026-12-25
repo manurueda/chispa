@@ -6,6 +6,7 @@ use std::{fs, iter};
 
 use chispa_cache::review;
 use chispa_snapshot::{Error, Worktree};
+use rustix::fs::{Access, access};
 
 /// The directories of one user.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,32 +42,26 @@ impl Home {
     }
 
     /// Finds them from the variables of a user. `CHISPA_HOME` puts everything in one place, and `CHISPA_CACHE_DIR`
-    /// moves only what can be made again, for example to a faster disk.
+    /// moves only what can be made again, for example to a faster disk. What Cargo starts in the place of rustc has to
+    /// find the same ones by itself.
     pub fn find(variable: impl Fn(&str) -> Option<OsString>) -> Result<Self, String> {
-        let directory = |name: &str| match variable(name).filter(|it| !it.is_empty()).map(PathBuf::from) {
-            Some(path) if path.is_relative() => Err(format!("{name} has to be a whole path, not {}", path.display())),
-            path => Ok(path),
-        };
-        let nowhere = "HOME is not set, so there is nowhere to keep anything";
-        directory(chispa_cache::CACHE_DIR_VARIABLE)?;
-        let state = match directory("CHISPA_HOME")? {
-            Some(home) => home.join("state"),
-            None if cfg!(target_os = "macos") => {
-                directory("HOME")?.ok_or(nowhere)?.join("Library/Application Support/chispa")
-            }
-            None => match directory("XDG_STATE_HOME")? {
-                Some(state) => state.join("chispa"),
-                None => directory("HOME")?.ok_or(nowhere)?.join(".local/state/chispa"),
-            },
-        };
-        // What rustc's wrapper keeps is there too, and it has to find it by itself.
-        let cache = chispa_cache::directory(variable).ok_or(nowhere)?;
-        Ok(Self::new(state, cache))
+        let found = chispa_cache::state(&variable).zip(chispa_cache::directory(&variable));
+        found.map(|(state, cache)| Self::new(state, cache)).ok_or_else(|| why_not(variable))
     }
 
     /// The same one, if nobody else can change what is in it. If it is not there, this does not create it.
     pub fn checked(self) -> Result<Self, String> {
         [&self.state, &self.cache].into_iter().try_for_each(|it| chispa_cache::check(it))?;
+        Ok(self)
+    }
+
+    /// The same one, if we can write there, or make it if it is not there. It only looks.
+    pub fn writable(self) -> Result<Self, String> {
+        for ours in [&self.state, &self.cache] {
+            let there = ours.ancestors().find(|it| it.exists()).unwrap_or(ours);
+            access(there, Access::WRITE_OK | Access::EXEC_OK)
+                .map_err(|error| format!("we cannot write in {}: {error}", ours.display()))?;
+        }
         Ok(self)
     }
 
@@ -99,6 +94,16 @@ impl Home {
         let reviews = names.map(|it| Self::new(below(&self.state, &it), below(&self.cache, &it)));
         iter::once(self.clone()).chain(reviews).collect()
     }
+}
+
+/// Why nobody can find them.
+fn why_not(variable: impl Fn(&str) -> Option<OsString>) -> String {
+    let names = [chispa_cache::CACHE_DIR_VARIABLE, "CHISPA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "HOME"];
+    let relative = names.into_iter().find_map(|name| {
+        let path = variable(name).filter(|it| !it.is_empty()).map(PathBuf::from)?;
+        path.is_relative().then(|| format!("{name} has to be a whole path, not {}", path.display()))
+    });
+    relative.unwrap_or_else(|| "HOME is not set, so there is nowhere to keep anything".into())
 }
 
 #[cfg(test)]

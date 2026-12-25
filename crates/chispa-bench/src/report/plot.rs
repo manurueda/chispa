@@ -86,9 +86,7 @@ fn shape(counts: Counts, x: f64, y: f64) -> String {
     match counts {
         Counts::Yes => format!("<circle class=\"counts\" cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"4.5\"/>"),
         Counts::Warmup | Counts::Swapped => format!("<circle class=\"out\" cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"3.5\"/>"),
-        Counts::Failed | Counts::Superseded => {
-            format!("<path class=\"failed\" d=\"M{x:.1} {y:.1}m-4 -4l8 8m0 -8l-8 8\"/>")
-        }
+        Counts::Failed => format!("<path class=\"failed\" d=\"M{x:.1} {y:.1}m-4 -4l8 8m0 -8l-8 8\"/>"),
         Counts::Wrong => format!("<path class=\"wrong\" d=\"M{x:.1} {y:.1}m0 -6.5l6.5 6.5l-6.5 6.5l-6.5 -6.5z\"/>"),
     }
 }
@@ -107,7 +105,7 @@ pub(super) fn legend(cases: &[Case]) -> String {
         mean(&[Counts::Yes], "a sample that counts"),
         mean(&[Counts::Yes], "").map(|_| key("", median, "median and quartiles")),
         mean(&[Counts::Warmup, Counts::Swapped], "a warm-up, or a block with swap: it does not count"),
-        mean(&[Counts::Failed, Counts::Superseded], "failed, took too long or nobody waited for it"),
+        mean(&[Counts::Failed], "failed or took too long"),
         mean(&[Counts::Wrong], "a wrong result"),
         mean(&[Counts::Yes], "")
             .map(|_| "<span>In each row the first block is at the top and the last one at the bottom.</span>".into()),
@@ -218,7 +216,7 @@ fn left_margin<'a>(names: impl Iterator<Item = &'a str>) -> f64 {
 fn longest(case: &Case) -> f64 {
     let samples = || case.setups.iter().flat_map(|row| &row.samples);
     let of = |all: bool| {
-        let times = samples().filter(|(_, counts)| all || !matches!(counts, Counts::Failed | Counts::Superseded));
+        let times = samples().filter(|(_, counts)| all || *counts != Counts::Failed);
         times.map(|(sample, _)| sample.latency_s).fold(0.0, f64::max)
     };
     let longest = if of(false) > 0.0 { of(false) } else { of(true) };

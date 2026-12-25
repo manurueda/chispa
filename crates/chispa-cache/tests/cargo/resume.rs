@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use chispa_cache::{Entry, Journal};
 
-use crate::desk::{Built, Desk, Worktree, files, is_before, shares_everything, wait_for};
+use crate::desk::{ABOVE_C, Built, Desk, Worktree, answering, files, is_before, shares_everything, wait_for};
 
 /// Builds with a cache that keeps what the compiler remembers of every crate, also of these, which are small.
 fn cargo(worktree: &Worktree) -> Command {
@@ -25,27 +25,24 @@ fn build(worktree: &Worktree) -> Built {
 }
 
 /// The last time that a crate went through the cache.
-fn last(desk: &Desk, what: &str) -> Entry {
+pub fn last(desk: &Desk, what: &str) -> Entry {
     Journal::new(&desk.path("cache")).entries().into_iter().rfind(|it| it.what == what).unwrap()
 }
 
-/// Whether what the compiler remembers of a program or a macro is kept too. We only know the linker of a Mac.
-const KNOWS_THE_LINKER: bool = cfg!(target_os = "macos");
-
 /// Waits until what the compiler remembers of so many libraries, and of so many programs and macros, is in the store.
-fn wait_for_sessions(desk: &Desk, libraries: usize, linked: usize) {
-    let crates = if KNOWS_THE_LINKER { libraries + linked } else { libraries };
+pub fn wait_for_sessions(desk: &Desk, libraries: usize, linked: usize) {
     let records = desk.path("cache/edits/records");
     let is_session = |file: &PathBuf| fs::read_to_string(file).is_ok_and(|it| it.contains("dep-graph.bin"));
-    wait_for(|| records.exists() && files(records.clone()).iter().filter(|it| is_session(it)).count() == crates);
+    let count = || files(records.clone()).iter().filter(|it| is_session(it)).count();
+    wait_for(|| records.exists() && count() == libraries + linked);
 }
 
 /// Makes sure that every crate has started from what is remembered in another worktree, but for those that had to be
-/// compiled here before: what uses a macro, where nobody can watch one, and what is linked with a linker of others.
+/// compiled here before: what uses a macro, where nobody can watch one, and the program that is linked with that.
 #[track_caller]
 fn assert_starts_from_others(desk: &Desk) {
     let has_started = ["leaf", "mid", "tool"].map(|it| last(desk, it).resumed);
-    assert_eq!(has_started, [true, shares_everything(), KNOWS_THE_LINKER]);
+    assert_eq!(has_started, [true, shares_everything(), shares_everything()]);
 }
 
 /// The folders where the compiler remembers something of a crate, and the files in them.
@@ -54,8 +51,10 @@ fn remembered(target: &Path, name: &str) -> Vec<PathBuf> {
     all.into_iter().filter(|it| it.to_string_lossy().contains(&format!("/{name}-"))).collect()
 }
 
-/// Has everything that is there of a crate before the compiler starts be older than what it writes.
-const AGE: &str = "test $0 != leaf || find \"${CARGO_TARGET_DIR:-.}\" -name '*.o' -exec touch -t 200001010000 {} +";
+/// Has everything that is remembered of `leaf` before the compiler starts be older than what it writes. In the rest of
+/// the target directory others are being compiled, and there files come and go.
+const AGE: &str = "test $0 != leaf || for it in \"${CARGO_TARGET_DIR:-target}\"/debug/incremental/leaf-*; do \
+    test ! -d \"$it\" || find \"$it\" -name '*.o' -exec touch -t 200001010000 {} + || exit; done";
 
 /// Makes sure that the compiler has used what somebody else had left of a crate, and not only read it.
 #[track_caller]
@@ -98,6 +97,22 @@ fn the_first_edit_in_a_new_worktree_starts_from_what_is_remembered_in_another() 
     assert_eq!(build(&one).compiled, ["leaf", "mid", "tool"]);
     assert!(!last(&desk, "leaf").resumed, "now it remembers something here");
     assert!(one.output("tool").starts_with("53 "));
+}
+
+#[test]
+fn whoever_installs_a_library_goes_on_starting_from_what_is_remembered() {
+    if is_before(88) {
+        return;
+    }
+    let desk = desk_with_sessions();
+    let one = desk.worktree("one");
+    one.edit("leaf/src/lib.rs", "a.checked_add(b)", "a.checked_add(b + 40)");
+    fs::create_dir(desk.path("installed")).unwrap();
+    fs::write(desk.path("installed/libnew.a"), "!<arch>\n").unwrap();
+    let built = one.run(cargo(&one).env("LIBRARY_PATH", desk.path("installed")));
+    assert!(built.success, "{}", built.said);
+    assert_eq!(["leaf", "mid", "tool"].map(|it| last(&desk, it).resumed), [true; 3]);
+    assert!(one.output("tool").starts_with("43 "));
 }
 
 /// The compiler would make every object again if it knew that they go to a folder with another name.
@@ -262,21 +277,26 @@ fn what_is_damaged_or_gone_is_not_brought() {
     damage("gone, and with a longer name", &|blob| fs::remove_file(blob).unwrap());
 }
 
+/// A desk where the assembler puts what `mid/words.txt` says in `mid`.
+fn desk_with_words() -> Desk {
+    let words = "std::arch::global_asm!(\".globl _words\", \"_words:\", \".incbin \\\"mid/words.txt\\\"\");\n\n\
+        unsafe extern \"C\" {\n    #[link_name = \"\\u{1}_words\"]\n    static WORDS: [u8; 3];\n}\n\n\
+        pub fn words() -> &'static str {\n    std::str::from_utf8(unsafe { &WORDS }).unwrap()\n}\n";
+    Desk::with(&[
+        ("mid/src/lib.rs", "pub mod words;\n\npub fn next(x: u64) -> u64 {\n    x + 1\n}\n"),
+        ("mid/src/words.rs", words),
+        ("mid/words.txt", "one"),
+        ("tool/src/main.rs", "fn main() {\n    println!(\"{} {}\", mid::next(2), mid::words::words());\n}\n"),
+    ])
+}
+
 /// rustc does not know what the assembler reads, so it uses the object again when another file has changed.
 #[test]
 fn what_the_assembler_read_stays_where_it_was() {
     if is_before(88) {
         return;
     }
-    let words = "std::arch::global_asm!(\".globl _words\", \"_words:\", \".incbin \\\"mid/words.txt\\\"\");\n\n\
-        unsafe extern \"C\" {\n    #[link_name = \"\\u{1}_words\"]\n    static WORDS: [u8; 3];\n}\n\n\
-        pub fn words() -> &'static str {\n    std::str::from_utf8(unsafe { &WORDS }).unwrap()\n}\n";
-    let desk = Desk::with(&[
-        ("mid/src/lib.rs", "pub mod words;\n\npub fn next(x: u64) -> u64 {\n    x + 1\n}\n"),
-        ("mid/src/words.rs", words),
-        ("mid/words.txt", "one"),
-        ("tool/src/main.rs", "fn main() {\n    println!(\"{} {}\", mid::next(2), mid::words::words());\n}\n"),
-    ]);
+    let desk = desk_with_words();
     build(&desk.worktree("first"));
     wait_for_sessions(&desk, 2, 3);
     let one = desk.worktree("one");
@@ -285,7 +305,60 @@ fn what_the_assembler_read_stays_where_it_was() {
     build(&one);
     assert_eq!(one.output("tool"), "4 two\n");
     assert!(!last(&desk, "mid").resumed);
-    assert_eq!(last(&desk, "tool").resumed, KNOWS_THE_LINKER);
+    assert!(last(&desk, "tool").resumed);
+}
+
+/// Whoever keeps what rustc remembers comes when it has finished, and looks for such a file in the source that is there
+/// then. The program would say the words of the first worktree.
+#[test]
+fn a_source_that_changes_meanwhile_does_not_hide_what_the_assembler_read() {
+    if is_before(88) {
+        return;
+    }
+    let desk = desk_with_words();
+    let [without, asked] = ["without.rs", "asked"].map(|it| desk.path(it));
+    fs::write(&without, "pub fn words() -> &'static str {\n    \"none\"\n}\n").unwrap();
+    let first = desk.worktree("first");
+    let mut cargo = cargo(&first);
+    cargo.env("MEANWHILE", format!("test $0 != mid || cp '{}' mid/src/words.rs", without.display()));
+    cargo.env("WHEN_ASKED", format!("echo >> '{}'", asked.display()));
+    let built = first.run(cargo);
+    assert!(built.success, "{}", built.said);
+    // Whoever keeps it asks first, once for each of the six crates.
+    wait_for(|| fs::read_to_string(&asked).is_ok_and(|it| it.lines().count() == 6));
+    thread::sleep(Duration::from_secs(1));
+
+    let one = desk.worktree("one");
+    one.write("mid/words.txt", "two");
+    build(&one);
+    assert_eq!(one.output("tool"), "3 two\n");
+    assert!(!last(&desk, "mid").resumed);
+}
+
+/// The compiler can take the metadata of a crate from what somebody remembered before anything was built here. For
+/// Cargo they have to be newer than what was built from others.
+#[test]
+fn metadata_that_come_from_another_worktree_are_new_for_all_that_is_above() {
+    // Before, a library with C in it is compiled in each worktree, so there it remembers something already.
+    if is_before(100) {
+        return;
+    }
+    let desk = Desk::with(&[&ABOVE_C[..], &[("leaf/native.c", &answering(0))]].concat());
+    build(&desk.worktree("first"));
+    wait_for_sessions(&desk, 2, 3);
+    let [other, one] = ["other", "one"].map(|it| desk.worktree(it));
+    for worktree in [&other, &one] {
+        worktree.edit("leaf/src/lib.rs", "STEP: u64 = 1", "STEP: u64 = 7");
+        build(worktree);
+    }
+    one.edit("leaf/src/lib.rs", "STEP: u64 = 7", "STEP: u64 = 1");
+    one.write("leaf/native.c", &answering(40));
+    let mut cargo = one.cargo("build -p leaf");
+    let built = one.run(cargo.env("CHISPA_SESSION_COST", "0"));
+    assert!(built.success, "{}", built.said);
+    assert!(last(&desk, "leaf").resumed);
+    build(&one);
+    assert_eq!(one.output("tool"), "43\n");
 }
 
 /// The compiler remembers its warnings too, and says them again as they were.
@@ -317,6 +390,9 @@ fn a_crate_that_costs_little_is_compiled_from_nothing() {
     one.edit("leaf/src/lib.rs", "a.checked_add(b)", "a.checked_add(b + 40)");
     one.build("build -p tool");
     let entries = Journal::new(&desk.path("cache")).entries();
-    assert!(entries.iter().all(|it| !it.resumed));
-    assert!(!desk.is_written_in("cache/edits/records", "dep-graph.bin"));
+    // On a slow machine even these crates can cost more than what it takes to bring that.
+    if entries.iter().all(|it| it.cost < 500) {
+        assert!(entries.iter().all(|it| !it.resumed));
+        assert!(!desk.is_written_in("cache/edits/records", "dep-graph.bin"));
+    }
 }

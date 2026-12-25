@@ -7,7 +7,7 @@ use std::{fs, io};
 
 use crate::errand::Errand;
 use crate::facts::{BUILD, BYTES, Facts, PASSES, TESTS, Transcript};
-use crate::lab::{self, End, Given, Lab, Until};
+use crate::lab::{self, End, Given, Lab, NEVER, Until};
 use crate::layout::Place;
 use crate::system::System;
 
@@ -52,16 +52,16 @@ pub struct Answer {
 }
 
 /// A system at work in a worktree.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub struct Site<'a> {
     /// Where all this happens.
     pub lab: &'a Lab,
     /// Who builds.
     pub system: &'a System,
     /// The worktree.
-    pub place: &'a Place,
+    pub place: Place,
     /// What the version gives besides its files.
-    pub given: &'a Given,
+    pub given: Given,
 }
 
 /// How many lines we keep of what is said.
@@ -71,24 +71,28 @@ const LAST: usize = 30;
 const AGAIN: &str = "the same command once more";
 
 impl Site<'_> {
-    /// Builds, or tries to until somebody decides that it is enough.
-    pub fn build(&self, until: Until<'_>) -> io::Result<Ran> {
-        self.run(&self.system.build, self.given, until)
+    /// Builds.
+    pub fn build(&self) -> io::Result<Ran> {
+        self.build_until(NEVER)
     }
 
-    /// Builds, or tries to until somebody decides that it is enough, and does the rest of the work.
-    pub fn work(&self, until: Until<'_>) -> io::Result<Work> {
-        self.finish(self.build(until)?)
+    /// Builds, or tries to until somebody decides that it is enough.
+    pub fn build_until(&self, until: Until<'_>) -> io::Result<Ran> {
+        self.run(&self.system.build, &self.given, until)
+    }
+
+    /// Builds, and does the rest of the work.
+    pub fn work(&self) -> io::Result<Work> {
+        self.finish(self.build()?)
     }
 
     /// Runs the tests after a build, and then builds again. Nobody may look at how it went, but it has to be done
     /// anyway: what the tests leave behind can be what goes wrong after the next step.
     pub fn finish(&self, built: Ran) -> io::Result<Work> {
         let passes = built.end == End::Passed;
-        let until = |time| self.lab.is_too_long(time);
         let test = Some(&self.system.test).filter(|test| passes && !test.is_empty());
-        let tested = test.map(|test| self.run(test, self.given, &until)).transpose()?;
-        let again = passes.then(|| self.build(&until)).transpose()?;
+        let tested = test.map(|test| self.run(test, &self.given, NEVER)).transpose()?;
+        let again = passes.then(|| self.build()).transpose()?;
         Ok(Work { built, tested, again })
     }
 
@@ -97,8 +101,8 @@ impl Site<'_> {
         if self.system.cargo.is_empty() {
             return Ok(None);
         }
-        let (command, given) = errand.command(&self.system.cargo, self.given);
-        self.run(&command, &given, &|time| self.lab.is_too_long(time)).map(Some)
+        let (command, given) = errand.command(&self.system.cargo, &self.given);
+        self.run(&command, &given, NEVER).map(Some)
     }
 
     /// The same, and then once more.
@@ -108,16 +112,16 @@ impl Site<'_> {
         Ok(Some(Work { built, tested: None, again }))
     }
 
-    /// Forgets what was built here.
+    /// Forgets what was built here, whatever the version.
     pub fn clean(&self) -> io::Result<()> {
         match self.system.clean.as_slice() {
             [] => lab::remove(&self.place.target),
-            command => self.run(command, self.given, &|time| self.lab.is_too_long(time)).map(drop),
+            command => self.run(command, &Given::default(), NEVER).map(drop),
         }
     }
 
-    /// Looks at what was done, and runs the programs if that is safe.
-    pub fn look(&self, work: &Work, is_safe_to_run: bool) -> io::Result<Answer> {
+    /// Looks at what was done, and runs the programs.
+    pub fn look(&self, work: &Work) -> io::Result<Answer> {
         let Work { built, tested, again } = work;
         let mut answer = Answer { behaviour: built.transcript.facts.clone(), ..Answer::default() };
         let end = match built.end {
@@ -145,7 +149,7 @@ impl Site<'_> {
         if let Some(again) = again {
             answer.behaviour.add(AGAIN, difference(built, again));
         }
-        for program in built.transcript.programs.iter().filter(|_| is_safe_to_run) {
+        for program in &built.transcript.programs {
             self.listen(program, &mut answer.behaviour);
         }
         Ok(answer)
@@ -196,8 +200,7 @@ impl Site<'_> {
         let mut lines = Vec::new();
         let given = Given::default();
         let mut listen = |line: &str| lines.push(line.to_owned());
-        let until = |time| self.lab.is_too_long(time);
-        let end = self.lab.run(self.system, &command, &self.place.workspace, &given, &until, &mut listen);
+        let end = self.lab.run(self.system, &command, &self.place.workspace, &given, NEVER, &mut listen);
         for line in lines {
             match line.split_once('=') {
                 Some((what, value)) => facts.add(format!("{name} prints {what}"), value),
@@ -239,15 +242,15 @@ mod tests {
     /// What a toy system says about a number.
     fn answer(build: &str, number: u32) -> (Work, Answer) {
         let root = tempfile::tempdir().unwrap();
-        let lab = Lab::new(root.path(), None, Duration::from_secs(20)).unwrap();
-        let (place, given) = (lab.layout().place(&lab, "one", &lab.path("one"), Path::new("")), Given::default());
-        tree::change(&place.root, &Tree::new(), &Toy.tree(&number).unwrap(), Times::New).unwrap();
+        let lab = Lab::new(root.path(), Duration::from_secs(20)).unwrap();
+        let place = lab.layout().place(&lab, "one", &lab.path("one"), Path::new(""));
+        tree::change(&place.root, &Tree::new(), &Toy.tree(&number), Times::New).unwrap();
         let system = toy::system("toy", build);
-        let site = Site { lab: &lab, system: &system, place: &place, given: &given };
-        let work = site.work(&|_| false).unwrap();
-        let answer = site.look(&work, true).unwrap();
+        let site = Site { lab: &lab, system: &system, place, given: Given::default() };
+        let work = site.work().unwrap();
+        let answer = site.look(&work).unwrap();
         site.clean().unwrap();
-        assert!(!place.target.exists());
+        assert!(!site.place.target.exists());
         (work, answer)
     }
 

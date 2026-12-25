@@ -2,8 +2,8 @@
 //!
 //! An edit that others do not see changes the code of a library and not its metadata (`relink`). For every program
 //! above, the compiler would find out that there is nothing to do, and call the linker. After a small edit that is most
-//! of what there is to do. So next to each program we write down what its object files were made from, with the metadata
-//! of the libraries in the place of the libraries. While all of it is the same, only the linker runs.
+//! of what there is to do. So next to each program we write down what its object files were made from, with the
+//! metadata of the libraries in the place of the libraries. While all of it is the same, only the linker runs.
 //!
 //! When a program goes to the store, its object files and the words for the linker go too. So a new worktree, where the
 //! compiler has never run, does not need it either.
@@ -17,11 +17,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use chispa_link::Recipe;
+use chispa_process::files::if_there;
 use chispa_store::{Digest, Store};
 use serde::{Deserialize, Serialize};
 
 use super::Unit;
-use crate::arguments::Reason;
+use crate::arguments::{Product, Reason};
 use crate::inputs::Inputs;
 use crate::key::Key;
 use crate::record::Said;
@@ -57,20 +58,21 @@ struct Kit {
 
 impl Unit<'_> {
     /// Whether this is a program that we can link again without the compiler, now or after the next edit.
-    pub(super) fn can_link(&self) -> bool {
+    pub fn can_link(&self) -> bool {
         self.wants_links() && self.needs_compiler().is_none()
     }
 
     /// Whether somebody only wants a quick answer from a program.
     fn wants_links(&self) -> bool {
-        cfg!(target_os = "macos") && self.faces.is_some() && self.is_for_people()
+        let is_program = self.compile.makes == Product::Program && self.compile.is_for_people();
+        cfg!(target_os = "macos") && self.faces.is_some() && is_program
     }
 
-    /// A setting that only the compiler can link with. It reads the code of the libraries too, or does something with the
-    /// program afterwards that the linker cannot do.
+    /// A setting that only the compiler can link with. It reads the code of the libraries too, or does something with
+    /// the program afterwards that the linker cannot do.
     fn needs_compiler(&self) -> Option<&String> {
         let is_more = |it: &&String| {
-            [("-Clto", &["-Clto=off"][..]), ("-Cstrip", &["-Cstrip=none", STRIP]), ("-Csplit-debuginfo=packed", &[])]
+            [("-Clto", &["-Clto=off"][..]), ("-Cstrip", &["-Cstrip=none", STRIP])]
                 .iter()
                 .any(|(more, fine)| it.starts_with(more) && !fine.contains(&it.as_str()))
         };
@@ -112,30 +114,36 @@ impl Unit<'_> {
     pub fn reuse_linked(&self) -> Option<u64> {
         let objects = self.can_link().then(|| self.objects()).flatten()?;
         let name = self.compile.stem();
-        let is_it = |linked| self.is_there(&name, linked) && self.renew(&[&self.output(&name)]).is_ok();
+        let is_it = |linked| self.is_there(&name, linked) && self.renew([name.as_str()], false).is_ok();
         let is_done = self.linked(&objects).is_ok_and(is_it)
             && self.has_linked(&objects).is_ok()
-            && self.say(&objects.said).is_ok();
+            && self.leave_list(&objects.said).is_ok();
         is_done.then(|| {
             self.save_notes();
+            self.say(&objects.said);
             objects.said.cost
         })
     }
 
     /// Links the program with its libraries as they are now, if the compiler would make the same object files again.
-    /// False if the compiler has to do it.
-    pub fn link_again(&self) -> bool {
+    /// False if the compiler has to do it. Nobody waits for their `turn` before there is something to link.
+    pub fn link_again<T>(&self, turn: impl Fn() -> T) -> bool {
         if !self.can_link() {
             return false;
         }
         let program = self.output(&self.compile.stem());
         let link = |objects: Objects| {
-            if linking::link_again(&program, &self.cache.root, &self.here.digests).is_err() {
+            let _turn = turn();
+            if linking::link_again(&program, &self.cache.root, &self.here, &self.worker).is_err() {
                 return false;
             }
             // Without this it is linked again the next time, and nothing worse.
             let _ = self.has_linked(&objects);
-            self.say(&objects.said).is_ok()
+            let is_done = self.leave_list(&objects.said).is_ok();
+            if is_done {
+                self.say(&objects.said);
+            }
+            is_done
         };
         let is_done = self.objects().is_some_and(link) || self.bring_objects().is_some_and(link);
         if is_done {
@@ -190,12 +198,12 @@ impl Unit<'_> {
         }
         // If it has linked it all by itself we cannot do it again, but the next time it does it through us.
         self.name_twice([name.as_str()]);
-        chispa_link::leave_out_debug_info(&self.output(&name))
+        chispa_link::leave_out_debug_info(&self.output(&name), self.here.environment)
     }
 
     /// How a program that rustc has just linked can be linked in another worktree.
     pub(super) fn recipe(&self) -> Result<Recipe, Reason> {
-        chispa_link::recipe(&self.output(&self.compile.stem()))
+        chispa_link::recipe(&self.output(&self.compile.stem()), self.here.environment)
     }
 
     /// Has the object files of a program ready for other worktrees. They are in an archive in the store already.
@@ -252,9 +260,6 @@ impl Unit<'_> {
         if let Some(other) = places.iter().find(|it| !is_inside(it)) {
             return Err(format!("{} is not an object of the compiler", other.display()));
         }
-        for folder in places.iter().filter_map(|it| it.parent()) {
-            fs::create_dir_all(folder).map_err(unreadable)?;
-        }
         archive::extract(&archive, &places).map_err(unreadable)?;
         chispa_link::adopt(&recipe)?;
         self.write_objects(&kit.objects)
@@ -275,21 +280,22 @@ impl Unit<'_> {
 
     /// The compiler is going to make others. If it does not link them through us, nobody else forgets those of before.
     pub(super) fn forget_objects(&self) -> io::Result<()> {
-        match fs::remove_file(self.objects_file()) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => chispa_link::forget(&self.output(&self.compile.stem())),
-        }
+        if_there(fs::remove_file(self.objects_file()))?;
+        chispa_link::forget(&self.output(&self.compile.stem()))
     }
 
-    /// What the compiler did here, if it would do the same now.
+    /// What the compiler did here, if it would do the same now. Whoever moves a worktree takes along all that was built
+    /// in it, and there the object files can still have the place of before inside.
     fn objects(&self) -> Option<Objects> {
-        let objects: Objects = serde_json::from_slice(&fs::read(self.objects_file()).ok()?).ok()?;
-        let is_same = self.name_of_objects(&objects.inputs).is_ok_and(|it| it == objects.name);
-        (is_same && objects.said.fits(self.compile)).then_some(objects)
+        let (place, objects): (Digest, Objects) = serde_json::from_slice(&fs::read(self.objects_file()).ok()?).ok()?;
+        let is_same = || self.name_of_objects(&objects.inputs).is_ok_and(|it| it == objects.name);
+        let is_good = place == self.here.roots.digest() && objects.said.fits(self.compile) && is_same();
+        is_good.then_some(objects)
     }
 
     fn write_objects(&self, objects: &Objects) -> Result<(), Reason> {
-        let write = || beside::write(&self.objects_file(), serde_json::to_vec(objects)?);
+        let place = self.here.roots.digest();
+        let write = || beside::write(&self.objects_file(), serde_json::to_vec(&(place, objects))?);
         write().map_err(|error| format!("what it was made from cannot be written: {error}"))
     }
 

@@ -1,5 +1,5 @@
-//! Compiles what we carry inside our program, so that there is only one file to install: the library that sees what build
-//! scripts do, and the program that lies in the place of one.
+//! Compiles what we carry inside our program, so that there is only one file to install: the library that sees what
+//! build scripts do, and the program that lies in the place of one.
 
 use std::path::Path;
 use std::process::Command;
@@ -8,7 +8,9 @@ use std::{env, fs};
 const ROOM: &str = "the output directory is there to write in";
 
 fn main() {
-    compile("watcher", "watcher/lib.rs", &["--crate-type=cdylib"]);
+    // Otherwise its name would be the folder where it was built, and it would be another library in every folder.
+    let its_name = "-Clink-args=-install_name @rpath/watcher.dylib";
+    compile("watcher", "watcher/lib.rs", &["--crate-type=cdylib", its_name]);
     compile("stand-in", "stand-in/main.rs", &["--crate-type=bin"]);
 }
 

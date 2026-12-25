@@ -14,18 +14,42 @@ pub const OFF: [&str; 4] = ["0", "false", "no", "off"];
 /// The variable that says where the cache is.
 pub const CACHE_DIR_VARIABLE: &str = "CHISPA_CACHE_DIR";
 
+/// The variable that says how large it can be.
+pub const CACHE_LIMIT_VARIABLE: &str = "CHISPA_CACHE_LIMIT";
+
+/// Where caches are: on a Mac, in a variable of the other systems, and there if nobody says anything.
+const CACHES: [&str; 3] = ["Library/Caches", "XDG_CACHE_HOME", ".cache"];
+
+/// The same for what cannot be made again.
+const STATES: [&str; 3] = ["Library/Application Support", "XDG_STATE_HOME", ".local/state"];
+
 /// The directory where the cache is, or would be if it were not turned off. Others keep things there too.
 pub fn directory(variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    let variable = |name: &str| variable(name).filter(|it| !it.is_empty()).map(PathBuf::from);
-    let customary = || match cfg!(target_os = "macos") {
-        true => Some(variable("HOME")?.join("Library/Caches/chispa")),
-        false => {
-            variable("XDG_CACHE_HOME").or_else(|| Some(variable("HOME")?.join(".cache"))).map(|it| it.join("chispa"))
-        }
-    };
+    let variable = |name: &str| said(&variable, name);
     let chosen = variable(CACHE_DIR_VARIABLE).or_else(|| Some(variable("CHISPA_HOME")?.join("cache")));
     // A relative one would be another cache for every package.
-    chosen.or_else(customary).filter(|it| it.is_absolute())
+    chosen.or_else(|| customary(variable, CACHES)).filter(|it| it.is_absolute())
+}
+
+/// The directory of what cannot be made again, such as the verdicts.
+pub fn state(variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let variable = |name: &str| said(&variable, name);
+    let chosen = variable("CHISPA_HOME").map(|it| it.join("state"));
+    chosen.or_else(|| customary(variable, STATES)).filter(|it| it.is_absolute())
+}
+
+/// What a variable says, if it says anything.
+fn said(variable: impl Fn(&str) -> Option<OsString>, name: &str) -> Option<PathBuf> {
+    variable(name).filter(|it| !it.is_empty()).map(PathBuf::from)
+}
+
+/// Where people have such a directory: below their home on a Mac, and elsewhere where a variable says or below their
+/// home.
+fn customary(variable: impl Fn(&str) -> Option<PathBuf>, [on_mac, name, usual]: [&str; 3]) -> Option<PathBuf> {
+    let below_home = |folder| Some(variable("HOME")?.join(folder));
+    let folder =
+        if cfg!(target_os = "macos") { below_home(on_mac) } else { variable(name).or_else(|| below_home(usual)) };
+    folder.map(|it| it.join("chispa"))
 }
 
 /// The directory of the cache, or nothing if there must not be one. It holds the store, what we write down
@@ -50,13 +74,20 @@ pub fn check(directory: &Path) -> Result<(), String> {
 /// How many bytes the cache can take. A person can say how many gigabytes.
 pub fn limit(environment: &Environment) -> u64 {
     // It is about what the target directories of two worktrees of a large project take.
-    gigabytes(environment, "CHISPA_CACHE_LIMIT", 30)
+    gigabytes(environment, CACHE_LIMIT_VARIABLE, 30)
 }
 
-/// The bytes in the gigabytes that a person says with a variable, or in these ones if they say none.
+/// The bytes in the gigabytes that a person says with a variable, or in these ones if they say none. What we do not
+/// understand is as if they had said nothing, and only `chispa doctor` tells them.
 pub fn gigabytes(environment: &Environment, variable: &str, otherwise: u64) -> u64 {
-    let number = |it: &String| it.to_uppercase().trim_end_matches("GB").trim().parse().ok();
-    environment.get(variable).and_then(number).unwrap_or(otherwise).saturating_mul(1 << 30)
+    environment.get(variable).and_then(|it| whole_gigabytes(it)).unwrap_or(otherwise).saturating_mul(1 << 30)
+}
+
+/// The number in `10`, `10G`, `10 GB` or `10GiB`, which are all the same here.
+pub fn whole_gigabytes(text: &str) -> Option<u64> {
+    let text = text.trim().to_uppercase();
+    let number = ["GIB", "GB", "G"].into_iter().find_map(|unit| text.strip_suffix(unit)).unwrap_or(&text);
+    number.trim().parse().ok()
 }
 
 #[cfg(test)]
@@ -104,6 +135,24 @@ mod tests {
     }
 
     #[test]
+    fn what_cannot_be_made_again_is_somewhere_else() {
+        let found =
+            |variables: &[(&str, &str)]| state(|name| variables.iter().find(|it| it.0 == name).map(|it| it.1.into()));
+        let home = ("HOME", "/home/a");
+        let (usual, elsewhere) = if cfg!(target_os = "macos") {
+            ("/home/a/Library/Application Support/chispa", "/home/a/Library/Application Support/chispa")
+        } else {
+            ("/home/a/.local/state/chispa", "/states/chispa")
+        };
+        assert_eq!(found(&[home]), Some(usual.into()));
+        assert_eq!(found(&[home, ("XDG_STATE_HOME", "/states")]), Some(elsewhere.into()));
+        assert_eq!(found(&[home, ("CHISPA_HOME", "/fast")]), Some("/fast/state".into()));
+        // Who moves only the cache does not move this, and who turns it off still has verdicts.
+        assert_eq!(found(&[home, ("CHISPA_CACHE_DIR", "/fast"), ("CHISPA_CACHE", "off")]), Some(usual.into()));
+        assert_eq!([found(&[]), found(&[("HOME", "")]), found(&[home, ("CHISPA_HOME", "here")])], [None, None, None]);
+    }
+
+    #[test]
     fn it_can_be_turned_off() {
         for off in ["off", "0", "false", "no"] {
             assert_eq!(found(&[("CHISPA_CACHE", off), ("CHISPA_CACHE_DIR", "/fast")]), None, "{off}");
@@ -126,10 +175,11 @@ mod tests {
 
     #[test]
     fn somebody_can_say_how_large_it_can_be() {
-        let limit = |text: &str| limit(&[("CHISPA_CACHE_LIMIT".to_owned(), text.to_owned())].into());
+        let limit = |text: &str| limit(&[(CACHE_LIMIT_VARIABLE.to_owned(), text.to_owned())].into());
         assert_eq!((limit("0"), limit("5")), (0, 5 << 30));
-        assert_eq!([limit("5GB"), limit("5 gb")], [5 << 30; 2]);
-        assert_eq!(limit("a lot"), super::limit(&Environment::new()));
+        assert_eq!(["5G", "5GB", "5GiB", "5 gb", " 5 GiB "].map(limit), [5 << 30; 5]);
         assert_eq!(limit(&u64::MAX.to_string()), u64::MAX);
+        let usual = super::limit(&Environment::new());
+        assert_eq!(["a lot", "", "GB", "5.5", "500MB", "1TB", "-5"].map(limit), [usual; 7]);
     }
 }

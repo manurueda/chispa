@@ -1,0 +1,68 @@
+name: engines
+
+# Asks the compilers of others, for real. They change every few days and nobody tells us, so once a week each of them
+# has to keep our rules and to be confirmed by stock Rust: the release that we know, and the newest. If only the newest
+# one fails, they have changed something. If both fail, we have. What each one is and where it comes from is in
+# scripts/engine.sh.
+#
+# By itself it runs on Linux, and a release does not wait for it. Whoever wants to know about Macs can ask there:
+#
+#   gh workflow run engines.yml -f system=macos-latest
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      system:
+        type: choice
+        options: [ubuntu-latest, macos-latest]
+
+# What they publish runs here, so there is nothing here that anybody would want.
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: ${{ matrix.engine }} (${{ matrix.release }})
+    strategy:
+      fail-fast: false
+      # Only 5 machines with macOS run at the same time for a whole account.
+      max-parallel: ${{ inputs.system == 'macos-latest' && 4 || 8 }}
+      matrix:
+        engine: [cranelift, ohm, forge]
+        release: [known, newest]
+    runs-on: ${{ inputs.system || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Versions
+        run: rustup show active-toolchain || rustup toolchain install; rustc -vV
+      - name: The compiler
+        run: sh scripts/engine.sh ${{ matrix.engine }} ${{ matrix.release }}
+      - name: Compile
+        run: cargo --config .github/cargo.toml test -p chispa --test engines --locked --no-run
+      # Since 1.99 Cargo compiles nothing incrementally where the variable CI is, and people do not have it.
+      - name: It keeps the rules, and stock Rust has the last word
+        env:
+          REAL_ENGINE: ${{ matrix.engine }}
+        run: env -u CI cargo --config .github/cargo.toml test -p chispa --test engines --locked -- --ignored
+      - name: The same in ripgrep
+        env:
+          ENGINE: ${{ matrix.engine }}
+          ACTION: ${{ matrix.engine == 'forge' && 'check' || 'test' }}
+        run: |
+          unset CI
+          chispa=$PWD/target/debug/chispa
+          git clone -q --depth 1 --branch 16.0.0 https://github.com/BurntSushi/ripgrep "$RUNNER_TEMP/ripgrep"
+          cd "$RUNNER_TEMP/ripgrep"
+          # With Cranelift each test has a process of its own, and those of the crate `ignore` count from 0 in each to
+          # find a directory for themselves. One after another they pass.
+          if [ "$ENGINE" = cranelift ]; then export RUST_TEST_THREADS=1; fi
+          # What it prints says how long it takes, and that is for its authors first. So it is here only if it fails.
+          "$chispa" "$ACTION" --workspace --engine "$ENGINE" --json > ../first 2> ../said || cat ../said
+          "$chispa" wait --json > ../last || cat ../last
+          grep -ohE '"verdict":"[a-z_]+"|Asking stock Rust.*' ../first ../said ../last
+          grep -q '"verdict":"provisional_pass"' ../first
+          grep -q '"verdict":"confirmed_pass"' ../last

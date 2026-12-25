@@ -1,4 +1,18 @@
 //! One compile: whether somebody has done it already, and what to keep if nobody has.
+//!
+//! `compile` in `serve` tries these in order, and the first one that can do it is the last:
+//!
+//! 1. One in a hundred of those that nobody waits for is compiled again, only to compare (`check`).
+//! 2. The program that is here is the one that would come out (`link`, only on Macs and for quick answers).
+//! 3. Somebody has compiled this from the same inputs (`reuse`).
+//! 4. Somebody has compiled a version that is the same for rustc (`same`, only for quick answers).
+//! 5. Somebody is compiling it now, or did while we waited for a turn. So once more the third one.
+//! 6. The linker is enough, because the compiler would make the same object files (`link`, as in 2).
+//! 7. The compiler runs. If it remembers nothing here, it starts from what it remembers in another worktree (`resume`).
+//!
+//! What comes out is kept if we understand all that the compiler did (`keep`), and what is right already is not touched
+//! (`stay`). For quick answers there is one thing more. After an edit that others do not see, the crates above go on
+//! seeing the metadata that they have already seen, so nothing has to be compiled there (`show`).
 
 mod check;
 mod keep;
@@ -14,17 +28,21 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
+use std::sync::Arc;
 
 use chispa_store::{Digest, Store};
 
 use crate::arguments::{Compile, Product, Reason, with_out_dir};
 use crate::audience::Audience;
+use crate::beside;
 use crate::cache::Cache;
 use crate::clippy;
 use crate::compiler::{self, Compiled, Compiler, has_crashed};
 use crate::dep_info::{self, DepInfo};
 use crate::inputs::{Environment, Here, Inputs};
+use crate::installed::Eyes;
 use crate::key::Key;
+use crate::linker::{self, Linker};
 use crate::macros::{Blind, Macros};
 use crate::message::Message;
 use crate::notes::Notes;
@@ -36,8 +54,10 @@ use crate::stamp::Moment;
 use crate::toolchain::{self, Toolchain};
 use crate::watched::Watched;
 use crate::watcher::Seen;
-use crate::{libraries, linker, lookup, wrong};
+use crate::worker::Worker;
+use crate::{libraries, lookup, question, wrong};
 
+pub use check::is_one_to_check;
 pub(crate) use check::{Checked, How};
 pub(crate) use reuse::Miss;
 use same::Names;
@@ -46,16 +66,21 @@ use show::Lender;
 /// A compile that can be shared, with all that is known before doing it.
 pub(crate) struct Unit<'a> {
     cache: &'a Cache,
+    worker: Worker<'a>,
     here: Here<'a>,
     compiler: &'a Compiler,
     /// What Clippy goes by, if it is Clippy.
     opinion: Option<Digest>,
-    compile: &'a Compile,
+    pub compile: &'a Compile,
     /// Where the results of the package would be if the cache were wrong about it.
     wrong: PathBuf,
     toolchain: Toolchain,
+    /// The linker, if it starts one.
+    linker: Option<Linker>,
     /// The name of what it is told to do.
     key: Digest,
+    /// The same whatever links it.
+    told: Digest,
     /// The libraries that it has for that.
     libraries: Digest,
     /// What others have seen of the crates of this build, if what they have seen is good enough for them.
@@ -120,6 +145,11 @@ impl Fresh {
         self.resumed
     }
 
+    /// When the compiler started.
+    pub fn started(&self) -> Moment {
+        self.started
+    }
+
     /// Whether what the compiler said is only true here. It remembers that too, and would say it again somewhere else.
     pub fn names_a_file(&self) -> bool {
         self.messages.iter().any(Message::names_a_file)
@@ -136,20 +166,46 @@ impl Fresh {
     }
 }
 
+/// The compiler of a crate, and the linker if it starts one. `eyes` are for the [linker](linker::identity).
+fn tools(
+    compiler: &Compiler,
+    compile: &Compile,
+    environment: &Environment,
+    cache: &Cache,
+    eyes: &Eyes,
+) -> Result<(Toolchain, Option<Linker>), Reason> {
+    let target = compile.target.as_deref();
+    toolchain::has(target, environment)?;
+    let toolchain = toolchain::of(&compiler.program, target, &cache.store)?;
+    let links = compile.makes.is_linked();
+    toolchain.writes_in(&compile.out_dir, links)?;
+    if links {
+        linker::strips(compile, &toolchain, environment)?;
+    }
+    // The tests here have toolchains that are not real, for machines that are not there.
+    if links && cfg!(not(test)) {
+        linker::links_for(&toolchain.host, target)?;
+    }
+    Ok((toolchain, links.then(|| linker::identity(environment, eyes)).transpose()?))
+}
+
 impl<'a> Unit<'a> {
-    /// Finds out what the compile depends on. It is an error if we cannot tell.
+    /// Finds out what the compile depends on. It is an error if we cannot tell. If it belongs to a build, others may
+    /// have seen some of that already.
     pub fn new(
         compiler: &'a Compiler,
         compile: &'a Compile,
         roots: &'a Roots,
         environment: &'a Environment,
         cache: &'a Cache,
+        build: Option<&Build>,
+        worker: Worker<'a>,
     ) -> Result<Self, Reason> {
-        let toolchain = toolchain::of(&compiler.program, compile.target.as_deref(), &cache.store)?;
-        let mut tools = vec![toolchain.identity];
-        if compile.makes != Product::Library {
-            tools.push(linker::identity(environment)?);
-        }
+        let eyes = Eyes::since(build.and_then(Build::started), &cache.store);
+        let (toolchain, linker) = tools(compiler, compile, environment, cache, &eyes)?;
+        let target = compile.target.as_deref();
+        let processor = || question::processor(compiler, toolchain.identity, target, cache);
+        let processor = compile.is_native().then(processor).transpose()?;
         let opinion = compiler.is_clippy().then(|| clippy::opinion(environment, roots)).transpose()?;
         let package = environment.get("CARGO_MANIFEST_DIR").map(String::as_str).unwrap_or_default();
         let package = roots.name(package);
@@ -159,13 +215,35 @@ impl<'a> Unit<'a> {
         }
         let notes = match roots.is_download {
             true => Notes::default(),
-            false => Notes::new(compile.out_dir.join(format!("{}.chispa", compile.stem()))),
+            false => Notes::of(&compile.out_dir, &compile.stem()),
         };
-        let here = Here::new(roots, environment, &cache.secret, notes);
-        let (key, libraries) = (lookup::key(compile, &tools, opinion, &here), lookup::libraries(compile, &here)?);
+        let digests = Arc::clone(&worker.digests);
+        let here = Here { digests, ..Here::new(roots, environment, &cache.secret, notes) };
+        let tools: Vec<_> = [toolchain.identity].into_iter().chain(processor).collect();
+        let (told, libraries) = (lookup::key(compile, &tools, opinion, &here), lookup::libraries(compile, &here)?);
+        let key = linker.as_ref().map_or(told, |it| lookup::with_linker(told, it.identity, &here));
         let faces = Faces::new(environment);
         let wrong = place(cache);
-        Ok(Self { cache, here, compiler, opinion, compile, wrong, toolchain, key, libraries, faces })
+        Ok(Self {
+            cache,
+            worker,
+            here,
+            compiler,
+            opinion,
+            compile,
+            wrong,
+            toolchain,
+            linker,
+            key,
+            told,
+            libraries,
+            faces,
+        })
+    }
+
+    /// The compiler that Cargo wants for it.
+    pub fn program(&self) -> &Path {
+        &self.compiler.program
     }
 
     /// The name of what comes out, given how all that the compiler looks at is.
@@ -175,6 +253,11 @@ impl<'a> Unit<'a> {
             key.add(what, &digest.to_string());
         }
         key.digest()
+    }
+
+    /// Whether the package is outside of its workspace, and what comes out has its whole path.
+    pub fn is_outside(&self) -> bool {
+        self.here.roots.package_outside().is_some()
     }
 
     /// Whether this crate has been compiled here before, so somebody is changing it or what it uses.
@@ -188,9 +271,18 @@ impl<'a> Unit<'a> {
         if self.is_edit() { edits() } else { Ok(&self.cache.store) }
     }
 
+    fn links_on_linux(&self) -> bool {
+        cfg!(target_os = "linux") && self.linker.is_some()
+    }
+
     /// Runs the compiler, as Cargo asked for except for the directories that it writes into its outputs. It
     /// is an error if it did not run.
     pub fn compile(&self, args: &[String], build: &Build, turn: Option<Turn>) -> Result<Fresh, Reason> {
+        if self.links_on_linux() {
+            // There a linker that the compiler was just starting can escape from whoever only ends the compiler, and it
+            // would write over the next build. If nobody can look after it, it is as without us.
+            let _ = build.end_when_unwanted();
+        }
         let brought = self.bring_session(args);
         let from_nothing = brought.is_none() && !self.is_remembered();
         let mut audience = Audience::new(brought.is_some());
@@ -208,7 +300,7 @@ impl<'a> Unit<'a> {
         audience.leave();
         // The next one can start while we keep this.
         if let Some(turn) = turn {
-            turn.end(fresh.compiled.memory);
+            turn.end(fresh.status(), fresh.compiled.memory);
         }
         if fresh.is_our_fault() { Err("the compiler did not start with our library in it".into()) } else { Ok(fresh) }
     }
@@ -220,7 +312,7 @@ impl<'a> Unit<'a> {
         turn: Option<&Turn>,
         audience: &mut Audience,
     ) -> Result<Fresh, Reason> {
-        let started = Moment::now();
+        let started = Moment::on_disk_of(&self.compile.out_dir);
         let did_not_start = |error| format!("the compiler did not start: {error}");
         let mut command = self.command(args)?;
         let macros = self.macros();
@@ -244,6 +336,10 @@ impl<'a> Unit<'a> {
                 told = messages.len();
             }
         });
+        if self.links_on_linux() {
+            // Whoever ends the compiler only looks for what is below it, and its linker may be ours by now.
+            build.end_all_if_unwanted();
+        }
         let compiled = compiled.map_err(did_not_start)?;
         // It failed before its library was there, so nobody needs the rest of what it made.
         messages[told..].iter().filter(|it| matches!(it, Message::Text(_))).for_each(|it| self.tell(audience, it));
@@ -251,7 +347,8 @@ impl<'a> Unit<'a> {
         Ok(Fresh { compiled, messages, resumed: false, from_nothing: false, started, seen, outputs })
     }
 
-    /// The compiler, once it has been told what Cargo asked for except for the directories that it writes into its outputs.
+    /// The compiler, once it has been told what Cargo asked for except for the directories that it writes into its
+    /// outputs.
     fn command(&self, args: &[String]) -> Result<Command, Reason> {
         let mut command = self.compiler.command();
         // Ours come first, because the last one wins and that is for the person to decide.
@@ -271,13 +368,22 @@ impl<'a> Unit<'a> {
 
     /// What its macros looked at if we do not watch them, which is nothing if there are none.
     fn unseen(&self) -> Result<Seen, Blind> {
+        let lost = |why: &str| Err(Blind::Lost(why.into()));
         if self.compiler.is_clippy() {
-            return Err(Blind::Lost("we cannot see here whether Clippy asks Cargo something".into()));
+            return lost("we cannot see here whether Clippy asks Cargo something");
         }
-        // We trust what Cargo downloads, as every other cache does with everything.
-        if !self.here.roots.is_download && self.may_run_macros() {
-            return Err(Blind::Lost("we cannot see what its macros do here".into()));
+        if !self.may_run_macros() {
+            return Ok(Seen::default());
         }
+        if !self.here.roots.is_download {
+            return lost("we cannot see what its macros do here");
+        }
+        // A download is compiled in its own folder, which is the same for everybody. But if it has a build script,
+        // Cargo also says where it builds, and from there the way up leads to this worktree.
+        if self.here.environment.contains_key("OUT_DIR") {
+            return lost("its macros know where Cargo builds, and we cannot see what they do here");
+        }
+        // The rest we trust, as every other cache does with everything.
         Ok(Seen::default())
     }
 
@@ -286,6 +392,8 @@ impl<'a> Unit<'a> {
     fn ready(&self, outputs: &mut Outputs, name: &str, seen: impl FnOnce() -> Result<Seen, Blind>, started: Moment) {
         match kind(name) {
             Some(Kind::Metadata) => {
+                // Without it, it is as without us.
+                let _ = self.renew_metadata(name, started);
                 let Ok(made) = self.put(name) else { return };
                 self.find_lender(outputs, made.1, seen, started);
                 outputs.stored.push(made);
@@ -341,9 +449,13 @@ impl<'a> Unit<'a> {
         let (read, roots) = (DepInfo::read(&text, self.here.environment)?, self.here.roots);
         let by_macros: BTreeSet<_> = seen.files.iter().map(|it| roots.name(it)).collect();
         let mut watched = Watched::new(&read, roots);
-        watched.files.extend(self.libraries_for_the_linker(&seen)?);
+        watched.files.extend(self.libraries_inside(&seen)?);
         let opened = seen.opened.clone();
         watched.add(seen, roots);
+        // They would be in the code, and what is only checked has none.
+        if !self.is_for_others_to_use() {
+            watched.dates.clear();
+        }
         let (inputs, state) = Inputs::take(watched, &self.here, started)?;
         if self.opinion.is_some_and(|it| clippy::opinion(self.here.environment, roots) != Ok(it)) {
             return Err("the configuration of Clippy changed while it was working".into());
@@ -352,19 +464,41 @@ impl<'a> Unit<'a> {
         Ok(Looked { read, inputs, state, sources, opened })
     }
 
+    /// Whether the tools and the libraries are still the ones in the name of this compile. We read them before it waits
+    /// for its turn, which can take minutes, and it is only when it runs that it takes what is there.
+    fn is_given_the_same(&self) -> bool {
+        let eyes = Eyes::of_ones_own(&self.cache.store);
+        let tools = tools(self.compiler, self.compile, self.here.environment, self.cache, &eyes);
+        tools.is_ok_and(|(toolchain, linker)| toolchain == self.toolchain && linker == self.linker)
+            && lookup::libraries(self.compile, &self.here).is_ok_and(|it| it == self.libraries)
+    }
+
+    /// Makes sure that the linker has found all the libraries where we looked before.
+    fn finds_libraries(&self, outputs: &[String]) -> Result<(), Reason> {
+        let Some(linker) = self.linker.as_ref().filter(|_| self.links_on_linux()) else { return Ok(()) };
+        let ours = toolchain::folders(&self.compiler.program, self.compile.target.as_deref(), &self.toolchain.host);
+        let given = self.compile.searched.iter().chain(&ours).filter_map(|it| fs::canonicalize(it).ok());
+        let folders: Vec<_> = linker.folders.iter().cloned().chain(given).collect();
+        let made: Vec<_> = outputs.iter().map(|it| self.output(it)).collect();
+        linker::wanted::is_inside(&made, &folders)
+    }
+
     /// Whether everything that a compile looked at is as it was then. Whoever gives a version a name reads it again, so
     /// this comes after: if somebody has changed it in the meantime, that is the name of another version.
     fn is_still(&self, inputs: &Inputs, state: Digest) -> bool {
         inputs.state(&self.here) == state
     }
 
-    /// The names of the libraries that the linker gets and Cargo does not name.
-    fn libraries_for_the_linker(&self, seen: &Seen) -> Result<BTreeSet<String>, Reason> {
-        let Compile { makes, dependencies, .. } = self.compile;
-        if *makes == Product::Library || !self.compile.can_use_others() {
+    /// The names of the libraries that end up in what it makes, and that Cargo does not name.
+    fn libraries_inside(&self, seen: &Seen) -> Result<BTreeSet<String>, Reason> {
+        let Compile { makes, dependencies, out_dir, .. } = self.compile;
+        // Cargo names that folder in `LD_LIBRARY_PATH`, so the linker of Linux looks there also for whoever uses no
+        // other crate. It is never the same twice.
+        let looks_there = self.links_on_linux() && libraries::are_together(dependencies);
+        if *makes == Product::Library || !self.compile.can_use_others() && !looks_there {
             return Ok(BTreeSet::new());
         }
-        libraries::linked(dependencies, seen, self.here.roots)
+        libraries::linked(dependencies, out_dir, self.compile.gets_metadata_apart(), seen, self.here.roots)
     }
 
     /// A way to see what macros do, what Clippy starts and which libraries the linker will get, if there may be any and
@@ -378,9 +512,9 @@ impl<'a> Unit<'a> {
 
     /// Whether the crate can get at a macro, its own or one that comes through another crate.
     fn may_run_macros(&self) -> bool {
-        let Compile { externs, dependencies, .. } = self.compile;
+        let Compile { externs, dependencies, out_dir, .. } = self.compile;
         let is_named = || externs.iter().filter_map(|it| it.file.as_deref()).any(libraries::is_loadable);
-        self.compile.can_use_others() && (is_named() || dependencies.iter().any(|it| libraries::may_have_macros(it)))
+        self.compile.can_use_others() && (is_named() || libraries::may_have_macros(dependencies, out_dir))
     }
 
     /// Leaves what we know about this crate for the next time. Without it that would only be slower.
@@ -392,12 +526,18 @@ impl<'a> Unit<'a> {
         self.compile.out_dir.join(name)
     }
 
+    /// A file for the next time that somebody compiles the crate here, with the name of the crate and this ending.
+    fn ours(&self, ending: &str) -> PathBuf {
+        beside::ours(&self.compile.out_dir).join(format!("{}.{ending}", self.compile.stem()))
+    }
+
     /// The directory of the outputs, as rustc hears of it. What it remembers depends on that, so then it is from where
-    /// it runs, if that can be. In another worktree it is the same.
+    /// it runs, if that can be. In another worktree it is the same. But a dynamic library says where it is to whoever
+    /// is linked with it, and that has to be the whole path.
     fn out_dir(&self) -> &Path {
         let whole = &self.compile.out_dir;
-        let from_here = self.compile.incremental.as_ref().and_then(|_| self.here.roots.below_here(whole));
-        from_here.unwrap_or(whole)
+        let is_shorter = self.compile.incremental.is_some() && self.compile.makes != Product::Dynamic;
+        is_shorter.then(|| self.here.roots.below_here(whole)).flatten().unwrap_or(whole)
     }
 
     /// Stores an output, and writes down its digest for those who use it.
@@ -411,5 +551,98 @@ impl<'a> Unit<'a> {
     /// The name of the archive with the objects of a program.
     fn archive(&self) -> String {
         format!("{}.objects.a", self.compile.stem())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::arguments::Extern;
+    use crate::linking;
+    use crate::relink::RELINK_VARIABLE;
+
+    /// Leaves in a folder a compiler that only says who it is, and something that looks like a linker.
+    fn compiler(folder: &Path) -> Compiler {
+        let program = toolchain::testing::compiler(folder, "");
+        linker::testing::tools(folder);
+        Compiler::split(&[program.display().to_string()]).unwrap().0
+    }
+
+    /// Does something with a compile in a worktree, which has a cache and a compiler of its own.
+    pub(super) fn with_unit(worktree: &Path, compile: &Compile, more: &[(&str, PathBuf)], test: impl FnOnce(&Unit)) {
+        let path = |it: &str| worktree.join(it);
+        let (compiler, cache) = (compiler(&path("tools")), Cache::open(&path("cache"), &path("cache")).unwrap());
+        let usual = [("PATH", "/usr/bin".into()), ("DEVELOPER_DIR", path("tools"))];
+        let all = usual.iter().chain(more).map(|(name, value)| ((*name).to_owned(), value.display().to_string()));
+        let (environment, roots) = (all.collect(), Roots::of_member(worktree));
+        let unit = Unit::new(&compiler, compile, &roots, &environment, &cache, None, Worker::default());
+        test(&unit.unwrap());
+    }
+
+    /// Does something with a program, and with its target directory, in each layout of Cargo. Until 1.100 all the
+    /// crates of a profile have their outputs together.
+    pub(super) fn in_each_layout(test: impl Fn(&Unit, &Path)) {
+        for out_dir in ["target/debug/deps", "target/debug/build/tool/2bc67de9803cd479/out"] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = |it: &str| dir.path().join(it);
+            let out_dir = path(out_dir);
+            [&out_dir, &out_dir.with_file_name("fingerprint")].iter().for_each(|it| fs::create_dir_all(it).unwrap());
+            let compile = Compile { crate_name: "tool".into(), makes: Product::Program, out_dir, ..Compile::default() };
+            let more = [(RELINK_VARIABLE, path("target/relink"))];
+            with_unit(dir.path(), &compile, &more, |unit| test(unit, &path("target")));
+        }
+    }
+
+    /// Cargo gives a program the folders of all that its libraries use, and names only its own ones.
+    #[test]
+    fn what_has_its_libraries_inside_depends_on_those_that_nobody_names_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let build = |file: &str| dir.path().join("target/debug/build").join(file);
+        for library in ["mid/1/out/libmid.rlib", "leaf/2/out/libleaf.rlib"] {
+            fs::create_dir_all(build(library).parent().unwrap()).unwrap();
+            fs::write(build(library), "").unwrap();
+        }
+        let inside = |makes: Product| {
+            let mid = Extern { name: "mid".into(), file: Some(build("mid/1/out/libmid.rlib")) };
+            let compile = Compile {
+                makes,
+                out_dir: build("tool/3/out"),
+                externs: vec![mid],
+                dependencies: vec![build("mid/1/out"), build("leaf/2/out")],
+                ..Compile::default()
+            };
+            let mut inside = BTreeSet::new();
+            with_unit(dir.path(), &compile, &[], |unit| inside = unit.libraries_inside(&Seen::default()).unwrap());
+            inside
+        };
+        let all = ["<profile>/build/leaf/2/out/libleaf.rlib", "<profile>/build/mid/1/out/libmid.rlib"];
+        assert_eq!(inside(Product::Bundle), all.map(str::to_owned).into());
+        assert!(inside(Product::Library).is_empty(), "it only reads what they show");
+    }
+
+    /// If it does not, all of a program is linked after each edit in it, and nothing says so.
+    #[test]
+    fn the_linker_finds_the_notes_of_a_program_in_each_layout_of_cargo() {
+        in_each_layout(|unit, _| {
+            let program = unit.output(&unit.compile.stem());
+            assert!(linking::is_new(&program), "nobody has compiled {}", program.display());
+            unit.save_notes();
+            assert!(!linking::is_new(&program), "somebody has compiled {}", program.display());
+        });
+    }
+
+    /// The compiler has ended, and we are still keeping what it made while somebody runs `cargo clean`.
+    #[test]
+    fn what_somebody_has_deleted_does_not_come_back() {
+        in_each_layout(|unit, target| {
+            let outputs = ["tool", "libtool.rlib"];
+            outputs.iter().for_each(|it| fs::write(unit.output(it), "").unwrap());
+            unit.name_twice(outputs);
+            assert!(outputs.iter().all(|it| unit.second_name(it).exists()), "{}", unit.compile.out_dir.display());
+            fs::remove_dir_all(target).unwrap();
+            unit.name_twice(outputs);
+            unit.save_notes();
+            assert!(!target.exists(), "{}", unit.compile.out_dir.display());
+        });
     }
 }

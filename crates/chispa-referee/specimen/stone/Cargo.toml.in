@@ -1,0 +1,8 @@
+[package]
+name = "stone"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+test = false
+doctest = false

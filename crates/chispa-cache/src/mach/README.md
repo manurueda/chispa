@@ -15,5 +15,5 @@ another directory without linking it again. It took them several attempts, and i
 - We write in place, on a file that we have just put there and nobody has run.
 - A program that we cannot sign as the linker did is not shared. They run `codesign`.
 - SHA-256 comes from the system, and errors are `io::Error`.
-- `parts` is ours: it tells the content of a program from the paths that the linker leaves in it. And so is `bound.rs`,
-  which says what a program takes from the system.
+- `parts` is ours: it tells the content of a program from the paths that the linker leaves in it. And so are `bound.rs`,
+  which says what a program takes from the system, and the other name that a dynamic library gets.

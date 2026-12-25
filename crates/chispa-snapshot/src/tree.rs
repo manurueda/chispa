@@ -131,7 +131,7 @@ impl<'a> Tree<'a> {
         if let Some(last) = found.last().filter(|_| names > MOST_NAMES) {
             return Err(too_many(&last.name));
         }
-        found.retain(|it| self.files[it.at].1.kind != Kind::Absent);
+        found.retain(|it| self.files[it.at].1.kind.is_there());
         found.sort_unstable();
         found.dedup();
         Ok(found)
@@ -165,7 +165,7 @@ mod tests {
 
     /// A tree with these files and these links.
     fn with(files: &[&str], links: &[(&str, &str)], test: impl Fn(&Tree, &[Needs])) {
-        let file = |kind| File { kind, content: Format::Sha1.name_bytes(b""), stat: None };
+        let file = |kind| File { kind, content: Format::Sha1.name_bytes(b""), stat: None, unusual: None };
         let mut all: Vec<(Vec<u8>, File)> = files.iter().map(|it| ((*it).into(), file(Kind::File))).collect();
         all.extend(links.iter().map(|it| (it.0.into(), file(Kind::Link))));
         all.sort_by(|one, other| one.0.cmp(&other.0));

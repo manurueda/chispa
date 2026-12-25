@@ -1,30 +1,35 @@
-//! When several processes link at once, and when one is killed. A program may be slower because of us, but it is there
-//! and it is right.
+//! When several processes or threads link at once, and when one is killed. A program may be slower because of us, but
+//! it is there and it is right.
 
 #![cfg(all(target_os = "macos", target_arch = "aarch64"))]
 
 use std::fs;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use chispa_link::{How, Shelf, Stable};
+
 use crate::project::Project;
+use crate::repeat::{compile, environment};
 
 const PROGRAMS: [&str; 4] = ["one", "two", "three", "four"];
 
-/// Several programs with the same stable part, which are built.
+/// Several programs with the same stable part and a library that changes, which are built.
 fn built() -> (Project, Vec<PathBuf>) {
-    let main = |name: &str| format!("fn main() {{ println!(\"{name} {{:?}}\", low::sorted(vec![2, 1])); }}\n");
+    let main = |name: &str| format!("fn main() {{ println!(\"{name} {{:?}}\", middle::numbers()); }}\n");
     let programs = PROGRAMS.map(|name| (format!("app/src/bin/{name}.rs"), main(name)));
     let mut files = vec![
-        ("app/Cargo.toml", "[dependencies]\nlow.path = '../low'\n"),
+        ("app/Cargo.toml", "[dependencies]\nmiddle.path = '../middle'\n"),
+        ("middle/Cargo.toml", "[dependencies]\nlow.path = '../low'\n"),
+        ("middle/src/lib.rs", "pub fn numbers() -> Vec<u32> { low::sorted(vec![2, 1]) }\n"),
         ("low/Cargo.toml", ""),
         ("low/src/lib.rs", "pub fn sorted(mut items: Vec<u32>) -> Vec<u32> { items.sort(); items }\n"),
     ];
     files.extend(programs.iter().map(|(file, text)| (file.as_str(), text.as_str())));
-    let project = Project::new("app,one,two,three,four", &files);
+    let project = Project::new("app,one,two,three,four,middle", &files);
     let linked = project.build("build --quiet");
     linked.assert_shared(&PROGRAMS);
     let paths = PROGRAMS.map(|it| linked.path(it)).to_vec();
@@ -33,9 +38,15 @@ fn built() -> (Project, Vec<PathBuf>) {
 
 #[track_caller]
 fn check(programs: &[PathBuf]) {
+    check_with(programs, "[1, 2]");
+}
+
+/// Whether each program says these numbers, which come from the library that changes.
+#[track_caller]
+fn check_with(programs: &[PathBuf], numbers: &str) {
     for (path, name) in programs.iter().zip(PROGRAMS) {
         let output = Command::new(path).output().unwrap();
-        assert_eq!(String::from_utf8(output.stdout).unwrap(), format!("{name} [1, 2]\n"), "{:?}", output.stderr);
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), format!("{name} {numbers}\n"), "{:?}", output.stderr);
     }
 }
 
@@ -52,7 +63,7 @@ fn shared(project: &Project) -> Vec<String> {
 fn many_links_at_once_make_the_shared_part_once() {
     let (project, programs) = built();
     let before = shared(&project);
-    assert!(matches!(&before[..], [a, b] if a.starts_with("libstable-") && b == "places-0"), "{before:?}");
+    assert!(before[0].starts_with("libstable-") && before[1..] == ["places-0", "system"], "{before:?}");
     fs::remove_dir_all(project.shared()).unwrap();
     thread::scope(|scope| {
         for program in &programs {
@@ -65,6 +76,29 @@ fn many_links_at_once_make_the_shared_part_once() {
     assert_eq!(shared(&project), before);
     project.linked().assert_shared(&PROGRAMS);
     check(&programs);
+}
+
+/// What is read for one is good for the others, until the library that it was read from is another one.
+#[test]
+fn one_process_links_many_programs_at_once() {
+    let (project, programs) = built();
+    let (shared, environment, shelf) = (project.shared(), environment(), Shelf::default());
+    let link = |program: &Path| {
+        let identity = |library: &Path| project.identity(library);
+        let (shared, environment, shelf) = (&shared, &environment, &shelf);
+        let stable = Stable { shared, identity: &identity, environment, shelf, run: &|mut it| it.output() };
+        chispa_link::repeat(program, stable)
+    };
+    for (before, after) in [("2, 1", "3, 1"), ("3, 1", "4, 1")] {
+        project.edit("middle/src/lib.rs", before, after);
+        compile(&project, "middle");
+        thread::scope(|scope| {
+            for how in programs.iter().map(|it| scope.spawn(move || link(it))).collect::<Vec<_>>() {
+                assert!(matches!(how.join().unwrap(), Ok(How::Shared(..))));
+            }
+        });
+        check_with(&programs, &format!("[1, {}]", &after[..1]));
+    }
 }
 
 #[test]

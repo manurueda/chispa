@@ -2,12 +2,11 @@
 //! takes milliseconds here, and every kind of mistake is easy to make.
 
 use std::collections::BTreeMap;
-use std::io;
+use std::path::Path;
 
 use crate::project::{HERE, Project, UNTIL};
-use crate::rng::Rng;
 use crate::system::System;
-use crate::tree::{Entry, Tree};
+use crate::tree::Tree;
 
 /// Its version is the number, and an edit is another number.
 pub struct Toy;
@@ -24,13 +23,14 @@ impl Project for Toy {
         *edit
     }
 
-    fn tree(&self, version: &u32) -> io::Result<Tree> {
+    fn tree(&self, version: &u32) -> Tree {
         let files = [("number", format!("{version:04}")), (HERE, String::new()), (UNTIL, String::new())];
-        Ok(files.map(|(path, text)| (path.into(), Entry::File(text.into_bytes()))).into())
+        files.map(|(path, text)| (path.into(), text.into_bytes())).into()
     }
 
-    fn propose(&self, seen: &[u32], _: &mut Rng) -> u32 {
-        seen.iter().max().map_or(1, |most| most + 1)
+    /// A file that says which folder it is in.
+    fn around(&self, folder: &Path) -> Tree {
+        [("folder".into(), folder.display().to_string().into_bytes())].into()
     }
 }
 

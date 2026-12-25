@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use crate::arm64::{Operation, Slot, Wait, decode, is_call};
+use crate::arm64::{Operation, Slot, Wait, decode, is_call, is_to_register};
 use crate::numbers::Numbers;
 use crate::registers::uses;
 
@@ -170,53 +170,61 @@ impl<'f> Flow<'f> {
     /// Goes once through each place. In correct code any way to reach one is good to know what the registers have
     /// there, if somebody uses them. So the first one is enough.
     fn follow(&mut self) {
-        // Nobody goes through numbers.
-        let mut is_known: Vec<_> = (0..self.count()).map(|it| self.numbers.has(self.at(it).1)).collect();
-        let has_jump = self.places_with_jumps();
-        let mut ready = vec![(0, Registers::default())];
-        let mut after_calls = BTreeMap::new();
-        let (mut at_table, mut rest) = (Registers::default(), 0..self.count());
-        loop {
-            let next = ready.pop().or_else(|| after_calls.pop_first());
-            // What is left is in a table of jumps, or is where a panic lands.
-            // Zeros are no instructions.
-            let mut left = rest.by_ref().filter(|place| !is_known[*place] && self.at(*place).0 != 0);
-            let next = next.or_else(|| left.next().map(|place| (place, at_table.clone())));
-            let Some((mut place, mut registers)) = next else { return };
-            let mut is_arrival = true;
-            loop {
-                match is_known.get_mut(place) {
-                    Some(it) if !*it => *it = true,
-                    _ => {
-                        self.meet(place, &registers);
-                        break;
-                    }
+        let mut ways = Ways {
+            // Nobody goes through numbers.
+            is_known: (0..self.count()).map(|it| self.numbers.has(self.at(it).1)).collect(),
+            has_jump: self.places_with_jumps(),
+            ready: vec![(0, Registers::default())],
+            after_calls: BTreeMap::new(),
+            at_table: Registers::default(),
+        };
+        self.follow_all(&mut ways);
+        // What is left is in a table of jumps, or is where a panic lands. Zeros are no instructions.
+        for place in 0..self.count() {
+            if !ways.is_known[place] && self.at(place).0 != 0 {
+                ways.ready.push((place, ways.at_table.clone()));
+                self.follow_all(&mut ways);
+            }
+        }
+    }
+
+    /// Follows every way that is open, and those that they open.
+    fn follow_all(&mut self, ways: &mut Ways) {
+        while let Some((place, registers)) = ways.ready.pop().or_else(|| ways.after_calls.pop_first()) {
+            self.follow_one(place, registers, ways);
+        }
+    }
+
+    /// Goes from one place to the next, as far as the processor does, or to one that we know.
+    fn follow_one(&mut self, start: usize, mut registers: Registers, ways: &mut Ways) {
+        for place in start.. {
+            match ways.is_known.get_mut(place) {
+                Some(it) if !*it => *it = true,
+                _ => return self.meet(place, &registers),
+            }
+            if place == start || ways.has_jump[place] {
+                self.arrivals.insert(place, registers.clone());
+            }
+            self.count_halves(place, &registers);
+            let step = self.run(place, &mut registers);
+            let (word, _) = self.at(place);
+            if let (Step::Jump(to), false) = (step, is_call(word)) {
+                ways.ready.extend(self.place(to).map(|it| (it, registers.clone())));
+            }
+            let next = place + 1;
+            match After::by(word) {
+                After::Next => {}
+                // Maybe it never returns, and what comes next is only for whoever jumps there.
+                After::Call if ways.has_jump.get(next) == Some(&true) => {
+                    ways.after_calls.entry(next).or_insert(registers);
+                    return;
                 }
-                if is_arrival || has_jump[place] {
-                    self.arrivals.insert(place, registers.clone());
-                    is_arrival = false;
+                After::Call => {}
+                After::Table => {
+                    ways.at_table = registers;
+                    return;
                 }
-                let (word, _) = self.at(place);
-                self.count_halves(place, &registers);
-                let step = self.run(place, &mut registers);
-                place += 1;
-                if let (Step::Jump(to), false) = (step, is_call(word)) {
-                    ready.extend(self.place(to).map(|it| (it, registers.clone())));
-                }
-                match After::by(word) {
-                    After::Next => {}
-                    // Maybe it never returns, and what comes next is only for whoever jumps there.
-                    After::Call if !has_jump.get(place).is_some_and(|it| *it) => {}
-                    After::Call => {
-                        after_calls.entry(place).or_insert_with(|| registers.clone());
-                        break;
-                    }
-                    After::Table => {
-                        at_table = registers;
-                        break;
-                    }
-                    After::Nothing => break,
-                }
+                After::Nothing => return,
             }
         }
     }
@@ -249,7 +257,7 @@ impl<'f> Flow<'f> {
         }
     }
 
-    /// Whether another instruction of the function jumps to each one.
+    /// Whether some instruction of the function jumps to each one.
     fn places_with_jumps(&self) -> Vec<bool> {
         let mut has_jump = vec![false; self.count()];
         for place in 0..self.count() {
@@ -265,6 +273,20 @@ impl<'f> Flow<'f> {
     }
 }
 
+/// Where the processor can still go in a function, with what the registers have then.
+struct Ways {
+    /// Whether somebody has gone through each place, or nobody has to.
+    is_known: Vec<bool>,
+    /// Whether another instruction of the function jumps to each one.
+    has_jump: Vec<bool>,
+    /// Where some instruction jumps.
+    ready: Vec<(usize, Registers)>,
+    /// After calls that maybe never return. The jumps to the same place know better, so these are the last.
+    after_calls: BTreeMap<usize, Registers>,
+    /// What the registers had in the last jump that takes its place from a table.
+    at_table: Registers,
+}
+
 /// What runs after an instruction, besides where it says.
 enum After {
     Next,
@@ -277,7 +299,7 @@ enum After {
 
 impl After {
     fn by(word: u32) -> Self {
-        let is_to_register = word & 0xfe00_0000 == 0xd600_0000;
+        let is_to_register = is_to_register(word);
         let is_trap = word & 0xffe0_001f == 0xd420_0000 || word >> 16 == 0;
         match word >> 21 & 7 {
             _ if is_call(word) => Self::Call,
@@ -285,6 +307,14 @@ impl After {
             _ if is_to_register || is_trap || matches!(decode(word, 0), Operation::Jump { .. }) => Self::Nothing,
             _ => Self::Next,
         }
+    }
+}
+
+/// What an instruction does, if it moves half of an address to the stack or back.
+fn through_the_stack(word: u32, registers: &mut Registers) -> Option<(Step, Option<(u8, Value)>)> {
+    match Wait::by(word)? {
+        Wait::Start { register, slot } => registers.wait(slot, registers.get(register)).then_some((Step::Copy, None)),
+        Wait::End { register, slot } => registers.waiting(slot).map(|half| (Step::Copy, Some((register, half)))),
     }
 }
 
@@ -302,14 +332,32 @@ impl Flow<'_> {
     /// Runs an instruction, only as far as addresses go.
     fn run(&self, place: usize, registers: &mut Registers) -> Step {
         let (word, address) = self.at(place);
+        let (step, result) = through_the_stack(word, registers).unwrap_or_else(|| self.effect(place, registers));
+        if let Operation::Load { from, .. } | Operation::Access { from, .. } = decode(word, address)
+            && let Value::Address { address, .. } = registers.get(from)
+        {
+            registers.set(from, Value::Address { address, is_used: true });
+        }
+        let changed = uses(word).changed | if is_call(word) { LOST_IN_A_CALL } else { 0 };
+        for register in (0..31).filter(|it| changed >> it & 1 != 0) {
+            registers.set(register, Value::Own);
+        }
+        if let Some((register, value)) = result {
+            registers.set(register, value);
+        }
+        step
+    }
+
+    /// What an instruction does, and the address that it leaves in a register, or half of one.
+    fn effect(&self, place: usize, registers: &Registers) -> (Step, Option<(u8, Value)>) {
+        let (word, address) = self.at(place);
         // The address of a load or a store, if we know what its register has.
         let sum = |from: u8, offset: u64| match registers.get(from) {
             Value::Page { address, .. } | Value::Address { address, .. } => Some(address.wrapping_add(offset)),
             Value::Own | Value::Import(_) => None,
         };
         let known = |address| Value::Address { address, is_used: false };
-        let mut base = None;
-        let (step, result) = match decode(word, address) {
+        match decode(word, address) {
             Operation::Page { register, address } => {
                 (Step::Address(None), Some((register, Value::Page { address, by: place as u32 })))
             }
@@ -324,18 +372,12 @@ impl Flow<'_> {
                 // Something inside of what was there: any linker leaves it as it is.
                 _ => (Step::Other, None),
             },
-            Operation::Load { register, from, offset } => {
-                base = Some(from);
-                match sum(from, offset).map(|it| (it, (self.pointers)(it))) {
-                    Some((_, Some(pointer))) => (Step::Address(None), Some((register, pointer))),
-                    Some((to, None)) => (Step::Access(to), None),
-                    None => (Step::Other, None),
-                }
-            }
-            Operation::Access { from, offset } => {
-                base = Some(from);
-                (sum(from, offset).map_or(Step::Other, Step::Access), None)
-            }
+            Operation::Load { register, from, offset } => match sum(from, offset).map(|it| (it, (self.pointers)(it))) {
+                Some((_, Some(pointer))) => (Step::Address(None), Some((register, pointer))),
+                Some((to, None)) => (Step::Access(to), None),
+                None => (Step::Other, None),
+            },
+            Operation::Access { from, offset } => (sum(from, offset).map_or(Step::Other, Step::Access), None),
             // Only the whole pointer.
             Operation::LoadNear { register, address } => {
                 match (self.pointers)(address).filter(|_| word >> 24 == 0x58) {
@@ -350,28 +392,7 @@ impl Flow<'_> {
             },
             _ if word == NOP => (Step::Address(None), None),
             _ => (Step::Other, None),
-        };
-        let (step, result) = match Wait::by(word) {
-            Some(Wait::Start { register, slot }) if registers.wait(slot, registers.get(register)) => (Step::Copy, None),
-            Some(Wait::End { register, slot }) => match registers.waiting(slot) {
-                Some(half) => (Step::Copy, Some((register, half))),
-                None => (step, result),
-            },
-            _ => (step, result),
-        };
-        if let Some(from) = base
-            && let Value::Address { address, .. } = registers.get(from)
-        {
-            registers.set(from, Value::Address { address, is_used: true });
         }
-        let changed = uses(word).changed | if is_call(word) { LOST_IN_A_CALL } else { 0 };
-        for register in (0..31).filter(|it| changed >> it & 1 != 0) {
-            registers.set(register, Value::Own);
-        }
-        if let Some((register, value)) = result {
-            registers.set(register, value);
-        }
-        step
     }
 
     /// Takes note of an instruction that puts half of an address in a register, or that has the other half.

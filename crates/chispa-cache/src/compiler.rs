@@ -1,17 +1,20 @@
 //! The real compiler: rustc, or Clippy in its place. It runs as if we were not there.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::iter;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
+use chispa_toolchain::rustup::{self, Rustup};
+
+use crate::arguments::Reason;
 use crate::inputs::Environment;
-use crate::{search, sys};
+use crate::{family, queue, search};
 
 /// How often we look whether somebody still wants what the compiler makes.
 const LOOK: Duration = Duration::from_millis(50);
@@ -37,13 +40,24 @@ impl Compiler {
         })
     }
 
-    /// The same one with its whole path. Nothing if there is no such program.
+    /// The same one with its whole path. If that is rustup, it is the one that rustup would start, which has the same
+    /// name for everybody and does not take the time of rustup. Nothing if there is no such program.
     pub fn find(self, environment: &Environment) -> Option<Self> {
-        Some(Self { program: search::find(&self.program, environment)?, ..self })
+        let program = search::find(&self.program, environment)?;
+        let behind = rustup::behind(&program, variables(environment));
+        Some(Self { program: behind.unwrap_or(program), ..self })
     }
 
     pub fn is_clippy(&self) -> bool {
         self.replaces.is_some()
+    }
+
+    /// Whether these are words for a compiler. Other programs than Clippy can take the place of rustc too, as the `dx`
+    /// of Dioxus does, and only they know what they do with them.
+    pub fn is_told(&self, args: &[String]) -> Result<(), Reason> {
+        let is_rustc = |it: &String| Path::new(it).file_name().is_some_and(|it| it == "rustc");
+        let name = self.program.file_name().unwrap_or_default().display();
+        if args.first().is_some_and(is_rustc) { Err(format!("{name} takes the place of rustc")) } else { Ok(()) }
     }
 
     /// How a command line for it starts.
@@ -59,6 +73,17 @@ impl Compiler {
     }
 }
 
+/// Whether somebody who starts this program may get rustup, which goes by the variables that it finds.
+pub(crate) fn may_be_rustup(program: &Path, environment: &Environment) -> bool {
+    let program = search::find(program, environment);
+    program.is_some_and(|it| !matches!(Rustup::of(&it, variables(environment)), Ok(None)))
+}
+
+/// How others ask for a variable.
+fn variables(environment: &Environment) -> impl Fn(&str) -> Option<OsString> {
+    move |name| environment.get(name).map(OsString::from)
+}
+
 /// A compile that is over.
 pub(crate) struct Compiled {
     pub status: ExitStatus,
@@ -69,15 +94,15 @@ pub(crate) struct Compiled {
     pub stdout: Vec<u8>,
 }
 
-/// Compiles, and hands over each line of its standard error as it comes, for as long as somebody wants what comes out. Its
-/// standard output goes to `ours` too.
+/// Compiles, and hands over each line of its standard error as it comes, for as long as somebody wants what comes out.
+/// Its standard output goes to `ours` too.
 pub(crate) fn run(
     mut command: Command,
     is_wanted: impl Fn() -> bool + Send,
     ours: impl Write + Send + 'static,
     mut hear: impl FnMut(&str),
 ) -> io::Result<Compiled> {
-    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut child = queue::start(command.stdout(Stdio::piped()).stderr(Stdio::piped()))?;
     let (compiler, stdout, stderr) = (child.id(), child.stdout.take(), child.stderr.take());
     let stdout = thread::spawn(move || pass_on(stdout, ours));
     while_wanted(compiler, is_wanted, || {
@@ -91,8 +116,8 @@ pub(crate) fn run(
 }
 
 /// Listens to a compiler, and kills it if nobody wants what it makes any more. Without us it would die of that by
-/// itself, the next time that it has something to say. It must not go on, and its linker neither, because the next build
-/// may be writing where they would. Everybody would get what they leave there.
+/// itself, the next time that it has something to say. It must not go on, and its linker neither, because the next
+/// build may be writing where they would. Everybody would get what they leave there.
 fn while_wanted(compiler: u32, is_wanted: impl Fn() -> bool + Send, listen: impl FnOnce()) {
     let (listening, listened) = mpsc::channel::<()>();
     thread::scope(|scope| {
@@ -103,7 +128,7 @@ fn while_wanted(compiler: u32, is_wanted: impl Fn() -> bool + Send, listen: impl
                 }
             }
             // Nobody has waited for it yet, so the number is still its own.
-            sys::end(compiler);
+            family::end(compiler);
         });
         listen();
         drop(listening);
@@ -122,12 +147,6 @@ pub(crate) fn has_broken(status: ExitStatus) -> bool {
     status.signal().is_some_and(|it| CRASHES.contains(&it))
 }
 
-/// Ends as the compiler did. If a signal killed it, that is the code that a shell gives.
-pub(crate) fn code(status: ExitStatus) -> ExitCode {
-    let code = status.code().or_else(|| status.signal().map(|it| 128 + it));
-    ExitCode::from(code.and_then(|it| u8::try_from(it).ok()).unwrap_or(1))
-}
-
 /// Copies an output to ours as it comes, and gives it back at the end.
 pub(crate) fn pass_on(output: Option<impl Read>, mut ours: impl Write) -> Vec<u8> {
     let (mut all, mut piece) = (Vec::new(), [0; 4096]);
@@ -141,6 +160,9 @@ pub(crate) fn pass_on(output: Option<impl Read>, mut ours: impl Write) -> Vec<u8
 
 #[cfg(test)]
 mod tests {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
     use super::*;
 
     #[test]
@@ -171,6 +193,46 @@ mod tests {
             assert_eq!(again.collect::<Vec<_>>(), words);
         }
         assert_eq!(Compiler::split(&[]), None);
+    }
+
+    #[test]
+    fn another_program_in_the_place_of_rustc_is_told_from_it() {
+        for (line, why) in [
+            ("/bin/rustc --crate-name rustc src/lib.rs", None),
+            ("/bin/clippy-driver /bin/rustc --crate-name leaf src/lib.rs", None),
+            ("/bin/dx /bin/rustc --crate-name leaf src/lib.rs", Some("dx takes the place of rustc")),
+            ("/bin/dx rustc -vV", Some("dx takes the place of rustc")),
+        ] {
+            let words: Vec<_> = line.split(' ').map(str::to_owned).collect();
+            let (compiler, args) = Compiler::split(&words).unwrap();
+            assert_eq!(compiler.is_told(args).err().as_deref(), why, "{line}");
+        }
+    }
+
+    #[test]
+    fn the_compiler_is_the_one_that_rustup_would_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        for name in ["rustup/rustup", "home/toolchains/mine/bin/rustc", "home/toolchains/mine/bin/clippy-driver"] {
+            fs::create_dir_all(path(name).parent().unwrap()).unwrap();
+            fs::write(path(name), name).unwrap();
+            fs::set_permissions(path(name), Permissions::from_mode(0o755)).unwrap();
+        }
+        ["rustc", "clippy-driver"].iter().for_each(|it| symlink("rustup", path("rustup").join(it)).unwrap());
+        let text = |name: &str| path(name).display().to_string();
+        let mut environment: Environment = [("PATH", text("rustup")), ("RUSTUP_HOME", text("home"))]
+            .map(|(name, value)| (name.to_owned(), value))
+            .into();
+        let find = |words: &str, environment: &Environment| {
+            let words: Vec<_> = words.split(' ').map(str::to_owned).collect();
+            Compiler::split(&words).unwrap().0.find(environment).unwrap()
+        };
+        assert_eq!(find("rustc", &environment).program, path("rustup/rustc"), "only rustup knows which one");
+        environment.insert("RUSTUP_TOOLCHAIN".into(), "mine".into());
+        assert_eq!(find("rustc", &environment).program, path("home/toolchains/mine/bin/rustc"));
+        let clippy = find(&format!("{} rustc", text("rustup/clippy-driver")), &environment);
+        assert_eq!(clippy.program, path("home/toolchains/mine/bin/clippy-driver"));
+        assert!(clippy.is_clippy());
     }
 
     #[test]

@@ -60,13 +60,11 @@ impl Report {
 
     /// Adds what another one found.
     pub(crate) fn extend(&mut self, other: Self) {
-        for Finding { rule, message, more } in other.broken {
-            self.broken(rule, message);
-            self.broken.iter_mut().filter(|it| it.rule == rule).for_each(|it| it.more += more);
-        }
-        for Finding { rule, message, more } in other.not_checked {
-            self.not_checked(rule, message);
-            self.not_checked.iter_mut().filter(|it| it.rule == rule).for_each(|it| it.more += more);
+        for (own, others) in [(&mut self.broken, other.broken), (&mut self.not_checked, other.not_checked)] {
+            for Finding { rule, message, more } in others {
+                add(own, rule, message);
+                own.iter_mut().filter(|it| it.rule == rule).for_each(|it| it.more += more);
+            }
         }
     }
 }

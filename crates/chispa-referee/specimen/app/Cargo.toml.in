@@ -13,7 +13,9 @@ base = { path = "../base" }
 fetched = "1.0"
 generated = { path = "../generated" }
 macros = { path = "../macros" }
+twig = { path = "../twig" }
 outside = { path = "«above»/outside" }
+wall = "1.0"
 words = { path = "../words" }
 #?!dependency dep = { path = "../vendor/one" }
 #?dependency dep = { path = "../vendor/two" }

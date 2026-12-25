@@ -13,6 +13,7 @@
 mod above;
 mod arguments;
 mod asked;
+mod behind;
 mod claim;
 mod complete;
 mod configurations;
@@ -53,9 +54,10 @@ mod variables;
 mod wanted;
 mod worktree;
 
+pub use arguments::{chosen, given_variables};
 pub use asked::NEWEST_RUSTUP;
 pub use claim::{Claim, Kept};
-pub use environment::{Environment, rustc, tells_rustc};
+pub use environment::{Environment, rustc, told_to_rustc, wrapper};
 pub use error::Error;
 pub use id::Id;
 pub use ignored::LeftOut;

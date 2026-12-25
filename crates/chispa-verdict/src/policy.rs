@@ -22,8 +22,10 @@
 //!
 //! # Where the numbers come from
 //!
-//! From the simulation in the tests of this module. Its traces are invented and its costs are the guesses of
-//! `docs/estimates.md`, so they say how the rules behave and not what anybody will save. Processor seconds per edit:
+//! From the simulation in the tests of this module. Its sessions are invented and its costs are the guesses of
+//! `docs/estimates.md`, so they say how the rules behave and not what anybody will save. It also takes a real session,
+//! if somebody has [recorded one](https://github.com/manurueda/chispa/blob/main/docs/recording.md). Nobody has yet.
+//! Processor seconds per edit:
 //!
 //! | | No trust | One in 3 | One in 5 |
 //! |---|---|---|---|
@@ -45,14 +47,14 @@ use crate::time::Time;
 use crate::verdict::Digest;
 
 /// How long the source has to stay still, for each edit that may go unconfirmed.
-pub const PAUSE: Duration = Duration::from_secs(10);
+const PAUSE: Duration = Duration::from_secs(10);
 
 /// How long an edit may wait. From then on it is worth confirming whatever happens, and nothing stops that.
-pub const AGE: Duration = Duration::from_secs(10 * 60);
+const AGE: Duration = Duration::from_secs(10 * 60);
 
 /// How long to wait after a confirmation that could not run, if nothing else happens. If that took longer to find out,
 /// as long as that. Each time, twice as long.
-pub const RETRY: Duration = Duration::from_secs(60);
+const RETRY: Duration = Duration::from_secs(60);
 
 /// Something that happened in a worktree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -284,6 +286,9 @@ pub fn is_risky(file: &Path, text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::{env, fs};
+
+    use chispa_trace::{Asked, Line, Outcome};
     use chispa_vandal::read_damaged;
 
     use super::*;
@@ -455,6 +460,31 @@ mod tests {
         assert_eq!(history.decide(at(90)), confirm(1, Why::Asked), "somebody may have fixed it");
     }
 
+    /// It may be what did not let it run.
+    #[test]
+    fn a_new_edit_is_confirmed_although_the_last_one_could_not_run() {
+        let failed = [(edit(1, 1), 0), (started(1), 0), (Event::Failed, 10)];
+        assert_eq!(history(&[&failed[..], &[(edit(2, 1), 20)]].concat()).decide(at(20)), confirm(2, Why::Distrust));
+        // The same if something is confirmed at last.
+        let two = [(edit(1, 1), 0), (edit(2, 1), 1), (started(2), 1), (Event::Failed, 10)];
+        assert_eq!(history(&two).decide(at(20)), Decision::Wait(Some(at(70))));
+        let settled = (Event::Settled { snapshot: source(1) }, 20);
+        assert_eq!(history(&[&two[..], &[settled]].concat()).decide(at(20)), confirm(2, Why::Distrust));
+    }
+
+    #[test]
+    fn what_happens_with_any_of_the_edits_counts() {
+        let risky = Event::Answered { snapshot: source(2), risky: true, every: 5 };
+        let pause = at(3 + PAUSE_S);
+        assert_eq!(history(&[(edit(1, 5), 0), (risky, 3)]).decide(pause), confirm(2, Why::Risk));
+        let step = history(&[(edit(1, 5), 0), (edit(2, 5), 1), (Event::Step, 1)]);
+        assert_eq!(step.decide(at(1)), confirm(2, Why::Step));
+        // Somebody waits since the first one.
+        let mut events = vec![(edit(1, 5), 0), (Event::Asked, 0), (started(1), 0)];
+        events.extend((2..6).map(|it| (edit(it, 5), it)));
+        assert_eq!(history(&events).decide(at(5)), confirm(5, Why::Asked));
+    }
+
     #[test]
     fn what_hangs_every_time_takes_less_and_less_of_the_machine() {
         let mut history = history(&[(edit(1, 1), 0), (started(1), 0), (Event::Failed, 1800)]);
@@ -483,10 +513,20 @@ mod tests {
 
     // From here on, a machine that is not there: worktrees where things happen, and one confirmation at a time.
 
-    /// What `docs/estimates.md` guesses for a project of medium size, in seconds of processor.
-    const ENGINE: f64 = 0.8;
-    const ONE_EDIT: f64 = 6.3;
-    const EACH_MORE: f64 = 1.0;
+    /// What things take, in seconds of processor.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    struct Costs {
+        answer: f64,
+        /// To confirm one edit.
+        confirm: f64,
+        /// For each one more that is confirmed with it.
+        each_more: f64,
+        /// How long somebody waits for a confirmation, in seconds.
+        seconds: u64,
+    }
+
+    /// What `docs/estimates.md` guesses for a project of medium size.
+    const GUESS: Costs = Costs { answer: 0.8, confirm: 6.3, each_more: 1.0, seconds: 4 };
 
     #[derive(Debug, Default)]
     struct Bill {
@@ -501,7 +541,7 @@ mod tests {
 
     impl Bill {
         fn per_edit(&self) -> f64 {
-            self.cpu / self.edits as f64
+            self.cpu / self.edits.max(1) as f64
         }
     }
 
@@ -515,25 +555,38 @@ mod tests {
         }
     }
 
-    /// Seconds of each edit, and whether an agent finished a step with it.
-    type Trace = Vec<(u64, bool)>;
+    /// Something that somebody does in a worktree.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Act {
+        /// They ask about an edit, and an engine answers.
+        Edit { risky: bool },
+        /// They finish a step.
+        Step,
+        /// They wait until it is confirmed.
+        Wait,
+    }
+
+    /// What happens in a worktree, and in which second.
+    type Session = Vec<(u64, Act)>;
+
+    const EDIT: Act = Act::Edit { risky: false };
 
     /// An agent: it thinks between 10 and 45 seconds before each edit, and finishes a step every 8 or so.
-    fn agent(seed: u64) -> Trace {
-        let (mut dice, mut now) = (Dice(seed), 0);
-        (0..200)
-            .map(|_| {
-                now += dice.between(10, 45);
-                (now, dice.between(1, 8) == 1)
-            })
-            .collect()
+    fn agent(seed: u64) -> Session {
+        let (mut dice, mut now, mut session) = (Dice(seed), 0, Session::new());
+        for _ in 0..200 {
+            now += dice.between(10, 45);
+            session.push((now, EDIT));
+            session.extend((dice.between(1, 8) == 1).then_some((now, Act::Step)));
+        }
+        session
     }
 
     /// A person: some edits in a row, and then a few minutes of reading.
-    fn person(seed: u64) -> Trace {
+    fn person(seed: u64) -> Session {
         let (mut dice, mut now, mut left) = (Dice(seed), 0, 0);
-        let mut trace = Trace::new();
-        while trace.len() < 200 {
+        let mut session = Session::new();
+        while session.len() < 200 {
             now += if left == 0 {
                 left = dice.between(3, 10);
                 dice.between(40, 240)
@@ -541,21 +594,63 @@ mod tests {
                 dice.between(3, 12)
             };
             left -= 1;
-            trace.push((now, false));
+            session.push((now, EDIT));
         }
-        trace
+        session
     }
 
     /// Somebody who saves every two seconds for an hour.
-    fn restless() -> Trace {
-        (1..=1800).map(|it| (it * 2, false)).collect()
+    fn restless() -> Session {
+        (1..=1800).map(|it| (it * 2, EDIT)).collect()
+    }
+
+    /// What happened in each worktree of a recording, and what things took there.
+    fn recorded(text: &str) -> (Vec<Session>, Costs) {
+        let trace = chispa_trace::Trace::read(text).unwrap();
+        let session = |client: u32| session(trace.lines.iter().filter(|it| it.client == client));
+        (trace.clients().into_iter().map(session).collect(), costs(&trace.lines))
+    }
+
+    fn session<'a>(lines: impl Iterator<Item = &'a Line>) -> Session {
+        let (mut session, mut last) = (Session::new(), None);
+        for line in lines {
+            match line.command {
+                Asked::Wait => session.push((line.at as u64, Act::Wait)),
+                Asked::Step => session.push((line.at as u64, Act::Step)),
+                // To ask the same again is no edit.
+                _ if line.provisional && line.source != last => {
+                    session.push(((line.at + line.seconds) as u64, Act::Edit { risky: line.risky }));
+                    last = line.source;
+                }
+                _ => {}
+            }
+        }
+        session.sort_by_key(|it| it.0);
+        session
+    }
+
+    /// What things took in a recording. It does not say how many edits each confirmation had, so all of them take the
+    /// same here.
+    fn costs(lines: &[Line]) -> Costs {
+        let mean = |which: fn(&&Line) -> bool, what: fn(&Line) -> f64, guess: f64| {
+            let (count, sum) =
+                lines.iter().filter(which).fold((0, 0.0), |(count, sum), it| (count + 1, sum + what(it)));
+            if count == 0 { guess } else { sum / f64::from(count) }
+        };
+        let is_over: fn(&&Line) -> bool = |it| it.command == Asked::Confirm && it.result != Outcome::Superseded;
+        Costs {
+            answer: mean(|it| it.provisional, |it| it.cpu, GUESS.answer),
+            confirm: mean(is_over, |it| it.cpu, GUESS.confirm),
+            each_more: 0.0,
+            seconds: mean(is_over, |it| it.seconds, GUESS.seconds as f64).ceil().max(1.0) as u64,
+        }
     }
 
     /// One worktree of the simulation.
     struct Tree<'a> {
         history: History,
         /// What has not happened yet.
-        left: &'a [(u64, bool)],
+        left: &'a [(u64, Act)],
         /// When each edit that nobody has confirmed was made.
         open: Vec<u64>,
         edits: u64,
@@ -570,13 +665,16 @@ mod tests {
         }
 
         fn live(&mut self, now: u64, every: u32) {
-            while let Some(((_, step), rest)) = self.left.split_first().filter(|((when, _), _)| *when == now) {
+            while let Some(((_, act), rest)) = self.left.split_first().filter(|((when, _), _)| *when == now) {
                 self.left = rest;
-                self.edits += 1;
-                self.open.push(now);
-                self.add(edit(self.edits, every), now);
-                if *step {
-                    self.add(Event::Step, now);
+                match *act {
+                    Act::Edit { risky } => {
+                        self.edits += 1;
+                        self.open.push(now);
+                        self.add(Event::Answered { snapshot: source(self.edits), risky, every }, now);
+                    }
+                    Act::Step => self.add(Event::Step, now),
+                    Act::Wait => self.add(Event::Asked, now),
                 }
             }
         }
@@ -593,20 +691,21 @@ mod tests {
         }
     }
 
-    /// Runs these worktrees together, second by second, until everything is confirmed. A confirmation takes `seconds`.
-    fn simulate(traces: &[Trace], every: u32, seconds: u64) -> Bill {
+    /// Runs these worktrees together, second by second, until everything is confirmed.
+    fn simulate(sessions: &[Session], every: u32, costs: Costs) -> Bill {
         let tree = |left| Tree { history: History::default(), left, open: vec![], edits: 0, sleeps_until: at(0) };
-        let mut trees: Vec<_> = traces.iter().map(|it| tree(it)).collect();
-        let edits: usize = traces.iter().map(Vec::len).sum();
-        let mut bill = Bill { edits, cpu: edits as f64 * ENGINE, ..Bill::default() };
+        let mut trees: Vec<_> = sessions.iter().map(|it| tree(it)).collect();
+        let edits = sessions.iter().flatten().filter(|it| matches!(it.1, Act::Edit { .. })).count();
+        let mut bill = Bill { edits, cpu: edits as f64 * costs.answer, ..Bill::default() };
+        let (last, seconds) = (sessions.iter().flatten().map(|it| it.0).max(), costs.seconds);
         // Whose, since when, which source, and how many edits it covers.
         let mut running = None::<(usize, u64, Digest, usize)>;
         for now in 0.. {
-            assert!(now < 100_000, "something was never confirmed");
+            assert!(now < last.unwrap_or(0) + 100_000, "something was never confirmed");
             trees.iter_mut().for_each(|it| it.live(now, every));
             let decisions: Vec<_> = trees.iter_mut().map(|it| it.decide(now)).collect();
             if let Some((who, since, snapshot, covers)) = running {
-                let cost = ONE_EDIT + EACH_MORE * (covers - 1) as f64;
+                let cost = costs.confirm + costs.each_more * (covers - 1) as f64;
                 if now == since + seconds {
                     bill.longest = bill.longest.max(now - trees[who].open[0]);
                     trees[who].open.drain(..covers);
@@ -637,35 +736,69 @@ mod tests {
         bill
     }
 
+    /// Says what a session costs with each degree of trust, and checks what has to be so in all of them. What it costs
+    /// with the most trust comes back.
+    fn compare(name: &str, sessions: &[Session], costs: Costs) -> f64 {
+        let everything = costs.answer + costs.confirm;
+        println!(
+            "{name}: {everything:.1} processor seconds per edit to confirm all, {:.1} without engine",
+            costs.confirm
+        );
+        println!("{:>8}{:>8}{:>8}{:>9}{:>9}", "trust", "s/edit", "runs", "stopped", "longest");
+        let limit = AGE_S + costs.seconds * (sessions.len() as u64 + 1);
+        let cost = |every| {
+            let bill = simulate(sessions, every, costs);
+            let (cpu, runs) = (bill.per_edit(), bill.confirmations);
+            println!("{every:>8}{cpu:>8.1}{runs:>8}{:>9}{:>8}s", bill.stopped, bill.longest);
+            assert!(cpu <= everything + 0.01, "{name}, {every}: never more than confirming everything");
+            assert!(bill.longest <= limit, "{name}, {every}: an edit waited {} s", bill.longest);
+            cpu
+        };
+        [1, 3, 5].map(cost)[2]
+    }
+
     #[test]
     fn it_costs_less_than_confirming_everything_and_nobody_starves() {
-        let everything = ENGINE + ONE_EDIT;
-        println!("processor seconds per edit; confirming every edit {everything:.1}, no engine {ONE_EDIT:.1}");
-        println!("{:<24}{:>6}{:>8}{:>8}{:>9}{:>9}", "", "trust", "s/edit", "runs", "stopped", "longest");
-        let agents: Vec<_> = (0..8).map(agent).collect();
-        let mut bills = Vec::new();
-        for (name, traces, seconds) in [
-            ("agent", &[agent(1)][..], 4),
-            ("person", &[person(2)], 4),
+        let first = chispa_vandal::seed(0);
+        let agents: Vec<_> = (first..first + 8).map(agent).collect();
+        for (name, sessions, seconds) in [
+            ("agent", &[agent(first + 1)][..], 4),
+            ("person", &[person(first + 2)], 4),
             ("never stops", &[restless()], 4),
-            ("agent, slow build", &[agent(3)], 90),
+            ("agent, slow build", &[agent(first + 3)], 90),
             ("never stops, slow build", &[restless()], 90),
             ("8 agents", &agents, 4),
             ("8 agents, slow build", &agents, 30),
         ] {
-            for every in [1, 3, 5] {
-                let bill = simulate(traces, every, seconds);
-                let (cpu, runs) = (bill.per_edit(), bill.confirmations);
-                println!("{name:<24}{every:>6}{cpu:>8.1}{runs:>8}{:>9}{:>8}s", bill.stopped, bill.longest);
-                bills.push((name, every, AGE_S + seconds * (traces.len() as u64 + 1), bill));
-            }
+            let cpu = compare(name, sessions, Costs { seconds, ..GUESS });
+            assert!(cpu < 0.6 * (GUESS.answer + GUESS.confirm), "{name}: {cpu}");
         }
-        for (name, every, limit, bill) in bills {
-            let cpu = bill.per_edit();
-            assert!(cpu <= everything + 0.01, "{name}, {every}: never more than confirming everything");
-            assert!(every < 5 || cpu < 0.6 * everything, "{name}: {cpu}");
-            assert!(bill.longest <= limit, "{name}, {every}: an edit waited {} s", bill.longest);
-        }
+    }
+
+    /// Two worktrees. In the first one, a check has seen the second source before the test does. In the other one,
+    /// there is nothing to confirm.
+    const RECORDED: &str = r#"{"trace":2}
+{"at":0,"client":0,"command":"test","source":0,"result":"passed","provisional":true,"seconds":2,"cpu":3}
+{"at":10,"client":1,"command":"check","source":0,"result":"passed","seconds":1,"cpu":50}
+{"at":20,"client":0,"command":"test","source":0,"result":"passed","provisional":true,"seconds":1,"cpu":1}
+{"at":25,"client":0,"command":"check","source":1,"result":"passed","seconds":1,"cpu":50}
+{"at":30,"client":0,"command":"test","source":1,"risky":true,"result":"failed","provisional":true,"seconds":2,"cpu":2}
+{"at":40,"client":0,"command":"step","result":"passed","seconds":0}
+{"at":50,"client":0,"command":"confirm","result":"superseded","seconds":1,"cpu":1}
+{"at":60,"client":0,"command":"confirm","result":"passed","seconds":7.5,"cpu":30}
+{"at":70,"client":0,"command":"wait","result":"passed","seconds":3,"cpu":9}
+"#;
+
+    /// `CHISPA_TRACE=/a/session.jsonl cargo test -p chispa-verdict recorded -- --nocapture` takes a real one.
+    #[test]
+    fn a_recorded_session_can_take_the_place_of_the_invented_ones() {
+        let (sessions, costs) = recorded(RECORDED);
+        let first = vec![(2, EDIT), (32, Act::Edit { risky: true }), (40, Act::Step), (70, Act::Wait)];
+        assert_eq!(sessions, [first, Session::new()]);
+        assert_eq!(costs, Costs { answer: 2.0, confirm: 30.0, each_more: 0.0, seconds: 8 });
+        let real = env::var_os("CHISPA_TRACE").map(|it| recorded(&fs::read_to_string(it).unwrap()));
+        let (sessions, costs) = real.unwrap_or((sessions, costs));
+        compare("recorded", &sessions, costs);
     }
 
     #[test]

@@ -11,6 +11,8 @@ const RUN: &str = "run-";
 const DOOR: &str = "door";
 /// A run holds the one in its directory for as long as it lives. The system lets go of it if the run dies.
 const ALIVE: &str = "alive";
+/// Nobody deletes a directory with this file in it, except a person.
+const KEPT: &str = "kept";
 
 /// The directory of one run. It is deleted together with this value.
 ///
@@ -42,12 +44,19 @@ impl Workshop {
     pub fn root(&self) -> &Path {
         &self.root
     }
+
+    /// Leaves everything there for whoever has to find out what happened.
+    pub fn keep(&self) -> io::Result<()> {
+        File::create(self.root.join(KEPT)).map(drop)
+    }
 }
 
 impl Drop for Workshop {
     fn drop(&mut self) {
         // If something cannot be deleted, the next run tries again.
-        let _ = fs::remove_dir_all(&self.root);
+        if !self.root.join(KEPT).exists() {
+            let _ = fs::remove_dir_all(&self.root);
+        }
         let _ = self.root.parent().map(enter);
     }
 }
@@ -60,7 +69,7 @@ fn enter(place: &Path) -> io::Result<File> {
     for entry in fs::read_dir(place)? {
         let entry = entry?;
         let ours = entry.file_name().as_encoded_bytes().starts_with(RUN.as_bytes());
-        if ours && !is_alive(&entry.path()) {
+        if ours && !is_alive(&entry.path()) && !entry.path().join(KEPT).exists() {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
@@ -113,6 +122,18 @@ mod tests {
         fs::create_dir_all(&back).unwrap();
         drop(workshop);
         assert!(!place.path().join("run-7").exists());
+    }
+
+    #[test]
+    fn what_somebody_has_to_look_at_stays_there() {
+        let place = tempfile::tempdir().unwrap();
+        let workshop = Workshop::open(place.path(), "1").unwrap();
+        let evidence = workshop.root().join("wrong");
+        fs::write(&evidence, "x").unwrap();
+        workshop.keep().unwrap();
+        drop(workshop);
+        drop(Workshop::open(place.path(), "2").unwrap());
+        assert!(evidence.exists());
     }
 
     #[test]

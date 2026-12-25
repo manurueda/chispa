@@ -6,12 +6,12 @@ use std::fs;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, ExitStatus, Output};
 
 use serde::{Deserialize, Serialize};
 
-use crate::Reason;
 use crate::stamp::Stamp;
+use crate::{Reason, Stable};
 
 /// The only one that we know: it finds Xcode and runs its compiler, which runs its linker.
 pub(crate) const CC: &str = "/usr/bin/cc";
@@ -29,12 +29,13 @@ const SDK: &str = "SDKROOT";
 /// How the variables start that are for whoever works on those tools. Any of them can change a link.
 const REFUSED: [&str; 7] = ["CCC_", "CLANG_", "COMPILER_PATH", "LD_", "LIBRARY_PATH", "RC_", "TOOLCHAINS"];
 
-/// Apple's programs for developers give this to all that they start, as `git` to a hook. [`CC`] is one of them, so its
-/// linker gets it in any case.
-const ADDED: (&str, &str) = ("LIBRARY_PATH", "/usr/local/lib");
+/// Apple's programs for developers give this to all that they start, as `git` to a hook. It does not say how to link,
+/// but the linker [looks in one folder more](crate::natives::Folders). [`CC`] is one of those programs too, but it only
+/// does so if nobody says where the SDK is.
+pub(crate) const ADDED: (&str, &str) = ("LIBRARY_PATH", "/usr/local/lib");
 
 /// The variables of a process that are text.
-pub(crate) type Environment = BTreeMap<String, String>;
+pub type Environment = BTreeMap<String, String>;
 
 /// Two equal ones do the same with the same command line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,7 +61,9 @@ impl Linker {
         let variables: BTreeMap<_, _> = variables.collect();
         let folder = |name: &str| environment.get(name).map(PathBuf::from);
         let xcode = folder("DEVELOPER_DIR").or_else(|| fs::read_link(SELECTED).ok()).ok_or("Xcode is not selected")?;
-        let sdk = folder(SDK).ok_or("rustc does not say where the SDK is")?.join("SDKSettings.json");
+        // The compiler takes no notice of a path that depends on where it is, and looks for another one.
+        let sdk = folder(SDK).filter(|it| it.is_absolute()).ok_or("rustc does not say where the SDK is")?;
+        let sdk = sdk.join("SDKSettings.json");
         // Xcode has one layout and the command line tools have another.
         for tools in ["Toolchains/XcodeDefault.xctoolchain/usr/bin", "usr/bin"].map(|it| xcode.join(it)) {
             let files = [CC.into(), tools.join("clang"), tools.join("ld"), sdk.clone()];
@@ -91,6 +94,11 @@ impl Linker {
         Ok(())
     }
 
+    /// A text that is the same as long as nobody installs another one.
+    pub fn identity(&self) -> String {
+        format!("{:?}", self.files)
+    }
+
     /// The folder of the SDK, with the libraries of the system.
     pub fn sdk(&self) -> &Path {
         self.variable(SDK).map_or(Path::new("/nowhere"), Path::new)
@@ -102,19 +110,25 @@ impl Linker {
     }
 
     /// Links, and keeps what the linker says. `desk` is a folder for its report.
-    pub fn link(&self, args: &[String], desk: &Path) -> io::Result<Linked> {
+    pub fn link(&self, stable: Stable, args: &[String], desk: &Path) -> io::Result<Linked> {
         let report = desk.join("report");
-        let mut command = Command::new(CC);
-        command.args(args).args(["-Xlinker", "-dependency_info", "-Xlinker"]).arg(&report);
+        let mut compiler = self.compiler(stable.environment);
+        compiler.args(args).args(report_in(&report));
+        Linked::new((stable.run)(compiler)?, &report)
+    }
+
+    /// The compiler, with the variables of rustc and those that it had, and none of ours.
+    fn compiler(&self, environment: &Environment) -> Command {
+        let mut environment = environment.clone();
         for (name, value) in &self.variables {
             match value {
-                Some(value) => command.env(name, value),
-                None => command.env_remove(name),
+                Some(value) => environment.insert(name.clone(), value.clone()),
+                None => environment.remove(name),
             };
         }
-        let output = command.output()?;
-        let read = if output.status.success() { files_read(&fs::read(report)?) } else { Vec::new() };
-        Ok(Linked { output, read })
+        let mut command = Command::new(CC);
+        command.env_clear().envs(environment);
+        command
     }
 }
 
@@ -127,6 +141,18 @@ pub(crate) struct Linked {
 }
 
 impl Linked {
+    /// What came out of a linker that leaves a report in this file.
+    fn new(output: Output, report: &Path) -> io::Result<Self> {
+        let read = if output.status.success() { files_read(&fs::read(report)?) } else { Vec::new() };
+        Ok(Self { output, read })
+    }
+
+    /// What comes out of our own linker, which says nothing.
+    pub fn by_ours(read: Vec<PathBuf>) -> Self {
+        let output = Output { status: ExitStatus::default(), stdout: Vec::new(), stderr: Vec::new() };
+        Self { output, read }
+    }
+
     /// Every file has to be one that the command line gives by its path, or a library that the system loads. The SDK
     /// only describes those. With any other, we do not know what came out.
     pub fn check(&self, args: &[String], linker: &Linker) -> Result<(), Reason> {
@@ -147,6 +173,16 @@ impl Linked {
     }
 }
 
+/// Words for the linker itself, as its compiler wants them. Unlike the way of rustc, any letter can be in them.
+pub(crate) fn for_ld(words: &[&str]) -> Vec<String> {
+    words.iter().flat_map(|it| ["-Xlinker".to_owned(), it.to_string()]).collect()
+}
+
+/// The words that ask the linker for a report of what it reads.
+fn report_in(file: &Path) -> Vec<String> {
+    for_ld(&["-dependency_info", &file.to_string_lossy()])
+}
+
 /// The files that the linker says that it read. Each entry of its report is a letter, a path and a zero.
 fn files_read(report: &[u8]) -> Vec<PathBuf> {
     const READ: u8 = 0x10;
@@ -162,7 +198,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::testing::{self, object, run};
+    use crate::testing::{self, object, run, stable};
 
     const TOOLS: &str = "Toolchains/XcodeDefault.xctoolchain/usr/bin";
 
@@ -236,7 +272,7 @@ mod tests {
         for (more, found) in [("-lz", None), ("-lfar", Some("libfar.dylib")), ("-lc++experimental", Some(".a "))] {
             let words = [&path("main.o"), more, "-lSystem", "-nodefaultlibs", "-L", &path(""), "-o", &path("main")];
             let args = words.map(str::to_owned);
-            let linked = linker.link(&args, dir.path()).unwrap();
+            let linked = linker.link(stable(), &args, dir.path()).unwrap();
             assert!(linked.output.status.success(), "{more}: {}", linked.complaint());
             let checked = linked.check(&args, &linker);
             assert_eq!(checked.is_ok(), found.is_none(), "{more}: {checked:?}");
@@ -251,10 +287,11 @@ mod tests {
             assert!(linker(&xcode, &[(name, "1")]).unwrap_err().contains(name));
         }
         assert!(linker(&xcode, &[("LD_LIBRARY_PATH", "/opt/lib")]).is_ok());
-        assert_eq!(linker(&xcode, &[("LIBRARY_PATH", "/usr/local/lib")]), linker(&xcode, &[]), "`cc` adds it too");
+        assert_eq!(linker(&xcode, &[("LIBRARY_PATH", "/usr/local/lib")]), linker(&xcode, &[]), "it is the same one");
         let environment = variables(&xcode, &[]);
         assert!(Linker::new(Path::new("/opt/bin/cc"), &environment).unwrap_err().contains("/opt/bin/cc"));
         assert!(Linker::new(Path::new(CC), &Environment::new()).unwrap_err().contains("SDK"));
+        assert!(linker(&xcode, &[(SDK, "MacOSX.sdk")]).unwrap_err().contains("does not say where the SDK is"));
     }
 
     #[test]
@@ -264,7 +301,7 @@ mod tests {
         let linker = testing::linker();
         let [from, to] = [&object, &dir.path().join("main")].map(|it| it.display().to_string());
         let mut args = [&from, "-lSystem", "-nodefaultlibs", "-o", &to].map(str::to_owned);
-        let linked = linker.link(&args, dir.path()).unwrap();
+        let linked = linker.link(stable(), &args, dir.path()).unwrap();
         assert!(linked.output.status.success() && dir.path().join("main").exists());
         assert!(linked.read.contains(&object));
         assert!(linked.read.contains(&linker.sdk().join("usr/lib/libSystem.tbd")), "{:?}", linked.read);
@@ -272,7 +309,7 @@ mod tests {
         assert_eq!(linked.check(&args, &linker), Ok(()));
 
         args[0] = "/nowhere/main.o".into();
-        let linked = linker.link(&args, dir.path()).unwrap();
+        let linked = linker.link(stable(), &args, dir.path()).unwrap();
         assert!(!linked.output.status.success() && linked.read.is_empty());
         assert!(String::from_utf8_lossy(&linked.output.stderr).contains("/nowhere/main.o"));
     }

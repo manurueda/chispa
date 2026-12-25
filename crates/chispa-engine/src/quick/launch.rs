@@ -12,8 +12,6 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::notes;
-
 /// How the line starts that tells whoever reads what Cargo prints how to run some tests.
 pub(super) const TESTS: &str = "chispa-launch ";
 /// The same, for how to compile something.
@@ -23,6 +21,9 @@ pub(super) const COMPILE: &str = "chispa-compile ";
 const SET: &str = "=";
 const IN_FRONT: &str = "+";
 const GONE: &str = "-";
+
+/// What rustdoc wants before each thing that it has to tell the examples.
+const TEST_ARGS: &str = "--test-args";
 
 pub(super) type Variables = BTreeMap<OsString, OsString>;
 
@@ -88,13 +89,24 @@ impl Launch {
         self.made() != self.program
     }
 
+    /// Whether it compiles something that Cargo has downloaded, which is what it does not want warnings about.
+    pub(super) fn is_download(&self) -> bool {
+        self.args.iter().any(|it| it == "--cap-lints")
+    }
+
+    /// The package that it compiles, with its version: `leaf@0.1.0`.
+    pub(super) fn package(&self) -> Option<String> {
+        let [name, version] = ["CARGO_PKG_NAME", "CARGO_PKG_VERSION"].map(|it| self.variable(it)?.to_str());
+        Some(format!("{}@{}", name?, version?))
+    }
+
     /// The libraries that it names.
     pub(super) fn libraries(&self) -> impl Iterator<Item = &Path> {
         self.after("--extern").filter_map(library)
     }
 
-    /// The programs that its variables tell it about, each one with its variable. Those that `ours` do not have are of its
-    /// own package, and Cargo has said where they are.
+    /// The programs that its variables tell it about, each one with its variable. Those that `ours` do not have are of
+    /// its own package, and Cargo has said where they are.
     pub(super) fn programs(&self) -> impl Iterator<Item = (&OsString, &OsString)> {
         self.variables.iter().filter(|it| it.0.as_bytes().starts_with(b"CARGO_BIN_EXE_"))
     }
@@ -108,6 +120,29 @@ impl Launch {
         };
         let gone = ours.keys().filter(|it| !self.variables.contains_key(*it));
         other.map(change).chain(gone.map(|it| (it.as_os_str(), Change::Gone)))
+    }
+
+    /// The same without the [words](super::asked::words) that Cargo gives to the tests, and where they were. Nothing if
+    /// they are not where it puts them: before anything else, or for rustdoc before what somebody has configured.
+    pub(super) fn without(&self, words: &[impl AsRef<OsStr>]) -> Option<(Self, usize)> {
+        let first = || self.args.iter().position(|it| it == TEST_ARGS).unwrap_or(self.args.len());
+        let at = if self.is_documentation() { first() } else { 0 };
+        let (before, rest) = self.args.split_at(at);
+        let args = [before, rest.strip_prefix(&*self.telling(words))?].concat();
+        Some((Self { args, ..self.clone() }, at))
+    }
+
+    /// The same with others in that place. Nothing if there is no such place.
+    pub(super) fn with(self, words: &[impl AsRef<OsStr>], at: usize) -> Option<Self> {
+        let (before, rest) = self.args.split_at_checked(at)?;
+        let args = [before, &self.telling(words), rest].concat();
+        Some(Self { args, ..self })
+    }
+
+    /// How Cargo gives them to the tests.
+    fn telling(&self, words: &[impl AsRef<OsStr>]) -> Vec<OsString> {
+        let before = self.is_documentation().then_some(OsStr::new(TEST_ARGS));
+        words.iter().flat_map(|it| before.into_iter().chain([it.as_ref()])).map(OsStr::to_owned).collect()
     }
 
     pub(super) fn command(&self) -> Command {
@@ -136,17 +171,8 @@ impl Launch {
         Some(launch.ok_or_else(|| io::Error::other("what Cargo wanted to run was lost")))
     }
 
-    /// Leaves it in a file, whole or not at all. Nobody can read there what is in the variables that are like `ours`.
-    pub(super) fn write(&self, file: &Path, ours: &Variables) -> io::Result<()> {
-        notes::write_whole(file, &self.bytes(ours))
-    }
-
-    /// The one that is in a file, with `ours` as they are now. Nothing if it is not there or is damaged.
-    pub(super) fn read(file: &Path, ours: Variables) -> Option<Self> {
-        Self::read_bytes(&std::fs::read(file).ok()?, ours)
-    }
-
-    /// The same as text, to be a part of a larger file. Nothing if it has something that is not text.
+    /// As text, to be a part of a file. Nobody can read there what is in the variables that are like `ours`. Nothing if
+    /// it has something that is not text.
     pub(super) fn written(&self, ours: &Variables) -> Option<String> {
         String::from_utf8(self.bytes(ours)).ok()
     }
@@ -259,27 +285,21 @@ mod tests {
 
     #[test]
     fn what_is_ours_is_not_written_and_is_as_it_is_now() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("notes");
         let ours = |token: &str| -> Variables {
             let all = [("TOKEN", token), ("LINES", "7"), ("ONLY_OURS", "x")];
             all.map(|(name, value)| (name.into(), value.into())).into()
         };
         let mut launch = launch("/bin/one", &["a"]);
         launch.variables.insert("TOKEN".into(), "secret".into());
-        launch.write(&file, &ours("secret")).unwrap();
-        assert!(!String::from_utf8_lossy(&std::fs::read(&file).unwrap()).contains("secret"));
-        assert_eq!(Launch::read(&file, ours("secret")), Some(launch.clone()));
         let text = launch.written(&ours("secret")).unwrap();
         assert!(!text.contains("secret"));
         assert_eq!(Launch::from_written(&text, ours("secret")), Some(launch.clone()));
 
         // Whoever runs it now would get the new one.
         launch.variables.insert("TOKEN".into(), "another".into());
-        assert_eq!(Launch::read(&file, ours("another")), Some(launch.clone()));
+        assert_eq!(Launch::from_written(&text, ours("another")), Some(launch.clone()));
         launch.variables.remove(OsStr::new("TOKEN"));
-        assert_eq!(Launch::read(&file, Variables::new()), Some(launch.clone()));
-        assert_eq!(Launch::read(&dir.path().join("none"), Variables::new()), None);
+        assert_eq!(Launch::from_written(&text, Variables::new()), Some(launch.clone()));
 
         launch.args.push(OsString::from_vec(vec![0xff]));
         assert_eq!(launch.written(&Variables::new()), None, "it is not text");
@@ -308,6 +328,34 @@ mod tests {
             let now = Launch::from_written(&text, ours(theirs)).unwrap();
             assert_eq!((path(&now).unwrap(), now.variable("DIGIT")), (value.into(), Some("11".as_ref())));
             assert_eq!(path(&Launch::from_written(&text, ours("/more")).unwrap()).unwrap() == "/more", value == theirs);
+        }
+    }
+
+    #[test]
+    fn the_tests_can_be_told_something_else() {
+        let words = |it: &'static str| it.split_whitespace().map(OsStr::new).collect::<Vec<_>>();
+        let starts = |args: &str| launch("/bin/one", &args.split_whitespace().collect::<Vec<_>>());
+        let library = "--crate-name leaf --extern leaf=/x/libleaf.rlib";
+        let rustdoc = |more: &str| starts(&format!("{library} {more} --cfg a --test-args --theirs"));
+        for (then, now, before, after) in [
+            ("adds", "b --exact", starts("adds"), starts("b --exact")),
+            ("adds --exact", "b", starts("adds --exact --quiet"), starts("b --quiet")),
+            ("a", "b c", rustdoc("--test-args a"), rustdoc("--test-args b --test-args c")),
+            (
+                "a a",
+                "b",
+                rustdoc("--test-args a --test-args a --test-args --quiet"),
+                rustdoc("--test-args b --test-args --quiet"),
+            ),
+        ] {
+            let (silent, at) = before.without(&words(then)).unwrap();
+            assert_eq!(silent.clone().with(&words(then), at), Some(before));
+            assert_eq!(silent.clone().with(&words(now), at), Some(after));
+            assert_eq!(silent.clone().with(&words(now), silent.args.len() + 1), None);
+        }
+        for (told, args) in [("a", starts("--quiet a")), ("a b", starts("a")), ("a", rustdoc("")), ("a", rustdoc("a"))]
+        {
+            assert_eq!(args.without(&words(told)), None, "{args:?}");
         }
     }
 

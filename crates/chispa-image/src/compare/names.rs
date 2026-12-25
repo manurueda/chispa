@@ -151,8 +151,8 @@ mod tests {
     use object::macho;
 
     use super::*;
-    use crate::compare::tests::{LLD, call, code, identify, with_name};
-    use crate::compare::{TARGETS, compare};
+    use crate::compare::tests::{LLD, call, code, identify, says, with_name};
+    use crate::compare::{Conclusion, TARGETS, compare};
     use crate::samples::{MACOS_12, Sample};
 
     /// Gives something the name of something else.
@@ -179,17 +179,17 @@ mod tests {
         let name = (sample.get(sample.command(macho::LC_SYMTAB) + 16) + sample.get(entry)) as usize;
         sample.0[name + 6] += 1;
         let comparison = compare(MACOS_12, &sample.0);
-        assert_eq!((&comparison.different[..], &comparison.not_compared[..]), (&[][..], &[][..]));
+        assert_eq!(comparison.conclusion(), Conclusion::Equivalent, "{comparison:?}");
         assert_eq!(comparison.explained.len(), 1);
-        assert_eq!(comparison.explained[0].rule, NAMES);
-        assert_eq!(comparison.explained[0].message, "what is _hidden in the first file is _hiddeo in the second");
+        let message = "what is _hidden in the first file is _hiddeo in the second";
+        assert_eq!(says(&comparison.explained), (NAMES, message));
     }
 
     #[test]
     fn without_names_everything_that_is_used_is_compared() {
         for (one, other) in [(MACOS_12, LLD), (LLD, MACOS_12)] {
             let comparison = compare(&strip(one), &strip(other));
-            assert_eq!((&comparison.different[..], &comparison.not_compared[..]), (&[][..], &[][..]));
+            assert_eq!(comparison.conclusion(), Conclusion::Equivalent, "{comparison:?}");
         }
         // `name_of`, which has no name now.
         let stripped = strip(MACOS_12);
@@ -216,17 +216,17 @@ mod tests {
         };
         let ((one, _), (mut other, place)) = (twice(MACOS_12), twice(LLD));
         let comparison = compare(&one.0, &other.0);
-        assert_eq!((&comparison.different[..], &comparison.not_compared[..]), (&[][..], &[][..]));
+        assert_eq!(comparison.conclusion(), Conclusion::Equivalent, "{comparison:?}");
         assert!(comparison.explained.iter().all(|it| it.rule != UNUSED), "{comparison:?}");
         // The same instructions, for something else: `ldr w8, [x8, COUNTER]` or its short form.
         other.set(place + 4, other.get(place + 4) ^ if other.get(place) == 0xd503_201f { 1 << 5 } else { 1 << 10 });
         let comparison = compare(&one.0, &other.0);
         let message = "several things are called _name_of, and we do not know which is which";
-        assert_eq!((comparison.not_compared[0].rule, &*comparison.not_compared[0].message), (NAMES, message));
+        assert_eq!(says(&comparison.not_compared), (NAMES, message));
         // Other instructions: it is another function.
         other.set(place + 8, 0xd503_201f);
         let comparison = compare(&one.0, &other.0);
-        assert_eq!((&comparison.different[..], &comparison.not_compared[..]), (&[][..], &[][..]));
+        assert_eq!(comparison.conclusion(), Conclusion::Equivalent, "{comparison:?}");
         let unused = comparison.explained.iter().find(|it| it.rule == UNUSED).unwrap();
         assert_eq!((&*unused.message, unused.more), ("only the first file has _name_of, and nothing uses it", 1));
     }
@@ -236,10 +236,10 @@ mod tests {
         // A name for the middle of a string.
         let mut sample = with_name(MACOS_12, "__TEXT", "__cstring", 1);
         let comparison = compare(MACOS_12, &sample.0);
-        assert_eq!((&comparison.different[..], &comparison.not_compared[..]), (&[][..], &[][..]));
+        assert_eq!(comparison.conclusion(), Conclusion::Equivalent, "{comparison:?}");
         assert_eq!(comparison.explained.len(), 1);
         let message = "only the second file has GCC_except_table5, and nothing uses it";
-        assert_eq!((comparison.explained[0].rule, &comparison.explained[0].message[..]), (UNUSED, message));
+        assert_eq!(says(&comparison.explained), (UNUSED, message));
         // With another difference, nobody knows what uses it.
         let place = sample.get(sample.symbol("_add") + 8) as usize;
         sample.set(place, 0x4b00_0020);
@@ -261,17 +261,17 @@ mod tests {
         };
         let ((mut one, place), (other, _)) = (unused(MACOS_12), unused(LLD));
         let comparison = compare(&one.0, &other.0);
-        assert_eq!((&comparison.different[..], &comparison.not_compared[..]), (&[][..], &[][..]));
+        assert_eq!(comparison.conclusion(), Conclusion::Equivalent, "{comparison:?}");
         assert!(comparison.explained.iter().all(|it| it.rule != UNUSED), "{comparison:?}");
         // The same instructions, for something else.
         one.set(place + 4, one.get(place + 4) ^ 1 << 10);
         let comparison = compare(&one.0, &other.0);
         let message = "several functions have no name, and we do not know which is which";
-        assert_eq!((comparison.not_compared[0].rule, &*comparison.not_compared[0].message), (NAMES, message));
+        assert_eq!(says(&comparison.not_compared), (NAMES, message));
         // Other instructions.
         one.set(place + 8, 0xd503_201f);
         let comparison = compare(&one.0, &other.0);
-        assert_eq!((&comparison.different[..], &comparison.not_compared[..]), (&[][..], &[][..]));
+        assert_eq!(comparison.conclusion(), Conclusion::Equivalent, "{comparison:?}");
         let unused = comparison.explained.iter().find(|it| it.rule == UNUSED).unwrap();
         let message = "only the first file has the function at 0x100000720, and nothing uses it";
         assert_eq!((&*unused.message, unused.more), (message, 1));

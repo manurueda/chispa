@@ -19,6 +19,8 @@ pub(crate) struct Module {
     /// The path of each `*`.
     pub stars: Vec<Vec<Name>>,
     pub modules: Vec<Module>,
+    /// The macros that it calls between its items with nothing in the brackets. What they write can have more modules.
+    pub calls: Vec<Name>,
     pub pieces: Vec<Piece>,
 }
 

@@ -20,6 +20,10 @@ use silent::silent;
 
 /// The variable with what has a C compiler write down which files it includes: another variable, and its value.
 const REPORT_VARIABLE: &CStr = c"CHISPA_WATCHER_REPORT";
+/// The same with what one that makes an object adds to its words.
+const WORDS_VARIABLE: &CStr = c"CHISPA_WATCHER_WORDS";
+/// With this a person can change the words of a C compiler.
+const THEIR_WORDS: &CStr = c"CCC_OVERRIDE_OPTIONS";
 
 /// What only a script has to say. The other side knows these letters too (`script/log.rs`).
 mod said {
@@ -76,6 +80,8 @@ const FAILED: c_int = -1;
 static IS_COPY: AtomicBool = AtomicBool::new(false);
 /// What the variable with the report says.
 static REPORT: AtomicPtr<c_char> = AtomicPtr::new(ptr::null_mut());
+/// What the one with more words says, if there is one.
+static WORDS: AtomicPtr<c_char> = AtomicPtr::new(ptr::null_mut());
 /// The variables with which we got in here, names included.
 static WAY_IN: [AtomicPtr<c_char>; 2] = [const { AtomicPtr::new(ptr::null_mut()) }; 2];
 /// The variables of the script when it started.
@@ -117,7 +123,8 @@ unsafe extern "C" {
 /// Looks at how we got in. The variables go away after this, but their texts stay where they are.
 pub(crate) fn remember_way() {
     for (name, place) in [INSERTED, LOG_VARIABLE].into_iter().zip(&WAY_IN) {
-        // SAFETY: the name is a text of C. The system keeps every value right after its name and a sign, all in one text.
+        // SAFETY: the name is a text of C. The system keeps every value right after its name and a sign, all in one
+        // text.
         unsafe {
             let value = getenv(name.as_ptr());
             if !value.is_null() {
@@ -129,10 +136,12 @@ pub(crate) fn remember_way() {
 
 /// Looks at how everything is before the script does anything.
 pub(crate) fn start() {
-    // SAFETY: the name is a text of C, and nobody else is running yet.
-    unsafe {
-        REPORT.store(getenv(REPORT_VARIABLE.as_ptr()), Ordering::Relaxed);
-        unsetenv(REPORT_VARIABLE.as_ptr());
+    for (name, place) in [(REPORT_VARIABLE, &REPORT), (WORDS_VARIABLE, &WORDS)] {
+        // SAFETY: the name is a text of C, and nobody else is running yet.
+        unsafe {
+            place.store(getenv(name.as_ptr()), Ordering::Relaxed);
+            unsetenv(name.as_ptr());
+        }
     }
     let variables = variables();
     VARIABLES.store(variables.cast_mut(), Ordering::Relaxed);
@@ -196,8 +205,8 @@ pub(crate) fn writes(caller: usize, folder: c_int, path: *const c_char) {
     }
 }
 
-/// Some close everything that is open, also what they have not opened, and then our log is over. The next file that they
-/// open can have its number, and nothing of ours may end up there.
+/// Some close everything that is open, also what they have not opened, and then our log is over. The next file that
+/// they open can have its number, and nothing of ours may end up there.
 fn closes(file: c_int) {
     if file == LOG.load(Ordering::Relaxed) {
         write(event::OTHER, c"closes files that are not its own".as_ptr());
@@ -205,7 +214,8 @@ fn closes(file: c_int) {
     }
 }
 
-/// Writes down that a script changes a file that is open. To say who may read it, it is enough to have opened it to read.
+/// Writes down that a script changes a file that is open. To say who may read it, it is enough to have opened it to
+/// read.
 fn changes(caller: usize, file: c_int) {
     writes(caller, file, c"".as_ptr());
 }
@@ -246,8 +256,8 @@ pub(crate) fn is_copy() -> bool {
     IS_COPY.load(Ordering::Relaxed)
 }
 
-/// Whether a copy does more than to become another program, and writes that down. It can be in another folder, and there
-/// a path does not mean the same.
+/// Whether a copy does more than to become another program, and writes that down. It can be in another folder, and
+/// there a path does not mean the same.
 pub(crate) fn goes_on(caller: usize) -> bool {
     if is_copy() {
         did(caller, c"goes on in a copy of itself");
@@ -255,8 +265,8 @@ pub(crate) fn goes_on(caller: usize) -> bool {
     is_copy()
 }
 
-/// Writes down a program with all that it gets, and starts it. It goes to the log in one go, because several threads can
-/// do this at once.
+/// Writes down a program with all that it gets, and starts it. It goes to the log in one go, because several threads
+/// can do this at once.
 pub(crate) fn starts<T>(
     caller: usize,
     file: *const c_char,
@@ -290,7 +300,10 @@ pub(crate) fn starts<T>(
     quietly(|_| line.write());
     let mut places = [ptr::null(); MOST];
     let variables = match name {
-        _ if is_compiler => with([c"CC_PRINT_HEADERS=1".as_ptr(), kept(&REPORT)], variables, &mut places),
+        _ if is_compiler => {
+            let ours = [c"CC_PRINT_HEADERS=1".as_ptr(), kept(&REPORT), more_words(words, variables)];
+            with(ours, variables, &mut places)
+        }
         _ if OPEN.contains(&name) => with([kept(&WAY_IN[0]), kept(&WAY_IN[1])], variables, &mut places),
         _ => variables,
     };
@@ -330,8 +343,8 @@ fn whole(path: *const c_char, show: impl FnOnce(&[u8])) {
     }
 }
 
-/// Looks for a program as the system does, and says where it is. A little later it can be another one, but nobody else is
-/// closer to the moment in which it starts.
+/// Looks for a program as the system does, and says where it is. A little later it can be another one, but nobody else
+/// is closer to the moment in which it starts.
 fn finds(file: *const c_char, place: &mut [c_char; LONGEST]) -> bool {
     /// Where the system looks if nobody says it.
     const USUAL: &CStr = c"/usr/bin:/bin";
@@ -372,14 +385,24 @@ fn kept(text: &AtomicPtr<c_char>) -> *const c_char {
     text.load(Ordering::Relaxed)
 }
 
-/// Some variables of ours and those of a program, in one list.
-fn with(
-    ours: [*const c_char; 2],
+/// The variable with which a C compiler gets more words, or a null one. Only what makes an object has a use for them:
+/// when it links, the compiler complains, and scripts go by that. If somebody has changed its words already, that is
+/// not ours.
+fn more_words(words: *const *const c_char, variables: *const *const c_char) -> *const c_char {
+    let makes_an_object = each(words).any(|it| bytes(it) == b"-c");
+    let is_free = !each(variables).any(|it| value(it, THEIR_WORDS).is_some());
+    if makes_an_object && is_free { kept(&WORDS) } else { ptr::null() }
+}
+
+/// Some variables of ours, without the null ones, and those of a program, in one list.
+fn with<const N: usize>(
+    ours: [*const c_char; N],
     theirs: *const *const c_char,
     place: &mut [*const c_char; MOST],
 ) -> *const *const c_char {
     let mut places = place.iter_mut();
-    ours.into_iter().chain(each(theirs)).zip(&mut places).for_each(|(variable, place)| *place = variable);
+    let ours = ours.into_iter().filter(|it| !it.is_null());
+    ours.chain(each(theirs)).zip(&mut places).for_each(|(variable, place)| *place = variable);
     // The last one stays null, because that is where the list ends.
     if places.next().is_some() {
         return place.as_ptr();
@@ -416,8 +439,8 @@ impl Line {
     }
 }
 
-/// Whether we know why somebody asks for all the variables, given where the call returns to and the stack there. The first
-/// function that is not about variables tells.
+/// Whether we know why somebody asks for all the variables, given where the call returns to and the stack there. The
+/// first function that is not on the way there tells.
 ///
 /// The standard library does it to give them to a program, and then the start of that one says what it gets. The crate
 /// `cc` looks for a few of them in a copy, and gives it to its compilers. We write that down.
@@ -431,18 +454,31 @@ pub(crate) fn is_known_to_ask(caller: usize, stack: *const usize) -> bool {
         if is(b"3std3sys") && is(b"7process") {
             return true;
         }
-        if is(b"2cc9build_env") {
+        if is_of_cc(found.name) {
             quietly(|_| write(said::COPIED, c"".as_ptr()));
             return true;
         }
         let is_about_variables = is(b"3std3env") || (is(b"3std3sys") && is(b"7environ"));
-        if !is_about_variables || stack.is_null() {
+        // Whatever is done only once goes through these.
+        let is_on_the_way = is_about_variables || is(b"4sync4once");
+        if !is_on_the_way || stack.is_null() {
             return false;
         }
-        // SAFETY: on this system every function leaves these two there: the stack of its caller, and where it returns to.
+        // SAFETY: on this system every function leaves these two there: the stack of its caller, and where it returns
+        // to.
         unsafe { (stack, address) = (*stack as *const usize, *stack.add(1)) };
     }
     false
+}
+
+/// Whether a function belongs to the crate `cc`, or is there only for it.
+///
+/// That one takes its copy only once, and has the standard library see to that. If it is optimized, what takes the copy
+/// becomes part of the function there that does something once. The names that newer versions of Rust give say for
+/// which type of `cc` that is. The older ones do not, and then a function of `cc` is the first one behind those.
+fn is_of_cc(name: *const c_char) -> bool {
+    let is = |part: &[u8]| contains(name, part);
+    is(b"2cc9build_env") || (is(b"2cc") && is(b"9build_env11EnvSnapshot")) || is(b"_ZN2cc")
 }
 
 unsafe extern "C" fn our_execvp(file: *const c_char, words: *const *const c_char, caller: usize) -> c_int {
@@ -461,8 +497,8 @@ unsafe extern "C" fn our_execvp(file: *const c_char, words: *const *const c_char
 }
 
 unsafe extern "C" fn our_dlsym(library: *mut c_void, name: *const c_char, caller: usize) -> *mut c_void {
-    /// To start a program in another folder. Without this one the standard library makes a copy of the script, which goes
-    /// there by itself, and then we see where.
+    /// To start a program in another folder. Without this one the standard library makes a copy of the script, which
+    /// goes there by itself, and then we see where.
     const ELSEWHERE: &[u8] = b"posix_spawn_file_actions_addchdir";
     if is_script(caller) && contains(name, ELSEWHERE) {
         return ptr::null_mut();

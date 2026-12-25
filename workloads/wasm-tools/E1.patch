@@ -1,0 +1,37 @@
+E1 of wasm-tools: whoever asks for a kind of DWARF that there is not also gets a place to read more.
+
+Exercises: one body in the crate just under the program: borrow checking, code generation, and then the program again.
+Noticed by: --lib tests::an_unknown_kind_of_dwarf_is_an_error
+
+The code around the change is part of wasm-tools, https://github.com/bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, at c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c.
+LICENSE-MIT is next to this file.
+
+diff --git a/src/lib.rs b/src/lib.rs
+index 3e44029..75c559a 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -112,7 +112,7 @@ impl FromStr for GenerateDwarf {
+         match s {
+             "lines" => Ok(GenerateDwarf::Lines),
+             "full" => Ok(GenerateDwarf::Full),
+-            other => bail!("unknown `--generate-dwarf` setting: {other}"),
++            other => bail!("unknown `--generate-dwarf` setting: {other}, see issue 4242"),
+         }
+     }
+ }
+@@ -732,3 +732,14 @@ pub fn validate(
+     log::info!("functions validated in {:?}", start.elapsed());
+     Ok(())
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn an_unknown_kind_of_dwarf_is_an_error() {
++        let error = "some".parse::<GenerateDwarf>().err().unwrap();
++        assert!(error.to_string().ends_with("some, see issue 4242"));
++    }
++}

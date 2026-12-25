@@ -64,6 +64,14 @@ impl Judge {
         }
     }
 
+    /// Whether the crate that uses a version of the library is not the same any more. If it is not Rust, rustc says
+    /// why.
+    pub fn is_noticed(&self, after: &Files) -> Result<bool, String> {
+        let directory = TempDir::new_in(&self.home).unwrap();
+        self.library(after, directory.path())?;
+        Ok(!matches!(self.check_interface(directory.path()), Ruling::Right))
+    }
+
     /// The library is the same, with everything in the same place.
     fn check_places(&self, after: &Path) -> Ruling {
         let places = places(after);

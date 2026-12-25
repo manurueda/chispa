@@ -1,8 +1,8 @@
 //! What a script left in its directory and what it said, for whoever needs it later.
 //!
 //! What it says to Cargo has the directories of the worktree in it, and there we can put others. In a file we cannot,
-//! because something else in it can depend on them: a length, a sum, or where the rest is. The only files where we do are
-//! those that describe a library for `pkg-config`, which are plain text without anything of that.
+//! because something else in it can depend on them: a length, a sum, or where the rest is. The only files where we do
+//! are those that describe a library for `pkg-config`, which are plain text without anything of that.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -67,8 +67,8 @@ impl Kept {
         self.files.iter().filter_map(|(name, _)| fs::metadata(places.own.join(name)).ok()).map(|it| it.len()).sum()
     }
 
-    /// Leaves in the directory of a script what this one left in its own, and nothing else. False if some of it is not in
-    /// the store any more.
+    /// Leaves in the directory of a script what this one left in its own, and nothing else. False if some of it is not
+    /// in the store any more.
     pub fn put_back(&self, places: &Places, store: &Store) -> io::Result<bool> {
         let own = &places.own;
         let files = self.files.iter().map(|(name, _)| name);
@@ -97,8 +97,9 @@ impl Kept {
 
     /// Says what the script said. If Cargo is not there any more, there is nobody to tell.
     pub fn say(&self, roots: &Roots) {
-        let _ = io::stderr().write_all(roots.local(&self.stderr).as_bytes());
-        let _ = io::stdout().write_all(roots.local(&self.stdout).as_bytes()).and_then(|()| io::stdout().flush());
+        let [stdout, stderr] = [&self.stdout, &self.stderr].map(|it| roots.local(it));
+        let _ = io::stderr().write_all(stderr.as_bytes());
+        let _ = io::stdout().write_all(stdout.as_bytes()).and_then(|()| io::stdout().flush());
     }
 }
 
@@ -107,8 +108,8 @@ struct Keeper<'a> {
     places: &'a Places,
     /// What `PATH` was. Its value is not in any name, so nobody may see it in what comes out.
     path: &'a str,
-    /// Whether the script asked where temporary files go. If not, and it names that directory all the same, it is one that
-    /// it names everywhere.
+    /// Whether the script asked where temporary files go. If not, and it names that directory all the same, it is one
+    /// that it names everywhere.
     knows_temporary: bool,
     store: &'a Store,
 }
@@ -320,14 +321,16 @@ mod tests {
         bench.write("two/kept", "");
         let store = Case::new(bench).store();
         let blob = store.put(&bench.path("two/kept")).unwrap();
-        let name = || "../out".to_owned();
+        bench.write(&format!("two/{OUT}/old"), "");
+        let name = || "../free".to_owned();
         for kept in [
             Kept { folders: vec![name()], ..Kept::default() },
-            Kept { files: vec![(name(), blob)], ..Kept::default() },
+            Kept { files: vec![("a".into(), blob), (name(), blob)], ..Kept::default() },
             Kept { descriptions: vec![(name(), String::new())], ..Kept::default() },
             Kept { links: vec![(name(), String::new())], ..Kept::default() },
         ] {
             assert!(bench.at("two", &[], |places, _| kept.put_back(places, &store)).is_err(), "{kept:?}");
+            assert!(bench.path(&format!("two/{OUT}/old")).exists(), "what was there stays: {kept:?}");
         }
     }
 

@@ -2,15 +2,16 @@
 
 #![allow(dead_code, reason = "each test program uses a part of it")]
 
-use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::fs::{self, File};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::thread;
 use std::time::{Duration, Instant};
 
 pub use chispa_engine::kit::LEAF;
-use chispa_engine::kit::Project;
+use chispa_engine::kit::{Project, is_before};
+use chispa_process::write_script;
 use serde_json::Value;
 
 /// A person with a repository, a home of their own for Chispa, and an engine that always says yes.
@@ -35,6 +36,17 @@ done
 echo '{"done":{"result":"passed","tests":2,"cpu_seconds":0.0}}'
 "#;
 
+/// A folder that Git ignores, for whoever is in `leaf`.
+pub const LEFT: &str = "\"../left\"";
+
+/// Runs the test that [leaves something](Desk::has_a_test_that_leaves_something).
+pub const LEAVE: [&str; 7] = ["test", "-p", "leaf", "--test", "looks", "--", "--ignored"];
+
+/// How to say where the `Cargo.toml` is, in the shortest way that this Cargo understands.
+pub fn manifest_option() -> &'static str {
+    if is_before(97) { "--manifest-path" } else { "-m" }
+}
+
 impl Desk {
     pub fn new() -> Self {
         let desk = Self { project: Project::new().unwrap(), home: tempfile::tempdir().unwrap() };
@@ -56,13 +68,12 @@ impl Desk {
 
     /// Puts a program before all the others in the `PATH`.
     pub fn add_program(&self, name: &str, script: &str) {
-        let program = self.home.path().join("bin").join(name);
-        fs::write(&program, script).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&self.home.path().join("bin").join(name), script).unwrap();
     }
 
     pub fn command(&self, program: &str) -> Command {
-        let mut command = Command::new(program);
+        // If it is Git that runs these tests, for a hook or in a `git bisect run`, they do not work in its repository.
+        let mut command = chispa_process::command(program);
         // Whoever runs these tests may have told their own Chispa something.
         for (name, _) in std::env::vars_os().filter(|it| it.0.as_encoded_bytes().starts_with(b"CHISPA_")) {
             command.env_remove(name);
@@ -100,7 +111,10 @@ impl Desk {
     pub fn chispa_in(&self, dir: &Path, args: &[&str]) -> Said {
         let output = self.command("chispa").args(args).current_dir(dir).output().unwrap();
         let text = |it: Vec<u8>| String::from_utf8(it).unwrap();
-        Said { code: output.status.code(), out: text(output.stdout), err: text(output.stderr) }
+        let said = Said { code: output.status.code(), out: text(output.stdout), err: text(output.stderr) };
+        // Only whoever reads why a test failed sees this. If we could not work, plain Cargo gave the answer.
+        eprintln!("$ chispa {}\n{}{}It ended with {:?}.", args.join(" "), said.out, said.err, said.code);
+        said
     }
 
     pub fn json(&self, args: &[&str]) -> Value {
@@ -116,10 +130,66 @@ impl Desk {
         self.project.write("leaf/src/lib.rs", LEAF);
     }
 
+    /// Somebody typed `cargo init` in their home once. That is above all that we keep, and above no worktree of theirs
+    /// but those that a test makes there.
+    pub fn has_a_project_at_home(&self, library: &str) {
+        let home = self.home.path();
+        fs::create_dir_all(home.join("src")).unwrap();
+        fs::write(home.join("Cargo.toml"), "[package]\nname = \"forgotten\"\nedition = \"2024\"\n").unwrap();
+        fs::write(home.join("src/lib.rs"), library).unwrap();
+    }
+
+    /// From now on one of the tests looks for a file that Git ignores, and that is too large for the copy.
+    pub fn needs_something_huge(&self) {
+        self.project.write(".gitignore", "/target\n/huge\n");
+        File::create(self.project.root().join("huge")).unwrap().set_len(1 << 40).unwrap();
+        let needs_it = "assert!(std::path::Path::new(\"../huge\").exists());";
+        self.project.write("leaf/src/lib.rs", &LEAF.replace("assert_eq!(super::add(1, 2), 3);", needs_it));
+    }
+
+    /// From now on there is a test with this name that leaves a file in this folder, which is an expression in Rust and
+    /// may be [`LEFT`]. It fails if there was none from the test with the other name.
+    pub fn has_a_test_that_needs(&self, name: &str, other: &str, folder: &str) {
+        self.project.write(".gitignore", "/target\n/left\n");
+        let test = format!(
+            "#[test]
+            fn {name}() {{
+                let folder = std::path::Path::new({folder});
+                let is_there = folder.join(\"{other}\").exists();
+                std::fs::create_dir_all(folder).unwrap();
+                std::fs::write(folder.join(\"{name}\"), \"\").unwrap();
+                assert!(is_there);
+            }}"
+        );
+        self.project.write(&format!("leaf/tests/{name}.rs"), &test);
+    }
+
+    /// From now on there is a test that leaves a file where Git ignores it, and only if somebody [wants it to](LEAVE).
+    /// Another one always looks whether that file is there, and one of the two makes it fail.
+    pub fn has_a_test_that_leaves_something(&self, is_wanted: bool) {
+        self.project.write(".gitignore", "/target\n/made\n");
+        let tests = format!(
+            "#[test]
+            fn looks() {{
+                assert_eq!(std::path::Path::new(\"../made\").exists(), {is_wanted});
+            }}
+
+            #[test]
+            #[ignore]
+            fn leaves() {{
+                std::fs::write(\"../made\", \"\").unwrap();
+            }}"
+        );
+        self.project.write("leaf/tests/looks.rs", &tests);
+        assert!(self.commit("a test that leaves something").status.success());
+    }
+
     /// From now on one of the tests waits until the gate is open, though only in the copy where stock Rust confirms.
     /// So a confirmation takes as long as we want. If somebody stops the tests, nobody ever opens it, and it ends.
     pub fn close_gate(&self) {
         let (root, gate) = (self.project.root(), self.gate());
+        // Somebody may have opened it before.
+        _ = fs::remove_file(&gate);
         let wait = format!(
             "let started = std::time::Instant::now();
             while !std::env::current_dir().unwrap().starts_with({root:?}) && !std::path::Path::new({gate:?}).exists() {{
@@ -159,14 +229,20 @@ impl Desk {
         worktrees.map(|it| fs::read_to_string(it.unwrap().path().join(file)).unwrap_or_default()).collect()
     }
 
+    /// Where that file is, for the only worktree that has it.
+    pub fn of_worktree(&self, file: &str) -> PathBuf {
+        let worktrees = fs::read_dir(self.home.path().join("chispa/state/worktrees")).unwrap();
+        worktrees.map(|it| it.unwrap().path().join(file)).find(|it| it.exists()).unwrap()
+    }
+
     /// Everything that is written for the authors of engines.
     pub fn reports(&self) -> String {
         let reports = fs::read_dir(self.home.path().join("chispa/state/reports")).unwrap();
         reports.map(|it| fs::read_to_string(it.unwrap().path()).unwrap()).collect()
     }
 
-    /// Waits until something that happens behind has happened. That has a low priority, so on a busy machine it can take
-    /// minutes.
+    /// Waits until something that happens behind has happened. That has a low priority, so on a busy machine it can
+    /// take minutes.
     pub fn until(&self, what: &str, is_it: impl Fn() -> bool) {
         let started = Instant::now();
         while !is_it() {
@@ -177,7 +253,9 @@ impl Desk {
 
     /// Whether stock Rust has built everything behind, and waits at the gate.
     pub fn is_at_the_gate(&self) -> bool {
-        self.processes().lines().any(|it| it.contains("/copies/") && it.contains("/out/leaf-"))
+        // Before 1.100 Cargo has all the programs in one folder.
+        let is_it = |it: &str| it.contains("/copies/") && (it.contains("/out/leaf-") || it.contains("/deps/leaf-"));
+        self.processes().lines().filter_map(|it| it.split(' ').nth(1)).any(is_it)
     }
 
     /// The processes that have to do with this desk.
@@ -190,8 +268,8 @@ impl Desk {
     }
 }
 
-/// Puts a program somewhere else, so that what it starts behind says where that is and we find it. Linux tells a program
-/// where it is without links, so there it has to be the program itself, or a copy if this is another disk.
+/// Puts a program somewhere else, so that what it starts behind says where that is and we find it. Linux tells a
+/// program where it is without links, so there it has to be the program itself, or a copy if this is another disk.
 fn install(program: &Path, place: &Path) {
     if cfg!(target_os = "macos") {
         symlink(program, place).unwrap();

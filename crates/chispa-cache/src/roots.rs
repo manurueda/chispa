@@ -3,7 +3,7 @@
 //! What we store or compare says `<workspace>` and `<profile>`, and `<repository>` if the workspace is only a part of
 //! it, and `<target>` if Cargo builds somewhere else. What rustc writes into its outputs says `.` and `./target/debug`:
 //! a debugger that finds a relative directory looks for the sources from where it was started, and a panic shows the
-//! path it would show without us.
+//! path it would show without us, unless a build script wrote that source or `cargo vendor` left it there.
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -17,6 +17,7 @@ use chispa_store::Digest;
 use memchr::memmem;
 
 use crate::arguments::{Compile, Reason};
+use crate::bitcode;
 use crate::called;
 use crate::key::Key;
 use crate::shared::Shared;
@@ -26,14 +27,14 @@ pub(crate) const PROFILE: &str = "<profile>";
 const REPOSITORY: &str = "<repository>";
 /// Where Cargo builds every profile.
 const TARGET: &str = "<target>";
-/// The profile of what Cargo compiles for this machine, if somebody names another one for the rest. Only build scripts hear
-/// of this and of the next one.
+/// The profile of what Cargo compiles for this machine, if somebody names another one for the rest. Only build scripts
+/// hear of this and of the next one.
 pub(crate) const HOST: &str = "<host>";
 /// Where the temporary files of a worktree or a terminal go.
 pub(crate) const TEMPORARY: &str = "<temporary>";
 
 /// How much of a file is searched at a time. It fits in the first caches of a processor.
-const PIECE: usize = 64 * 1024;
+pub(crate) const PIECE: usize = 64 * 1024;
 
 /// Where this compile runs and where its results go.
 #[derive(Debug, Clone, PartialEq)]
@@ -88,12 +89,14 @@ impl Directory {
     }
 }
 
-/// Adds where Cargo builds to these directories, of which the first one is the profile. If it is in the worktree, it has
-/// a name already. Otherwise whoever goes up from what Cargo makes gets there, and then to what is around it.
-fn with_target(mut directories: Vec<Directory>) -> Vec<Directory> {
+/// Adds where Cargo builds to these directories, of which the first one is the profile. If it is in the worktree, it
+/// has a name already. Otherwise whoever goes up from what Cargo makes gets there, and then to what is around it. If
+/// the profile is in the folder of a machine, it is one step higher.
+fn with_target(mut directories: Vec<Directory>, is_of_a_machine: bool) -> Vec<Directory> {
     let is_new = |it: &Directory| !directories[1..].iter().any(|other| other.moves && other.has(it));
-    let target = directories[0].folder(TARGET).filter(is_new);
-    directories.extend(target);
+    let folder = directories[0].folder(TARGET);
+    let target = if is_of_a_machine { folder.and_then(|it| it.folder(TARGET)) } else { folder };
+    directories.extend(target.filter(is_new));
     directories
 }
 
@@ -102,30 +105,23 @@ impl Roots {
     pub fn new(here: &Path, compile: &Compile, shared: &Shared) -> Result<Self, Reason> {
         let out_dir = &compile.out_dir;
         let profile = profile(out_dir).ok_or_else(|| format!("unknown layout of {}", out_dir.display()))?;
-        // For everything inside the workspace Cargo runs rustc in its root, with a relative source. For the rest
-        // it does so in the package, and then the target directory tells where the workspace is, if it can.
-        let target = profile.ancestors().skip(1).take(2).find(|it| it.ends_with("target"));
-        let workspace = match Path::new(&compile.source).is_relative() {
-            true => here,
-            false => target.and_then(Path::parent).unwrap_or(here),
-        };
         let is_download = shared.has_package(here);
-        let sources = match here.strip_prefix(workspace) {
-            _ if is_download => None,
-            Ok(_) => Some((workspace, Some(".".to_owned()))),
+        let sources = (!is_download).then(|| match workspace(here, &compile.source, profile) {
+            Some(workspace) => (workspace, Some(".".to_owned())),
             // Whoever has it somewhere else gets something else, so what is in it can say where it is.
-            Err(_) => Some((here, None)),
-        };
-        let usual = Path::new("target").join(match &compile.target {
-            Some(machine) if profile.parent().is_some_and(|it| it.ends_with(machine)) => machine,
-            _ => "",
+            None => (here, None),
         });
+        // What is for a machine that somebody has named is in a folder of its own. The macros are for this one, so they
+        // are next to it.
+        let machine =
+            profile.parent().filter(|it| compile.target.as_ref().is_some_and(|machine| it.ends_with(machine)));
+        let usual = Path::new("target").join(machine.and_then(Path::file_name).unwrap_or_default());
         let usual = usual.join(profile.file_name().unwrap_or_default());
         // Then what it writes for the workspace is right for the profile too.
         let is_usual = sources.as_ref().is_some_and(|(sources, _)| sources.join(&usual) == profile);
         let usual = format!("./{}", usual.display());
         let shown = (!is_usual).then(|| usual.clone());
-        if has_links(profile, out_dir) {
+        if has_links(profile, out_dir) || machine.is_some_and(|it| has_links(it.parent().unwrap_or(it), it)) {
             return Err(format!("{} is behind a link", out_dir.display()));
         }
         let mut directories = vec![Directory::new(profile, PROFILE, shown, true)?];
@@ -137,12 +133,13 @@ impl Roots {
                 directories.push(Directory::new(repository, REPOSITORY, None, moves)?);
             }
         }
-        let (shared, directories) = (shared.clone(), with_target(directories));
+        let (shared, directories) = (shared.clone(), with_target(directories, machine.is_some()));
         Ok(Self { here: here.into(), written_profile: usual, is_download, shared, directories })
     }
 
-    /// Those of a program that somebody runs in a worktree, and that may have a temporary directory only for it. Nothing
-    /// if some of them is not text, if Cargo did not make the program, or if it is behind a link inside the profile.
+    /// Those of a program that somebody runs in a worktree, and that may have a temporary directory only for it.
+    /// Nothing if some of them is not text, if Cargo did not make the program, or if it is behind a link inside the
+    /// profile.
     pub fn of_program(program: &Path, worktree: &Path, temporary: Option<&Path>, shared: Shared) -> Option<Self> {
         let directory = |path: &Path, name| Directory::new(path, name, None, true).ok();
         let folder = program.parent()?;
@@ -152,7 +149,7 @@ impl Roots {
             // The slash at the end is not part of its name.
             directories.push(directory(&temporary.components().collect::<PathBuf>(), TEMPORARY)?);
         }
-        let directories = with_target(directories);
+        let directories = with_target(directories, false);
         Some(Self { here: worktree.into(), written_profile: String::new(), is_download: false, shared, directories })
     }
 
@@ -166,9 +163,9 @@ impl Roots {
         self.directories.iter().filter(|it| it.name == PROFILE).flat_map(Directory::paths).cloned().collect()
     }
 
-    /// Those of a build script that runs in the directory of its package, which every worktree shares. Each one comes with
-    /// its name, and the more precise ones come first. None of them moves here, because what is around them counts for a
-    /// script in another way (`way_up` in `script/places`).
+    /// Those of a build script that runs in the directory of its package, which every worktree shares. Each one comes
+    /// with its name, and the more precise ones come first. None of them moves here, because what is around them counts
+    /// for a script in another way (`way_up` in `script/places`).
     pub fn of_script(package: &Path, directories: impl IntoIterator<Item = (&'static str, String)>) -> Self {
         let directory = |(name, path)| Directory { path, real: None, name, shown: None, moves: false };
         let directories = directories.into_iter().map(directory).collect();
@@ -210,8 +207,8 @@ impl Roots {
         self.here.join(self.local(neutral))
     }
 
-    /// The folders on the way from the top of the worktree to something in it, given its name. None for what Cargo makes:
-    /// there they change all the time, and nobody moves them.
+    /// The folders on the way from the top of the worktree to something in it, given its name. None for what Cargo
+    /// makes: there they change all the time, and nobody moves them.
     pub fn leading_to(&self, name: &str) -> Vec<PathBuf> {
         if name.starts_with('/') || name.starts_with(PROFILE) || name.starts_with(TARGET) {
             return Vec::new();
@@ -249,6 +246,12 @@ impl Roots {
         is_in_file(file, parts, self.longest(), |piece| self.are_in(piece))
     }
 
+    /// The same for the [bitcode] of a library.
+    pub fn are_in_bitcode(&self, library: &File) -> io::Result<bool> {
+        let moving = self.outermost().map(Path::to_string_lossy).collect::<Vec<_>>();
+        bitcode::has_any(library, &moving.iter().map(|it| &**it).collect::<Vec<_>>())
+    }
+
     /// The digest of some parts of a file, whatever the directories are called. Their names can be longer in another
     /// worktree, and then so much else is different that the digest is another one.
     pub fn digest_of_file(&self, file: &File, parts: &[Range<u64>]) -> io::Result<Digest> {
@@ -278,16 +281,16 @@ impl Roots {
         self.directories.iter().flat_map(Directory::paths).map(String::len).max().unwrap_or(1)
     }
 
-    /// Whether something [is near](is_near) this worktree or where it builds, given its name. If so, it can be something
-    /// else for one that is in another [folder](Self::parents).
+    /// Whether something [is near](is_near) this worktree or where it builds, given its name. If so, it can be
+    /// something else for one that is in another [folder](Self::parents).
     pub fn is_near(&self, name: &str) -> bool {
         self.parents().any(|it| is_near(Path::new(name), it, &self.shared))
     }
 
-    /// The folders of what is somewhere else in another worktree: the worktree itself, and the target directory if that is
-    /// not in it. For what everybody shares, such as a download, that is all that there is. If there are links in between,
-    /// also the folders where they really are. What we give the tests for their temporary files does not count, because
-    /// it is always in the same one.
+    /// The folders of what is somewhere else in another worktree: the worktree itself, and the target directory if that
+    /// is not in it. For what everybody shares, such as a download, that is all that there is. If there are links in
+    /// between, also the folders where they really are. What we give the tests for their temporary files does not
+    /// count, because it is always in the same one.
     pub fn parents(&self) -> impl Iterator<Item = &Path> {
         self.outermost().filter_map(Path::parent)
     }
@@ -367,15 +370,45 @@ impl Roots {
     }
 }
 
-/// Whether somebody has put a link between a profile and a folder in it. Then the system has names for the files there that
-/// we do not know.
-fn has_links(profile: &Path, folder: &Path) -> bool {
-    let (Ok(real), Ok(inside)) = (profile.canonicalize(), folder.canonicalize()) else { return false };
-    inside.strip_prefix(real).ok() != folder.strip_prefix(profile).ok()
+/// The workspace that a package is a part of, given where rustc runs, what Cargo tells it to compile and where it
+/// builds. Nothing if the package is outside.
+///
+/// For everything in the folder of the workspace Cargo runs rustc in its root, with a relative source. For the rest it
+/// does so in the package, and gives the whole path. That one is in the panics and in the errors of whoever uses the
+/// package, and `trybuild` looks for it there. Where Cargo builds does not say where the workspace is, because it can
+/// be any folder.
+fn workspace<'a>(here: &'a Path, source: &str, profile: &Path) -> Option<&'a Path> {
+    if Path::new(source).is_relative() {
+        return Some(here);
+    }
+    // What `cargo vendor` puts in a folder is the same package for Cargo in every worktree, and it wants this file
+    // there.
+    let is_vendored = here.join(".cargo-checksum.json").is_file();
+    workspace_around(here).filter(|it| is_vendored && !is_for_another(it, profile))
 }
 
-/// Whether something is in some parts of a file, which can be long. `is_in` looks for it in a piece, and it is not longer
-/// than `longest`.
+/// The first one above a place.
+fn workspace_around(place: &Path) -> Option<&Path> {
+    place.ancestors().skip(1).find(|it| it.join("Cargo.lock").is_file())
+}
+
+/// Whether Cargo builds there for another workspace that is inside of this one, or for the one that `trybuild` makes.
+/// rustc runs in the folder of that one, and does not find there what is in this one.
+fn is_for_another(workspace: &Path, profile: &Path) -> bool {
+    let is_inside = |it: PathBuf| workspace.canonicalize().is_ok_and(|this| it != this && it.starts_with(this));
+    let is_of_trybuild = profile.ancestors().any(|it| it.ends_with("tests/trybuild"));
+    is_of_trybuild || workspace_around(profile).and_then(|it| it.canonicalize().ok()).is_some_and(is_inside)
+}
+
+/// Whether somebody has put a link between a directory and a folder in it. Then the system has names for the files
+/// there that we do not know.
+fn has_links(directory: &Path, folder: &Path) -> bool {
+    let (Ok(real), Ok(inside)) = (directory.canonicalize(), folder.canonicalize()) else { return false };
+    inside.strip_prefix(real).ok() != folder.strip_prefix(directory).ok()
+}
+
+/// Whether something is in some parts of a file, which can be long. `is_in` looks for it in a piece, and it is not
+/// longer than `longest`.
 pub(crate) fn is_in_file(
     file: &File,
     parts: &[Range<u64>],
@@ -390,8 +423,8 @@ pub(crate) fn is_in_file(
     Ok(found)
 }
 
-/// Reads some parts of a file in pieces, so that whatever is not longer than `longest` is whole in one of them. `look` gets
-/// each piece and how much of it will not come again, and says whether to go on.
+/// Reads some parts of a file in pieces, so that whatever is not longer than `longest` is whole in one of them. `look`
+/// gets each piece and how much of it will not come again, and says whether to go on.
 fn read(
     file: &File,
     parts: &[Range<u64>],
@@ -417,8 +450,8 @@ fn read(
     Ok(())
 }
 
-/// Whether something is near a worktree, given any directory of that one: there is a folder that both are in, and that is
-/// not the whole disk. If the worktree was somewhere else, whoever goes up from there would find another one. What
+/// Whether something is near a worktree, given any directory of that one: there is a folder that both are in, and that
+/// is not the whole disk. If the worktree was somewhere else, whoever goes up from there would find another one. What
 /// belongs to everybody is in one place for all.
 pub(crate) fn is_near(path: &Path, worktree: &Path, shared: &Shared) -> bool {
     let top = |path: &Path| path.components().nth(1).map(|it| it.as_os_str().to_owned());
@@ -439,7 +472,7 @@ pub(crate) fn without_dots(path: &Path) -> PathBuf {
 }
 
 /// The worktree of Git or Jujutsu that a directory is in.
-fn repository(directory: &Path) -> Option<&Path> {
+pub(crate) fn repository(directory: &Path) -> Option<&Path> {
     directory.ancestors().find(|it| [".git", ".jj"].iter().any(|own| it.join(own).exists()))
 }
 
@@ -520,14 +553,15 @@ mod tests {
             ("/t/aarch64-apple-darwin/release/build/build/2bc67de9803cd479/out", "/t/aarch64-apple-darwin/release"),
             ("/t/debug/deps", "/t/debug"),
             ("/t/debug/examples", "/t/debug"),
-            ("/t/debug/build/generated-6e94a2ccab7367b4", "/t/debug"),
+            ("/t/debug/build/proc-macro2-6e94a2ccab7367b4", "/t/debug"),
             // What a build script compiles to find out what the compiler can do.
             ("/t/debug/build/anyhow-6e94a2ccab7367b4/out", "/t/debug"),
             ("/t/debug/build/anyhow/6e94a2ccab7367b4/out/probe", "/t/debug"),
         ] {
             assert_eq!(profile(out_dir).as_deref(), Ok(found), "{out_dir}");
         }
-        for strange in ["/somewhere", "/t/build/x/out", "relative/debug/deps"] {
+        let (without_build, no_hash) = ("/t/debug/leaf/6e94a2ccab7367b4/out", "/t/debug/build/leaf/cafe/out");
+        for strange in ["/somewhere", "/t/build/x/out", "relative/debug/deps", without_build, no_hash] {
             assert!(profile(strange).is_err(), "{strange}");
         }
     }
@@ -542,7 +576,10 @@ mod tests {
 
     #[test]
     fn a_longer_name_is_another_directory() {
-        for other in ["/home/w2/x", "/home/w-old", "/home/w.bak/x", "/home/wñ/x", "/private/home/w/x"] {
+        let twice = "/private/home/w/home/w";
+        for other in
+            ["/home/w2/x", "/home/w-old", "/home/w_2/x", "/home/w.bak/x", "/home/wñ/x", "/private/home/w/x", twice]
+        {
             assert_eq!(member().neutral(other), other);
         }
     }
@@ -630,7 +667,7 @@ mod tests {
     fn downloaded_sources_are_the_same_for_everybody() {
         let here = "/home/.cargo/registry/src/index.crates.io-1949/serde-1.0.228";
         let serde = roots(here, &format!("{here}/src/lib.rs"), OUT).unwrap();
-        assert_eq!(serde.neutral(&format!("{here}/src/lib.rs")), format!("{here}/src/lib.rs"));
+        assert_eq!(serde.name(&format!("{here}/src/lib.rs")), format!("{here}/src/lib.rs"));
         assert!(!serde.are_in(here.as_bytes()));
         assert!(serde.is_download && !member().is_download);
         assert_eq!(told(&serde), ["/home/w/target/debug=./target/debug"]);
@@ -650,14 +687,42 @@ mod tests {
     }
 
     #[test]
-    fn a_package_inside_that_is_not_a_member() {
-        // Cargo runs rustc in the directory of the package.
-        let vendored = roots("/home/w/vendor/serde", "/home/w/vendor/serde/src/lib.rs", OUT).unwrap();
-        assert_eq!(told(&vendored), ["/home/w=."]);
-        assert_eq!(vendored.behind("./vendor/serde/src/lib.rs"), Some(("/home/w", "vendor/serde/src/lib.rs")));
-        let name = vendored.name("/home/w/vendor/serde/src/lib.rs");
-        assert_eq!(name, vendored.name("src/lib.rs"));
-        assert_eq!(vendored.path(&name), Path::new("/home/w/vendor/serde/src/lib.rs"));
+    fn a_vendored_package_is_a_part_of_the_workspace_wherever_cargo_builds() {
+        let dir = tempfile::tempdir().unwrap();
+        let around = dir.path().canonicalize().unwrap();
+        let workspace = around.join("w");
+        let path = |name: &str| workspace.join(name).to_str().unwrap().to_owned();
+        let (serde, source) = (path("vendor/serde"), path("vendor/serde/src/lib.rs"));
+        std::fs::create_dir_all(&serde).unwrap();
+        for file in ["Cargo.lock", "vendor/serde/.cargo-checksum.json", "vendor/serde/Cargo.lock"] {
+            std::fs::write(path(file), "").unwrap();
+        }
+        // The worktree of an agent can be inside of the main one, and build there too.
+        std::fs::write(around.join("Cargo.lock"), "").unwrap();
+        let theirs = around.join("target/agents/one/debug").to_str().unwrap().to_owned();
+        let of = |profile: &str| roots(&serde, &source, &format!("{profile}/deps")).unwrap();
+        for profile in [path("target/debug"), path("target/chispa/a-machine/debug"), "/fast/w1/debug".into(), theirs] {
+            // Cargo runs rustc in the directory of the package.
+            let vendored = of(&profile);
+            assert_eq!(told(&vendored)[0], format!("{}=.", workspace.display()), "{profile}");
+            let its = (workspace.to_str().unwrap(), "vendor/serde/src/lib.rs");
+            assert_eq!(vendored.behind("./vendor/serde/src/lib.rs"), Some(its));
+            let name = vendored.name(&source);
+            assert_eq!(name, vendored.name("src/lib.rs"));
+            let next_to_it = vendored.name(&path("vendor/serde_derive/src/lib.rs"));
+            assert_eq!(next_to_it, "<workspace>/vendor/serde_derive/src/lib.rs");
+            assert_eq!(vendored.path(&name), Path::new(&source));
+        }
+        // Another workspace has its packages from there, and rustc runs in the folder of that one.
+        std::fs::create_dir(path("fuzz")).unwrap();
+        std::fs::write(path("fuzz/Cargo.lock"), "").unwrap();
+        for profile in ["fuzz/target/debug", "target/tests/trybuild/debug", "target/tests/trybuild/a-machine/debug"] {
+            assert_eq!(of(&path(profile)).package_outside(), Some(&*serde), "{profile}");
+        }
+        for folder in [&around, &workspace] {
+            std::fs::remove_file(folder.join("Cargo.lock")).unwrap();
+        }
+        assert_eq!(of("/fast/w1/debug").package_outside(), Some(&*serde), "nobody knows whose it is");
     }
 
     #[test]
@@ -668,6 +733,12 @@ mod tests {
         assert_eq!(outside.behind("./target/debug/build/x"), Some(("/home/w/target/debug", "build/x")));
         assert_eq!(outside.name("/home/libs/shared/src/lib.rs"), "src/lib.rs");
         assert_eq!((outside.package_outside(), member().package_outside()), (Some("/home/libs/shared"), None));
+        // The last one is how `trybuild` builds the crate that it tests.
+        for profile in ["/fast/w1/debug", "/home/target/debug", "/home/libs/shared/target/tests/trybuild/debug"] {
+            let outside =
+                roots("/home/libs/shared", "/home/libs/shared/src/lib.rs", &format!("{profile}/deps")).unwrap();
+            assert_eq!(told(&outside), [format!("{profile}=./target/debug")]);
+        }
     }
 
     #[test]
@@ -799,26 +870,75 @@ mod tests {
             told(&Roots::new(Path::new(here), &compile, &shared()).unwrap())
         };
         assert_eq!(told("/home/w", "leaf/src/lib.rs", "/home/w/target"), ["/home/w=."]);
-        let serde = "/home/w/vendor/serde";
-        assert_eq!(told(serde, &format!("{serde}/src/lib.rs"), "/home/w/target"), ["/home/w=."]);
         let elsewhere = ["/home/w=.", "/fast/aarch64-apple-ios/debug=./target/aarch64-apple-ios/debug"];
         assert_eq!(told("/home/w", "leaf/src/lib.rs", "/fast"), elsewhere);
+    }
+
+    /// It is for this one, so it is not in the folder of the other.
+    #[test]
+    fn a_macro_has_the_same_name_everywhere_in_a_build_for_another_machine() {
+        let build = |here: &str, target: &str| {
+            let out_dir = format!("{target}/aarch64-apple-ios/debug/build/leaf/2bc67de9803cd479/out").into();
+            let compile = Compile { source: "src/lib.rs".into(), out_dir, ..Compile::default() };
+            let compile = Compile { target: Some("aarch64-apple-ios".into()), ..compile };
+            Roots::new(Path::new(here), &compile, &shared())
+        };
+        let download = "/home/.cargo/registry/src/index/serde-1.0.228";
+        for (here, target, name) in [
+            (download, "/home/w/target", "<target>"),
+            (download, "/fast/of-w", "<target>"),
+            ("/home/w", "/fast/of-w", "<target>"),
+            ("/home/w", "/home/w/target", "target"),
+        ] {
+            let roots = build(here, target).unwrap();
+            let library = format!("{target}/debug/build/mac/1/out/libmac.dylib");
+            assert_eq!(roots.name(&library), format!("{name}/debug/build/mac/1/out/libmac.dylib"));
+            assert!(roots.are_in(library.as_bytes()), "whoever has this inside is only good here");
+            assert_eq!(roots.name(&format!("{target}/aarch64-apple-ios/debug/x")), "<profile>/x");
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let (dir, target) = (dir.path(), dir.path().join("w/target"));
+        for folder in [dir.join("disk/debug"), target.clone()] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        std::os::unix::fs::symlink(dir.join("disk"), target.join("aarch64-apple-ios")).unwrap();
+        let why = build(download, target.to_str().unwrap()).unwrap_err();
+        assert!(why.ends_with("is behind a link"), "{why}");
     }
 
     #[test]
     fn a_directory_is_noticed_anywhere_in_a_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("file");
-        let root = b"/home/w";
+        // It is longer than the one of the profile, which comes first.
+        let root = b"/home/of/somebody/w";
+        let roots = roots("/home/of/somebody/w", "leaf/src/lib.rs", "/t/debug/deps").unwrap();
         for at in [0, 1, PIECE - root.len(), PIECE - 3, PIECE - 1, PIECE, 2 * PIECE - 2, 3 * PIECE] {
             let mut bytes = vec![b'/'; 3 * PIECE + 50];
             bytes[at..at + root.len()].copy_from_slice(root);
             std::fs::write(&path, bytes).unwrap();
             let file = File::open(&path).unwrap();
             let (at, size) = (at as u64, root.len() as u64);
-            assert!(member().are_in_file(&file, &[0..0, 0..3 * PIECE as u64 + 50]).unwrap(), "{at}");
-            assert!(member().are_in_file(&file, &[0..0, at..at + size]).unwrap(), "{at}");
-            assert!(!member().are_in_file(&file, &[0..at + size - 1, at + 1..3 * PIECE as u64]).unwrap(), "{at}");
+            assert!(roots.are_in_file(&file, &[0..0, 0..3 * PIECE as u64 + 50]).unwrap(), "{at}");
+            assert!(roots.are_in_file(&file, &[0..0, at..at + size]).unwrap(), "{at}");
+            assert!(!roots.are_in_file(&file, &[0..at + size - 1, at + 1..3 * PIECE as u64]).unwrap(), "{at}");
+        }
+    }
+
+    #[test]
+    fn whoever_builds_outside_the_worktree_has_two_places_that_tell_it_from_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("file");
+        let roots = roots("/home/of/w", "leaf/src/lib.rs", "/targets/of/w/debug/deps").unwrap();
+        for (place, is_ours) in
+            [("/home/of/w/leaf", true), ("/targets/of/w/debug/leaf", true), ("/home/of/v/leaf", false)]
+        {
+            std::fs::write(&path, place).unwrap();
+            let (file, whole) = (File::open(&path).unwrap(), 0..place.len() as u64);
+            assert_eq!(roots.are_in(place.as_bytes()), is_ours, "{place}");
+            assert_eq!(roots.are_in_file(&file, &[whole]).unwrap(), is_ours, "{place}");
+            assert_eq!(roots.are_in_bitcode(&file).unwrap(), is_ours, "{place}");
         }
     }
 

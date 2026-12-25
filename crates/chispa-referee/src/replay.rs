@@ -2,6 +2,7 @@
 
 use std::fmt::{self, Display};
 use std::io;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +51,17 @@ pub struct Finding {
     pub said: Vec<String>,
 }
 
+/// How long a step took.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pace {
+    /// Which one. Zero is the first build, before any of them.
+    pub after: usize,
+    /// The system, to do it.
+    pub system: Duration,
+    /// Us, to know whether that is right. Most of it is a clean build.
+    pub judge: Duration,
+}
+
 /// Who knows which bytes a system has to make.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -83,9 +95,9 @@ impl<'a, P: Project> Referee<'a, P> {
         Self { project, lab, system, oracle, itself, bytes: None, judged: 0, doubts: vec![] }
     }
 
-    /// The same referee with another system. What it knows about clean builds is still true.
-    pub fn on(self, system: &'a System) -> Self {
-        Self { system, itself: Oracle::new(self.project, self.lab, system), bytes: None, ..self }
+    /// Has another system do the steps from now on. What it knows about clean builds is still true.
+    pub fn turn_to(&mut self, system: &'a System) {
+        (self.system, self.itself, self.bytes) = (system, Oracle::new(self.project, self.lab, system), None);
     }
 
     /// Who says which bytes are right, once it has compared anything.
@@ -109,54 +121,96 @@ impl<'a, P: Project> Referee<'a, P> {
         steps: &[Step<P::Edit>],
         is_checked: &dyn Fn(usize) -> bool,
     ) -> Result<Option<Finding>, CannotJudge> {
+        self.replay_and_tell(steps, is_checked, &mut |_| {})
+    }
+
+    /// The same, and somebody hears of each step when it is over.
+    pub fn replay_and_tell(
+        &mut self,
+        steps: &[Step<P::Edit>],
+        is_checked: &dyn Fn(usize) -> bool,
+        tell: &mut dyn FnMut(Pace),
+    ) -> Result<Option<Finding>, CannotJudge> {
         (self.judged, self.doubts) = (0, vec![]);
+        let started = Instant::now();
         let mut worktrees = Worktrees::new(self.project, self.lab, self.system)?;
-        let mut all_done = vec![worktrees.work()?];
-        let clean = self.oracle.ask(&worktrees.place(), &self.project.start(), None)?;
-        if !clean.behaviour.passes() {
-            // All of them would fail in the same way, and that looks as if everybody agreed.
-            return Err(CannotJudge::Unclear("it cannot build the first version".into()));
+        let first = worktrees.work()?;
+        let system = started.elapsed();
+        self.can_build_it(&first)?;
+        let mut finding = self.judge(0, &[first], is_checked)?;
+        tell(Pace { after: 0, system, judge: started.elapsed().saturating_sub(system) });
+        for (step, after) in steps.iter().zip(1..) {
+            if finding.is_some() {
+                break;
+            }
+            let started = Instant::now();
+            let all_done = worktrees.perform(step)?;
+            let system = started.elapsed();
+            finding = self.judge(after, &all_done, is_checked)?;
+            tell(Pace { after, system, judge: started.elapsed().saturating_sub(system) });
         }
-        for after in 0..=steps.len() {
-            if let Some(step) = after.checked_sub(1).and_then(|index| steps.get(index)) {
-                all_done = worktrees.perform(step)?;
-            }
-            if !is_checked(after) && self.bytes.is_some() {
-                continue;
-            }
-            for done in &all_done {
-                match self.compare(done) {
-                    Ok(differences) if differences.is_empty() => self.judged += 1,
-                    Ok(differences) => {
-                        return Ok(Some(Finding { after, differences, said: done.work.said().to_vec() }));
-                    }
-                    Err(CannotJudge::Unclear(why)) => self.doubts.push(why),
-                    Err(broken) => return Err(broken),
-                }
-            }
-        }
+        // The first build always compares something. Without a network, say, that would be all there is to "nothing
+        // differs".
         match self.doubts.first() {
-            Some(why) if self.judged == 0 => Err(CannotJudge::Unclear(why.clone())),
-            _ => Ok(None),
+            Some(why) if self.doubts.len() > self.judged && finding.is_none() => Err(CannotJudge::Unclear(why.clone())),
+            _ => Ok(finding),
         }
+    }
+
+    /// If nobody can build the first version, all of them would fail in the same way, and that looks as if everybody
+    /// agreed.
+    fn can_build_it(&mut self, first: &Done<P::Version>) -> Result<(), CannotJudge> {
+        let clean = self.oracle.ask(&first.place, &first.version, None)?;
+        let why = || CannotJudge::Unclear("it cannot build the first version".into());
+        clean.behaviour.passes().then_some(()).ok_or_else(why)
+    }
+
+    /// Compares everything that was done in a step, until something is wrong. The first time that it compares anything
+    /// it learns who knows the bytes, so that one always counts.
+    fn judge(
+        &mut self,
+        after: usize,
+        all_done: &[Done<P::Version>],
+        is_checked: &dyn Fn(usize) -> bool,
+    ) -> Result<Option<Finding>, CannotJudge> {
+        if !is_checked(after) && self.bytes.is_some() {
+            return Ok(None);
+        }
+        for done in all_done {
+            match self.compare(done) {
+                Ok(differences) if differences.is_empty() => self.judged += 1,
+                Ok(differences) => return Ok(Some(Finding { after, differences, said: done.work.said().to_vec() })),
+                Err(CannotJudge::Unclear(why)) => self.doubts.push(why),
+                Err(broken) => return Err(broken),
+            }
+        }
+        Ok(None)
     }
 
     fn compare(&mut self, done: &Done<P::Version>) -> Result<Vec<Difference>, CannotJudge> {
         let Done { place, version, errand, work, seen } = done;
         let given = self.project.given(version);
-        let site = Site { lab: self.lab, system: self.system, place, given: &given };
+        let site = Site { lab: self.lab, system: self.system, place: place.clone(), given };
         let answer = match seen {
             Some(answer) => answer.clone(),
-            None => site.look(work, self.project.is_safe_to_run())?,
+            None => site.look(work)?,
         };
         let clean = self.oracle.ask(place, version, *errand)?;
         let differences = self.unknown(*errand, answer.behaviour.against(&clean.behaviour));
-        if !differences.is_empty() {
-            return Ok(differences);
-        }
+        if differences.is_empty() { self.compare_bytes(done, &answer, &clean) } else { Ok(differences) }
+    }
+
+    /// Compares what it made, once we know that it does the right thing.
+    fn compare_bytes(
+        &mut self,
+        done: &Done<P::Version>,
+        answer: &Answer,
+        clean: &Answer,
+    ) -> Result<Vec<Difference>, CannotJudge> {
+        let Done { place, version, errand, .. } = done;
         let bytes = match self.bytes {
             Some(bytes) => bytes,
-            None => self.who_knows(&answer, &clean, done)?,
+            None => self.who_knows(answer, clean, done)?,
         };
         self.bytes = Some(bytes);
         let judge = match bytes {
@@ -167,8 +221,7 @@ impl<'a, P: Project> Referee<'a, P> {
             Bytes::Nobody => return Ok(vec![]),
         };
         let differences = answer.bytes.against(&judge.ask(place, version, *errand)?.bytes);
-        let is_steady = differences.is_empty() || judge.is_steady(place, version, *errand)?;
-        if is_steady {
+        if differences.is_empty() || judge.is_steady(place, version, *errand)? {
             return Ok(self.unknown(*errand, differences));
         }
         self.bytes = Some(Bytes::Nobody);
@@ -186,13 +239,16 @@ impl<'a, P: Project> Referee<'a, P> {
     }
 
     fn who_knows(&mut self, answer: &Answer, clean: &Answer, done: &Done<P::Version>) -> Result<Bytes, CannotJudge> {
-        Ok(match () {
-            // An incremental build may give other bytes and be right, even if the first one was the same.
-            () if self.system.is_incremental() => Bytes::Nobody,
-            () if answer.bytes == clean.bytes => Bytes::Stock,
-            () if answer.bytes == self.itself.ask(&done.place, &done.version, None)?.bytes => Bytes::Itself,
-            () => Bytes::Nobody,
-        })
+        if self.system.is_incremental() {
+            // It may give other bytes and be right, even if the first ones were the same.
+            Ok(Bytes::Nobody)
+        } else if answer.bytes == clean.bytes {
+            Ok(Bytes::Stock)
+        } else if answer.bytes == self.itself.ask(&done.place, &done.version, None)?.bytes {
+            Ok(Bytes::Itself)
+        } else {
+            Ok(Bytes::Nobody)
+        }
     }
 }
 
@@ -202,7 +258,7 @@ mod tests {
 
     use super::*;
     use crate::layout::Layout;
-    use crate::step::Moment;
+    use crate::step::{Moment, Part, Signal};
     use crate::toy::{self, ANYWHERE, BY_TIME, IN_PLACE, LATE, NEVER_AGAIN, ONE_NAME, TRUSTING, Toy};
 
     fn replay_with(system: &System, steps: &[Step<u32>]) -> Option<Finding> {
@@ -211,7 +267,7 @@ mod tests {
 
     fn replay_in(layout: Layout, system: &System, steps: &[Step<u32>]) -> Option<Finding> {
         let root = tempfile::tempdir().unwrap();
-        let lab = Lab::new(root.path(), None, Duration::from_secs(60)).unwrap().with_layout(layout).unwrap();
+        let lab = Lab::new(root.path(), Duration::from_secs(60)).unwrap().with_layout(layout).unwrap();
         Referee::new(&Toy, &lab, &toy::stock(), system).replay(steps, &|_| true).unwrap()
     }
 
@@ -226,7 +282,7 @@ mod tests {
     }
 
     fn during() -> Step<u32> {
-        Step::DuringBuild { edit: 1, then: 2, after_ms: 20_000 }
+        Step::DuringBuild { edit: 1, then: 2, after_ms: 20_000, disguised: false }
     }
 
     fn check(edit: u32) -> Step<u32> {
@@ -243,9 +299,9 @@ mod tests {
             Step::Edit(3),
             Step::Together(7),
             Step::Move,
-            Step::DuringBuild { edit: 4, then: 5, after_ms: 20_000 },
-            Step::Killed { edit: 6, when: Moment::Ms(20) },
-            Step::Killed { edit: 8, when: Moment::Files(1) },
+            Step::DuringBuild { edit: 4, then: 5, after_ms: 20_000, disguised: false },
+            Step::Killed { edit: 6, when: Moment::Ms(20), by: Signal::Kill },
+            Step::Killed { edit: 8, when: Moment::Files(1), by: Signal::Kill },
             Step::Damage(0),
             Step::Switch,
             Step::Damage(1),
@@ -256,6 +312,14 @@ mod tests {
             Step::Cleared { edit: 13, when: Moment::Files(1) },
             Step::Switch,
             Step::Gone(14),
+            Step::ThereAndBack { edit: 15, built: true },
+            Step::ThereAndBack { edit: 16, built: false },
+            Step::SideBySide { here: 17, there: 18 },
+            Step::MadeAgain(19),
+            Step::Killed { edit: 20, when: Moment::Ms(20), by: Signal::Interrupt },
+            Step::Killed { edit: 21, when: Moment::Files(1), by: Signal::Terminate },
+            Step::DuringBuild { edit: 22, then: 23, after_ms: 20_000, disguised: true },
+            Step::Pruned { edit: 24, part: Part::Products },
             Step::Edit(0),
         ]
     }
@@ -303,9 +367,10 @@ mod tests {
             changed() { stat -f %Fm "$1"; }
             is_still_right() { [ "$(changed number)" \> "$(changed target/started)" ] || key=$(key); }
         "#;
-        // The edit has to come in the same second, so there are some chances. What was built before comes from the store,
-        // so each of them has its own numbers.
-        let during = |it: u32| Step::DuringBuild { edit: 2 * it + 1, then: 2 * it + 2, after_ms: 20_000 };
+        // The edit has to come in the same second, so there are some chances. What was built before comes from the
+        // store, so each of them has its own numbers.
+        let during =
+            |it: u32| Step::DuringBuild { edit: 2 * it + 1, then: 2 * it + 2, after_ms: 20_000, disguised: false };
         let steps: Vec<_> = (0..8).map(during).collect();
         assert_eq!(replay_with(&toy::cache(believes), &steps), None);
         assert!(replay_in(Layout::OldDisk, &toy::cache(believes), &steps).is_some());
@@ -314,7 +379,7 @@ mod tests {
     #[test]
     fn nobody_is_right_about_what_cannot_be_built() {
         let root = tempfile::tempdir().unwrap();
-        let lab = Lab::new(root.path(), None, Duration::from_secs(60)).unwrap();
+        let lab = Lab::new(root.path(), Duration::from_secs(60)).unwrap();
         let error = r#"{"reason":"compiler-message","message":{"level":"error","message":"no"}}"#;
         let stock = toy::system("stock", &format!("echo '{error}'; exit 1"));
         let verdict = Referee::new(&Toy, &lab, &stock, &stock).replay(&[Step::Edit(1)], &|_| true);
@@ -361,6 +426,57 @@ mod tests {
         let believes = r#"save() { cp target/app "$STORE/$1"; sleep 1; mv "$STORE/$1" target/app || exit 1; }"#;
         let steps = [Step::Cleared { edit: 1, when: Moment::Files(1) }];
         assert_eq!(wrong(&toy::cache(&format!("{believes}\n")), &steps), some(1, &["build"]));
+    }
+
+    #[test]
+    fn a_build_that_somebody_interrupts_leaves_nothing_half_done_either() {
+        // When it is told to end it saves what it has, and it is slow enough for that the first time.
+        let saves_it = r#"
+            trap 'echo half > target/app; save "$key"; exit 1' INT
+            is_still_right() { [ $key = 0000-one ] || [ -e "$STORE/slow" ] || { : > "$STORE/slow"; sleep 10; }; }
+        "#;
+        let killed = |by| Step::Killed { edit: 1, when: Moment::Files(1), by };
+        assert_eq!(wrong(&toy::cache(saves_it), &[killed(Signal::Kill)]), None);
+        assert_eq!(wrong(&toy::cache(saves_it), &[killed(Signal::Terminate)]), None);
+        assert_eq!(wrong(&toy::cache(saves_it), &[killed(Signal::Interrupt)]), some(1, &["test number", "test place"]));
+    }
+
+    #[test]
+    fn what_was_there_before_is_not_there_only_because_it_was_built_once() {
+        // It has built every number of the list, but only the last one is there.
+        let once =
+            "read -r number < number; [ -e target/$number ] || { compile > target/app; : > target/$number; }; say";
+        let back = |built| [Step::ThereAndBack { edit: 1, built }];
+        assert_eq!(wrong(&toy::system("toy", once), &back(false)), None);
+        assert_eq!(wrong(&toy::system("toy", once), &back(true)), some(1, &["test number"]));
+    }
+
+    #[test]
+    fn what_is_gone_from_the_target_directory_has_to_be_made_again() {
+        // The place never changes, so it is only made once, and nobody looks whether it is there.
+        let trusts = r#"
+            cd target; mkdir -p debug/deps debug/.fingerprint; cd ..
+            [ -e target/debug/.fingerprint/place ] || compile | sed -n 2p > target/debug/deps/place
+            : > target/debug/.fingerprint/place
+            { compile | sed 2d; cat target/debug/deps/place; } > target/app
+            say
+        "#;
+        let pruned = |part| [Step::Pruned { edit: 1, part }];
+        assert_eq!(wrong(&toy::system("toy", trusts), &pruned(Part::Fingerprints)), None);
+        assert_eq!(wrong(&toy::system("toy", trusts), &pruned(Part::Products)), some(1, &["test place"]));
+    }
+
+    #[test]
+    fn a_file_that_changes_during_a_build_can_look_as_it_did() {
+        // It keeps the result for what is there at the end, if that looks as it did at the beginning.
+        let looks = r#"
+            changed() { stat -c %y number 2>/dev/null || stat -f %Fm number; }
+            started=$(changed)
+            is_still_right() { [ "$(changed)" = "$started" ] && key=$(key); }
+        "#;
+        let during = |disguised| [Step::DuringBuild { edit: 1, then: 2, after_ms: 20_000, disguised }];
+        assert_eq!(wrong(&toy::cache(looks), &during(false)), None);
+        assert_eq!(wrong(&toy::cache(looks), &during(true)), some(1, &["test number"]));
     }
 
     #[test]
@@ -452,13 +568,12 @@ mod tests {
     #[test]
     fn a_build_that_dies_leaves_nothing_half_done() {
         assert_eq!(wrong(&toy::cache(IN_PLACE), &[Step::Clean]), None);
-        let killed = Step::Killed { edit: 1, when: Moment::Files(1) };
+        let killed = Step::Killed { edit: 1, when: Moment::Files(1), by: Signal::Kill };
         assert_eq!(wrong(&toy::cache(IN_PLACE), &[killed]), some(1, &["test number", "test place"]));
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
-    #[ignore = "mounts a disk image"]
+    #[ignore = "mounts a disk"]
     fn what_does_not_fit_is_not_saved() {
         // A program that is larger than what fits, made of something that does not get smaller.
         let large = r#"compile() { read -r number < number; printf 'test number ... %s\n' "$number"
@@ -466,7 +581,7 @@ mod tests {
         let stock = toy::system("stock", &format!("{large}\ncompile > target/app; say"));
         let wrong = |flaw: &str, steps: &[Step<u32>]| {
             let root = tempfile::tempdir().unwrap();
-            let lab = Lab::new(root.path(), None, Duration::from_secs(60)).unwrap();
+            let lab = Lab::new(root.path(), Duration::from_secs(60)).unwrap();
             let cache = toy::cache(&format!("{large}\n{flaw}"));
             Referee::new(&Toy, &lab, &stock, &cache).replay(steps, &|_| true).unwrap().map(|finding| finding.after)
         };
@@ -482,14 +597,16 @@ mod tests {
     fn two_at_once_do_not_step_on_each_other() {
         let one_by_one = [Step::Edit(1), Step::Switch, Step::Clean];
         assert_eq!(wrong(&toy::cache(ONE_NAME), &one_by_one), None);
-        let together = [Step::Together(1), Step::Clean, Step::Switch, Step::Clean];
-        assert!(wrong(&toy::cache(ONE_NAME), &together).is_some());
+        for at_once in [Step::Together(1), Step::SideBySide { here: 1, there: 2 }] {
+            let steps = [at_once, Step::Clean, Step::Switch, Step::Clean];
+            assert!(wrong(&toy::cache(ONE_NAME), &steps).is_some(), "{}", steps[0]);
+        }
     }
 
     #[test]
     fn a_version_that_nobody_can_build_is_left_aside() {
         let root = tempfile::tempdir().unwrap();
-        let lab = Lab::new(root.path(), None, Duration::from_secs(20)).unwrap();
+        let lab = Lab::new(root.path(), Duration::from_secs(20)).unwrap();
         let picky =
             "read -r number < number; [ $number != 0002 ] || { echo no network; exit 1; }; compile > target/app; say";
         let (picky, system) = (toy::system("stock", picky), toy::system("toy", NEVER_AGAIN));
@@ -501,9 +618,22 @@ mod tests {
     }
 
     #[test]
+    fn a_first_build_alone_does_not_say_that_nothing_differs() {
+        let root = tempfile::tempdir().unwrap();
+        let lab = Lab::new(root.path(), Duration::from_secs(20)).unwrap();
+        let picky =
+            "read -r number < number; [ $number = 0000 ] || { echo no network; exit 1; }; compile > target/app; say";
+        let (picky, system) = (toy::system("stock", picky), toy::system("toy", NEVER_AGAIN));
+        let mut referee = Referee::new(&Toy, &lab, &picky, &system);
+        let verdict = referee.replay(&[Step::Edit(1), Step::Edit(2)], &|_| true);
+        assert!(matches!(verdict, Err(CannotJudge::Unclear(why)) if why.contains("no network")));
+        assert_eq!((referee.judged(), referee.doubts().len()), (1, 2));
+    }
+
+    #[test]
     fn without_a_clean_build_there_is_no_verdict() {
         let root = tempfile::tempdir().unwrap();
-        let lab = Lab::new(root.path(), None, Duration::from_secs(20)).unwrap();
+        let lab = Lab::new(root.path(), Duration::from_secs(20)).unwrap();
         let (broken, system) = (toy::system("stock", "echo no network; exit 1"), toy::stock());
         let verdict = Referee::new(&Toy, &lab, &broken, &system).replay(&[], &|_| true);
         assert!(verdict.unwrap_err().to_string().contains("no network"));

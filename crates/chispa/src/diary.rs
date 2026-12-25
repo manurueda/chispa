@@ -3,15 +3,15 @@
 //! The commands that people type write here, and the [confirmer](crate::confirmer) reads. There is no
 //! other communication between them.
 
-use std::fs::{self, DirBuilder, File, Metadata, TryLockError};
+use std::fs::{self, DirBuilder, File, Metadata};
 use std::io;
 use std::os::fd::AsFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+use chispa_process::files::{if_there, is_free};
 use chispa_verdict::journal;
 use chispa_verdict::policy::{Decision, Event, History};
 use chispa_verdict::time::Time;
@@ -32,9 +32,12 @@ pub struct Line {
     pub tools: Digest,
     /// What.
     pub event: Event,
-    /// Why it failed, if it did.
+    /// Why it ended without an answer, if somebody has to know.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Where it says what happened, if stock Rust changed its mind when it began from nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed: Option<String>,
     /// What is being confirmed, if stock Rust started.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commands: Vec<Command>,
@@ -43,7 +46,7 @@ pub struct Line {
 impl Line {
     /// Something that happens now, with these tools.
     pub fn new(tools: Digest, event: Event) -> Self {
-        Self { at: now(), tools, event, why: None, commands: Vec::new() }
+        Self { at: now(), tools, event, why: None, changed: None, commands: Vec::new() }
     }
 }
 
@@ -54,12 +57,23 @@ pub struct Diary {
 
 /// Being in charge of confirming what is asked with some tools. It ends when it is dropped, or when the
 /// process ends, however it ends.
-pub struct Charge(File);
+pub struct Charge {
+    lock: File,
+    place: PathBuf,
+}
+
+impl Charge {
+    /// Whether this is still the file that everybody else finds.
+    fn is_in_place(&self) -> io::Result<bool> {
+        let Some(there) = if_there(fs::metadata(&self.place))? else { return Ok(false) };
+        Ok(is_same(&there, &self.lock.metadata()?))
+    }
+}
 
 impl From<Charge> for File {
     /// Whoever gets this file is in charge.
     fn from(it: Charge) -> Self {
-        it.0
+        it.lock
     }
 }
 
@@ -67,14 +81,7 @@ impl From<Charge> for File {
 pub struct InFront(#[expect(dead_code, reason = "it is a lock")] File);
 
 /// Being the only one who uses the copy of the worktree.
-pub struct TheCopy(File);
-
-impl From<TheCopy> for File {
-    /// Whoever gets this file has the copy.
-    fn from(it: TheCopy) -> Self {
-        it.0
-    }
-}
+pub struct TheCopy(#[expect(dead_code, reason = "it is a lock")] File);
 
 impl Diary {
     /// The one in this directory, which does not have to exist.
@@ -101,6 +108,16 @@ impl Diary {
     /// The name of the last question that somebody asked.
     pub fn asked(&self) -> PathBuf {
         self.dir.join("asked")
+    }
+
+    /// What there was around the last question that somebody got an answer to.
+    pub fn around(&self) -> PathBuf {
+        self.dir.join("around")
+    }
+
+    /// The files of the source that the tests write again each time.
+    pub fn habits(&self) -> PathBuf {
+        self.dir.join("habits")
     }
 
     /// Where our own engine builds for this asker.
@@ -132,26 +149,30 @@ impl Diary {
 
     /// Takes charge of confirming what is asked with these tools, if nobody else is.
     pub fn take_charge(&self, tools: &Digest) -> io::Result<Option<Charge>> {
-        let file = self.charge(tools)?;
-        Ok(is_free(&file)?.then_some(Charge(file)))
+        loop {
+            let charge = self.charge(tools)?;
+            let is_ours = is_free(&charge.lock)?;
+            // Whoever leaves takes the file away, and then another one is the lock.
+            if charge.is_in_place()? {
+                return Ok(is_ours.then_some(charge));
+            }
+        }
     }
 
     /// The charge that this process got as its input from whoever [started](crate::behind::start) it. If nobody gave it
     /// one, it takes it.
     pub fn inherit_charge(&self, tools: &Digest) -> io::Result<Option<Charge>> {
-        match given(&self.charge(tools)?)? {
-            Some(given) => Ok(Some(Charge(given))),
+        let charge = self.charge(tools)?;
+        match given(&charge.lock)? {
+            Some(lock) => Ok(Some(Charge { lock, ..charge })),
             None => self.take_charge(tools),
         }
     }
 
-    /// The copy that this process got in the same way, if somebody gave it to it.
-    pub fn inherit_copy(&self) -> io::Result<Option<TheCopy>> {
-        Ok(given(&self.lock("copy")?)?.map(TheCopy))
-    }
-
-    fn charge(&self, tools: &Digest) -> io::Result<File> {
-        self.lock(&format!("confirming-{tools}"))
+    /// The lock of whoever is in charge.
+    fn charge(&self, tools: &Digest) -> io::Result<Charge> {
+        let name = format!("confirming-{tools}");
+        Ok(Charge { lock: self.lock(&name)?, place: self.dir.join(name) })
     }
 
     /// Says that somebody is waiting in front of the screen, until what it returns is dropped.
@@ -175,8 +196,10 @@ impl Diary {
         if self.read()? != seen {
             return Ok(Some(charge));
         }
+        // There is one for all the tools that there have ever been here, and these may never come back.
+        _ = fs::remove_file(&charge.place);
         // Closing it is not enough if it is our input too.
-        charge.0.unlock()?;
+        charge.lock.unlock()?;
         Ok(None)
     }
 
@@ -189,11 +212,7 @@ impl Diary {
         let last = last_confirmation(seen, tools, |_| true).map(|(start, end)| [start, end]);
         let kept = seen.iter().filter(|it| it.tools != *tools).chain(last.into_iter().flatten());
         let new = self.dir.join("diary.new");
-        if let Err(error) = fs::remove_file(&new)
-            && error.kind() != io::ErrorKind::NotFound
-        {
-            return Err(error);
-        }
+        if_there(fs::remove_file(&new))?;
         // Without any line it would not exist.
         File::create(&new)?;
         kept.into_iter().try_for_each(|it| journal::append(&new, it))?;
@@ -201,23 +220,16 @@ impl Diary {
     }
 
     /// Waits until nobody else uses the copy of this worktree. Nobody will, until what it returns is dropped.
-    /// Returns nothing if it was stopped before that.
-    pub fn take_copy(&self, stop: &AtomicBool) -> io::Result<Option<TheCopy>> {
-        let (file, wanted) = (self.lock("copy")?, self.lock("copy-wanted")?);
-        // Several can wait at once. Whoever has it and can do without it lets go.
-        wanted.lock_shared()?;
-        while !stop.load(Ordering::Relaxed) {
+    /// Returns nothing if `is_over` says so before that.
+    pub fn take_copy(&self, is_over: impl Fn() -> bool) -> io::Result<Option<TheCopy>> {
+        let file = self.lock("copy")?;
+        while !is_over() {
             if is_free(&file)? {
                 return Ok(Some(TheCopy(file)));
             }
             thread::sleep(Duration::from_millis(20));
         }
         Ok(None)
-    }
-
-    /// Whether somebody is waiting for the copy.
-    pub fn is_copy_wanted(&self) -> io::Result<bool> {
-        is_free(&self.lock("copy-wanted")?).map(|it| !it)
     }
 
     fn file(&self) -> PathBuf {
@@ -240,17 +252,11 @@ impl Diary {
 /// ours.
 fn given(lock: &File) -> io::Result<Option<File>> {
     let given = File::from(io::stdin().as_fd().try_clone_to_owned()?);
-    let is_it = |one: Metadata, other: Metadata| (one.dev(), one.ino()) == (other.dev(), other.ino());
-    Ok(is_it(given.metadata()?, lock.metadata()?).then_some(given))
+    Ok(is_same(&given.metadata()?, &lock.metadata()?).then_some(given))
 }
 
-/// Whether nobody else has this lock. If so, from now on it is ours.
-fn is_free(lock: &File) -> io::Result<bool> {
-    match lock.try_lock() {
-        Ok(()) => Ok(true),
-        Err(TryLockError::WouldBlock) => Ok(false),
-        Err(TryLockError::Error(error)) => Err(error),
-    }
+fn is_same(one: &Metadata, other: &Metadata) -> bool {
+    (one.dev(), one.ino()) == (other.dev(), other.ino())
 }
 
 /// What to do now about what was asked with these tools.
@@ -267,8 +273,8 @@ pub fn decide(lines: &[Line], tools: &Digest, now: Time) -> Decision {
     history.decide(now)
 }
 
-/// How long it took the last time to confirm these commands with these tools. Others say nothing about that: one test may
-/// take a second, and all of them ten minutes.
+/// How long it took the last time to confirm these commands with these tools. Others say nothing about that: one test
+/// may take a second, and all of them ten minutes.
 pub fn last_time(lines: &[Line], tools: &Digest, commands: &[Command]) -> Option<Duration> {
     let (start, end) = last_confirmation(lines, tools, |it| it.commands == commands)?;
     Some(end.at.since(start.at))
@@ -304,7 +310,9 @@ fn last_confirmation<'a>(
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
     use std::slice;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::SystemTime;
 
     use chispa_vandal::read_damaged;
@@ -411,6 +419,41 @@ mod tests {
     }
 
     #[test]
+    fn a_charge_leaves_nothing_behind() {
+        let (_dir, diary) = diary(&[line(1, 1, Event::Asked)]);
+        let files = || fs::read_dir(&diary.dir).unwrap().filter(|it| !is_usual(it.as_ref().unwrap())).count();
+        let charge = diary.take_charge(&name(1)).unwrap().unwrap();
+        assert_eq!(files(), 1);
+        let charge = diary.leave(charge, &[]).unwrap().unwrap();
+        assert_eq!(files(), 1, "it has not left");
+        assert!(diary.leave(charge, &diary.read().unwrap()).unwrap().is_none());
+        assert_eq!(files(), 0);
+    }
+
+    fn is_usual(it: &fs::DirEntry) -> bool {
+        ["diary", "pen"].iter().any(|name| it.file_name() == *name)
+    }
+
+    #[test]
+    fn however_many_come_and_leave_only_one_is_in_charge() {
+        let (_dir, diary) = diary(&[]);
+        let (diary, in_charge, turns) = (&diary, &AtomicBool::new(false), &AtomicUsize::new(0));
+        let come_and_leave = || {
+            while turns.load(Ordering::Relaxed) < 500 {
+                let Some(charge) = diary.take_charge(&name(1)).unwrap() else { continue };
+                // If one is wrong, the others end too.
+                turns.fetch_add(1, Ordering::Relaxed);
+                assert!(!in_charge.swap(true, Ordering::SeqCst), "there are two");
+                // So long that a second one would meet the first.
+                thread::sleep(Duration::from_micros(200));
+                in_charge.store(false, Ordering::SeqCst);
+                assert!(diary.leave(charge, &[]).unwrap().is_none());
+            }
+        };
+        thread::scope(|scope| (0..8).for_each(|_| _ = scope.spawn(come_and_leave)));
+    }
+
+    #[test]
     fn whoever_waits_in_front_is_seen() {
         let (_dir, diary) = diary(&[]);
         assert!(!diary.is_somebody_in_front().unwrap());
@@ -421,28 +464,6 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
             !diary.is_somebody_in_front().unwrap()
         }));
-    }
-
-    #[test]
-    fn whoever_has_the_copy_sees_that_somebody_wants_it() {
-        let (_dir, diary) = diary(&[]);
-        let (diary, stop) = (&diary, &AtomicBool::new(false));
-        // While another test starts a process, that process has our locks too, for an instant.
-        let becomes = |is_wanted: bool| {
-            (0..200).any(|_| {
-                thread::sleep(Duration::from_millis(10));
-                diary.is_copy_wanted().unwrap() == is_wanted
-            })
-        };
-        let the_copy = diary.take_copy(stop).unwrap().unwrap();
-        assert!(becomes(false), "whoever has it does not wait for it");
-        thread::scope(|scope| {
-            let other = scope.spawn(|| diary.take_copy(stop).unwrap().is_some());
-            let is_seen = becomes(true);
-            drop(the_copy);
-            assert!(other.join().unwrap() && is_seen);
-        });
-        assert!(becomes(false));
     }
 
     #[test]
@@ -481,6 +502,8 @@ mod tests {
             "what others need, and how long it takes"
         );
         assert_eq!(last_time(&left, &name(1), &[]), Some(Duration::from_secs(4)));
+        diary.tidy(&name(3), &left).unwrap();
+        assert_eq!(diary.read().unwrap(), left, "all of it is of others");
         diary.tidy(&name(2), &left).unwrap();
         diary.add(&line(20, 1, Event::Asked)).unwrap();
         assert_eq!(diary.read().unwrap().len(), 3);
@@ -493,6 +516,36 @@ mod tests {
         let lines = [start(1, "all"), line(601, 1, settled(1)), start(700, "one"), line(701, 1, settled(1))];
         let last = |word| last_time(&lines, &name(1), &command(word)).map(|it| it.as_secs());
         assert_eq!([last("all"), last("one"), last("another")], [Some(600), Some(1), None]);
+    }
+
+    #[test]
+    fn only_one_that_ended_says_how_long_it_takes() {
+        let last = |rest: &[Line]| {
+            let mut lines = vec![line(1, 1, started(1))];
+            lines.extend_from_slice(rest);
+            last_time(&lines, &name(1), &[]).map(|it| it.as_secs())
+        };
+        assert_eq!(last(&[line(5, 1, settled(1)), line(9, 1, settled(1))]), Some(4));
+        assert_eq!(last(&[line(5, 1, settled(2))]), None, "that is about another source");
+        for event in [Event::Stopped, Event::Failed] {
+            assert_eq!(last(&[line(3, 1, event), line(5, 1, settled(1))]), None);
+        }
+    }
+
+    #[test]
+    fn whoever_writes_waits_for_the_pen_and_nobody_else_can_look() {
+        let (_dir, diary) = diary(&[]);
+        let pen = diary.pen().unwrap();
+        thread::scope(|scope| {
+            let writes = scope.spawn(|| diary.add(&line(1, 1, Event::Asked)));
+            thread::sleep(Duration::from_millis(50));
+            assert_eq!(diary.read().unwrap(), []);
+            pen.unlock().unwrap();
+            writes.join().unwrap().unwrap();
+        });
+        assert_eq!(diary.read().unwrap().len(), 1);
+        let mode = fs::metadata(&diary.dir).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700, "it says what somebody works on");
     }
 
     #[test]
@@ -515,5 +568,9 @@ mod tests {
         let lines = [answered(1, 1), answered(2, 2), line(3, 1, Event::Asked)];
         assert_eq!(decide(&lines, &name(2), at(3)), Decision::Stop);
         assert!(matches!(decide(&lines, &name(1), at(3)), Decision::Confirm(it, _) if it == name(9)));
+        // What somebody has confirmed with other tools says nothing about these.
+        let lines = [answered(1, 1), line(2, 2, started(9)), line(3, 2, settled(9))];
+        assert!(matches!(decide(&lines, &name(1), at(3)), Decision::Confirm(it, _) if it == name(9)));
+        assert_eq!(decide(&[answered(1, 1), answered(2, 2)], &name(1), at(3)), Decision::Stop);
     }
 }

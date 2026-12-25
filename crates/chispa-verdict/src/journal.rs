@@ -4,13 +4,15 @@
 //! call, at the end of the file, which the system does not mix with others. It also begins with a line break of its
 //! own: if whoever came before left half a line, only that half is lost. No lock is needed.
 
+use std::fs;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
 
 use crate::disk;
+use crate::time::Time;
 
 /// Adds one line. The file, and its directory if there was none, are for this user only.
 pub fn append(file: &Path, line: &impl Serialize) -> io::Result<()> {
@@ -42,11 +44,22 @@ pub fn read<T: DeserializeOwned>(file: &Path) -> io::Result<Vec<T>> {
     Ok(lines)
 }
 
+/// Removes the files of a directory to which nobody has added anything since then, if they `may_go`. What cannot go
+/// does not keep the others.
+pub fn forget(dir: &Path, before: Time, may_go: impl Fn(&Path) -> bool) -> io::Result<()> {
+    let written = |it: &Path| fs::symlink_metadata(it).ok().filter(|it| it.is_file())?.modified().ok();
+    let is_old = |it: &PathBuf| written(it).is_some_and(|it| Time::from(it) < before);
+    let removed: Vec<_> =
+        disk::list(dir)?.iter().filter(|it| is_old(it) && may_go(it)).map(|it| disk::remove(it)).collect();
+    removed.into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use std::fs::{self, File};
+    use std::fs::File;
     use std::os::unix::fs::PermissionsExt;
     use std::thread;
+    use std::time::{Duration, SystemTime};
 
     use serde::Deserialize;
 
@@ -125,6 +138,27 @@ mod tests {
             let numbers: Vec<_> = theirs.map(|Fact::Spark { number, .. }| *number).collect();
             assert_eq!(numbers, (0..200).collect::<Vec<_>>(), "all of them, in order");
         }
+    }
+
+    #[test]
+    fn what_nobody_adds_to_any_more_is_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let facts = dir.path().join("facts");
+        let hour = Duration::from_secs(60 * 60);
+        let forget = |may_go: fn(&Path) -> bool| forget(&facts, (SystemTime::now() - hour).into(), may_go).unwrap();
+        forget(|_| true);
+        assert!(!facts.exists(), "it does not come back");
+        for name in ["old", "needed", "new"] {
+            add(&facts.join(name), 1);
+        }
+        fs::create_dir(facts.join("folder")).unwrap();
+        for name in ["old", "needed", "folder"] {
+            File::open(facts.join(name)).unwrap().set_modified(SystemTime::now() - 2 * hour).unwrap();
+        }
+        forget(|it| !it.ends_with("needed"));
+        let mut left: Vec<_> = fs::read_dir(&facts).unwrap().map(|it| it.unwrap().file_name()).collect();
+        left.sort_unstable();
+        assert_eq!(left, ["folder", "needed", "new"]);
     }
 
     #[test]

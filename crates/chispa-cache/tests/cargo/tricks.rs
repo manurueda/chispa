@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use chispa_cache::RELINK_VARIABLE;
 
-use crate::desk::{Built, Compiled, Desk, Worktree, files};
+use crate::desk::{Built, Compiled, Desk, Worktree, files, package};
 
 const TOOL: &str = "[package]\nname = 'tool'\nversion = '0.1.0'\nedition = '2021'\n\n[dependencies]\n\
     leaf = { path = '../leaf' }\n";
@@ -84,6 +84,18 @@ fn whatever_a_file_is_called_its_content_counts() {
     }
 }
 
+/// With a `%` in the name of the folder LLD does not find it, nor does a rustc of before 1.82 with its libraries.
+#[test]
+fn nobody_gets_a_program_where_cargo_cannot_link_one() {
+    let desk = Desk::new();
+    desk.worktree("one").build("build -p tool");
+    let two = desk.worktree("a%20b");
+    let ours = two.run(two.cargo("build -p tool"));
+    let plain =
+        two.plain_cargo("build -p tool").env("CARGO_TARGET_DIR", two.path.join("target/plain")).output().unwrap();
+    assert_eq!(ours.success, plain.status.success(), "{}", ours.said);
+}
+
 /// What the compiler says about the code can have a text in it that looks like a directory of ours.
 #[test]
 fn a_text_that_looks_like_a_name_of_ours_stays_as_it_is() {
@@ -114,6 +126,8 @@ fn what_a_link_leads_to_counts() {
     let link = |worktree: &Worktree, to: &str, at: &str| {
         let _ = fs::remove_file(worktree.path.join(at));
         symlink(to, worktree.path.join(at)).unwrap();
+        // Cargo does not see that it leads somewhere else now. It asks because somebody saves what is next to it.
+        worktree.write("leaf/src/lib.rs", library);
     };
     let outside = desk.path("outside");
     for worktree in [&one, &two] {
@@ -127,8 +141,6 @@ fn what_a_link_leads_to_counts() {
         worktree.build("build");
         assert_eq!(worktree.output("tool"), "[\"a\", \"2\"]\n");
     }
-    // Cargo goes by the date of what is there.
-    two.write("shared/b.rs", &word("b"));
     link(&two, "../../shared/b.rs", "leaf/src/linked.rs");
     two.build("build");
     assert_eq!(two.output("tool"), "[\"b\", \"2\"]\n");
@@ -137,7 +149,6 @@ fn what_a_link_leads_to_counts() {
     link(&two, "linked.rs", "leaf/src/linked.rs");
     let built = two.run(two.cargo("build"));
     assert!(!built.success && built.said.contains("linked.rs"), "{}", built.said);
-    two.write("shared/a.rs", &word("a"));
     link(&two, "../../shared/a.rs", "leaf/src/linked.rs");
     two.build("build");
     assert_eq!(two.output("tool"), "[\"a\", \"2\"]\n");
@@ -212,8 +223,7 @@ fn two_worktrees_can_have_the_same_files_on_the_disk() {
         check(&one, number);
         check(&two, number);
     }
-    // What Cargo and we left there too. If the sources were the same as well, Cargo would believe that `two` has been
-    // built when it was `one`.
+    // What Cargo and we left there too.
     give(&one, &two, "-Rpl");
     for number in [3, 4] {
         for worktree in [&one, &two] {
@@ -229,7 +239,121 @@ fn two_worktrees_can_have_the_same_files_on_the_disk() {
     check(&two, 5);
 }
 
-/// Nobody but us writes the files that only we read. If one of them is a link, somebody wants us to write where it leads.
+/// A library that says what is in two files. One of them has gone through its build script.
+fn told_by_a_script(more: &[(&str, &str)]) -> Desk {
+    let library = "pub fn words() -> [&'static str; 2] {\n    \
+        [include_str!(\"word\"), include_str!(concat!(env!(\"OUT_DIR\"), \"/told\"))]\n}\n";
+    let script = "fn main() {\n    println!(\"cargo:rerun-if-changed=told\");\n    \
+        let out = std::path::PathBuf::from(std::env::var(\"OUT_DIR\").unwrap());\n    \
+        std::fs::write(out.join(\"told\"), std::fs::read(\"told\").unwrap()).unwrap();\n}\n";
+    let files = [("leaf/build.rs", script), ("leaf/src/word", "a"), ("leaf/told", "a")];
+    desk(library, &[&files, more].concat())
+}
+
+#[track_caller]
+fn says(worktree: &Worktree, word: &str, told: &str) {
+    assert_eq!(worktree.output("tool"), format!("[{word:?}, {told:?}]\n"), "{}", worktree.path.display());
+}
+
+/// Cargo and the build scripts write in the files that are there, and Cargo goes by their dates.
+#[test]
+fn what_one_worktree_builds_does_not_count_for_another_with_the_same_files() {
+    for edited in ["leaf/src/word", "leaf/told"] {
+        let desk = told_by_a_script(&[]);
+        let [one, two, three] = ["one", "two", "three"].map(|it| desk.worktree(it));
+        one.build("build");
+        [&two, &three].into_iter().for_each(|it| give(&one, it, "-Rpl"));
+        let source = |it: &Worktree| it.path.join(edited);
+        // These have the source in common too.
+        fs::remove_file(source(&three)).unwrap();
+        fs::hard_link(source(&two), source(&three)).unwrap();
+        // All of them have changed it before anybody builds.
+        fs::write(source(&one), "one").unwrap();
+        fs::write(source(&two), "two").unwrap();
+        for (worktree, name) in [(&one, "one"), (&two, "two"), (&three, "two")] {
+            worktree.build("build");
+            if edited == "leaf/told" { says(worktree, "a", name) } else { says(worktree, name, "a") }
+        }
+        for worktree in [&one, &two, &three] {
+            let said = worktree.run(worktree.cargo("build")).said;
+            assert!(!said.contains("Compiling"), "it was up to date: {said}");
+        }
+    }
+}
+
+/// It can take long until the crate of the script is compiled, or it never is.
+#[test]
+fn a_build_script_does_not_write_in_the_files_of_another_worktree() {
+    let desk = told_by_a_script(&[
+        ("Cargo.toml", "[workspace]\nmembers = ['base', 'leaf', 'tool']\nresolver = '2'\n"),
+        ("base/Cargo.toml", &package("base", "")),
+        ("base/src/lib.rs", ""),
+        ("leaf/Cargo.toml", &package("leaf", "[dependencies]\nbase = { path = '../base' }")),
+    ]);
+    let one = desk.worktree("one");
+    one.build("build");
+    // Its sources are newer than what it gets, so the script is compiled again.
+    let two = desk.worktree("two");
+    give(&one, &two, "-Rpl");
+    two.write("leaf/told", "two");
+    two.write("base/src/lib.rs", "it does not compile");
+    assert!(!two.run(two.cargo("build --keep-going")).success);
+    let told = files(two.path.join("target")).into_iter().filter(|it| it.ends_with("told"));
+    assert_eq!(told.map(|it| fs::read_to_string(it).unwrap()).collect::<Vec<_>>(), ["two"], "it has run");
+    one.build("build");
+    says(&one, "a", "a");
+    two.write("base/src/lib.rs", "");
+    two.build("build");
+    says(&two, "a", "two");
+}
+
+/// What is right already only gets a new date, and every worktree that has the file sees that one. Cargo deletes what
+/// is there before it asks for it again, so this is about builds that keep a second name of it.
+#[test]
+fn what_is_right_in_one_worktree_does_not_look_new_in_another_with_the_same_files() {
+    let middle = TOOL.replace("'tool'", "'mid'");
+    let more = [
+        ("Cargo.toml", "[workspace]\nmembers = ['leaf', 'mid', 'tool']\nresolver = '2'\n"),
+        ("mid/Cargo.toml", &*middle),
+        ("mid/src/lib.rs", "pub use leaf::words;\n"),
+    ];
+    for is_quick in [false, true] {
+        for command in ["check", "build"] {
+            let desk = desk(&answers(1), &more);
+            let ask = |it: &Worktree, package: &str| {
+                let mut cargo = it.cargo(&format!("{command} -p {package}"));
+                if is_quick {
+                    cargo.env(RELINK_VARIABLE, it.path.join("target/relink"));
+                }
+                it.run(cargo)
+            };
+            let one = desk.worktree("one");
+            assert!(ask(&one, "mid").success);
+            let two = desk.worktree("two");
+            give(&one, &two, "-Rpl");
+            // Its sources are newer than what it gets, so Cargo asks for everything again. From then on both have what
+            // Cargo writes apart, and still not what rustc has made.
+            assert!([&two, &one].into_iter().all(|it| ask(it, "mid").success));
+            one.write("leaf/src/lib.rs", "");
+            assert!(ask(&one, "leaf").success);
+            // In the other one it goes back to what it was, and then it is newer than the crate that uses it.
+            for text in ["", &answers(1)] {
+                two.write("leaf/src/lib.rs", text);
+                assert!(ask(&two, "leaf").success);
+            }
+            assert!(ask(&two, "mid").success);
+            let built = ask(&one, "mid");
+            assert!(
+                !built.success,
+                "{command}, quick {is_quick}: there are no words any more, and nobody notices: {}",
+                built.said
+            );
+        }
+    }
+}
+
+/// Nobody but us writes the files that only we read. If one of them is a link, somebody wants us to write where it
+/// leads.
 #[test]
 fn nothing_is_written_through_a_link_in_the_place_of_a_file_of_ours() {
     let desk = desk(&answers(1), &[]);
@@ -249,7 +373,11 @@ fn nothing_is_written_through_a_link_in_the_place_of_a_file_of_ours() {
     assert!(ours.len() > 3, "{ours:?}");
     // These are only there while somebody compiles.
     let passing = ours.iter().filter(|it| it.extension().is_some_and(|it| it == "chispa"));
-    let passing = passing.flat_map(|it| ["watched", "lender"].map(|end| it.with_extension(end)));
+    let outputs = |it: &Path| if it.ends_with("chispa") { it.with_file_name("out") } else { it.to_owned() };
+    let passing = passing.flat_map(|it| {
+        let place = outputs(it.parent().unwrap()).join(it.file_name().unwrap());
+        ["watched", "lender"].map(|end| place.with_extension(end))
+    });
     let places: Vec<_> = ours.iter().cloned().chain(passing).collect();
     fs::create_dir(desk.path("theirs")).unwrap();
     for (at, place) in places.iter().enumerate() {

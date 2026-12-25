@@ -1,19 +1,22 @@
 //! Runs test programs at the same time, and tells what they print as if they had run one by one.
 
-use std::collections::BTreeMap;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, HashSet};
+use std::hash::{Hash as _, Hasher as _};
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Mutex, PoisonError};
-use std::thread;
 use std::time::Duration;
-
-use blake3::Hash;
+use std::{mem, thread};
 
 use super::early::Started;
 use super::launch::Launch;
 use super::memory::Memory;
 use super::past::{How, Runner, Said};
+
+/// What people read if a program fails again with the words that they have read already.
+const SAME: &str = "       It fails in the same way";
 
 /// Something to run.
 pub(super) struct Job {
@@ -22,8 +25,8 @@ pub(super) struct Job {
     /// What people read before its output.
     pub title: String,
     pub launch: Launch,
-    /// The name of the program with all that it is given, if it matters whether it is the one of the last time.
-    pub own: Option<Hash>,
+    /// The name of the program and of all that it depends on, as far as we look. Without it, it always runs.
+    pub key: Option<String>,
     /// How it went the last time.
     pub memory: Memory,
     /// If it has started already.
@@ -58,6 +61,63 @@ pub(super) struct Ran {
 struct Try {
     said: Said,
     disturbed: Option<&'static str>,
+    /// Nothing if nobody has read it, because another one failed before.
+    printed: Option<Printed>,
+}
+
+/// The lines that a program has printed, in whatever order. Tests at the same time have none.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Printed {
+    lines: HashSet<u64>,
+    /// Those that say where something has panicked.
+    panics: HashSet<u64>,
+}
+
+impl Printed {
+    fn line(&mut self, line: &str) {
+        let mut hasher = DefaultHasher::new();
+        without_chance(line).hash(&mut hasher);
+        self.lines.insert(hasher.finish());
+        if line.starts_with("thread '") && line.contains(" panicked at ") {
+            self.panics.insert(hasher.finish());
+        }
+    }
+
+    /// Whether whoever has read these has read those too.
+    fn has(&self, other: &Self) -> bool {
+        other.lines.is_subset(&self.lines)
+    }
+
+    /// Whether some of the tests that have printed these fail in the same way `alone`: they panic in the same places,
+    /// or say the same if nothing panics. A test that lacks what others of its program do for it nearly always fails in
+    /// another place.
+    fn is_same_failure(&self, alone: &Self) -> bool {
+        if alone.panics.is_empty() { self.has(alone) } else { alone.panics.is_subset(&self.panics) }
+    }
+}
+
+/// A line without what libtest and a panic say in another way each time: how long it took, and the number of a thread.
+/// And without how many tests there are, which is another number if only some of them run. Each one that failed has a
+/// line.
+fn without_chance(line: &str) -> (&str, &str) {
+    if line.starts_with("test result: ") {
+        return ("test result", "");
+    }
+    if line.starts_with("running ") && (line.ends_with(" tests") || line.ends_with(" test")) {
+        return ("running", "");
+    }
+    let panic = line.strip_prefix("thread '").and_then(|it| it.split_once("' ("));
+    panic.and_then(|(name, rest)| Some((name, rest.split_once(") panicked at ")?.1))).unwrap_or((line, ""))
+}
+
+/// Some jobs that run at the same time. The number of each one is its place here.
+struct Batch<'a> {
+    jobs: Vec<&'a Job>,
+    /// Whether to run them as Cargo would.
+    are_plain: bool,
+    stops: Vec<AtomicBool>,
+    /// Those that nobody has taken.
+    pending: Mutex<Vec<usize>>,
 }
 
 /// How jobs are run.
@@ -75,11 +135,13 @@ impl Queue<'_> {
     ///
     /// It stops at the first that fails, first in the order they were given, unless told to keep going. Then the ones
     /// after it have no result, as if they had not run. One that fails while others are running, or while somebody
-    /// looks at what it does, gets a second chance without that. But not if the same program failed the last time, in
-    /// the same tests.
+    /// looks at what it does, gets a second chance without that. But not if the same tests failed the last time and
+    /// nothing that they depend on has changed.
     pub fn run(&self, jobs: &[&Job], say: &mut dyn FnMut(&str)) -> io::Result<Vec<Option<Ran>>> {
         let mut ran: Vec<Option<Ran>> = jobs.iter().map(|_| None).collect();
         let mut need_to_be_alone: Vec<usize> = (0..jobs.len()).filter(|it| jobs[*it].memory.is_alone()).collect();
+        // How each one failed for the first time.
+        let mut failed = BTreeMap::new();
         // The first that failed for good. What comes after it does not count.
         let mut end = jobs.len();
         loop {
@@ -93,13 +155,28 @@ impl Queue<'_> {
                 None if together.is_empty() => break,
                 None => (together, false),
             };
-            for (index, Try { said, disturbed }) in self.run_together(jobs, &batch, is_alone, say)? {
-                let Job { name, memory, own, .. } = jobs[index];
-                if let (false, Some(why)) = (said.passed || memory.explains(&said.tests, *own), disturbed) {
-                    say(&format!("       Again {name}, alone: {why} may have disturbed it"));
-                    need_to_be_alone.push(index);
+            let mut before = None;
+            let first = if is_alone { failed.remove(&batch[0]) } else { None };
+            if let Some(Try { said, printed: Some(printed), .. }) = first {
+                if self.fails_again(jobs[batch[0]], &said, &printed, say)? {
+                    ran[batch[0]] = Some(Ran { said, alone: false });
+                    end = if self.keep_going { end } else { end.min(batch[0]) };
                     continue;
                 }
+                before = Some(printed);
+            }
+            let chosen = Batch::new(batch.iter().map(|it| jobs[*it]).collect(), is_alone);
+            for (at, it) in self.run_unless_heard(&chosen, before, say)? {
+                let index = batch[at];
+                let Job { name, launch, key, memory, .. } = jobs[index];
+                let is_believed = it.said.passed || memory.explains(&it.said.tests, launch, key.as_deref());
+                if let (false, Some(why)) = (is_believed, it.disturbed) {
+                    say(&format!("       Again {name}, alone: {why} may have disturbed it"));
+                    need_to_be_alone.push(index);
+                    failed.insert(index, it);
+                    continue;
+                }
+                let said = it.said;
                 if !said.passed && !self.keep_going {
                     end = end.min(index);
                 }
@@ -114,67 +191,129 @@ impl Queue<'_> {
         Ok(ran)
     }
 
-    /// Runs some of the jobs at the same time, and as Cargo would if `are_plain`. Those that did not get to their end are
-    /// not in the result.
-    fn run_together(
+    /// Whether the tests of a program that failed fail again with nobody around, with the words that people have read
+    /// `before` or with others. Then the rest of the program does not have to run again.
+    fn fails_again(&self, job: &Job, said: &Said, before: &Printed, say: &mut dyn FnMut(&str)) -> io::Result<bool> {
+        if job.memory.is_doubtful() {
+            return Ok(false);
+        }
+        let (mut printed, mut lines) = (Printed::default(), Vec::new());
+        let line = &mut |line: &str| {
+            printed.line(line);
+            lines.push(line.to_owned());
+        };
+        let fail = self.runner.fail_again(&job.launch, said, self.stop, line)? && !self.stop.load(Ordering::Relaxed);
+        let fail = fail && before.is_same_failure(&printed);
+        match (fail, before.has(&printed)) {
+            (true, true) => say(SAME),
+            (true, false) => lines.iter().for_each(|it| say(it)),
+            _ => {}
+        }
+        Ok(fail)
+    }
+
+    /// The same as [`Self::run_together`]. But one that runs again, and fails again with the words that people have
+    /// read `before`, does not say them twice.
+    fn run_unless_heard(
         &self,
-        jobs: &[&Job],
-        batch: &[usize],
-        are_plain: bool,
+        batch: &Batch,
+        before: Option<Printed>,
         say: &mut dyn FnMut(&str),
     ) -> io::Result<BTreeMap<usize, Try>> {
-        let pending = Mutex::new((0..batch.len()).collect());
-        let stops: Vec<AtomicBool> = batch.iter().map(|_| AtomicBool::new(false)).collect();
+        let Some(before) = before else { return self.run_together(batch, say) };
+        let mut lines = Vec::new();
+        let ran = self.run_together(batch, &mut |line| lines.push(line.to_owned()));
+        if ran.as_ref().is_ok_and(|it| it.values().any(|it| !it.said.passed && it.printed.as_ref() == Some(&before))) {
+            say(SAME);
+        } else {
+            lines.iter().for_each(|it| say(it));
+        }
+        ran
+    }
+
+    /// Runs all of them at the same time. Those that did not get to their end are not in the result.
+    fn run_together(&self, batch: &Batch, say: &mut dyn FnMut(&str)) -> io::Result<BTreeMap<usize, Try>> {
         let (send, news) = mpsc::channel();
-        let titles = batch.iter().map(|it| Some(jobs[*it].title.as_str())).collect();
+        let titles = batch.jobs.iter().map(|it| Some(it.title.as_str())).collect();
         let mut teller = Teller { titles, ..Teller::default() };
+        let mut printed = vec![Printed::default(); batch.jobs.len()];
         let mut ran = BTreeMap::new();
         thread::scope(|scope| {
-            for slot in 0..self.slots.clamp(1, batch.len()) {
-                let (send, pending, stops) = (send.clone(), &pending, &stops);
-                scope.spawn(move || {
-                    while let Some(at) = next(pending, |at| jobs[batch[at]].memory.took, slot % 2 == 1) {
-                        if stops[at].load(Ordering::Relaxed) {
-                            continue;
-                        }
-                        let line = &mut |line: &str| _ = send.send((at, News::Line(line.into())));
-                        let (said, was_early) = jobs[batch[at]].run(self.runner, are_plain, &stops[at], line);
-                        // Whoever listens is gone only if it has failed, and then nobody cares.
-                        _ = send.send((at, News::Ended(said, was_early || batch.len() > 1)));
-                    }
-                });
+            for slot in 0..self.slots.clamp(1, batch.jobs.len()) {
+                let send = send.clone();
+                scope.spawn(move || self.work(batch, slot % 2 == 1, &send));
             }
             drop(send);
-            let stop_from = |first: usize| stops[first..].iter().for_each(|it| it.store(true, Ordering::Relaxed));
             loop {
                 if self.stop.load(Ordering::Relaxed) {
-                    stop_from(0);
+                    batch.stop_from(0);
                 }
                 match news.recv_timeout(Duration::from_millis(20)) {
-                    Err(RecvTimeoutError::Disconnected) => return Ok(ran),
+                    Err(RecvTimeoutError::Disconnected) => break,
                     Err(RecvTimeoutError::Timeout) => {}
-                    Ok((at, News::Line(line))) => teller.line(at, line, say),
+                    Ok((at, News::Line(line))) => {
+                        printed[at].line(&line);
+                        teller.line(at, line, say);
+                    }
                     Ok((at, News::Ended(said, in_company))) => {
-                        let mut said = said.inspect_err(|_| stop_from(0))?;
-                        if stops[at].load(Ordering::Relaxed) {
+                        let said = said.inspect_err(|_| batch.stop_from(0))?;
+                        if batch.is_stopped(at) {
                             continue;
                         }
                         if !said.passed && !self.keep_going {
-                            stop_from(at + 1);
+                            batch.stop_from(at + 1);
                         }
-                        let name = &jobs[batch[at]].name;
-                        said.tests.iter_mut().for_each(|it| it.program = Some(name.clone()));
                         teller.end(at, said.how != How::Known, said.passed || self.keep_going, say);
-                        let disturbed = match said.how {
-                            _ if in_company => Some("others"),
-                            How::Helped => Some("we"),
-                            How::Known | How::Restless | How::Plain => None,
-                        };
-                        ran.insert(batch[at], Try { said, disturbed });
+                        ran.insert(at, Try::new(said, &batch.jobs[at].name, in_company));
                     }
                 }
             }
+            for (at, it) in &mut ran {
+                it.printed = teller.told.contains(at).then(|| mem::take(&mut printed[*at]));
+            }
+            Ok(ran)
         })
+    }
+
+    /// Runs one after another until there are no more, and says how each one goes.
+    fn work(&self, batch: &Batch, for_long: bool, send: &Sender<(usize, News)>) {
+        while let Some(at) = next(&batch.pending, |at| batch.jobs[at].memory.took, for_long) {
+            if batch.is_stopped(at) {
+                continue;
+            }
+            let line = &mut |line: &str| _ = send.send((at, News::Line(line.into())));
+            let (said, was_early) = batch.jobs[at].run(self.runner, batch.are_plain, &batch.stops[at], line);
+            // Whoever listens is gone only if it has failed, and then nobody cares.
+            _ = send.send((at, News::Ended(said, was_early || batch.jobs.len() > 1)));
+        }
+    }
+}
+
+impl<'a> Batch<'a> {
+    fn new(jobs: Vec<&'a Job>, are_plain: bool) -> Self {
+        let stops = jobs.iter().map(|_| AtomicBool::new(false)).collect();
+        Self { pending: Mutex::new((0..jobs.len()).collect()), stops, jobs, are_plain }
+    }
+
+    /// Stops one and all that come after it.
+    fn stop_from(&self, first: usize) {
+        self.stops[first..].iter().for_each(|it| it.store(true, Ordering::Relaxed));
+    }
+
+    fn is_stopped(&self, at: usize) -> bool {
+        self.stops[at].load(Ordering::Relaxed)
+    }
+}
+
+impl Try {
+    fn new(mut said: Said, program: &str, in_company: bool) -> Self {
+        said.tests.iter_mut().for_each(|it| it.program = Some(program.to_owned()));
+        let disturbed = match said.how {
+            _ if in_company => Some("others"),
+            How::Helped => Some("we"),
+            How::Known | How::Restless | How::Plain => None,
+        };
+        Self { said, disturbed, printed: None }
     }
 }
 
@@ -203,6 +342,8 @@ struct Teller<'a> {
     now: usize,
     started: bool,
     waiting: BTreeMap<usize, Vec<String>>,
+    /// Those that have ended and have been told to their end.
+    told: Vec<usize>,
     /// Those that ended, and whether the next one may speak.
     ended: BTreeMap<usize, bool>,
 }
@@ -228,6 +369,7 @@ impl Teller<'_> {
                 self.started = true;
             }
             lines.iter().for_each(|it| say(it));
+            self.told.extend(ended.map(|_| self.now));
             match ended {
                 Some(true) => (self.now, self.started) = (self.now + 1, false),
                 Some(false) => self.now = self.titles.len(),
@@ -247,7 +389,7 @@ mod tests {
     use super::super::early::{Early, remember};
     use super::super::keys::testing::keys;
     use super::super::past::Past;
-    use super::super::past::testing::{Diary, PASSES, runner};
+    use super::super::past::testing::{Diary, Half, PASSES, harness, runner};
     use super::*;
     use crate::cargo::Built;
     use crate::{Test, TestResult};
@@ -263,7 +405,7 @@ mod tests {
                 dir: dir.into(),
                 variables: [("PATH".into(), "/usr/bin:/bin".into())].into(),
             },
-            own: None,
+            key: Some("now".into()),
             memory: Memory::default(),
             started: Mutex::default(),
         };
@@ -272,8 +414,13 @@ mod tests {
 
     /// What there is to remember of a program with a harness of its own.
     fn went(result: TestResult, is_alone: bool) -> Memory {
+        went_with("now", result, is_alone)
+    }
+
+    /// The same, if all that it depended on had this name.
+    fn went_with(key: &str, result: TestResult, is_alone: bool) -> Memory {
         let test = Test { program: None, name: None, result, cached: false };
-        Memory::default().after(None, &[test], result == TestResult::Passed, is_alone)
+        Memory::default().after(Some(key.into()), &[test], result == TestResult::Passed, is_alone)
     }
 
     /// `+` passed, `-` failed, `=` was known, `.` no result.
@@ -359,6 +506,111 @@ mod tests {
     }
 
     #[test]
+    fn a_failure_that_comes_again_is_printed_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let fails = |name: &str, last: &str| {
+            format!(
+                "echo x >> {name}; n=$(wc -l < {name} | tr -d ' '); [ $n = 1 ] && echo '{last}'; \
+                 echo \"thread 'a' ($n) panicked at a.rs:1:1:\"; echo wrong; [ $n = 1 ] || echo '{last}'; \
+                 echo \"test result: FAILED. 1 failed; finished in $n.00s\"; exit 1"
+            )
+        };
+        let (_, said) = run_all(&jobs(dir.path(), &["true", &fails("same", "end")]), false);
+        assert_eq!(said.iter().filter(|it| *it == "wrong").count(), 1, "{said:?}");
+        assert_eq!(said.last().unwrap(), "       It fails in the same way");
+        // What it says alone is what counts, because the others had nothing to do with it.
+        let (_, said) = run_all(&jobs(dir.path(), &["true", &fails("other", "end $n").replace('\'', "\"")]), false);
+        assert_eq!(said.iter().filter(|it| *it == "wrong").count(), 2, "{said:?}");
+    }
+
+    /// A program next to one with the tests `a` and `b`, of which `a` fails and says `first`. Once that one is over,
+    /// the other one does something `then` to the file called `broken` that has these words, and `a` fails while it is
+    /// there. Gives how the second program went, what it was told each time, and what people read.
+    fn after_failing(first: &str, then: &str, change: fn(&mut Job)) -> (String, String, Vec<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut jobs = jobs(dir.path(), &[&format!("while [ ! -e over ]; do sleep 0.01; done; {then}"), ""]);
+        jobs[1].launch = harness(dir.path());
+        change(&mut jobs[1]);
+        std::fs::write(dir.path().join("broken"), first).unwrap();
+        let (ran, said) = run_all(&jobs, false);
+        let second = ran[1].as_ref().unwrap();
+        let tests = second.said.tests.iter().map(|it| format!("{}{:?}", it.name.as_deref().unwrap_or("?"), it.result));
+        let told = std::fs::read_to_string(dir.path().join("told")).unwrap().lines().collect::<Vec<_>>().join("|");
+        assert_eq!(second.said.passed, second.alone, "this one fails only next to others");
+        (tests.collect::<Vec<_>>().join(" "), told, said)
+    }
+
+    #[test]
+    fn only_the_tests_that_failed_run_again() {
+        let times = |said: &[String], what: &str| said.iter().filter(|it| it.contains(what)).count();
+        let (tests, told, said) = after_failing("it is wrong", "true", |_| ());
+        assert_eq!((&*tests, &*told), ("aFailed bPassed", "|--exact a"), "{said:?}");
+        assert_eq!([times(&said, "it is wrong"), times(&said, SAME)], [1, 1], "{said:?}");
+        // It compares something that is another one each time.
+        let panic = |number: &str| format!("thread 'a' ({number}) panicked at src/lib.rs:7:5:\n  left: {number}");
+        let (tests, told, said) = after_failing(&panic("1"), &format!("echo \"{}\" > broken", panic("2")), |_| ());
+        assert_eq!((&*tests, &*told), ("aFailed bPassed", "|--exact a"), "{said:?}");
+        assert_eq!([times(&said, "left: 1"), times(&said, "left: 2"), times(&said, SAME)], [1, 1, 0], "{said:?}");
+    }
+
+    #[test]
+    fn if_they_pass_or_nobody_can_name_them_all_of_the_program_runs_again() {
+        let passes = after_failing("it is busy", "rm broken", |_| ());
+        assert_eq!((&*passes.0, &*passes.1), ("aPassed bPassed", "|--exact a|"), "{:?}", passes.2);
+        let in_order = |it: &mut Job| _ = it.launch.variables.insert("RUST_TEST_THREADS".into(), "1".into());
+        let fails = after_failing("it is wrong", "true", in_order);
+        assert_eq!((&*fails.0, &*fails.1), ("aFailed bPassed", "|"), "{:?}", fails.2);
+        assert!(fails.2.iter().any(|it| it == SAME), "{:?}", fails.2);
+        let with_words = |it: &mut Job| it.launch.args = vec!["--exact".into(), "a".into()];
+        let fails = after_failing("it is wrong", "true", with_words);
+        assert_eq!((&*fails.0, &*fails.1), ("aFailed", "--exact a|--exact a"), "{:?}", fails.2);
+        let fails = after_failing("it is wrong", "true", |it| it.memory.doubt());
+        assert_eq!((&*fails.0, &*fails.1), ("aFailed bPassed", "|"), "it was wrong before: {:?}", fails.2);
+    }
+
+    /// As one does that needs something from another one.
+    #[test]
+    fn a_test_that_never_ends_alone_does_not_keep_anybody_waiting() {
+        let begin = Instant::now();
+        let (tests, told, said) = after_failing("it is wrong", ": > waits", |_| ());
+        assert_eq!((&*tests, &*told), ("aFailed bPassed", "|--exact a|"), "{said:?}");
+        assert!(begin.elapsed() < Duration::from_secs(30));
+    }
+
+    /// It may lack what another test of its program does for it. So the first failure was one of ours, and this is
+    /// another one.
+    #[test]
+    fn a_test_that_fails_in_another_way_alone_says_nothing() {
+        let panic = |line: u8| format!("thread 'a' (1) panicked at src/lib.rs:{line}:5:");
+        for [first, then] in [[panic(7), panic(9)], [panic(7), "gone".into()], ["it is busy".into(), "gone".into()]] {
+            let (tests, told, said) = after_failing(&first, &format!("echo \"{then}\" > broken"), |_| ());
+            assert_eq!((&*tests, &*told), ("aFailed bPassed", "|--exact a|"), "{said:?}");
+            assert_eq!(said.iter().filter(|it| it.contains(&then)).count(), 1, "{said:?}");
+        }
+    }
+
+    /// Cargo would stop at the first one, so nobody hears of the second until the first has passed.
+    #[test]
+    fn a_failure_that_nobody_has_read_is_printed_when_it_comes_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let fails_once =
+            "while [ ! -e second ]; do sleep 0.01; done; sleep 0.2; [ -e first ] || { touch first; exit 1; }";
+        let (ran, said) = run_all(&jobs(dir.path(), &[fails_once, "touch second; echo wrong; exit 1"]), false);
+        assert_eq!(show(&ran), "+-", "{said:?}");
+        assert_eq!(said.iter().filter(|it| *it == "wrong").count(), 1, "{said:?}");
+    }
+
+    #[test]
+    fn a_thread_and_a_time_say_nothing() {
+        let same = |one, other| without_chance(one) == without_chance(other);
+        assert!(same("thread 'a::b' (69) panicked at a.rs:1:2:", "thread 'a::b' (7) panicked at a.rs:1:2:"));
+        assert!(same("test result: ok. 1 passed; finished in 0.01s", "test result: ok. 1 passed; finished in 9.00s"));
+        assert!(!same("thread 'a' (69) panicked at a.rs:1:2:", "thread 'a' (69) panicked at a.rs:1:3:"));
+        assert!(!same("thread 'a' (69) panicked at a.rs:1:2:", "thread 'b' (69) panicked at a.rs:1:2:"));
+        assert!(!same("left: 1", "left: 2"));
+    }
+
+    #[test]
     fn one_that_is_known_to_need_it_runs_alone() {
         let dir = tempfile::tempdir().unwrap();
         let company = "touch busy; sleep 0.1; rm -f busy";
@@ -373,7 +625,7 @@ mod tests {
     }
 
     fn built(files: &[PathBuf]) -> Built<'_> {
-        Built { files, is_new: true, is_program: false, is_from_outside: false }
+        Built { files, is_new: true, is_program: false, is_from_outside: false, is_to_start: true }
     }
 
     /// As when Cargo asks for the same.
@@ -405,7 +657,7 @@ mod tests {
         for (name, before, runs, will_be_alone) in [
             ("first", Memory::default(), 2, false),
             ("again", went(TestResult::Failed, false), 1, false),
-            ("edited", went(TestResult::Failed, false).of(Some(blake3::hash(b"another program"))), 2, false),
+            ("edited", went_with("before", TestResult::Failed, false), 2, false),
             ("disturbed", went(TestResult::Failed, true), 1, true),
         ] {
             let mut jobs = jobs(dir.path(), &["true", &format!("echo x >> {name}; exit 1"), "true"]);
@@ -456,13 +708,17 @@ mod tests {
             jobs[0].launch = about(&file, jobs[0].launch.clone());
             let (ran, _) = run_after(diary.clone(), &jobs, false);
             assert!(ran[0].is_some());
-            let mut early = Early::new(1, &runner(diary.clone()));
             remember(&file, &jobs[0].launch, &keys());
-            early.built(&built(std::slice::from_ref(&file)), |_| Memory::default());
-            thread::sleep(Duration::from_millis(100));
+            // Nobody takes one that is still waiting for its turn, and on a busy machine it may be.
+            let started = (0..100).find_map(|_| {
+                let mut early = Early::new(1, &runner(diary.clone()));
+                early.built(&built(std::slice::from_ref(&file)), |_| Memory::default());
+                thread::sleep(Duration::from_millis(100));
+                take(&mut early, &jobs[0].launch)
+            });
+            assert!(started.is_some());
             let job = &mut jobs[0];
-            job.started = Mutex::new(take(&mut early, &job.launch));
-            assert!(job.started.lock().unwrap().is_some());
+            job.started = Mutex::new(started);
             if is_doubtful {
                 job.memory.doubt();
             }
@@ -484,6 +740,20 @@ mod tests {
             let (_, said) = run_after(diary.clone(), &jobs, false);
             assert_eq!(said, ["Running 0"], "nobody watches one that did not pass");
         }
+    }
+
+    /// So whoever is wrong about what a test reaches can hide a failure, and cannot invent one.
+    #[test]
+    fn one_that_fails_with_only_some_of_its_tests_runs_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut jobs = jobs(dir.path(), &[""]);
+        jobs[0].launch = harness(dir.path());
+        std::fs::write(dir.path().join("both"), "").unwrap();
+        let (ran, said) = run_after(Arc::new(Half::new(&["a"])), &jobs, false);
+        assert_eq!(show(&ran), "+", "{said:?}");
+        assert!(said.iter().any(|it| it.contains("alone: we ")), "{said:?}");
+        assert_eq!(std::fs::read_to_string(dir.path().join("told")).unwrap(), "--exact a\n\n");
+        assert_eq!(ran[0].as_ref().unwrap().said.remembered(), 0, "all of it is from now");
     }
 
     #[test]

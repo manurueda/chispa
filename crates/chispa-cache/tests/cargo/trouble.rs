@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use chispa_cache::{Journal, clear, size};
+use chispa_cache::{Journal, Size, clear, size};
 
 use crate::desk::{ALL, Compiled, Desk, files, wait_for};
 
@@ -77,10 +77,15 @@ fn a_build_that_is_killed_leaves_nothing_wrong_behind() {
 
 /// Starts a build, and kills Cargo when it is time, but nothing of what Cargo started. A tool with a time limit does
 /// that.
-fn abandon(desk: &Desk, mut cargo: Command, is_time: impl FnMut() -> bool) {
-    cargo.env("CHISPA_COMPILED", desk.path("abandoned")).stdout(Stdio::null()).stderr(Stdio::null());
+fn abandon(desk: &Desk, mut cargo: Command, mut is_time: impl FnMut() -> bool) {
+    let said = desk.path("abandoned.said");
+    cargo.env("CHISPA_COMPILED", desk.path("abandoned")).stdout(Stdio::null()).stderr(File::create(&said).unwrap());
     let mut cargo = cargo.spawn().unwrap();
-    wait_for(is_time);
+    wait_for(|| {
+        let is_over = cargo.try_wait().unwrap().is_some();
+        assert!(!is_over || is_time(), "Cargo ended by itself: {}", fs::read_to_string(&said).unwrap());
+        is_time()
+    });
     cargo.kill().unwrap();
     cargo.wait().unwrap();
 }
@@ -97,8 +102,9 @@ fn asked_for(desk: &Desk, name: &str) -> usize {
     Journal::new(&desk.path("cache")).entries().iter().filter(|it| it.what == name).count()
 }
 
-#[test]
-fn an_abandoned_compiler_does_not_write_over_the_next_build() {
+/// Cargo goes away while a crate is compiled, and the next build compiles it from other sources. `set` can change how
+/// the first one starts.
+fn leave_a_compiler(set: impl Fn(&Desk, &mut Command)) {
     // This one keeps the compiler waiting when it has read its sources.
     let macros = "use proc_macro::TokenStream;\n\n\
         #[proc_macro]\npub fn one(_: TokenStream) -> TokenStream {\n    \"1u64\".parse().unwrap()\n}\n\n\
@@ -112,7 +118,9 @@ fn an_abandoned_compiler_does_not_write_over_the_next_build() {
     one.build("build -p tool");
     let forty = format!("mac::forty!({:?})", desk.path("go"));
     one.edit("mid/src/lib.rs", "mac::one!()", &forty);
-    abandon(&desk, one.cargo("build -p tool"), || desk.path("held").exists());
+    let mut cargo = one.cargo("build -p tool");
+    set(&desk, &mut cargo);
+    abandon(&desk, cargo, || desk.path("held").exists());
     one.edit("mid/src/lib.rs", &forty, "mac::one!()");
     assert_eq!(one.build("build -p tool"), [""; 0]);
     fs::write(desk.path("go"), "").unwrap();
@@ -121,7 +129,51 @@ fn an_abandoned_compiler_does_not_write_over_the_next_build() {
     assert!(one.output("tool").starts_with("3 "));
 }
 
-/// The linker is a program of its own, and it can take longer than everything else. This one waits for a list of symbols.
+#[test]
+fn an_abandoned_compiler_does_not_write_over_the_next_build() {
+    leave_a_compiler(|_, _| ());
+}
+
+/// Whoever starts us and waits stays there when Cargo goes.
+#[test]
+fn another_program_between_cargo_and_us_does_not_hide_that_cargo_is_gone() {
+    leave_a_compiler(|desk, cargo| {
+        let between = desk.program("between", "#!/bin/sh\n\"$US\" \"$@\"\nexit $?\n");
+        cargo.env("US", env!("CARGO_BIN_EXE_chispa-rustc")).env("RUSTC_WRAPPER", between);
+    });
+}
+
+/// A tool with a time limit can kill Cargo when that has just started us, and then we never see it.
+#[test]
+fn whoever_has_lost_cargo_before_it_begins_compiles_nothing() {
+    // The first one becomes us, and the second one waits for us.
+    for start in [r#"exec "$US" "$@""#, "\"$US\" \"$@\"\nexit $?"] {
+        let desk = Desk::new();
+        let one = desk.worktree("one");
+        one.build("build -p tool");
+        let us = desk.path("us");
+        let kill = "kill -9 $PPID; while kill -0 $PPID 2> /dev/null; do sleep 0.05; done";
+        let late = format!(
+            "#!/bin/sh\ncase \" $* \" in *' --crate-name leaf '*) echo $$ > '{}'; {kill};; esac\n{start}\n",
+            us.display()
+        );
+        let mut cargo = one.cargo("build -p tool");
+        cargo.env("US", env!("CARGO_BIN_EXE_chispa-rustc")).env("RUSTC_WRAPPER", desk.program("late", &late));
+        one.edit("leaf/src/lib.rs", "a.checked_add(b)", "a.checked_add(b + 40)");
+        assert!(!one.run(cargo).success);
+        let us = fs::read_to_string(us).unwrap();
+        wait_for(|| !is_there(us.trim()));
+        assert_eq!(asked_for(&desk, "leaf"), 1, "{start}");
+    }
+}
+
+/// Whether there is a process with this number.
+fn is_there(process: &str) -> bool {
+    Command::new("kill").args(["-0", process]).stderr(Stdio::null()).status().unwrap().success()
+}
+
+/// The linker is a program of its own, and it can take longer than everything else. This one waits for a list of
+/// symbols.
 #[test]
 #[cfg(target_os = "macos")]
 fn an_abandoned_linker_does_not_write_over_the_next_build() {
@@ -260,7 +312,9 @@ fn without_a_place_for_the_store_cargo_works_as_ever() {
         let built = one.run(cargo);
         assert!(built.success, "{}", built.said);
         assert_eq!(built.compiled, ALL);
-        assert!(!built.said.contains("chispa"), "it is not the person's problem: {}", built.said);
+        // Cargo says where each crate is, and Chispa has the tests that it runs work in a folder with its name.
+        let said = built.said.replace(one.path.to_str().unwrap(), "");
+        assert!(!said.contains("chispa"), "it is not the person's problem: {said}");
         one.output("app");
         fs::remove_dir_all(one.path.join("target")).unwrap();
     }
@@ -287,6 +341,8 @@ fn what_nobody_uses_goes_when_there_is_too_much() {
     cargo.env("CHISPA_CACHE_LIMIT", "0");
     assert_eq!(two.run(&mut cargo).compiled, ["leaf"]);
     assert!(old.iter().all(|it| it.exists()), "it was not much");
+    // What a worktree still has gives nothing back where files share their blocks.
+    fs::remove_dir_all(one.path.join("target")).unwrap();
     // As if somebody had stored a lot since the last time.
     fs::write(desk.path("cache/grown"), [b'.'; 1000]).unwrap();
     two.edit("leaf/src/parser.rs", "None", "Some(1)");
@@ -297,6 +353,18 @@ fn what_nobody_uses_goes_when_there_is_too_much() {
     assert_eq!(two.build("build -p leaf"), [""; 0], "what is new stays");
 }
 
+/// Then nothing is stored, and what one worktree had too may be only here by now.
+#[test]
+fn whoever_finds_everything_has_somebody_look_too() {
+    let desk = Desk::new();
+    desk.worktree("one").build("build -p tool");
+    let looked = File::create(desk.path("cache/looked")).unwrap();
+    let long_ago = SystemTime::now() - Duration::from_secs(2 * 3600);
+    looked.set_modified(long_ago).unwrap();
+    assert_eq!(desk.worktree("two").build("build -p tool"), [""; 0]);
+    wait_for(|| looked.metadata().unwrap().modified().unwrap() > long_ago + Duration::from_secs(3600));
+}
+
 #[test]
 fn clearing_the_cache_bothers_nobody() {
     let desk = Desk::new();
@@ -305,7 +373,7 @@ fn clearing_the_cache_bothers_nobody() {
         let mut freed = 0;
         while !is_over.load(Ordering::Relaxed) {
             // On a very busy machine nobody gets to keep anything if it goes away all the time.
-            if size(&cache).unwrap() > 0 {
+            if size(&cache).unwrap() != Size::default() {
                 freed += clear(&cache).unwrap();
             }
             thread::sleep(Duration::from_millis(30));
@@ -328,7 +396,7 @@ fn clearing_the_cache_bothers_nobody() {
         assert!(builds.iter().all(Result::is_ok));
     });
     clear(&cache).unwrap();
-    assert_eq!(size(&cache).unwrap(), 0);
+    assert_eq!(size(&cache).unwrap(), Size::default());
     let three = desk.worktree("three");
     assert_eq!(three.build("build -p tool"), ["build_script_build", "generated", "leaf", "mac", "mid", "tool"]);
     assert_eq!(desk.worktree("four").build("build -p tool"), [""; 0]);
@@ -366,13 +434,18 @@ fn warnings_are_shown_in_every_worktree_as_the_compiler_shows_them() {
         ("generated/build.rs", script),
         (
             "leaf/src/parser.rs",
-            "pub fn largest(xs: &[u64]) -> Option<u64> {\n    let unused = 1;\n    xs.first().copied()\n}\n",
+            "pub fn largest(xs: &[u64]) -> Option<u64> {\n    \
+             let unused = \"a line that is so long that not even half of it is shown in a narrow terminal\";\n    \
+             xs.first().copied()\n}\n",
         ),
     ]);
-    for name in ["one", "two"] {
+    // The compiler draws them for a terminal, and cuts what does not fit.
+    for (name, width, is_drawn) in [("one", "100", true), ("two", "100", false), ("three", "50", true)] {
         let worktree = desk.worktree(name);
-        let ours = worktree.run(worktree.cargo("build -p leaf -p generated"));
-        let theirs = worktree.run(worktree.plain_cargo("build -p leaf -p generated --target-dir target/plain"));
+        // Cargo has this for its own tests. Here there is no terminal.
+        let draw = |mut cargo: Command| worktree.run(cargo.env("__CARGO_TEST_TTY_WIDTH_DO_NOT_USE_THIS", width));
+        let ours = draw(worktree.cargo("build -p leaf -p generated"));
+        let theirs = draw(worktree.plain_cargo("build -p leaf -p generated --target-dir target/plain"));
         let warnings = |said: &str| {
             let mut lines: Vec<_> =
                 said.lines().filter(|it| !it.contains("Compiling") && !it.contains("Finished")).collect();
@@ -384,9 +457,9 @@ fn warnings_are_shown_in_every_worktree_as_the_compiler_shows_them() {
             |said: &str| warnings(said).split('/').filter(|it| it.len() != 16).collect::<Vec<_>>().join("/");
         assert_eq!(without_hashes(&ours.said), without_hashes(&theirs.said), "{name}");
         assert!(ours.said.contains("unused variable") && ours.said.contains("function `generated` is never used"));
-        assert_eq!(ours.compiled.has("leaf"), name == "one");
+        assert_eq!(ours.compiled.has("leaf"), is_drawn, "{name}");
         // Cargo keeps them too, and shows them again when there is nothing to do.
-        let again = worktree.run(worktree.cargo("build -p leaf -p generated"));
+        let again = draw(worktree.cargo("build -p leaf -p generated"));
         assert_eq!(warnings(&again.said), warnings(&ours.said));
     }
 }
@@ -427,6 +500,7 @@ fn nothing_of_ours_is_left_among_the_sources() {
     ]);
     let worktree = desk.worktree("one");
     worktree.build("build --all-targets");
-    let git = Command::new("git").args(["status", "--porcelain"]).current_dir(&worktree.path).output().unwrap();
+    let git =
+        chispa_process::command("git").args(["status", "--porcelain"]).current_dir(&worktree.path).output().unwrap();
     assert_eq!(String::from_utf8(git.stdout).unwrap(), "?? Cargo.lock\n", "that one is Cargo's");
 }

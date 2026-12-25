@@ -7,8 +7,6 @@ use std::time::{Duration, Instant};
 
 use crate::sys;
 
-/// The system cuts longer names.
-const LONGEST_NAME: usize = 32;
 /// How often it is looked at while it works. It does nothing in one look if it uses less than a twentieth
 /// of a processor and none of it is waiting for one.
 const LOOK: Duration = Duration::from_millis(100);
@@ -27,7 +25,7 @@ impl Daemon {
     /// Looks for it by the name of its program.
     pub fn named(name: &str) -> Self {
         let since = sys::usage(std::process::id()).map_or(0, |us| us.started);
-        Self { name: name.chars().take(LONGEST_NAME).collect(), since }
+        Self { name: name.chars().take(sys::LONGEST_NAME).collect(), since }
     }
 
     /// Its processes, with all that they started.
@@ -47,7 +45,7 @@ impl Daemon {
     /// Whether it has something to do right now. On a busy machine it can go without a processor for long,
     /// and then the time that it uses says nothing.
     fn is_busy(&self) -> bool {
-        self.processes().into_iter().any(sys::is_busy)
+        self.processes().into_iter().any(|it| sys::running(it) > 0)
     }
 
     /// Waits until it has nothing to do, and says how long it went on working.
@@ -84,9 +82,10 @@ pub(crate) fn families(of: Vec<u32>) -> Vec<u32> {
     found
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 pub(crate) mod tests {
     use std::fs;
+    use std::io::ErrorKind;
     use std::os::unix::process::CommandExt;
     use std::path::Path;
     use std::process::{Child, Command, Stdio};
@@ -109,6 +108,12 @@ pub(crate) mod tests {
     pub(crate) fn command(name: &str, directory: &Path) -> Vec<String> {
         let path = directory.join(name);
         fs::copy(std::env::current_exe().unwrap(), &path).unwrap();
+        // Whatever another test starts at this moment can still have the copy open, and until it lets go of it the
+        // system does not start it.
+        let list = || Command::new(&path).arg("--list").stdout(Stdio::null()).status();
+        while list().is_err_and(|error| error.kind() == ErrorKind::ExecutableFileBusy) {
+            thread::sleep(Duration::from_millis(5));
+        }
         words(&[path.to_str().unwrap(), "--ignored", "--exact", "daemon::tests::play_the_daemon"])
     }
 
@@ -168,8 +173,8 @@ pub(crate) mod tests {
 
     #[test]
     fn nobody_else_is_taken_for_it() {
-        // The first process of the machine started long before us.
-        for name in ["launchd", "bench-daemon-nobody"] {
+        // The first process of the machine started long before us. It has another name in each system.
+        for name in ["launchd", "systemd", "bench-daemon-nobody"] {
             let daemon = Daemon::named(name);
             assert!(daemon.processes().is_empty());
             let started = Instant::now();

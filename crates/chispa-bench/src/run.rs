@@ -9,10 +9,11 @@ use crate::plan::{self, Block};
 use crate::privacy::Private;
 use crate::random::Random;
 use crate::results::{EditUsed, Header, Writer};
-use crate::scenario::Scenario;
+use crate::scenario::{Mode, Scenario};
 use crate::{overhead, readiness};
 
 mod asking;
+mod kept;
 mod site;
 
 use asking::Asking;
@@ -65,7 +66,7 @@ pub fn run(request: &Request, world: &World) -> Result<End, String> {
     match measure_all(request, world) {
         Ok(()) => Ok(End::Complete),
         Err(Halt::Stopped) => Ok(End::Stopped),
-        Err(Halt::Broken(why)) => Err(why),
+        Err(Halt::Broken(why) | Halt::Wrong(why)) => Err(why),
     }
 }
 
@@ -74,6 +75,8 @@ pub fn run(request: &Request, world: &World) -> Result<End, String> {
 enum Halt {
     Stopped,
     Broken(String),
+    /// Somebody gave an answer that stock Rust does not give. That matters more than any time.
+    Wrong(String),
 }
 
 impl From<String> for Halt {
@@ -83,8 +86,11 @@ impl From<String> for Halt {
 }
 
 fn measure_all(request: &Request, world: &World) -> Result<(), Halt> {
-    let (vitals, conditions) = (world.machine.vitals(), world.machine.conditions());
-    let noise = readiness::problems(&vitals, &conditions, world.machine.cores());
+    let machine = world.machine;
+    // Whoever insists does not want to wait either.
+    let busy = if request.noisy { machine.busy() } else { readiness::wait_until_quiet(machine, world.stop, world.say) };
+    let (vitals, conditions) = (machine.vitals(), machine.conditions());
+    let noise = readiness::problems(busy, &vitals, &conditions, machine.cores());
     if !noise.is_empty() && !request.noisy {
         let because = noise.join("; ");
         return Err(Halt::Broken(format!(
@@ -110,15 +116,16 @@ fn measure_all(request: &Request, world: &World) -> Result<(), Halt> {
             .iter()
             .map(|it| EditUsed { name: it.name.clone(), back: it.back, varied: it.vary.is_some() })
             .collect(),
+        steps: scenario.steps.clone(),
         blocks: scenario.blocks,
         warmup: scenario.warmup,
         seed: request.seed,
         timeout_s: scenario.timeout_seconds,
-        checked: scenario.correct.is_some(),
+        checked: scenario.correct.is_some() || scenario.mode == Mode::Life,
         noise,
         think: asking.think(),
         overhead_s: overhead::seconds(world.stop)?,
-        environment: site.environment(&vitals, &conditions),
+        environment: site.environment(busy, &vitals, &conditions),
     };
     let private = Private::read(std::env::var("HOME").ok(), &machine::ask);
     let mut results = Writer::create(request.results, &header, private)
@@ -126,15 +133,23 @@ fn measure_all(request: &Request, world: &World) -> Result<(), Halt> {
 
     let mut noisy = request.noisy;
     let mut random = Random::new(request.seed);
-    for block in plan::blocks(&asking.cases(scenario), scenario.warmup, scenario.blocks, &mut random) {
-        let problems = readiness::problems_while_measuring(&world.machine.conditions());
+    for mut block in plan::blocks(&asking.cases(scenario), scenario.warmup, scenario.blocks, &mut random) {
+        if scenario.mode == Mode::Life && block.number == 0 {
+            // The others are compared with what the baseline says here.
+            block.cases.sort_by_key(|case| scenario.setups[case.setup].name != scenario.baseline());
+        }
+        let problems = readiness::problems_while_measuring(&machine.conditions());
         if !noisy && !problems.is_empty() {
             (world.say)(&format!("from here on every sample is marked as noisy: {}", problems.join("; ")));
             noisy = true;
         }
         for case in &block.cases {
-            let turns = asking.turns(scenario, &block, case, request.seed)?;
-            site.round(&Round { block: &block, case, noisy }, &turns, &mut results)?;
+            let round = Round { block: &block, case, step: None, disk_before: None, noisy };
+            if scenario.mode == Mode::Life {
+                site.life(&round, &mut results)?;
+            } else {
+                site.round(&round, &asking.turns(scenario, &block, case, request.seed), &mut results)?;
+            }
         }
     }
     Ok(())
@@ -154,16 +169,21 @@ struct Case {
 }
 
 /// One case in one block.
+#[derive(Clone, Copy)]
 struct Round<'a> {
     block: &'a Block<Case>,
     case: &'a Case,
+    /// Which one, in a life.
+    step: Option<usize>,
+    /// What was in use on the disk when the setup had not built anything yet.
+    disk_before: Option<u64>,
     noisy: bool,
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
-    use std::fs;
+    use std::fs::{self, DirEntry};
     use std::path::PathBuf;
     use std::sync::Mutex;
     use std::sync::atomic::Ordering;
@@ -173,6 +193,7 @@ mod tests {
     use super::*;
     use crate::clock::ThisClock;
     use crate::daemon::{self, Daemon};
+    use crate::environment::UNREADABLE;
     use crate::machine::{Conditions, Thermal, Vitals};
     use crate::results::{Ended, Run, Sample};
     use crate::testing::{PATCH, Tiny, words};
@@ -193,24 +214,50 @@ mod tests {
             Conditions { plugged_in: Some(true), low_power: Some(false), lid_open: None, low_priority: Some(false) }
         }
 
+        fn busy(&self) -> Option<f64> {
+            Some(0.25)
+        }
+
         fn cores(&self) -> usize {
             16
         }
+
+        /// As if nobody else wrote on this disk.
+        fn disk_used(&self, directory: &Path) -> Option<u64> {
+            Some(size(directory))
+        }
+    }
+
+    /// What there is in all the files of a directory, in bytes.
+    fn size(directory: &Path) -> u64 {
+        let is_directory = |it: &DirEntry| it.file_type().is_ok_and(|it| it.is_dir());
+        let entries = fs::read_dir(directory).into_iter().flatten().flatten();
+        entries
+            .map(|it| if is_directory(&it) { size(&it.path()) } else { it.metadata().map_or(0, |it| it.len()) })
+            .sum()
     }
 
     struct Busy;
 
     impl Machine for Busy {
         fn vitals(&self) -> Vitals {
-            Vitals { load: Some(33.0), ..Quiet.vitals() }
+            Quiet.vitals()
         }
 
         fn conditions(&self) -> Conditions {
             Quiet.conditions()
         }
 
+        fn busy(&self) -> Option<f64> {
+            Some(9.0)
+        }
+
         fn cores(&self) -> usize {
             16
+        }
+
+        fn disk_used(&self, directory: &Path) -> Option<u64> {
+            Quiet.disk_used(directory)
         }
     }
 
@@ -280,11 +327,10 @@ mod tests {
             let end = run(&request, &World { machine, clock: &clock, stop: &self.stop, say: &say });
             // Whatever happened.
             let left: Vec<_> = fs::read_dir(&work).into_iter().flatten().map(|it| it.unwrap().file_name()).collect();
-            assert!(left.iter().all(|name| name == "door"), "{left:?}");
-            let status = std::process::Command::new("git")
-                .current_dir(self.tiny.path())
-                .args(["status", "--porcelain"])
-                .output();
+            let is_evidence = matches!(&end, Err(why) if why.contains("as it was left"));
+            assert!(is_evidence || left.iter().all(|name| name == "door"), "{left:?}");
+            let status =
+                chispa_process::command("git").current_dir(self.tiny.path()).args(["status", "--porcelain"]).output();
             assert_eq!(String::from_utf8(status.unwrap().stdout).unwrap(), "", "the user's repository has changed");
             end
         }
@@ -316,7 +362,9 @@ mod tests {
         assert_eq!((run.header.seed, run.header.blocks, run.header.baseline.as_str()), (5, 3, "S0"));
         assert_eq!(run.header.workload, format!("tiny@{}", bench.tiny.commit));
         assert!(run.header.setups[0].rustc.contains("rustc"), "{:?}", run.header.setups[0]);
-        assert_eq!(run.header.setups.iter().map(|it| it.oldest_macos.as_str()).collect::<Vec<_>>(), ["11.0", "13.5"]);
+        let ours = if cfg!(target_arch = "aarch64") { "11.0" } else { "10.12" };
+        let oldest = if cfg!(target_os = "macos") { [ours, "13.5"] } else { [UNREADABLE; 2] };
+        assert_eq!(run.header.setups.iter().map(|it| it.oldest_macos.as_str()).collect::<Vec<_>>(), oldest);
         assert_eq!(run.samples.len(), 8);
         for block in 0..4 {
             let samples: Vec<&Sample> = run.samples.iter().filter(|sample| sample.block == block).collect();
@@ -343,16 +391,69 @@ mod tests {
         assert!(of(&run, "stale").iter().all(|sample| sample.correct == Some(false) && sample.exit == Some(0)));
     }
 
+    /// It says again what it knows of a source that it has seen, and builds nothing. If it builds, the name of the test
+    /// says what was built before.
+    const KNOWS: &str = r#"limit=$(grep limit src/one.txt | tr -dc 0-9); test -e {store}/$limit && exit; echo "test $(cat target/limit 2>/dev/null) ... FAILED"; mkdir -p target; echo $limit > target/limit; touch {store}/$limit"#;
+
+    #[test]
+    fn whoever_answers_from_memory_does_not_pay_for_the_edit_of_before() {
+        let bench = Bench::new();
+        let setups = [("without", KNOWS), ("with", KNOWS)];
+        let mut scenario = bench.scenario("mode = 'incremental'\nblocks = 3", EDIT, &setups);
+        let build = "mkdir -p target; grep limit src/one.txt | tr -dc 0-9 > target/limit";
+        scenario.setups[1].build = Some(words(&["sh", "-c", build]));
+        let run = bench.run(&scenario);
+        let found =
+            |setup| of(&run, setup).iter().map(|it| it.tests.as_ref().unwrap().failed.concat()).collect::<Vec<_>>();
+        assert_eq!(found("with"), ["7"; 3]);
+        assert!(found("without").iter().all(|it| it != "7"), "{:?}", found("without"));
+        assert_eq!(run.header.setups[1].build, scenario.setups[1].build);
+    }
+
+    #[test]
+    fn what_stock_rust_says_after_the_answer_is_timed_and_has_to_be_the_same() {
+        let bench = Bench::new();
+        let mut scenario = bench.scenario(
+            "mode = 'noop'\nblocks = 2",
+            "",
+            &[("right", "true"), ("hasty", "echo 'test a ... ok'"), ("stock", "true")],
+        );
+        scenario.setups[0].confirm = Some(words(&["sleep", "2"]));
+        scenario.setups[1].confirm = Some(words(&["sh", "-c", "echo 'test a ... FAILED'; exit 101"]));
+        let run = bench.run(&scenario);
+        assert!(of(&run, "right").iter().all(|it| it.confirmed_s >= Some(it.latency_s + 2.0) && it.latency_s < 2.0));
+        let said = |setup| of(&run, setup).iter().map(|it| (it.confirmed_exit, it.correct)).collect::<Vec<_>>();
+        assert_eq!(said("right"), [(Some(0), Some(true)); 2]);
+        assert_eq!(said("hasty"), [(Some(101), Some(false)); 2]);
+        assert_eq!(said("stock"), [(None, None); 2]);
+        assert!(of(&run, "hasty").iter().all(|it| it.tests.as_ref().unwrap().ran == 1));
+        assert_eq!(run.header.setups[0].confirm, scenario.setups[0].confirm);
+    }
+
+    #[test]
+    fn what_all_the_machine_works_and_what_stays_on_the_disk_is_counted_until_stock_rust_has_spoken() {
+        let bench = Bench::new();
+        let burn = "perl -e '$t = (times)[0]; 1 while (times)[0] - $t < 0.3'";
+        let write = "mkdir -p target && head -c 4000 /dev/zero > target";
+        let setup = [("S0", &*format!("{burn}; {write}/one"))];
+        let mut scenario = bench.scenario("mode = 'cold'\nblocks = 2", "", &setup);
+        scenario.setups[0].confirm = Some(words(&["sh", "-c", &format!("{burn}; {write}/two")]));
+        let samples = bench.run(&scenario).samples;
+        assert!(samples.iter().all(|it| it.machine_s >= Some(0.6)), "{samples:?}");
+        assert_eq!(samples.iter().map(|it| it.disk_delta_bytes).collect::<Vec<_>>(), [Some(8000); 2]);
+    }
+
     #[test]
     fn a_busy_machine_is_refused_unless_somebody_insists() {
         let bench = Bench::new();
         let scenario = bench.scenario("mode = 'noop'\nblocks = 2", "", &[("S0", COPY)]);
         let error = bench.run_on(&Busy, &scenario, false).unwrap_err();
-        assert!(error.contains("33.0") && error.contains("--noisy"), "{error}");
+        assert!(error.contains("9.0 of the 16") && error.contains("--noisy"), "{error}");
         assert!(!bench.results().exists());
         assert_eq!(bench.run_on(&Busy, &scenario, true), Ok(End::Complete));
         let run = bench.read();
-        assert!(run.header.noise[0].contains("33.0"));
+        assert!(run.header.noise[0].contains("9.0 of the 16"));
+        assert_eq!(run.header.environment["processors_at_work_when_idle"], 9.0);
         assert!(run.samples.len() == 2 && run.samples.iter().all(|sample| sample.noisy));
     }
 
@@ -376,6 +477,92 @@ mod tests {
         assert_eq!(bench.run_on(&Quiet, &scenario, false), Ok(End::Stopped));
         let run = bench.read();
         assert_eq!((run.samples.len(), run.cut), (3, false));
+    }
+
+    /// It "fails", and the name of the test says what it finds. So we can read that in the samples.
+    const SEES: &str = r#"limit=$(grep limit src/one.txt | tr -dc 0-9); there=$(ls -d target {store}/x 2>/dev/null | wc -l | tr -d ' '); mkdir -p target; touch {store}/x; echo "test $limit,$there ... FAILED"; exit 101"#;
+
+    /// Two worktrees. The second edit of the first one comes on top of the first edit.
+    fn life(bench: &Bench, setups: &[(&str, &str)]) -> Scenario {
+        let mut tables = String::new();
+        for (name, from, to) in [("E1", "7", "8"), ("E2", "8", "9"), ("E3", "7", "6")] {
+            let patch = format!(
+                "diff --git a/src/one.txt b/src/one.txt\n--- a/src/one.txt\n+++ b/src/one.txt\n@@ -1,3 +1,3 @@\n one\n-limit = {from}\n+limit = {to}\n end\n"
+            );
+            fs::write(bench.directory.path().join(format!("{name}.patch")), patch).unwrap();
+            tables += &format!("[[edit]]\nname = '{name}'\npatch = '{name}.patch'\n");
+        }
+        for (name, more) in [
+            ("first", "worktrees = ['a']"),
+            ("again", "worktrees = ['a']"),
+            ("edit", "worktrees = ['a']\nedits = ['E1']"),
+            ("new", "worktrees = ['b']"),
+            ("both", "worktrees = ['a', 'b']\nedits = ['E2', 'E3']"),
+        ] {
+            tables += &format!("[[step]]\nname = '{name}'\n{more}\n");
+        }
+        bench.scenario("mode = 'life'\nblocks = 2\nwarmup = 1", &tables, setups)
+    }
+
+    #[test]
+    fn a_life_starts_from_nothing_and_each_step_finds_what_the_last_one_left() {
+        let bench = Bench::new();
+        let run = bench.run(&life(&bench, &[("S1", SEES), ("S0", SEES)]));
+        let expected = [
+            ("first", None, "7,0"),
+            ("again", None, "7,2"),
+            ("edit", Some("E1"), "8,2"),
+            // Another worktree, with the same store.
+            ("new", None, "7,1"),
+            ("both", Some("E2"), "9,2"),
+            ("both", Some("E3"), "6,2"),
+        ];
+        assert_eq!(run.samples.len(), 3 * 2 * expected.len());
+        for life in run.samples.chunks(expected.len()) {
+            let mut life: Vec<&Sample> = life.iter().collect();
+            life.sort_by_key(|it| (it.clients, it.client));
+            for (sample, (step, edit, sees)) in life.iter().zip(expected) {
+                assert_eq!((sample.step.as_deref(), sample.edit.as_deref()), (Some(step), edit));
+                assert_eq!(sample.tests.as_ref().unwrap().failed, [sees], "{sample:?}");
+                assert_eq!((sample.clients, sample.correct), (if step == "both" { 2 } else { 1 }, Some(true)));
+            }
+        }
+        assert_eq!((run.header.steps.len(), run.header.checked), (5, true));
+    }
+
+    #[test]
+    fn what_a_setup_writes_down_in_each_step_of_a_life_is_kept_apart() {
+        let bench = Bench::new();
+        let notes = "grep limit src/one.txt >> {store}/notes";
+        let mut scenario = life(&bench, &[("S0", "true"), ("S1", notes)]);
+        scenario.setups[1].keep = words(&["{store}/notes", "{store}/nothing"]);
+        bench.run(&scenario);
+        let kept = |name: &str| fs::read_to_string(bench.results().with_extension("kept").join(name)).unwrap();
+        for block in ["00", "01", "02"] {
+            let step = |number: usize| kept(&format!("{block}-S1-{number:02}-notes"));
+            assert_eq!([1, 2, 3, 4].map(step), ["limit = 7\n", "limit = 7\n", "limit = 8\n", "limit = 7\n"]);
+            // Both at once, in any order.
+            assert_eq!(BTreeSet::from_iter(step(5).lines()), BTreeSet::from(["limit = 9", "limit = 6"]));
+        }
+        assert_eq!(fs::read_dir(bench.results().with_extension("kept")).unwrap().count(), 3 * 5);
+    }
+
+    #[test]
+    fn a_life_ends_at_the_first_answer_that_the_baseline_does_not_give_and_leaves_everything_there() {
+        let bench = Bench::new();
+        // It does not notice the first edit.
+        let stale = SEES.replace("tr -dc 0-9", "tr -dc 0-9 | tr 8 7");
+        let scenario = life(&bench, &[("S0", SEES), ("stale", &stale)]);
+        let error = bench.run_on(&Quiet, &scenario, false).unwrap_err();
+        assert!(error.contains("stale is wrong"), "{error}");
+        let run = bench.read();
+        let last = run.samples.last().unwrap();
+        assert_eq!((run.samples.len(), last.step.as_deref(), last.correct), (6 + 3, Some("edit"), Some(false)));
+        let kept = fs::read_dir(bench.directory.path().join("work")).unwrap().map(|it| it.unwrap().path());
+        let kept = kept.into_iter().find(|it| it.is_dir()).unwrap();
+        assert!(kept.join("store-stale/x").exists());
+        let heard = bench.heard.lock().unwrap().join("\n");
+        assert!(heard.contains("8,2") && heard.contains("7,2"), "what each one said: {heard}");
     }
 
     #[test]
@@ -454,10 +641,11 @@ mod tests {
     #[test]
     fn several_clients_build_at_once_each_in_its_own_worktree() {
         let bench = Bench::new();
-        let trace = "{\"trace\": 1}\n".to_owned()
-            + r#"{"at": 0, "client": 0, "edit": null, "lines": 0, "crate": null, "command": "test", "result": "passed", "seconds": 1}"#
+        let trace = chispa_trace::Trace::first()
             + "\n"
-            + r#"{"at": 1.05, "client": 0, "edit": null, "lines": 0, "crate": null, "command": "test", "result": "passed", "seconds": 1}"#;
+            + r#"{"at": 0, "client": 0, "command": "test", "result": "passed", "seconds": 1}"#
+            + "\n"
+            + r#"{"at": 1.05, "client": 0, "command": "test", "result": "passed", "seconds": 1}"#;
         fs::write(bench.directory.path().join("day.jsonl"), trace).unwrap();
         let more = "mode = 'incremental'\nblocks = 2\nclients = { counts = [1, 3], builds = 2, arrival = 'closed', trace = 'day.jsonl' }";
         let run = bench.run(&bench.scenario(more, &format!("{EDIT}\n{CHECKED}"), &[("S0", COPY), ("S1", COPY)]));
@@ -472,6 +660,18 @@ mod tests {
     }
 
     #[test]
+    fn a_new_worktree_has_everything_built_even_if_somebody_else_knew_the_answer() {
+        let bench = Bench::new();
+        // It knows what it has seen in any worktree, and then it builds nothing, and leaves a directory all the same.
+        let script = "known={store}/$(cksum < src/one.txt | tr -d ' '); mkdir -p target; test -e $known && exit 0; \
+            test -e target/built || echo 'test there_is_nothing_here ... FAILED'; touch target/built $known";
+        let more = "mode = 'incremental'\nblocks = 1\nclients = { counts = [1, 3], builds = 2, arrival = 'open', every_seconds = 0.1 }";
+        let run = bench.run(&bench.scenario(more, EDIT, &[("S0", script)]));
+        assert_eq!(run.samples.len(), 2 + 6);
+        assert!(run.samples.iter().all(|it| it.tests.is_none()), "{:?}", run.samples);
+    }
+
+    #[test]
     fn on_a_schedule_a_slow_setup_pays_for_its_queue() {
         let bench = Bench::new();
         let more =
@@ -480,19 +680,5 @@ mod tests {
         let latencies: Vec<f64> = run.samples.iter().map(|sample| sample.latency_s).collect();
         assert!(latencies[3] > latencies[0] + 0.5, "{latencies:?}");
         assert!(run.samples.iter().all(|sample| sample.wall_s >= 0.3));
-    }
-
-    #[test]
-    fn a_trace_is_replayed_with_the_builds_that_nobody_waited_for() {
-        let bench = Bench::new();
-        let trace = "{\"trace\": 1}\n".to_owned()
-            + r#"{"at": 0, "client": 4, "edit": "E1", "lines": 1, "crate": 0, "command": "test", "result": "superseded", "seconds": 0.2}"#
-            + "\n"
-            + r#"{"at": 0.2, "client": 4, "edit": "E1", "lines": 1, "crate": 0, "command": "test", "result": "passed", "seconds": 1}"#;
-        fs::write(bench.directory.path().join("day.jsonl"), trace).unwrap();
-        let more = "mode = 'incremental'\nblocks = 1\nclients = { arrival = 'replay', trace = 'day.jsonl' }";
-        let slow = "grep -q 'limit = 7' src/one.txt || sleep 0.6";
-        let run = bench.run(&bench.scenario(more, EDIT, &[("S0", slow)]));
-        assert_eq!(run.samples.iter().map(|it| it.ended).collect::<Vec<_>>(), [Ended::Superseded, Ended::Exited]);
     }
 }

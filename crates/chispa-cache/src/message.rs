@@ -69,10 +69,16 @@ impl Message {
         roots.are_in(line.replace("\\\"", "\"").replace("\\\\", "\\").as_bytes())
     }
 
-    /// Whether it names a file that is only here. rustc writes a type that is too long for a message in one, and it does
-    /// not say that it is an output.
+    /// Whether it names a file that is only here. rustc writes a type that is too long for a message in one, and it
+    /// does not say that it is an output.
     pub fn names_a_file(&self) -> bool {
         matches!(self, Self::Text(line) if line.contains(".long-type-"))
+    }
+
+    /// Whether some of it was drawn for a terminal. Cargo has every crate say a line that is only for it, and that one
+    /// is the same for everybody. In a text there would be another character before these quotes.
+    pub fn is_drawn(&self) -> bool {
+        matches!(self, Self::Text(line) if line.contains(r#""rendered":""#))
     }
 
     /// Whether it complains about this machine and this moment, and not about the code. Whoever gets the
@@ -123,7 +129,10 @@ fn quoted(directory: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use chispa_vandal::read_damaged;
+    use serde_json::Value;
 
     use super::*;
 
@@ -175,6 +184,29 @@ mod tests {
         }
     }
 
+    /// Every kind of line that rustc 1.100.1 writes, as it wrote them for a crate with a function that nobody uses. It
+    /// says when each part starts and ends with `--json=timings`, and something about the future with
+    /// `-Zfuture-incompat-test`.
+    const KINDS: &str = include_str!("message-kinds.txt");
+
+    #[test]
+    fn only_what_is_for_people_is_drawn() {
+        let is_drawn = |line: &str| Message::read(line, Path::new("")).is_drawn();
+        let kinds = |drawn: bool| -> BTreeSet<String> {
+            let lines = KINDS.lines().filter(|it| is_drawn(it) == drawn);
+            let kind =
+                |line: &str| serde_json::from_str::<Value>(line).unwrap()["$message_type"].as_str().map(String::from);
+            lines.filter_map(kind).collect()
+        };
+        assert_eq!(kinds(true), ["diagnostic", "future_incompat"].map(String::from).into());
+        assert_eq!(kinds(false), ["artifact", "section_timing", "unused_extern"].map(String::from).into());
+        // The next one that is only for Cargo, and one that nobody has drawn about a text that looks as if somebody
+        // had.
+        for line in [r#"{"$message_type":"new"}"#, r#"{"message":"expected `\"rendered\":\"x\"`","rendered":null}"#] {
+            assert!(!is_drawn(line), "{line}");
+        }
+    }
+
     #[test]
     fn an_error_in_the_code_has_a_place_in_it() {
         let error = WARNING.replace(r#""level":"warning""#, r#""level":"error""#);
@@ -191,6 +223,8 @@ mod tests {
         assert_eq!(shown, WARNING.replace("./target/debug/", "/w/target/debug/"));
         let there = Message::Text(WARNING.into()).line(Path::new(OUT), &roots("/other"));
         assert_eq!(there, WARNING.replace("./target/debug/", "/other/target/debug/"));
+        let both = WARNING.replace(r#""leaf/src/lib.rs"#, r#""./target/debug/build/leaf/11/out/u.rs"#);
+        assert_eq!(with_real_paths(&both, &roots("/w")), both.replace("./target/debug/", "/w/target/debug/"));
         let outside = WARNING.replace("./target/debug/build/leaf/11/out/t.rs", "./src/lib.rs");
         assert_eq!(with_real_paths(&outside, &roots("/w")), outside.replace("./src/", "/w/src/"));
     }
@@ -218,10 +252,15 @@ mod tests {
     fn complaints_about_the_machine_are_told_apart() {
         let about = |line: &str| Message::Text(line.into()).is_about_the_machine();
         assert!(!about(WARNING));
-        for message in ["2 warnings emitted", "unstable feature specified for `-Ctarget-feature`: `x`"] {
-            assert!(!about(&format!(
+        for (message, is_about_it) in [
+            ("2 warnings emitted", false),
+            ("unstable feature specified for `-Ctarget-feature`: `x`", false),
+            ("hard linking files in the incremental compilation cache failed. copying files instead", true),
+        ] {
+            let line = format!(
                 r#"{{"$message_type":"diagnostic","message":"{message}","code":null,"level":"warning","spans":[],"children":[],"rendered":"x"}}"#
-            )));
+            );
+            assert_eq!(about(&line), is_about_it, "{message}");
         }
         assert!(about(
             r#"{"$message_type":"diagnostic","message":"failed to connect to jobserver from environment variable","code":null,"level":"warning","spans":[],"children":[{"message":"the build environment is likely misconfigured","code":null,"level":"note","spans":[],"children":[],"rendered":null}],"rendered":"x"}"#

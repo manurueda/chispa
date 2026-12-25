@@ -1,7 +1,7 @@
 //! Lies where Cargo looks for the build script of a downloaded package, and has us do what that one did elsewhere.
 //!
-//! macOS reads a program whole before its first launch, and every worktree has a copy of this one for each script. So it
-//! is as small as a program can be: it only starts Chispa, which does the rest (`src/script`).
+//! macOS reads a program whole before its first launch, and every worktree has a copy of this one for each script. So
+//! it is as small as a program can be: it only starts Chispa, which does the rest (`src/script`).
 //!
 //! It must never be in the way. If Cargo does not work with Chispa, or if Chispa is not there any more, it becomes the
 //! script itself, which lies next to it.
@@ -14,8 +14,8 @@ use core::ptr::null;
 
 /// The name of the script itself. The other side has the same one.
 const SCRIPT: &[u8] = b"real-build-script\0";
-/// What Chispa hears first. Those of earlier versions stay in target directories, so this goes on meaning the same: after
-/// it comes the script itself, and then the name that Cargo gave it.
+/// What Chispa hears first. Those of earlier versions stay in target directories, so this goes on meaning the same:
+/// after it comes the script itself, and then the name that Cargo gave it.
 const WORD: &CStr = c"--build-script";
 /// Where Cargo says what runs in the place of rustc.
 const WRAPPER: &CStr = c"RUSTC_WRAPPER";
@@ -37,8 +37,8 @@ unsafe extern "C" {
 extern "C" fn main(count: c_int, words: *const *const c_char) -> c_int {
     let mut path = [0; LONGEST + SCRIPT.len()];
     if let Some(script) = script(&mut path) {
-        // SAFETY: the words that the system gives to a program are texts of C, and a null one comes after them. So it is
-        // in the words that we give, and a program that starts takes our place.
+        // SAFETY: the words that the system gives to a program are texts of C, and a null one comes after them. So it
+        // is in the words that we give, and a program that starts takes our place.
         unsafe {
             let wrapper = getenv(WRAPPER.as_ptr());
             // Cargo gives it no words besides its name.
@@ -54,8 +54,8 @@ extern "C" fn main(count: c_int, words: *const *const c_char) -> c_int {
     1
 }
 
-/// The path of the script itself, which is next to us. Nothing if we are in its place too: we would start ourselves, and
-/// that would never end.
+/// The path of the script itself, which is next to us. Nothing if we are in its place too: we would start ourselves,
+/// and that would never end.
 fn script(path: &mut [u8]) -> Option<*const c_char> {
     let mut size = LONGEST as u32;
     // SAFETY: there is room for that many bytes.

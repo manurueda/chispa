@@ -1,0 +1,41 @@
+name: bench
+
+# Repeats the measurements of experiments/0002-first-figures on a machine that anybody can use. It takes hours, so only when
+# somebody asks for it. There is no Mac here: GitHub has few, and a virtual one with 3 processors says little of anybody's.
+#
+#   gh workflow run bench.yml -f what="hexyl ripgrep"
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to tell measure.py, such as "ripgrep --debug usual --blocks 5"
+        default: hexyl ripgrep
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    # After 6 hours GitHub ends a job, and nothing of it is left.
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Versions
+        run: rustup show active-toolchain || rustup toolchain install; rustc -vV; cargo -V; df -h .
+      # A block in which memory goes to the disk does not count, and here the system may do that before we start.
+      - run: sudo swapoff -a
+      # measure.py takes away the variable CI, which GitHub sets: with it Cargo compiles nothing incrementally.
+      - name: Measure
+        env:
+          WHAT: ${{ inputs.what }}
+        run: python3 experiments/0002-first-figures/measure.py $WHAT --out results --minutes 320
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: samples
+          path: |
+            results/*.jsonl
+            results/tables.md

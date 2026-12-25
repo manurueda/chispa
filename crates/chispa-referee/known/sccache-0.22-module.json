@@ -1,0 +1,39 @@
+{
+  "system": {
+    "name": "sccache",
+    "version": [
+      "/path/to/sccache",
+      "--version"
+    ],
+    "env": {
+      "RUSTC_WRAPPER": "/path/to/sccache",
+      "CARGO_INCREMENTAL": "0",
+      "SCCACHE_DIR": "{store}",
+      "SCCACHE_SERVER_UDS": "{store}/server",
+      "SCCACHE_IDLE_TIMEOUT": "120"
+    }
+  },
+  "version": "sccache 0.22.0",
+  "rustc": "",
+  "subject": {
+    "specimen": {
+      "without": []
+    }
+  },
+  "layout": "plain",
+  "seed": 1,
+  "bytes": "nobody",
+  "steps": [
+    {
+      "edit": {
+        "shadow": 1
+      }
+    }
+  ],
+  "from": 1,
+  "differences": [],
+  "said": [],
+  "repeated": 0,
+  "again": 0,
+  "stock_is_right": null
+}

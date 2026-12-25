@@ -71,15 +71,16 @@ impl Plan {
         }
 
         let mut left = self.total;
-        for (blob, seen) in self.blobs.iter().filter(|(blob, _)| !needed.contains_key(blob)) {
-            // Recent ones stay, but they do not count: they were on their way out last time, or are
-            // about to get their record.
+        for blob in self.blobs.keys().filter(|blob| !needed.contains_key(blob)) {
             left = left.saturating_sub(self.own[blob]);
-            if seen.used < self.in_use_since {
-                self.blobs_to_go.push(*blob);
-            }
+            self.blobs_to_go.push(*blob);
         }
 
+        // What a record saves for each byte that comes back is no clearly better order on a Mac. A simulation played
+        // again what three agents had asked of the cache for ripgrep. With room for 5, 10, 20 and 35 % of all that they
+        // made, this order spent 6.1, 3.1, 2.1 and 1.7 seconds of processor again, and that one 5.7, 4.1, 3.6 and 1.7,
+        // of the 380 that the cache had saved. Where every copy takes room, as on Linux, that one was better with 20 %:
+        // 64 seconds against 97.
         candidates.sort_unstable_by_key(|(used, key, _)| (*used, *key));
         for (used, key, line) in candidates {
             if left <= limit || used >= self.in_use_since {
@@ -100,11 +101,18 @@ impl Plan {
             }
             self.records_to_go.entry(key).or_default().push(line);
         }
+        // Recent ones stay, but they do not count: they were on their way out last time, or are about to get a record.
+        // That can be so although an old one needed them too, because an edit may change only one of several files.
+        self.blobs_to_go.retain(|blob| self.blobs[blob].used < self.in_use_since);
     }
 
-    /// Whether others have all that a record needs.
+    /// Whether others have what a record needs, or almost all of it: a program that was put in another worktree has
+    /// other names inside, and shares the rest.
     fn gives_nothing_back(&self, line: &Line) -> bool {
-        !line.needs.is_empty() && line.needs.iter().all(|blob| self.own.get(blob) == Some(&0))
+        let whole: u64 = line.needs.iter().filter_map(|it| self.blobs.get(it)).map(|it| it.size).sum();
+        let own: u64 = line.needs.iter().filter_map(|it| self.own.get(it)).sum();
+        // Without one of them the rest is of no use.
+        own < whole / 10 && line.needs.iter().all(|it| self.blobs.contains_key(it))
     }
 
     /// Deletes what was chosen, except what somebody has used meanwhile. What cannot be deleted stays,
@@ -116,17 +124,16 @@ impl Plan {
             let seen = &self.keys[key];
             let gone = records.forget(key, seen, lines).unwrap_or(None);
             freed += gone.unwrap_or(0);
-            // Whoever read this key a moment ago may be about to restore any of its blobs.
+            // Whoever read this key a moment ago may be about to restore any of its blobs. From now on only their date
+            // says so, also to the next one who makes room. That one may find that nobody else needs them either.
             if gone.is_none() || seen.used >= self.in_use_since {
-                in_use.extend(lines.iter().flat_map(|line| &line.needs));
+                for blob in lines.iter().flat_map(|line| &line.needs).filter(|blob| in_use.insert(*blob)) {
+                    let _ = blobs.touch(blob);
+                }
             }
         }
-        for blob in &self.blobs_to_go {
-            let seen = &self.blobs[blob];
-            if in_use.contains(blob) {
-                // No record leads to it any more, so nobody else will use it. It goes some other time.
-                let _ = blobs.touch(blob);
-            } else if blobs.shelf.remove(blob, seen).unwrap_or(false) {
+        for blob in self.blobs_to_go.iter().filter(|blob| !in_use.contains(blob)) {
+            if blobs.shelf.remove(blob, &self.blobs[blob]).unwrap_or(false) {
                 freed += self.own[blob];
             }
         }
@@ -244,6 +251,28 @@ mod tests {
         assert!(reader.restore(&blob, &desk.path("out")).unwrap());
     }
 
+    /// The first time its record goes, and the second time the other one that needed the same blob.
+    #[test]
+    fn whoever_has_just_read_a_record_can_restore_its_blobs_although_somebody_makes_room_twice() {
+        let desk = Desk::new();
+        let shared = desk.put(b"shared");
+        let [read, other] = [72, 48].map(|hours: u8| {
+            let (key, own) = (Digest::of(&[hours]), desk.put(&[hours; 1000]));
+            desk.store.record(&key, &u64::from(hours), &[own, shared]).unwrap();
+            [desk.blob(&own), desk.records(&key)].iter().for_each(|file| age(file, hours.into()));
+            key
+        });
+        age(&desk.blob(&shared), 24);
+        let there = || [read, other].map(|key| desk.records(&key).exists());
+        let reader = desk.reopened();
+        assert_eq!(reader.records::<u64>(&read), [72]);
+        desk.store.trim(desk.size() - 1).unwrap();
+        assert_eq!(there(), [false, true]);
+        desk.store.trim(0).unwrap();
+        assert_eq!(there(), [false; 2]);
+        assert!(reader.restore(&shared, &desk.path("out")).unwrap());
+    }
+
     /// Where many people edit, what they made in ten minutes can be more than the limit.
     #[test]
     fn what_was_used_some_minutes_ago_is_not_in_use_any_more() {
@@ -292,11 +321,16 @@ mod tests {
                     }
                 });
             }
-            for _ in 0..300 {
-                desk.store.put(&source).unwrap();
-                fs::remove_file(desk.blob(&digest)).unwrap();
-            }
+            let writes = scope.spawn(|| {
+                for _ in 0..300 {
+                    desk.store.put(&source).unwrap();
+                    fs::remove_file(desk.blob(&digest)).unwrap();
+                }
+            });
+            let written = writes.join();
+            // It is over too if that failed. Otherwise the others would go on for ever, and nobody would see why.
             is_over.store(true, SeqCst);
+            written.unwrap();
         });
         let (copied, gone) = (copied.into_inner(), gone.into_inner());
         assert!(copied > 0 && gone > 0, "{copied} copied and {gone} gone: nobody competed");
@@ -323,6 +357,21 @@ mod tests {
         assert_eq!(there(), [false; 2]);
     }
 
+    /// Whoever puts a program in another worktree writes other names in it, and the rest is still one and the same.
+    #[test]
+    #[cfg(target_vendor = "apple")]
+    fn what_somebody_else_has_changed_a_bit_stays_too() {
+        let desk = Desk::new();
+        let result = desk.result("key", &[1; 1_000_000], 72);
+        assert!(desk.store.restore(&result.1, &desk.path("clone")).unwrap());
+        age(&desk.blob(&result.1), 72);
+        let clone = File::options().write(true).open(desk.path("clone")).unwrap();
+        std::os::unix::fs::FileExt::write_all_at(&clone, b"another name", 500_000).unwrap();
+        clone.sync_all().unwrap();
+        let left = desk.store.trim(0).unwrap().left;
+        assert!(desk.blob(&result.1).exists() && left < 100_000, "{left}");
+    }
+
     #[test]
     fn whoever_has_just_stored_a_blob_can_record_it() {
         let desk = Desk::new();
@@ -335,6 +384,22 @@ mod tests {
         desk.store.record(&key, &1, &[new]).unwrap();
         desk.store.trim(0).unwrap();
         assert!(desk.answers((key, new)));
+    }
+
+    /// An edit often leaves what a crate shows to others as it was, so an old result and the new one need the same
+    /// blob. Somebody can make room just before the new one has its record.
+    #[test]
+    fn what_was_stored_a_moment_ago_stays_although_an_old_record_needed_it_too() {
+        let desk = Desk::new();
+        let (old, [shown, code]) = (Digest::of(b"old"), [&b"rmeta"[..], b"rlib"].map(|it| desk.put(it)));
+        desk.store.record(&old, &1, &[shown, code]).unwrap();
+        [desk.records(&old), desk.blob(&code)].iter().for_each(|file| age(file, 24));
+        assert_eq!(desk.put(b"rmeta"), shown);
+        desk.store.trim(0).unwrap();
+        assert!(!desk.records(&old).exists() && !desk.blob(&code).exists());
+        let new = Digest::of(b"new");
+        desk.store.record(&new, &1, &[shown]).unwrap();
+        assert!(desk.answers((new, shown)));
     }
 
     #[test]

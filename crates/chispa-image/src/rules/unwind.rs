@@ -10,47 +10,56 @@ use crate::unwind::{Dwarf, Entry, Unwind, difference};
 
 /// The table and its pages can be read.
 ///
-/// Source: [`CompactUnwind::valid`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/CompactUnwind.cpp#L45).
+/// Source:
+/// [`CompactUnwind::valid`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/CompactUnwind.cpp#L45).
 pub const TABLE: Rule = "unwind/table";
 
 /// Its entries go by address: the unwinder looks for the middle one, again and again.
 ///
-/// Source: [`getInfoFromCompactEncodingSection`](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/UnwindCursor.hpp#L1877).
+/// Source:
+/// [`getInfoFromCompactEncodingSection`](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/UnwindCursor.hpp#L1877).
 pub const ORDER: Rule = "unwind/order";
 
-/// Every function is between the first entry and the end of the table.
+/// Every function is between the first entry and the end of the page that is for its address.
 ///
-/// Source: [the same search](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/UnwindCursor.hpp#L1998),
-/// which gives up outside of them. One entry can be for several functions in a row.
+/// Source: [the same
+/// search](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/UnwindCursor.hpp#L1998),
+/// which gives up outside of them, and looks in no other page. One entry can be for several functions in a row.
 pub const COMPLETE: Rule = "unwind/complete";
 
 /// Each entry starts where a function does, unless it says that it does not.
 ///
-/// Source: [`UNWIND_IS_NOT_FUNCTION_START`](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/include/mach-o/compact_unwind_encoding.h#L45).
+/// Source:
+/// [`UNWIND_IS_NOT_FUNCTION_START`](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/include/mach-o/compact_unwind_encoding.h#L45).
 pub const FUNCTION: Rule = "unwind/function";
 
 /// What the table says that a function saves is what its code saves, or a piece of code that it shares with others:
 /// with an entry that belongs to another one, the unwinder would put the wrong things in the registers.
 ///
-/// Source: LLVM's compiler, which [writes both](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/llvm/lib/Target/AArch64/MCTargetDesc/AArch64AsmBackend.cpp#L553).
+/// Source: LLVM's compiler, which [writes
+/// both](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/llvm/lib/Target/AArch64/MCTargetDesc/AArch64AsmBackend.cpp#L553).
 pub const FRAME: Rule = "unwind/frame";
 
 /// A function that has something to clean up has a list of what.
 ///
-/// Source: [the unwinder](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/UnwindCursor.hpp#L2101),
+/// Source: [the
+/// unwinder](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/UnwindCursor.hpp#L2101),
 /// which looks for it by the start of the function.
 pub const CLEANUP: Rule = "unwind/cleanup";
 
 /// And something that knows how to read it: a pointer that the loader adjusts.
 ///
-/// Source: [the unwinder](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/UnwindCursor.hpp#L2132).
+/// Source: [the
+/// unwinder](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/UnwindCursor.hpp#L2132).
 pub const PERSONALITY: Rule = "unwind/personality";
 
 /// When the table says that the details of a function are in DWARF, they are, and for all of its calls.
 ///
-/// Source: [`getInfoFromDwarfSection`](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/UnwindCursor.hpp#L1818).
-/// It looks where the table says, and if they are for another function, in the whole section. It needs those that
-/// [are for the place](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/DwarfParser.hpp#L289)
+/// Source:
+/// [`getInfoFromDwarfSection`](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/UnwindCursor.hpp#L1818).
+/// It looks where the table says, and if they are for another function, in the whole section. It needs those that [are
+/// for the
+/// place](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libunwind/src/DwarfParser.hpp#L289)
 /// where a call left the function.
 pub const DWARF: Rule = "unwind/dwarf";
 
@@ -69,14 +78,15 @@ pub(super) fn check(image: &Image, functions: &Functions, fixups: &Fixups, repor
         };
         let code = |from: u64| {
             let end = functions.at(from).map_or(from, |it| it.end);
-            image.content(from, end - from).unwrap_or_default()
+            image.content_of(&(from..end)).unwrap_or_default()
         };
         if let Some(problem) = difference(entry.encoding, start, code) {
             report.broken(FRAME, format_args!("the unwind table says that the function at {start:#x} {problem}"));
         }
     }
     let dwarf = Dwarf::new(image);
-    for Entry { start, encoding, cleanup } in &unwind.entries {
+    // Of several for the same place the unwinder finds the last one. The others are for nobody.
+    for Entry { start, encoding, cleanup, .. } in unwind.entries.iter().filter(|it| it.start < it.end) {
         if encoding.is_start() && !functions.starts_at(*start) {
             report.broken(FUNCTION, format_args!("the unwind table has an entry at {start:#x}, inside a function"));
         }
@@ -130,6 +140,7 @@ mod tests {
 
     /// Where some things are in the table, which is the same in both samples but for the addresses.
     const COMMON_COUNT: usize = 8;
+    const PAGES: usize = 0x18;
     const PERSONALITY_OF_1: usize = 0x24;
     const FIRST_PAGE: usize = 0x28;
     const END: usize = 0x34;
@@ -143,7 +154,7 @@ mod tests {
 
     /// Where the content of a section is.
     fn content(sample: &Sample, name: &str) -> usize {
-        sample.get(sample.section("__TEXT", name) + 48) as usize
+        sample.section_content("__TEXT", name)
     }
 
     /// Changes four bytes of the table, for both samples.
@@ -162,8 +173,8 @@ mod tests {
         // Its version, how many encodings it has, and how many pages.
         breaks_both(TABLE, 0, |it| it + 1);
         breaks_both(TABLE, COMMON_COUNT, |_| u32::MAX);
-        breaks_both(TABLE, 0x18, |_| u32::MAX);
-        breaks_both(TABLE, 0x18, |_| 0);
+        breaks_both(TABLE, PAGES, |_| u32::MAX);
+        breaks_both(TABLE, PAGES, |_| 0);
         // The place of a page, its kind, its entries, and an encoding that nobody has.
         breaks_both(TABLE, FIRST_PAGE + 4, |_| 0x1000);
         breaks_both(TABLE, PAGE, |_| 9);
@@ -193,6 +204,24 @@ mod tests {
         }
         // The page starts after its first function, or ends before the last one.
         breaks_both(ORDER, END, |it| it - 0x100);
+        // There is another page after it, for nothing, that ends before it starts.
+        for sample in [MACOS_11, MACOS_12] {
+            breaks(sample, ORDER, |it| {
+                let end = it.get(content(it, "__unwind_info") + END);
+                add_page_without_entries(it, end + 4);
+            });
+        }
+    }
+
+    /// Ends the page earlier or later, and says that there is another one from there to where the table ended.
+    fn add_page_without_entries(sample: &mut Sample, start: u32) {
+        let table = content(sample, "__unwind_info");
+        let [end, cleanups] = [END, END + 8].map(|it| sample.get(table + it));
+        // The header has a 2 there and then a small number, which is what such a page looks like. After the index
+        // there is room for one more.
+        for (place, value) in [(PAGES, 3), (END, start), (END + 4, 8), (END + 12, end), (END + 20, cleanups)] {
+            sample.set(table + place, value);
+        }
     }
 
     #[test]
@@ -203,6 +232,19 @@ mod tests {
                 let table = content(it, "__unwind_info");
                 let main = it.symbol("_main") + 8;
                 it.set(table + END, it.get(main));
+                it.set(table + PAGE + 4, it.get(table + PAGE + 4) - (1 << 16));
+            });
+        }
+    }
+
+    #[test]
+    fn a_function_after_the_end_of_a_page_is_noticed() {
+        // The page before ends where `main` starts, and in its own page there is nothing. `main` has the entry of the
+        // function before it, if somebody looks for it in both pages.
+        for sample in [MACOS_11, MACOS_12] {
+            breaks(sample, COMPLETE, |it| {
+                let (table, main) = (content(it, "__unwind_info"), it.get(it.symbol("_main") + 8));
+                add_page_without_entries(it, main);
                 it.set(table + PAGE + 4, it.get(table + PAGE + 4) - (1 << 16));
             });
         }
@@ -313,6 +355,9 @@ mod tests {
             let mut sample = Sample::new(program);
             let second = content(&sample, "__unwind_info") + ENTRIES + 4;
             sample.set(second + 4, sample.get(second));
+            assert_eq!(sample.broken(), [""; 0], "{:?}", crate::samples::check(&sample.0));
+            // Nobody finds the first one. Here it has the encoding of `guarded`, with something to clean up.
+            sample.set(second, sample.get(second) & 0x00ff_ffff | 4 << 24);
             assert_eq!(sample.broken(), [""; 0], "{:?}", crate::samples::check(&sample.0));
         }
     }

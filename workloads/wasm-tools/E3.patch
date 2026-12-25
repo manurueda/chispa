@@ -1,0 +1,51 @@
+E3 of wasm-tools: an error about bytes that are no text says what they are, with a new private function.
+
+Exercises: a new item in a library, whose interface for the other crates stays the same.
+Noticed by: -p wat --lib test::test_other_binaries
+
+The code around the change is part of wasm-tools, https://github.com/bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, at c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c.
+LICENSE-MIT is next to this file.
+
+diff --git a/crates/wat/src/lib.rs b/crates/wat/src/lib.rs
+index abd6997..396fc35 100644
+--- a/crates/wat/src/lib.rs
++++ b/crates/wat/src/lib.rs
+@@ -266,7 +266,7 @@ impl Parser {
+             Ok(s) => self._parse_str(path, s).map(|s| s.into()),
+             Err(_) => Err(Error {
+                 kind: Box::new(ErrorKind::Custom {
+-                    msg: "input bytes aren't valid utf-8".to_string(),
++                    msg: format!("input bytes aren't valid utf-8{}", what_it_is(bytes)),
+                     file: path.map(|p| p.to_owned()),
+                 }),
+             }),
+@@ -298,6 +298,15 @@ impl Parser {
+     }
+ }
+ 
++/// Names what somebody may have given by mistake, for the end of an error.
++fn what_it_is(bytes: &[u8]) -> &'static str {
++    match bytes {
++        [0x7f, b'E', b'L', b'F', ..] => ", it is an ELF file (see issue 4242)",
++        [0x1f, 0x8b, ..] => ", it is compressed with gzip",
++        _ => "",
++    }
++}
++
+ /// Result of [`Detect::from_bytes`] to indicate what some input bytes look
+ /// like.
+ #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+@@ -456,6 +465,12 @@ impl std::error::Error for Error {
+ mod test {
+     use super::*;
+ 
++    #[test]
++    fn test_other_binaries() {
++        let e = parse_bytes(b"\x7fELF\xff").unwrap_err();
++        assert!(e.to_string().ends_with("an ELF file (see issue 4242)"));
++    }
++
+     #[test]
+     fn test_set_path() {
+         let mut e = parse_bytes(&[0xFF]).unwrap_err();

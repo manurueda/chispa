@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use tempfile::TempDir;
 
@@ -25,7 +24,8 @@ impl Tiny {
         write("old.txt", "old\n");
         let git = |arguments: &[&str]| {
             let who = ["-c", "user.name=Nobody", "-c", "user.email=nobody@example.com"];
-            let output = Command::new("git").current_dir(&directory).args(who).args(arguments).output().unwrap();
+            let output =
+                chispa_process::command("git").current_dir(&directory).args(who).args(arguments).output().unwrap();
             assert!(output.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
             String::from_utf8(output.stdout).unwrap().trim().to_owned()
         };

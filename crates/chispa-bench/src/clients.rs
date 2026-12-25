@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use crate::clock::Clock;
 use crate::random::Random;
-use crate::trace::{Build, Kind, Outcome, Trace};
 
 /// One build that a client asks for.
 #[derive(Debug, Clone, PartialEq)]
@@ -19,8 +18,6 @@ pub struct Turn {
     pub edit: Option<usize>,
     /// Makes an edit that varies different from every other.
     pub number: u64,
-    /// It gives up after this long, because something newer matters more.
-    pub gives_up: Option<Duration>,
 }
 
 /// The turns of each client.
@@ -61,31 +58,8 @@ fn turns(clients: usize, builds: usize, edits: usize, due: &mut dyn FnMut(Place)
         due: due(Place { client, build }),
         edit: (client + build).checked_rem(edits),
         number: (client * builds + build) as u64,
-        gives_up: None,
     };
     (0..clients).map(|client| (0..builds).map(|build| turn(client, build)).collect()).collect()
-}
-
-/// Clients that repeat what others did: the same kinds of edit with the same waits.
-/// `edits` are the names of those we have.
-pub fn replay(trace: &Trace, edits: &[&str]) -> Result<Turns, String> {
-    let position = |kind: Kind| {
-        let name = format!("{kind:?}");
-        edits.iter().position(|edit| *edit == name).ok_or(format!("the trace has {name}, and the scenario does not"))
-    };
-    let mut number = 0..;
-    let mut turns_of = |client| {
-        let waits = trace.think_of(client).into_iter().map(|wait| Due::After(Duration::from_secs_f64(wait)));
-        let first = trace.of(client).take(1).map(|build| Due::At(Duration::from_secs_f64(build.at)));
-        let due = first.chain(waits);
-        let turn = |(build, due): (&Build, Due)| {
-            let gives_up = (build.result == Outcome::Superseded).then(|| Duration::from_secs_f64(build.seconds));
-            let edit = build.edit.map(position).transpose()?;
-            Ok(Turn { due, edit, number: number.next().unwrap_or(0), gives_up })
-        };
-        trace.of(client).zip(due).map(turn).collect()
-    };
-    trace.clients().into_iter().map(&mut turns_of).collect()
 }
 
 /// Lives the turns of one client. `build` gets the moment at which it was due if that is where its
@@ -213,30 +187,6 @@ mod tests {
             assert_eq!((edits(0), edits(1)), ([0, 1, 0, 1].map(Some).to_vec(), [1, 0, 1, 0].map(Some).to_vec()));
         }
         assert_eq!(open(1, 1, 0, s(1))[0][0].edit, None, "there is nothing to edit");
-    }
-
-    const TRACE: &str = r#"{"trace": 1}
-{"at": 5.0, "client": 3, "edit": "E2", "lines": 2, "crate": 3, "command": "test", "result": "passed", "seconds": 4.0}
-{"at": 6.0, "client": 8, "edit": "E1", "lines": 1, "crate": 0, "command": "check", "result": "superseded", "seconds": 2.0}
-{"at": 8.0, "client": 8, "edit": "E1", "lines": 1, "crate": 0, "command": "check", "result": "passed", "seconds": 1.0}
-{"at": 12.0, "client": 3, "edit": null, "lines": 0, "crate": null, "command": "test", "result": "failed", "seconds": 1.0}
-"#;
-
-    #[test]
-    fn a_trace_is_repeated_with_its_rhythm() {
-        let turns = replay(&Trace::read(TRACE).unwrap(), &["E1", "E2"]).unwrap();
-        assert_eq!(turns.len(), 2);
-        let turn = |due, edit, number, gives_up| Turn { due, edit, number, gives_up };
-        assert_eq!(turns[0], [turn(Due::At(s(5)), Some(1), 0, None), turn(Due::After(s(3)), None, 1, None)]);
-        assert_eq!(turns[1], [turn(Due::At(s(6)), Some(0), 2, Some(s(2))), turn(Due::After(s(0)), Some(0), 3, None)]);
-        // The first one is late because the clock says so and not because somebody else was slow.
-        assert_eq!(lived(&turns[0], s(10)), [(s(5), Some(s(10))), (s(18), None)]);
-    }
-
-    #[test]
-    fn a_trace_with_an_edit_that_we_do_not_have_cannot_be_repeated() {
-        let error = replay(&Trace::read(TRACE).unwrap(), &["E1"]).unwrap_err();
-        assert!(error.contains("E2"), "{error}");
     }
 
     #[test]

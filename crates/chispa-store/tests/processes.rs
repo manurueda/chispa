@@ -14,6 +14,7 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use chispa_store::{Digest, Store};
+use chispa_vandal::Dice;
 
 const KEYS: u64 = 10;
 
@@ -22,7 +23,7 @@ fn whenever_they_are_killed_all_that_others_see_is_whole() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("store")).unwrap();
     fs::create_dir(dir.path().join("out")).unwrap();
-    let mut random = Random(1);
+    let mut dice = Dice(chispa_vandal::seed(1));
     let (mut published, mut interrupted, mut deleted) = (0, 0, 0);
     for round in 0..40 {
         // Everything looks old, so what the first two do not use in time is what the third one deletes.
@@ -34,7 +35,7 @@ fn whenever_they_are_killed_all_that_others_see_is_whole() {
             parts.iter().zip(0..).map(|(part, it)| Worker::start(part, dir.path(), round * 3 + it)).collect();
         let mut done = Vec::new();
         for worker in workers {
-            thread::sleep(Duration::from_micros(random.below(30_000)));
+            thread::sleep(Duration::from_micros(dice.number() % 30_000));
             done.extend(worker.kill());
         }
 
@@ -109,6 +110,33 @@ fn a_flight_ends_when_its_process_is_killed() {
     assert!(!waiting.is_finished(), "somebody else has it");
     holder.kill();
     in_time(|| waiting.join().unwrap());
+}
+
+/// Somebody can stop a build with Ctrl-Z when one of its processes is changing something.
+#[test]
+fn whoever_is_stopped_with_a_lock_does_not_keep_the_others_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("store")).unwrap();
+    let (source, out) = (dir.path().join("source"), dir.path().join("out"));
+    fs::write(&source, "rlib").unwrap();
+    let blob = store.put(&source).unwrap();
+    store.record(&name(0), &"first", &[blob]).unwrap();
+    let changing = ["blobs", "records"].map(|it| files(&dir.path().join("store").join(it)).remove(0));
+    let locks = changing.map(|file| {
+        // Whoever reads a record as old as this writes down that it is used, and that takes the lock.
+        make_old(&file);
+        let folder = File::open(file.parent().unwrap()).unwrap();
+        folder.lock().unwrap();
+        folder
+    });
+    in_time(|| {
+        assert_eq!(store.records::<String>(&name(0)), ["first"]);
+        assert!(store.restore(&blob, &out).unwrap());
+        store.put(&source).unwrap_err();
+        store.record(&name(0), &"second", &[]).unwrap_err();
+    });
+    drop(locks);
+    store.record(&name(0), &"second", &[]).unwrap();
 }
 
 #[test]
@@ -193,14 +221,15 @@ fn worker() {
 
 /// Stores and restores all sorts of things until somebody kills it, and says what it has published.
 fn churn(store: &Store, dir: &Path, number: u64) {
-    let mut random = Random(number + 1);
+    let mut dice = Dice(number + 1);
+    let mut below = |limit: u64| dice.number() % limit;
     let source = dir.join(format!("source {number}"));
     println!("ready");
     loop {
-        let key = random.below(KEYS);
+        let key = below(KEYS);
         let _flight = store.flight(&name(key)).unwrap();
-        if random.below(2) == 0 {
-            let (a, b) = (random.below(40), random.below(40));
+        if below(2) == 0 {
+            let (a, b) = (below(40), below(40));
             let blobs = [a, b].map(|number| {
                 fs::write(&source, content(number)).unwrap();
                 store.put(&source).unwrap()
@@ -210,7 +239,7 @@ fn churn(store: &Store, dir: &Path, number: u64) {
         }
         for (a, b) in store.records::<(u64, u64)>(&name(key)).into_iter().take(3) {
             for number in [a, b] {
-                let out = dir.join("out").join(random.below(5).to_string());
+                let out = dir.join("out").join(below(5).to_string());
                 assert!(store.restore(&Digest::of(&content(number)), &out).unwrap());
             }
         }
@@ -323,9 +352,9 @@ fn name(key: u64) -> Digest {
 
 /// Something that says which one it is and that shows if anything is missing.
 fn content(number: u64) -> Vec<u8> {
-    let mut random = Random(number + 1000);
-    let size = random.below(4000);
-    let rest = (0..size).flat_map(|_| random.next().to_le_bytes());
+    let mut dice = Dice(number + 1000);
+    let size = dice.roll(4000);
+    let rest = (0..size).flat_map(|_| dice.number().to_le_bytes());
     number.to_le_bytes().into_iter().chain(rest).collect()
 }
 
@@ -347,21 +376,4 @@ fn file_name(path: &Path) -> &str {
 fn numbers(line: &str) -> [u64; 3] {
     let numbers: Vec<_> = line.split(' ').map(|it| it.parse().unwrap()).collect();
     numbers.try_into().unwrap()
-}
-
-/// SplitMix64, by Sebastiano Vigna: small, and the same numbers every time.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut it = self.0;
-        it = (it ^ (it >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        it = (it ^ (it >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        it ^ (it >> 31)
-    }
-
-    fn below(&mut self, limit: u64) -> u64 {
-        self.next() % limit
-    }
 }

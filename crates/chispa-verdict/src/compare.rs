@@ -52,15 +52,23 @@ pub struct TestName {
 }
 
 impl TestName {
+    const EVERYTHING: Self = Self { program: None, name: None };
+
     /// Whether this is everything that ran, and not one test or one program.
     pub(crate) fn is_everything(&self) -> bool {
-        self.program.is_none() && self.name.is_none()
+        *self == Self::EVERYTHING
     }
 
     /// Whether this test is the one with this name, or one of them.
     pub(crate) fn covers(&self, test: &Test) -> bool {
         let fits = |mine: &Option<String>, its| mine.is_none() || mine == its;
         fits(&self.program, &test.program) && fits(&self.name, &test.name)
+    }
+
+    /// Whether they are the same, or one of them is the whole program where the other one is.
+    pub(crate) fn meets(&self, other: &Self) -> bool {
+        let is_whole = self.program.is_some() && (self.name.is_none() || other.name.is_none());
+        self == other || is_whole && self.program == other.program
     }
 
     /// Whether this answer says how it ended some other time.
@@ -182,7 +190,7 @@ pub fn compare(engine: &Answer, stock: &Answer) -> Comparison {
     if let Some(reason) = says_nothing(stock) {
         return unknown(reason);
     }
-    let refused_in_silence = |it: &Answer| it.outcome == Outcome::Failed && it.errors.is_empty() && it.tests.is_empty();
+    let refused_in_silence = |it: &Answer| it.outcome == Outcome::Failed && it.tests.is_empty();
     match (engine.errors.is_empty(), stock.errors.is_empty()) {
         (true, true) => behaviour(engine, stock),
         (true, false) if refused_in_silence(engine) => same_conclusion("the engine failed without saying why"),
@@ -220,7 +228,7 @@ fn same_conclusion(why: impl Into<String>) -> Comparison {
 }
 
 /// Whether two sides mean the same error, in whatever words.
-pub(crate) fn is_same(one: &CompileError, other: &CompileError) -> bool {
+fn is_same(one: &CompileError, other: &CompileError) -> bool {
     match (&one.at, &other.at) {
         (Some(here), Some(there)) => {
             here == there && (one.code == other.code || one.code.is_none() || other.code.is_none())
@@ -242,57 +250,52 @@ fn behaviour(engine: &Answer, stock: &Answer) -> Comparison {
     let detail = Detail::shared_by(engine, stock);
     let (ours, theirs) = (detail.results(engine), detail.results(stock));
     let same_end = engine.outcome == stock.outcome;
-    let (mut different, mut uneven) = (Vec::new(), None);
-    let (mut only_engine, mut only_stock) = (Vec::new(), Vec::new());
-    for name in ours.keys().chain(theirs.keys().filter(|it| !ours.contains_key(it))) {
-        let (one, other) = (ours.get(name), theirs.get(name));
-        let explains = match (one, other) {
-            (Some(one), Some(other)) => one.result != other.result,
-            (Some(only), None) | (None, Some(only)) => !same_end && only.result == TestResult::Failed,
-            (None, None) => false,
-        };
-        if explains {
-            let result = |it: Option<&Ran>| it.map(|it| it.result);
-            different.push(Difference { test: name.clone(), engine: result(one), stock: result(other) });
-        } else if other.is_none() {
-            only_engine.push(name);
-        } else if one.is_none() {
-            only_stock.push(name);
-        } else if one.map(|it| it.times) != other.map(|it| it.times) {
-            uneven.get_or_insert(name);
-        }
+    let mut tests = different(&ours, &theirs, same_end);
+    if tests.is_empty() && !same_end {
+        tests.push(Difference { test: TestName::EVERYTHING, engine: ended(engine), stock: ended(stock) });
     }
-    different.sort_by(|one, other| one.test.cmp(&other.test));
-    if !different.is_empty() {
-        return Comparison::DifferentBehaviour { tests: different };
+    if !tests.is_empty() {
+        return Comparison::DifferentBehaviour { tests };
     }
-    if !same_end {
-        let test = TestName { program: None, name: None };
-        let (engine, stock) = (ended(engine), ended(stock));
-        return Comparison::DifferentBehaviour { tests: vec![Difference { test, engine, stock }] };
-    }
-    let ran_alone = [("the engine", only_engine), ("stock Rust", only_stock)];
-    let ran_alone: Vec<_> = ran_alone
-        .iter()
-        .filter_map(|(who, names)| {
-            let (first, rest) = names.split_first()?;
-            let more = if rest.is_empty() { String::new() } else { format!(" and {} more", rest.len()) };
-            Some(format!("only {who} ran {first}{more}"))
-        })
-        .collect();
-    let unexplained =
-        |it: &Answer| it.outcome == Outcome::Failed && it.tests.iter().all(|test| test.result != TestResult::Failed);
+
+    let ran_alone = [ran_alone("the engine", &ours, &theirs), ran_alone("stock Rust", &theirs, &ours)];
+    let ran_alone: Vec<_> = ran_alone.into_iter().flatten().collect();
+    let uneven = ours.iter().find(|(name, it)| theirs.get(name).is_some_and(|other| other.times != it.times));
+    // If the engine says which test failed, stock Rust says the same here.
+    let has_failed = |it: &Test| it.result == TestResult::Failed;
+    let is_unexplained = engine.outcome == Outcome::Failed && !engine.tests.iter().any(has_failed);
     if !ran_alone.is_empty() {
         same_conclusion(ran_alone.join(", "))
-    } else if let Some(name) = uneven {
+    } else if let Some((name, _)) = uneven {
         same_conclusion(format!("{name} did not run the same number of times"))
-    } else if unexplained(engine) {
+    } else if is_unexplained {
         same_conclusion("the engine failed without saying why")
-    } else if unexplained(stock) {
-        same_conclusion("stock Rust failed without saying why")
     } else {
         Comparison::Agreement
     }
+}
+
+/// The tests that end in two ways. One that only one side ran is among them if it is why the runs do not end the same.
+fn different(ours: &Results, theirs: &Results, same_end: bool) -> Vec<Difference> {
+    let names: BTreeSet<_> = ours.keys().chain(theirs.keys()).collect();
+    let difference = |test: &TestName| {
+        let result = |side: &Results| side.get(test).map(|it| it.result);
+        let (engine, stock) = (result(ours), result(theirs));
+        let counts = match (engine, stock) {
+            (Some(one), Some(other)) => one != other,
+            (one, other) => !same_end && one.or(other) == Some(TestResult::Failed),
+        };
+        counts.then(|| Difference { test: test.clone(), engine, stock })
+    };
+    names.into_iter().filter_map(difference).collect()
+}
+
+/// What only one side ran, in words.
+fn ran_alone(who: &str, its: &Results, others: &Results) -> Option<String> {
+    let alone: Vec<_> = its.keys().filter(|it| !others.contains_key(it)).collect();
+    let (first, rest) = alone.split_first()?;
+    let more = if rest.is_empty() { String::new() } else { format!(" and {} more", rest.len()) };
+    Some(format!("only {who} ran {first}{more}"))
 }
 
 /// How a whole run ended.
@@ -303,6 +306,9 @@ fn ended(answer: &Answer) -> Option<TestResult> {
         Outcome::Unanswered(_) => None,
     }
 }
+
+/// What one side says about each name.
+type Results = BTreeMap<TestName, Ran>;
 
 /// What is known about the tests with one name.
 struct Ran {
@@ -324,7 +330,7 @@ impl<'a> Detail<'a> {
     fn shared_by(engine: &'a Answer, stock: &'a Answer) -> Self {
         let tests = || that_ran(engine).chain(that_ran(stock));
         Self {
-            names_alone: tests().any(|it| it.program.is_none() && it.name.is_some()),
+            names_alone: tests().any(|it| it.program.is_none()),
             whole: tests().filter(|it| it.name.is_none()).map(|it| it.program.as_deref()).collect(),
         }
     }
@@ -332,16 +338,16 @@ impl<'a> Detail<'a> {
     /// The name that this test has on both sides.
     fn name(&self, test: &Test) -> TestName {
         // Without programs there is nothing between one test and the whole run.
-        if self.whole.contains(&None) || self.names_alone && !self.whole.is_empty() {
-            return TestName { program: None, name: None };
+        if self.names_alone && !self.whole.is_empty() {
+            return TestName::EVERYTHING;
         }
         let name = if self.whole.contains(&test.program.as_deref()) { None } else { test.name.clone() };
         TestName { program: if self.names_alone { None } else { test.program.clone() }, name }
     }
 
     /// Everything that ran.
-    fn results(&self, answer: &Answer) -> BTreeMap<TestName, Ran> {
-        let mut results = BTreeMap::new();
+    fn results(&self, answer: &Answer) -> Results {
+        let mut results = Results::new();
         for test in that_ran(answer) {
             let name = self.name(test);
             // How many tests a program has is only known where they have names.
@@ -395,6 +401,36 @@ mod tests {
     }
 
     #[test]
+    fn a_program_meets_the_tests_in_it() {
+        let meet = |one: &str, other: &str| {
+            let [one, other] = [one, other].map(|it| TestName::from(&says("fast", &format!("{it}+")).tests[0]));
+            (one.meets(&other), other.meets(&one))
+        };
+        for (one, other) in [("a", "a"), ("lib/a", "lib/a"), ("lib/a", "lib/*"), ("lib/*", "lib/*"), ("*", "*")] {
+            assert_eq!(meet(one, other), (true, true), "{one} {other}");
+        }
+        for (one, other) in [("lib/a", "lib/b"), ("lib/a", "cli/a"), ("lib/*", "cli/a"), ("a", "lib/a"), ("*", "a")] {
+            assert_eq!(meet(one, other), (false, false), "{one} {other}: the whole run is not one of its tests");
+        }
+    }
+
+    #[test]
+    fn how_a_test_ended_is_the_worst_that_an_answer_says_of_it() {
+        let ended = |test: &str, answer: &str| {
+            let name = TestName::from(&says("fast", &format!("{test}+")).tests[0]);
+            name.result_in(&says("fast", answer))
+        };
+        let (passed, failed) = (Some(TestResult::Passed), Some(TestResult::Failed));
+        for answer in ["a- a+", "a+ a-", "lib/a- cli/a+", "lib/*-", "*-", "*- *+"] {
+            assert_eq!(ended("a", answer), failed, "{answer}");
+        }
+        assert_eq!(ended("lib/a", "cli/*- lib/*+"), passed, "only its own program is its end");
+        assert_eq!(ended("lib/a", "cli/*-"), None);
+        assert_eq!(ended("lib/a", "*-"), failed);
+        assert_eq!(ended("*", "E0308@lib.rs:3"), None, "nothing ran");
+    }
+
+    #[test]
     fn the_same_answer_is_agreement() {
         for both in ["", "a+ b+", "lib/a+ cli/a+", "a+ b-", "lib/*+", "lib/*-", "E0308@lib.rs:3", "a+ b~"] {
             assert_eq!(compared(both, both), Comparison::Agreement, "{both:?}");
@@ -441,6 +477,8 @@ mod tests {
             Comparison::Agreement,
             "one stopped earlier"
         );
+        let (one, other) = ("E0432@lib.rs:1 E0308@lib.rs:3", "E0502@lib.rs:9 E0308@lib.rs:3");
+        assert_eq!(compared(one, other), Comparison::Agreement, "whichever comes first");
     }
 
     #[test]
@@ -472,13 +510,16 @@ mod tests {
     fn a_test_that_only_one_side_ran_earns_no_trust() {
         assert_eq!(why(compared("a+", "a+ b+")), "only stock Rust ran b");
         assert_eq!(why(compared("a+ b+ c+ d+", "a+")), "only the engine ran b and 2 more");
+        assert_eq!(why(compared("a+ b+", "b+")), "only the engine ran a");
         assert_eq!(why(compared("a-", "a- b-")), "only stock Rust ran b");
+        assert_eq!(why(compared("a+ b+", "a+ c+ d+")), "only the engine ran b, only stock Rust ran c and 1 more");
     }
 
     #[test]
     fn a_test_that_only_one_side_ran_can_explain_the_difference() {
         assert_eq!(differences(compared("a+", "a+ b-")), ["b .-"]);
         assert_eq!(differences(compared("a+ b-", "a+")), ["b -."]);
+        assert_eq!(differences(compared("a- b+", "b+")), ["a -."]);
         assert_eq!(differences(compared("a+ b~", "a+ b-")), ["b .-"], "ignored is not run");
     }
 
@@ -507,6 +548,7 @@ mod tests {
         assert_eq!(compared("a+ a-", "a- a+"), Comparison::Agreement);
         assert_eq!(differences(compared("a+ a+", "a- a+")), ["a +-"]);
         assert_eq!(why(compared("a+", "a+ a+")), "a did not run the same number of times");
+        assert_eq!(why(compared("a+ b+", "a+ b+ b+")), "b did not run the same number of times");
     }
 
     #[test]
@@ -529,14 +571,18 @@ mod tests {
                 format!("stock Rust did not find something that the engine found: {message}")
             );
         }
-        let module = compared("a+", "E0583@lib.rs:1");
-        assert!(reason(module).starts_with("stock Rust did not find something"));
+        for errors in ["E0583@lib.rs:1", "E0583@lib.rs:1 E0432@lib.rs:2"] {
+            let module = compared("a+", errors);
+            assert!(reason(module).starts_with("stock Rust did not find something"));
+        }
     }
 
     #[test]
     fn an_engine_without_codes_is_compared_by_place() {
         assert_eq!(compared("@lib.rs:3", "E0308@lib.rs:3"), Comparison::Agreement);
+        assert_eq!(compared("E0308@lib.rs:3", "@lib.rs:3"), Comparison::Agreement, "rustc has no code for some errors");
         assert_eq!(compared("E0601@", "E0601@"), Comparison::Agreement, "some errors have no place");
+        assert_eq!(why(compared("E0601@", "E0463@")), "both refuse the program, for different reasons");
         assert_eq!(why(compared("E0601@", "E0601@lib.rs:1")), "both refuse the program, for different reasons");
     }
 
@@ -544,6 +590,10 @@ mod tests {
     fn without_programs_and_without_names_only_the_whole_run_can_be_compared() {
         assert_eq!(compared("a+ b+", "lib/*+ cli/c+"), Comparison::Agreement);
         assert_eq!(differences(compared("a+ b+", "lib/*- cli/c+")), ["the whole run +-"]);
+        for tests in ["a+ b+", "lib/a+ cli/b+", "lib/*+"] {
+            assert_eq!(compared("*+", tests), Comparison::Agreement, "{tests}");
+        }
+        assert_eq!(differences(compared("*+", "lib/a+ cli/b-")), ["the whole run +-"]);
     }
 
     #[test]

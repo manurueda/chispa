@@ -2,10 +2,12 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use chispa_process::files::if_there;
 
 use crate::content::Oid;
 use crate::stat::{Stat, Time};
@@ -42,6 +44,8 @@ pub(crate) enum What {
     Converted(Oid),
     /// It was a file that Git ignores, and the system said this of it.
     Ignored(Stat),
+    /// It was a folder with nothing in it.
+    Empty,
     /// We were about to write it, and nobody knows whether we did.
     Unknown,
 }
@@ -65,11 +69,11 @@ impl Memory {
 
     /// Reads what was written down. Nothing, if it is not exactly what we wrote.
     pub fn read(path: &Path) -> io::Result<Option<Self>> {
-        let text = match fs::read(path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            text => text?,
-        };
-        let about = fs::metadata(path)?;
+        let Some(mut file) = if_there(File::open(path))? else { return Ok(None) };
+        let mut text = Vec::new();
+        file.read_to_end(&mut text)?;
+        // Of the same file. By its path it could be the time of the next one.
+        let about = file.metadata()?;
         let files = files(&text);
         Ok(files.map(|files| Self { files, at: (about.mtime(), about.mtime_nsec() as u32) }))
     }
@@ -90,6 +94,7 @@ impl Memory {
             file.append_to(&mut text);
         }
         text.extend_from_slice(blake3::hash(&text).as_bytes());
+        // Always with the same name, because nobody takes away what somebody leaves in a copy when they are killed.
         let unfinished = path.with_extension("new");
         let mut file = File::options().write(true).create(true).truncate(true).mode(0o600).open(&unfinished)?;
         file.write_all(&text)?;
@@ -105,10 +110,17 @@ impl Memory {
         self.files.binary_search_by(|it| it.path[..].cmp(path)).ok().map(|at| &self.files[at])
     }
 
+    /// Whether there is something with this path, or below it.
+    pub fn has(&self, path: &[u8]) -> bool {
+        let below = [path, b"/"].concat();
+        let next = self.files.partition_point(|it| it.path < below);
+        self.find(path).is_some() || self.files.get(next).is_some_and(|it| it.path.starts_with(&below))
+    }
+
     /// Whether a file is still as we left it or read it. If it changed in the instant when that was written down,
     /// nobody can say.
     pub fn vouches(&self, file: &Written, now: &Stat) -> bool {
-        file.stat == *now && now.changed < self.at && now.modified < self.at
+        file.stat == *now && now.is_older_than(self.at)
     }
 }
 
@@ -121,6 +133,7 @@ impl Written {
             What::Link(name) => (b'l', &name.0),
             What::Converted(name) => (b'g', &name.0),
             What::Ignored(stat) => (b'i', &bytes(stat)),
+            What::Empty => (b'e', &[]),
             What::Unknown => (b'u', &[]),
         };
         text.push(kind);
@@ -157,6 +170,7 @@ fn files(text: &[u8]) -> Option<Vec<Written>> {
             b'l' => What::Link(Oid(take(&mut rest)?)),
             b'g' => What::Converted(Oid(take(&mut rest)?)),
             b'i' => What::Ignored(stat(&mut rest)?),
+            b'e' => What::Empty,
             b'u' => What::Unknown,
             _ => return None,
         };
@@ -195,8 +209,8 @@ mod tests {
             changed: (i64::from(it), it),
         };
         let name = Format::Sha256.name_bytes(b"x");
-        let what =
-            [What::Content(name), What::Link(name), What::Converted(name), What::Ignored(stat(9)), What::Unknown];
+        let of_files = [What::Content(name), What::Link(name), What::Converted(name), What::Ignored(stat(9))];
+        let what = of_files.into_iter().chain([What::Empty, What::Unknown]);
         (0..).zip(what).map(|(at, what)| Written { path: format!("d/{at}").into(), what, stat: stat(at) }).collect()
     }
 

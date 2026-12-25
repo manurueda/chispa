@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use chispa_process::files::if_there;
+
 use crate::Error;
 
 const LENGTH: usize = blake3::KEY_LEN;
@@ -29,7 +31,7 @@ impl Key {
             match fs::read(&path).map(<[u8; LENGTH]>::try_from) {
                 Ok(Ok(secret)) => return Ok(Self { secret, home: home.into() }),
                 // Somebody cut it. What was named with it is lost, and that only means doing it again.
-                Ok(Err(_)) => gone(fs::remove_file(&path)).map_err(Error::io(&path))?,
+                Ok(Err(_)) => if_there(fs::remove_file(&path)).map(drop).map_err(Error::io(&path))?,
                 Err(error) if error.kind() == ErrorKind::NotFound => make(home, &path).map_err(Error::io(&path))?,
                 Err(error) => return Err(Error::io(&path)(error)),
             }
@@ -63,8 +65,4 @@ fn make(home: &Path, path: &Path) -> io::Result<()> {
     let linked = fs::hard_link(&unfinished, path);
     fs::remove_file(unfinished)?;
     linked.or_else(|error| if error.kind() == ErrorKind::AlreadyExists { Ok(()) } else { Err(error) })
-}
-
-fn gone(result: io::Result<()>) -> io::Result<()> {
-    result.or_else(|error| if error.kind() == ErrorKind::NotFound { Ok(()) } else { Err(error) })
 }

@@ -20,6 +20,10 @@ use crate::stored::converted;
 use crate::wanted::Wanted;
 use crate::{Error, Snapshot, pool, read};
 
+/// How many files Git is asked for at once. What it says is in memory, and in a sparse worktree that could be nearly
+/// all of a large repository.
+const AT_ONCE: usize = 256;
+
 /// What a copy is made of.
 pub(crate) struct Original<'a> {
     of: &'a Snapshot,
@@ -54,7 +58,12 @@ impl<'a> Original<'a> {
             Err(error) if error.kind() == ErrorKind::ResourceBusy => Ok(None),
             now => now,
         };
-        let Some((stat, content)) = read(copy, it.path)? else { return Ok(false) };
+        let here = match read(copy, it.path) {
+            // A test did not want anybody to read it.
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => None,
+            here => here?,
+        };
+        let Some((stat, content)) = here else { return Ok(false) };
         let is_link = stat.kind() == FileType::Symlink;
         match (it.what, it.source) {
             (What::Content(expected), _) => Ok(!is_link && content == expected),
@@ -84,7 +93,7 @@ impl<'a> Original<'a> {
     }
 
     /// Finishes some of the wanted files in a directory next to the copy. If the content of one is nowhere, it
-    /// fails with [`Error::Moved`].
+    /// fails with [`Error::Moved`], or with [`Error::CannotName`] if nobody has seen it on disk either.
     pub fn finish(&self, dir: &Path, wanted: &[Wanted], some: &[usize]) -> Result<Vec<Ready>, Error> {
         if some.is_empty() {
             return Ok(Vec::new());
@@ -110,16 +119,21 @@ impl<'a> Original<'a> {
         elsewhere.sort_unstable();
 
         let mut moved = Vec::new();
-        for (at, content) in elsewhere.iter().zip(self.take_from_git(wanted, &elsewhere)?) {
-            let it = &wanted[*at];
-            let Some(content) = content else {
-                moved.push(path(it.path.into()));
-                continue;
-            };
-            let is_link = matches!(it.what, What::Link(_));
-            let target = || Path::new(OsStr::from_bytes(&content));
-            let name = if is_link { incoming.link(target()) } else { incoming.write(&content) };
-            finished.push(name.and_then(|name| ready(&incoming, name, *at, it)).map_err(Error::io(dir))?);
+        for some in elsewhere.chunks(AT_ONCE) {
+            for (at, content) in some.iter().zip(self.take_from_git(wanted, some)?) {
+                let it = &wanted[*at];
+                let Some(content) = content else {
+                    if it.seen.is_none() {
+                        return Err(Error::never_fetched(it.path));
+                    }
+                    moved.push(path(it.path.into()));
+                    continue;
+                };
+                let is_link = matches!(it.what, What::Link(_));
+                let target = || Path::new(OsStr::from_bytes(&content));
+                let name = if is_link { incoming.link(target()) } else { incoming.write(&content) };
+                finished.push(name.and_then(|name| ready(&incoming, name, *at, it)).map_err(Error::io(dir))?);
+            }
         }
         if !moved.is_empty() {
             return Err(Error::Moved(moved));
@@ -137,7 +151,7 @@ impl<'a> Original<'a> {
             it_was.settle();
         }
         let target = match it.what {
-            What::Converted(_) | What::Unknown => return Ok(None),
+            What::Converted(_) | What::Empty | What::Unknown => return Ok(None),
             What::Link(expected) => {
                 let target = readlinkat(&self.worktree, source, Vec::new()).ok();
                 let target = target.filter(|it| format.name_bytes(it.as_bytes()) == expected);
@@ -174,18 +188,18 @@ impl<'a> Original<'a> {
     /// Reads from Git what is not in the worktree as it was, in the same order.
     fn take_from_git(&self, wanted: &[Wanted], some: &[usize]) -> Result<Vec<Option<Vec<u8>>>, Error> {
         let worktree = &self.of.worktree;
-        let as_stored = |at: &usize| match wanted[*at].what {
-            What::Content(name) | What::Link(name) => Some((wanted[*at].path, name)),
-            _ => None,
+        let in_git = |at: &usize| match wanted[*at].what {
+            What::Content(name) | What::Link(name) | What::Converted(name) => Some((wanted[*at].path, name)),
+            What::Ignored(_) | What::Empty | What::Unknown => None,
         };
-        let mut stored = worktree.stored(&some.iter().filter_map(as_stored).collect::<Vec<_>>())?.into_iter();
-        let one = |at: &usize| match wanted[*at].what {
-            What::Converted(name) => {
+        let mut stored = worktree.stored(&some.iter().filter_map(in_git).collect::<Vec<_>>())?.into_iter();
+        let one = |at: &usize| match (in_git(at).and_then(|_| stored.next().flatten()), wanted[*at].what) {
+            // If Git has it at all.
+            (Some(_), What::Converted(name)) => {
                 let (owner, inside) = worktree.owner(wanted[*at].path);
                 converted(&owner.git, owner.root(), inside, name, owner.format).map(Some)
             }
-            What::Content(_) | What::Link(_) => Ok(stored.next().flatten()),
-            What::Ignored(_) | What::Unknown => Ok(None),
+            (content, _) => Ok(content),
         };
         some.iter().map(one).collect()
     }

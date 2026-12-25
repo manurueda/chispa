@@ -1,6 +1,8 @@
 //! Everything that can go from one of the two parts of a program to the other.
 
-use crate::project::{KNOWN, Project};
+#![cfg(all(target_os = "macos", target_arch = "aarch64"))]
+
+use crate::project::Project;
 
 /// Compiles the C of a crate and leaves the rest to rustc.
 pub const BUILD: &str = r#"
@@ -10,10 +12,7 @@ fn main() {
     let out = std::env::var("OUT_DIR").unwrap();
     let name = std::env::var("CARGO_PKG_NAME").unwrap();
     let mut cc = Command::new("/usr/bin/cc");
-    cc.args(["-c", "-g", "-fPIC", "-fexceptions", "native.c", "-o"]).arg(format!("{out}/native.o"));
-    if cfg!(target_os = "macos") {
-        cc.arg("-mmacosx-version-min=11.0");
-    }
+    cc.args(["-c", "-g", "-fexceptions", "-mmacosx-version-min=11.0", "native.c", "-o"]).arg(format!("{out}/native.o"));
     assert!(cc.status().unwrap().success());
     let archive = format!("{out}/lib{name}_native.a");
     assert!(Command::new("ar").args(["crs", &archive, &format!("{out}/native.o")]).status().unwrap().success());
@@ -438,13 +437,8 @@ fn a_function_that_the_system_has_too_is_the_same_one() {
         );
         let linked = project.build("build --quiet");
         let said = project.compare(|linker| project.program(linker, "app"));
-        if KNOWN {
-            assert_eq!(said.output, says);
-            assert_eq!(
-                linked.reason("app").map(|it| it.contains("_j0 comes from")),
-                (!asks.is_empty()).then_some(true)
-            );
-        }
+        assert_eq!(said.output, says);
+        assert_eq!(linked.reason("app"), (!asks.is_empty()).then_some("-lm comes before its libraries"));
     }
 }
 

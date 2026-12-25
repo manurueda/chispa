@@ -3,9 +3,11 @@
 //! It can change the ends of lines, the encoding, or run a filter. Which files, only Git can say.
 
 use std::collections::HashSet;
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use crate::Error;
+use crate::error::there;
 use crate::git::Git;
 use crate::read::whole;
 use crate::settings::Settings;
@@ -51,17 +53,22 @@ pub(crate) fn converted(
     if always {
         return Ok(Converted::Everything);
     }
-    let says = |file: &PathBuf| whole(file).is_ok_and(|it| words.iter().any(|word| contains(&it, word.as_bytes())));
-    if attributes.is_some_and(|files| !files.iter().any(says)) {
+    let says = |text: Vec<u8>| words.iter().any(|word| contains(&text, word.as_bytes()));
+    // If nobody can read one now, Git has to say it.
+    let may_say = |file: &PathBuf| there(file, whole(file)).map_or(true, |it| it.is_some_and(says));
+    if attributes.is_some_and(|files| !files.iter().any(may_say)) {
         return Ok(Converted::Nothing);
     }
     // All of them, except those where Git has nothing to do.
-    let except: [&str; 2] = match way {
-        Way::IntoCommit => ["!text !crlf !eol", "-text"],
-        Way::OntoDisk => ["!eol", "eol=lf"],
+    let (ends, one_way): (_, &[_]) = match way {
+        Way::IntoCommit => (["!text !crlf !eol", "-text"], &[]),
+        Way::OntoDisk => (["!eol", "eol=lf"], &settings.one_way),
     };
-    let except = except.map(|it| format!(":(exclude,attr:{it} !ident !filter !working-tree-encoding)"));
-    let listing = git.ask(root, ["ls-files", "-z", "--", ".", &except[0], &except[1]])?;
+    let filters = iter::once("!filter".to_owned()).chain(one_way.iter().map(|it| format!("filter={it}")));
+    let except = filters
+        .flat_map(|filter| ends.map(|it| format!(":(exclude,attr:{it} !ident {filter} !working-tree-encoding)")));
+    let words = ["ls-files", "-z", "--", "."].map(str::to_owned);
+    let listing = git.ask(root, words.into_iter().chain(except))?;
     let paths = listing.split(|it| *it == 0).filter(|it| !it.is_empty()).map(<[u8]>::to_vec);
     Ok(Converted::These(paths.collect()))
 }

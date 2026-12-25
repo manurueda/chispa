@@ -1,0 +1,31 @@
+E5 of ripgrep: `--max-columns` tells the shells which widths are common, so they can complete them.
+
+Exercises: trait selection: one of more than a hundred implementations of `Flag` has one method more.
+Noticed by: --bin rg -- flags::defs::test_max_columns --exact
+
+The code around the change is part of ripgrep, https://github.com/BurntSushi/ripgrep, Unlicense OR MIT,
+at 6670aede458f62440fc8a9aab753230902860e0e. LICENSE-MIT is next to this file.
+
+diff --git a/crates/core/flags/defs.rs b/crates/core/flags/defs.rs
+index 87ac910..cb7266b 100644
+--- a/crates/core/flags/defs.rs
++++ b/crates/core/flags/defs.rs
+@@ -3779,6 +3779,9 @@ impl Flag for MaxColumns {
+     fn doc_short(&self) -> &'static str {
+         r"Omit lines longer than this limit."
+     }
++    fn doc_choices(&self) -> &'static [&'static str] {
++        &["80", "120", "4242"]
++    }
+     fn doc_long(&self) -> &'static str {
+         r"
+ When given, ripgrep will omit lines longer than this limit in bytes. Instead of
+@@ -3798,6 +3801,8 @@ When this flag is omitted or is set to \fB0\fP, then it has no effect.
+ #[cfg(test)]
+ #[test]
+ fn test_max_columns() {
++    assert_eq!(MaxColumns.doc_choices(), ["80", "120", "4242"]);
++
+     let args = parse_low_raw(None::<&str>).unwrap();
+     assert_eq!(None, args.max_columns);
+ 

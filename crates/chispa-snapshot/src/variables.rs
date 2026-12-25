@@ -4,8 +4,10 @@
 //! about the terminal, the session or the person. If one is missing in this list, something is done again that did
 //! not have to be. If one were here by mistake, an old answer would be taken for a new one.
 
+use chispa_process::is_of_one_command;
+
 /// Variables that do not count.
-const APART: [&str; 101] = [
+const APART: [&str; 88] = [
     // Every shell and every command has its own.
     "_",
     "OLDPWD",
@@ -72,25 +74,14 @@ const APART: [&str; 101] = [
     "TRACESTATE",
     "WINDOWID",
     "XDG_RUNTIME_DIR",
-    // Git sets these for its hooks. Others that start in the same way are of a project, such as `GIT_HASH`.
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_CHERRY_PICK_HELP",
-    "GIT_COMMON_DIR",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_DIR",
+    // Git sets the second for its hooks, and an agent tells Git in the first who knows the passwords in its session.
+    // What the files of Git say does not count either. Others that start in the same way are of a project, such as
+    // `GIT_HASH`.
+    "GIT_CONFIG_COUNT",
     "GIT_EXEC_PATH",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_INTERNAL_SUPER_PREFIX",
     "GIT_LITERAL_PATHSPECS",
     "GIT_NO_REPLACE_OBJECTS",
-    "GIT_OBJECT_DIRECTORY",
     "GIT_PAGER_IN_USE",
-    "GIT_PREFIX",
-    "GIT_QUARANTINE_PATH",
-    "GIT_REFLOG_ACTION",
-    "GIT_SHALLOW_FILE",
-    "GIT_WORK_TREE",
     // Whom Git asks, and how it looks.
     "GIT_ASKPASS",
     "GIT_EDITOR",
@@ -118,7 +109,7 @@ const APART: [&str; 101] = [
 ];
 
 /// The same, for all that start in this way. So none may be how a project would call one of its own.
-const FAMILIES: [&str; 49] = [
+const FAMILIES: [&str; 52] = [
     "ALACRITTY_",
     "ATUIN_",
     "BASH_",
@@ -138,6 +129,8 @@ const FAMILIES: [&str; 49] = [
     "GITHEAD_",
     "GIT_AUTHOR_",
     "GIT_COMMITTER_",
+    "GIT_CONFIG_KEY_",
+    "GIT_CONFIG_VALUE_",
     "GIT_PUSH_",
     "GIT_TRACE",
     "HOMEBREW_",
@@ -166,6 +159,7 @@ const FAMILIES: [&str; 49] = [
     "ZSH",
     "__CF",
     "__INTELLIJ_",
+    "__MISE_",
     "npm_",
     // Cargo and rustup set these for what they run, and what they choose is asked in another way.
     "CARGO_TERM_",
@@ -176,7 +170,16 @@ const FAMILIES: [&str; 49] = [
 pub fn matters(name: &str) -> bool {
     // By its key a test knows whether it can ask a service, and agents and their services have the same names.
     let is_key = name.ends_with("_API_KEY");
-    is_key || !APART.contains(&name) && !FAMILIES.iter().any(|it| name.starts_with(it))
+    let is_apart = APART.contains(&name) || FAMILIES.iter().any(|it| name.starts_with(it));
+    // Nobody who builds or tests for us gets those that only Git gives its hooks.
+    is_key || chooses_a_version(name) || !is_apart && !is_of_one_command(name)
+}
+
+/// Whether somebody says with it which version of a program they want in this terminal. What `PATH` leads to is always
+/// the same small program then, which starts the right one. Those of asdf, nodenv and rbenv are in no family, so they
+/// count anyway.
+fn chooses_a_version(name: &str) -> bool {
+    matches!(name, "MISE_ENV" | "PYENV_VERSION") || name.starts_with("MISE_") && name.ends_with("_VERSION")
 }
 
 /// Cargo sets these for what it runs, and they are about that package. Somebody who runs us with `cargo run` has them.

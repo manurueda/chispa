@@ -7,7 +7,8 @@
 
 use core::arch::naked_asm;
 use core::ffi::{CStr, c_int, c_void};
-use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use core::hint;
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use super::line::Event;
 use super::log;
@@ -140,11 +141,13 @@ impl Call {
     }
 }
 
-/// The way in for a function in that place of the list, which really is at `theirs`. This is for those that nobody finds
-/// by their names.
-pub fn entrance(place: usize, theirs: usize) -> usize {
+/// What goes in the place of the function in that place of the list, which really is at `theirs`.
+pub fn ours(place: usize, theirs: usize) -> usize {
     THEIRS[place].store(theirs, Ordering::Relaxed);
-    watched_entrances as *const () as usize + place * SIZE_OF_ENTRANCE
+    match WATCHED[place].how {
+        How::Instead(ours) | How::Through(ours, _) => ours as usize,
+        _ => watched_entrances as *const () as usize + place * SIZE_OF_ENTRANCE,
+    }
 }
 
 const SIZE_OF_ENTRANCE: usize = 8;
@@ -365,37 +368,64 @@ fn near(address: usize) -> impl Iterator<Item = &'static [AtomicUsize; 2]> {
     BY_ADDRESS[first..].iter().chain(&BY_ADDRESS[..first])
 }
 
+/// Whether some thread is adding a replacement.
+static IS_ADDING: AtomicBool = AtomicBool::new(false);
+
 /// Puts something in the place of a function that is at `theirs`, and says what. Nothing if it can stay. If we do not
 /// know that name, it asks whether it is a function at all.
 ///
-/// The system calls this while it loads a library, one at a time.
+/// The system tells us of one library at a time, but any thread can look for a function by its name.
 pub fn take_the_place_of(name: &[u8], theirs: usize, is_code: impl FnOnce() -> bool) -> Option<usize> {
     if let Some(ours) = replacement_of(theirs) {
         return Some(ours);
     }
-    let ours = match NAMES.find(name) {
+    let watched = match NAMES.find(name) {
         Known::Harmless => return None,
-        Known::Watched(place) => {
-            let place = usize::from(place);
-            let entrance = entrance(place, theirs);
-            match WATCHED.get(place)?.how {
-                How::Instead(ours) => ours as usize,
-                How::Through(ours, _) => {
-                    remember(DLSYM, b"dlsym for the next library", theirs);
-                    ours as usize
-                }
-                _ => entrance,
-            }
-        }
+        Known::Watched(place) => Some(usize::from(place)),
         Known::Nothing if !is_code() => return None,
-        Known::Nothing => {
-            let mut free = (DLSYM + 1..MOST_UNKNOWN).filter(|it| UNKNOWN[*it].address.load(Ordering::Relaxed) == 0);
-            let Some(place) = free.next() else {
-                log::lose("calls too many functions that we do not know");
-                return None;
-            };
-            remember(place, name, theirs)
+        Known::Nothing => None,
+    };
+    if !may_add() {
+        log::lose("looks for functions in several threads at once");
+        return None;
+    }
+    let ours = add(name, watched, theirs);
+    IS_ADDING.store(false, Ordering::Release);
+    ours
+}
+
+/// Waits until no other thread is adding a replacement, which takes less than a microsecond, and says whether it is so.
+/// If somebody made a copy of this process at that moment, in the copy it never is, because that thread is not there.
+fn may_add() -> bool {
+    const PATIENCE: usize = 10_000;
+    for _ in 0..PATIENCE {
+        if !IS_ADDING.swap(true, Ordering::Acquire) {
+            return true;
         }
+        hint::spin_loop();
+    }
+    false
+}
+
+/// Adds a replacement, for a function that has a place in the list of those that we watch or of which we know nothing.
+/// Only one thread at a time can be here.
+fn add(name: &[u8], watched: Option<usize>, theirs: usize) -> Option<usize> {
+    // Another one may have looked for the same function, and be done with it.
+    if let Some(ours) = replacement_of(theirs) {
+        return Some(ours);
+    }
+    let ours = if let Some(place) = watched {
+        if let How::Through(..) = WATCHED.get(place)?.how {
+            remember(DLSYM, b"dlsym for the next library", theirs);
+        }
+        ours(place, theirs)
+    } else {
+        let mut free = (DLSYM + 1..MOST_UNKNOWN).filter(|it| UNKNOWN[*it].address.load(Ordering::Relaxed) == 0);
+        let Some(place) = free.next() else {
+            log::lose("calls too many functions that we do not know");
+            return None;
+        };
+        remember(place, name, theirs)
     };
     replace(theirs, ours)
 }

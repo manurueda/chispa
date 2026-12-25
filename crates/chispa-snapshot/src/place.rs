@@ -3,7 +3,9 @@
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
 
-use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, chmodat, mkdirat, renameat, unlinkat};
+use rustix::fs::{
+    AtFlags, CWD, Dir, FileType, Mode, Timespec, Timestamps, UTIME_NOW, chmodat, mkdirat, renameat, unlinkat, utimensat,
+};
 use rustix::io::{Errno, Result};
 
 use crate::look::{children, open};
@@ -65,7 +67,8 @@ impl Place {
         if Stat::at(&parent, name)?.is_none_or(|it| it.kind() == FileType::Directory) {
             return Ok(false);
         }
-        unlinkat(&parent, name, AtFlags::empty())?;
+        // A program that somebody left behind may do the same.
+        unless(Errno::NOENT, unlinkat(&parent, name, AtFlags::empty()))?;
         self.remove_empty(dir)?;
         Ok(true)
     }
@@ -82,6 +85,15 @@ impl Place {
             }
         }
         Ok(())
+    }
+
+    /// Gives a file the time of now, as if somebody had just written it.
+    pub fn touch(&self, path: &[u8]) -> Result<()> {
+        let (dir, name) = split(path);
+        let Some(parent) = self.directory(dir, false)? else { return Ok(()) };
+        let now = Timespec { tv_sec: 0, tv_nsec: UTIME_NOW };
+        let times = Timestamps { last_access: now, last_modification: now };
+        unless(Errno::NOENT, utimensat(parent, name, &times, AtFlags::SYMLINK_NOFOLLOW))
     }
 
     /// Changes the permissions of a file that is there.

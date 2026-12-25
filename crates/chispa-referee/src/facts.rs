@@ -159,12 +159,14 @@ impl Transcript {
     }
 }
 
+/// What the names have of the files where rustc writes a type that is too long for a message.
+pub(crate) const LONG_TYPE: &str = ".long-type-";
+
 /// The same text without the numbers of the files where rustc writes long types, which are others every time.
 fn without_numbers(text: &str) -> String {
-    const MARK: &str = ".long-type-";
-    let mut parts = text.split(MARK);
+    let mut parts = text.split(LONG_TYPE);
     let first = parts.next().unwrap_or_default().to_owned();
-    parts.fold(first, |text, part| text + MARK + part.trim_start_matches(|it: char| it.is_ascii_digit()))
+    parts.fold(first, |text, part| text + LONG_TYPE + part.trim_start_matches(|it: char| it.is_ascii_digit()))
 }
 
 #[cfg(test)]

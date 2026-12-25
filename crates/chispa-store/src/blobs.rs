@@ -1,5 +1,6 @@
 //! Immutable files by content.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::fs::{self, File, FileTimes};
 use std::io;
@@ -37,7 +38,6 @@ impl Blobs {
         // The same content can come once as a program and once as data. It has to go on working as both.
         let earlier = fs::metadata(&path).map_or(0, |blob| blob.mode());
         temp.set_mode((mode | earlier) & 0o555)?;
-        temp.set_modified(SystemTime::now())?;
         // A blob that is already there is replaced, which repairs it if it was damaged.
         temp.publish(&path)?;
         self.learn(digest, check);
@@ -50,26 +50,43 @@ impl Blobs {
             blob => blob?,
         };
         let metadata = blob.metadata()?;
-        let seen = Seen::of(&metadata)?;
-        if !self.is_whole(&blob, digest) {
+        let (seen, mode) = (Seen::of(&metadata)?, metadata.mode() & 0o777 | 0o200);
+        // If we get killed, `trim` finds what we leave in our own folder. But a rename cannot go to
+        // another volume, and not everybody who can read the store can write to it.
+        let ours = self.shelf.make_folder(digest).and_then(|it| self.copy_through(&it, &blob, digest, mode, to));
+        let copied = ours.or_else(|_| self.copy_through(to.parent().unwrap_or(Path::new("")), &blob, digest, mode, to));
+        // A blob that cannot be read is as bad as a damaged one.
+        let is_whole = copied.or_else(|error| if self.is_whole(&blob, digest) { Err(error) } else { Ok(false) })?;
+        if !is_whole {
             self.shelf.remove(digest, &seen)?;
             return Ok(false);
         }
         if seen.is_idle() {
             let _ = blob.set_modified(SystemTime::now());
         }
-        let copy_through = |folder: &Path| {
-            let temp = Temp::create(folder, |path| content::copy(&blob, path))?;
-            temp.set_mode(metadata.mode() & 0o777 | 0o200)?;
-            // With the date of the original, Cargo would take it for something old and build it again.
-            temp.set_modified(SystemTime::now())?;
-            temp.publish(to)
-        };
-        // If we get killed, `trim` finds what we leave in our own folder. But a rename cannot go to
-        // another volume, and not everybody who can read the store can write to it.
-        let ours = self.shelf.make_folder(digest).and_then(|it| copy_through(&it));
-        ours.or_else(|_| copy_through(to.parent().unwrap_or(Path::new(""))))?;
         Ok(true)
+    }
+
+    /// Puts a copy at `to` by way of a folder. If the blob is not what its name says, it puts nothing there and says
+    /// so.
+    fn copy_through(&self, folder: &Path, blob: &File, digest: &Digest, mode: u32, to: &Path) -> io::Result<bool> {
+        let is_whole = Cell::new(false);
+        let temp = Temp::create(folder, |path| self.copy(blob, digest, path).map(|it| is_whole.set(it)))?;
+        if is_whole.get() {
+            temp.set_mode(mode)?;
+            temp.publish(to)?;
+        }
+        Ok(is_whole.get())
+    }
+
+    /// Makes a new file, and says whether it holds what the name of the blob says. To copy it is to read all of it, so
+    /// that is when we check it.
+    fn copy(&self, blob: &File, digest: &Digest, to: &Path) -> io::Result<bool> {
+        if content::clone(blob, to)? {
+            return Ok(self.is_whole(blob, digest));
+        }
+        let (copy, found) = content::copy_and_check(blob, to)?;
+        Ok(self.check(digest) == Some(found) || self.is_right(&copy, digest))
     }
 
     /// Makes a blob as recent as a new one. Fails if it is not there.
@@ -91,10 +108,13 @@ impl Blobs {
     /// Whether a blob still holds what its name says. A quick yes is enough. Anything else is for the
     /// digest to decide, and a blob that cannot be read is as bad as a damaged one.
     fn is_whole(&self, blob: &File, digest: &Digest) -> bool {
-        if self.check(digest).is_some_and(|check| Check::of_file(blob).is_ok_and(|found| found == check)) {
-            return true;
-        }
-        match content::identify(blob) {
+        self.check(digest).is_some_and(|check| Check::of_file(blob).is_ok_and(|found| found == check))
+            || self.is_right(blob, digest)
+    }
+
+    /// Whether this is the digest of what a file holds. If so, the next time there is a quick way to know.
+    fn is_right(&self, file: &File, digest: &Digest) -> bool {
+        match content::identify(file) {
             Ok((found, check)) if found == *digest => {
                 self.learn(*digest, check);
                 true
@@ -178,6 +198,20 @@ mod tests {
         assert!(modified.elapsed().unwrap() < Duration::from_secs(20), "Cargo would build it again");
     }
 
+    /// Cargo goes by which one is newer. In Linux the usual clock is ahead of the one that dates files, and with that
+    /// one this fails at once.
+    #[test]
+    fn what_somebody_writes_after_a_restored_file_is_never_older() {
+        let desk = Desk::new();
+        let digest = desk.put(b"rlib");
+        let modified = |file: &Path| fs::metadata(file).unwrap().modified().unwrap();
+        for round in 0..500 {
+            assert!(desk.store.restore(&digest, &desk.path("out")).unwrap());
+            let later = desk.file("later", b"text");
+            assert!(modified(&desk.path("out")) <= modified(&later), "{round}");
+        }
+    }
+
     #[test]
     fn what_is_not_there_is_not_restored() {
         let desk = Desk::new();
@@ -212,6 +246,34 @@ mod tests {
                 assert!(store.restore(&digest, &out).unwrap(), "{what}, {known}");
             }
         }
+    }
+
+    /// What takes the longest in a new worktree is to read the programs. On a Mac the copy is a clone, and that reads
+    /// nothing.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn it_is_read_once_to_check_it_and_to_copy_it() {
+        const SIZE: usize = 1 << 20;
+        let has_read = || {
+            let said = fs::read_to_string("/proc/thread-self/io").unwrap();
+            said.lines().find_map(|it| it.strip_prefix("rchar: ")).unwrap().parse::<usize>().unwrap()
+        };
+        let desk = Desk::new();
+        let digest = desk.put(&vec![7; SIZE]);
+        let before = has_read();
+        assert!(desk.store.restore(&digest, &desk.path("out")).unwrap());
+        let read = has_read() - before;
+        assert!((SIZE..SIZE + SIZE / 2).contains(&read), "{read} bytes");
+    }
+
+    #[test]
+    fn a_damaged_blob_leaves_nothing_half_way() {
+        let desk = Desk::new();
+        let digest = desk.put(b"rlib");
+        damage(&desk.blob(&digest), |it| it[0] ^= 1);
+        assert!(!desk.store.restore(&digest, &desk.path("out")).unwrap());
+        assert!(!desk.path("out").exists());
+        assert_eq!(desk.left_half_way(), 0);
     }
 
     #[test]

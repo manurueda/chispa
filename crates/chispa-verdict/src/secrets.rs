@@ -2,7 +2,7 @@
 //!
 //! It goes over whole texts just before they are shown to be sent, so nobody has to remember which part could hold a
 //! secret. It knows the values of the variables that it is given and no others: a token that is written in the source
-//! is not found. That is why whoever sends something [sees all of it](crate::report::Report) before.
+//! is not found. That is why whoever sends something [sees all of it](crate::report::of) before.
 
 use std::cmp::Reverse;
 use std::path::Path;
@@ -45,7 +45,7 @@ impl Secrets {
     }
 
     /// The same text without them.
-    pub fn hide(&self, text: &str) -> String {
+    pub(crate) fn hide(&self, text: &str) -> String {
         let mut text = text.to_owned();
         for Secret { text: secret, name, is_path } in &self.all {
             text = replace(&text, secret, |after| (!is_path || !after.starts_with(is_in_names)).then_some((name, 0)));

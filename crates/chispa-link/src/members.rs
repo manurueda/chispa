@@ -4,13 +4,12 @@
 //! of names. Anything else can be a trick of the linker or of the loader, and those see one image or another when a
 //! program is cut in two. Then the whole file is refused.
 
-use std::mem::offset_of;
 use std::path::Path;
 
 use object::LittleEndian;
 use object::macho::{self, MachHeader64, SectionType};
 use object::read::archive::{ArchiveFile, ArchiveMember};
-use object::read::macho::{MachHeader, Nlist, Section, Segment};
+use object::read::macho::{LoadCommandData, MachHeader, Nlist, Section, Segment};
 
 use crate::Reason;
 
@@ -72,34 +71,8 @@ pub(crate) fn has_debug_info(file: &[u8]) -> bool {
     sections().is_ok_and(|it| it.iter().any(|it| it.name() == b"__debug_info"))
 }
 
-/// Lets other images use some names that an object file defines only for its own.
-pub(crate) fn show(file: &mut [u8], names: &[String]) -> Result<(), Reason> {
-    let marks = hidden(file, names).map_err(|error| format!("it makes no sense: {error}"))?;
-    marks.into_iter().for_each(|it| file[it] &= !macho::N_PEXT.0);
-    Ok(())
-}
-
-/// Where an object file says that it hides each of these names.
-fn hidden(content: &[u8], names: &[String]) -> object::Result<Vec<usize>> {
-    let header = MachHeader64::<LittleEndian>::parse(content, 0)?;
-    let (mut marks, mut commands) = (Vec::new(), header.load_commands(ENDIAN, content, 0)?);
-    while let Some(command) = commands.next()? {
-        let Some(symtab) = command.symtab()? else { continue };
-        let table = symtab.symbols::<MachHeader64<_>, _>(ENDIAN, content)?;
-        for (at, symbol) in table.iter().enumerate() {
-            let is_hidden = !symbol.is_stab() && symbol.n_type().is_pext();
-            if is_hidden && names.iter().any(|it| symbol.name(ENDIAN, table.strings()) == Ok(it.as_bytes())) {
-                let symbol = symtab.symoff.get(ENDIAN) as usize + at * size_of::<macho::Nlist64<LittleEndian>>();
-                marks.push(symbol + offset_of!(macho::Nlist64<LittleEndian>, n_type));
-            }
-        }
-    }
-    Ok(marks)
-}
-
 impl<'a> Member<'a> {
     fn read(content: &'a [u8]) -> Result<Self, Reason> {
-        let unreadable = |error: object::Error| format!("it makes no sense: {error}");
         let header = MachHeader64::<LittleEndian>::parse(content, 0).map_err(|_| "it is not an object file")?;
         if header.cputype(ENDIAN) != macho::CPU_TYPE_ARM64 || header.filetype(ENDIAN) != macho::MH_OBJECT {
             return Err("it is not an object file for arm64".into());
@@ -108,27 +81,28 @@ impl<'a> Member<'a> {
         let mut commands = header.load_commands(ENDIAN, content, 0).map_err(unreadable)?;
         while let Some(command) = commands.next().map_err(unreadable)? {
             match command.cmd() {
-                macho::LC_SEGMENT_64 => {
-                    let Some((segment, sections)) = command.segment_64().map_err(unreadable)? else { continue };
-                    for section in segment.sections(ENDIAN, sections).map_err(unreadable)? {
-                        member.look_at(section)?;
-                    }
-                }
-                macho::LC_SYMTAB => {
-                    let Some(table) = command.symtab().map_err(unreadable)? else { continue };
-                    let table = table.symbols::<MachHeader64<_>, _>(ENDIAN, content).map_err(unreadable)?;
-                    for symbol in table.iter() {
-                        if !symbol.is_stab() && symbol.n_type().is_ext() {
-                            let name = symbol.name(ENDIAN, table.strings()).map_err(unreadable)?;
-                            member.learn(std::str::from_utf8(name).map_err(|_| "a name is not text")?, symbol)?;
-                        }
-                    }
-                }
+                macho::LC_SEGMENT_64 => member.look_at_sections(command)?,
+                macho::LC_SYMTAB => member.learn_names(command, content)?,
                 it if HARMLESS.contains(&it) => {}
                 it => return Err(format!("we do not know what its command {} is for", it.0)),
             }
         }
         Ok(member)
+    }
+
+    fn look_at_sections(&mut self, command: LoadCommandData<LittleEndian>) -> Result<(), Reason> {
+        let Some((segment, sections)) = command.segment_64().map_err(unreadable)? else { return Ok(()) };
+        segment.sections(ENDIAN, sections).map_err(unreadable)?.iter().try_for_each(|it| self.look_at(it))
+    }
+
+    fn learn_names(&mut self, command: LoadCommandData<'a, LittleEndian>, content: &'a [u8]) -> Result<(), Reason> {
+        let Some(table) = command.symtab().map_err(unreadable)? else { return Ok(()) };
+        let table = table.symbols::<MachHeader64<_>, _>(ENDIAN, content).map_err(unreadable)?;
+        for symbol in table.iter().filter(|it| !it.is_stab() && it.n_type().is_ext()) {
+            let name = symbol.name(ENDIAN, table.strings()).map_err(unreadable)?;
+            self.learn(std::str::from_utf8(name).map_err(|_| "a name is not text")?, symbol)?;
+        }
+        Ok(())
     }
 
     fn look_at(&mut self, section: &macho::Section64<LittleEndian>) -> Result<(), Reason> {
@@ -179,6 +153,10 @@ impl<'a> Member<'a> {
         self.defined.push(Defined { name, is_visible, is_copy, is_here });
         Ok(())
     }
+}
+
+fn unreadable(error: object::Error) -> Reason {
+    format!("it makes no sense: {error}")
 }
 
 /// What rustc and clang write for Rust and C, and a linker puts together without looking at what it is.
@@ -247,7 +225,6 @@ mod tests {
         read_damaged(&[object(code), library], |file| {
             _ = read(Path::new("a.o"), file);
             _ = has_debug_info(file);
-            _ = show(&mut file.to_vec(), &["_hidden".into(), "_other".into()]);
         });
     }
 
@@ -349,20 +326,6 @@ mod tests {
         testing::run(dir.path(), CC, &["-c", "a.c"]);
         assert!(!has_some());
         assert!(!has_debug_info(b"anything"));
-    }
-
-    #[test]
-    fn a_hidden_name_can_be_shown() {
-        let mut file = object(
-            "__attribute__((visibility(\"hidden\"))) int one(void) { return 1; } \
-             __attribute__((visibility(\"hidden\"))) int two(void) { return 2; }",
-        );
-        let before = file.clone();
-        show(&mut file, &["_two".into(), "_three".into()]).unwrap();
-        let visible: Vec<_> = one(&file).defined.iter().filter(|it| it.is_visible).map(|it| it.name).collect();
-        assert_eq!(visible, ["_two"]);
-        assert_eq!(before.iter().zip(&file).filter(|(a, b)| a != b).count(), 1, "nothing else changes");
-        assert!(show(&mut [0; 100], &[]).is_err());
     }
 
     #[test]

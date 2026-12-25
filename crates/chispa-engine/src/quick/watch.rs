@@ -9,7 +9,7 @@ use blake3::Hasher;
 use serde::{Deserialize, Serialize};
 
 use super::apart::{Apart, Seen};
-use super::files::{Files, Stamp, stamp, time};
+use super::files::{Files, Stamp, full_stamp, time};
 use super::reason::Reason;
 use crate::cargo;
 
@@ -87,7 +87,7 @@ impl What {
     fn look(&self, files: &Files) -> io::Result<Look> {
         let mut look = Look::default();
         match self {
-            Self::Named(paths) => paths.iter().try_for_each(|it| look.add_all(it))?,
+            Self::Named(paths) => paths.iter().try_for_each(|it| look.add_all(it, files))?,
             Self::All { package, inside } => {
                 let all = files.reached(package, inside).ok_or_else(|| io::Error::other("there is more in it"))?;
                 // One that leads nowhere does not matter to Cargo.
@@ -114,8 +114,8 @@ impl Look {
     }
 
     /// Adds a file, or a directory with all that is in it. If it is not there, Cargo runs the script every time.
-    fn add_all(&mut self, path: &Path) -> io::Result<()> {
-        self.add(path, stamp(path).ok_or(io::ErrorKind::NotFound)?);
+    fn add_all(&mut self, path: &Path, files: &Files) -> io::Result<()> {
+        self.add(path, before(path, files).ok_or(io::ErrorKind::NotFound)?);
         if !path.is_dir() {
             return Ok(());
         }
@@ -124,12 +124,12 @@ impl Look {
         for it in inside {
             let (path, is_link) = (it.path(), it.file_type()?.is_symlink());
             if !is_link {
-                self.add_all(&path)?;
+                self.add_all(&path, files)?;
             } else if path.is_dir() {
                 return Err(io::Error::other("a link to a directory may lead back here"));
             } else {
                 // It may lead nowhere, and Cargo does not mind.
-                self.add(&path, stamp(&path).unwrap_or_default());
+                self.add(&path, before(&path, files).unwrap_or_default());
             }
         }
         Ok(())
@@ -140,13 +140,22 @@ impl Look {
     }
 }
 
+/// How a file was when somebody looked. Whoever puts another one in its place while everything is built can give it an
+/// older date, and then only this shows that it is another one. If nobody has looked at it, how it is now.
+fn before(path: &Path, files: &Files) -> Option<Stamp> {
+    // `../data` has another name there.
+    files.get(path).or_else(|| files.get(&path.canonicalize().ok()?)).or_else(|| full_stamp(path))
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
+    use std::time::UNIX_EPOCH;
 
     use chispa_vandal::read_damaged;
 
     use super::super::apart::testing::apart;
+    use super::super::part::testing::tick;
     use super::*;
 
     struct Package {
@@ -217,6 +226,36 @@ mod tests {
         assert!(package.has_changed(&watch), "one that is gone");
     }
 
+    /// A program can give a file that it has written the date of before.
+    #[test]
+    fn a_date_that_somebody_puts_back_hides_nothing() {
+        for said in ["", "cargo::rerun-if-changed=data", "cargo::rerun-if-changed=data/one"] {
+            let package = Package::new();
+            let watch = package.watch(said).unwrap().unwrap();
+            let file = fs::File::options().write(true).open(package.root.join("data/one")).unwrap();
+            let date = file.metadata().unwrap().modified().unwrap();
+            tick();
+            package.write("data/one", "data/two");
+            file.set_modified(date).unwrap();
+            assert!(package.has_changed(&watch), "{said}");
+        }
+    }
+
+    /// Cargo and the others are still building by then, and nobody knows which of the two the script has read.
+    #[test]
+    fn one_that_takes_the_place_of_another_meanwhile_counts() {
+        for named in ["data", "data/one", "data/deep/../one"].map(|it| format!("cargo::rerun-if-changed={it}")) {
+            let package = Package::new();
+            let before = package.files();
+            let aside = tempfile::NamedTempFile::new_in(&package.root).unwrap();
+            fs::write(&aside, "data/two").unwrap();
+            aside.as_file().set_modified(UNIX_EPOCH).unwrap();
+            aside.persist(package.root.join("data/one")).unwrap();
+            let watch = Watch::new(&package.ran(&named), &before, &apart(&[])).unwrap().unwrap();
+            assert!(package.has_changed(&watch), "{named}");
+        }
+    }
+
     #[test]
     fn one_that_names_nothing_looks_at_its_whole_package() {
         for edit in ["src/lib.rs", "README.md", "data/deep/two"] {
@@ -284,7 +323,7 @@ mod tests {
 
         // Somebody wrote a file while the script was running.
         let package = Package::new();
-        let at = stamp(&package.root.join("data/one")).unwrap();
+        let at = full_stamp(&package.root.join("data/one")).unwrap();
         let ran = Ran { at, ..package.ran(data) };
         assert_eq!(Watch::new(&ran, &package.files(), &apart(&[])), restless());
     }

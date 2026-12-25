@@ -2,8 +2,7 @@
 
 use std::fs;
 
-use chispa_cache::{Entry, Journal};
-
+use super::resume::last;
 use crate::desk::{Built, Desk, Worktree, is_before, shares_everything, wait_for};
 
 /// Clippy thinks that this should be `is_empty`.
@@ -35,11 +34,6 @@ fn clippy(worktree: &Worktree, lints: &str) -> Built {
     let built = worktree.run(worktree.clippy("-p tool", lints));
     assert!(built.success, "{}", built.said);
     built
-}
-
-/// The last time that a crate went through the cache.
-fn last(desk: &Desk, what: &str) -> Entry {
-    Journal::new(&desk.path("cache")).entries().into_iter().rfind(|it| it.what == what).unwrap()
 }
 
 #[test]
@@ -85,6 +79,10 @@ fn what_does_not_please_it_can_be_an_error() {
 /// Each change is made in a worktree of its own. The one without any goes on having what the first one made.
 #[test]
 fn whatever_changes_its_opinion_counts() {
+    // There nothing that it says is for others, whatever it depends on.
+    if !shares_everything() {
+        return;
+    }
     let desk = desk();
     clippy(&desk.worktree("first"), "");
     let threshold = "too-many-arguments-threshold = 2\n";

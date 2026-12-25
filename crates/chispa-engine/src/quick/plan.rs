@@ -6,43 +6,46 @@
 //! it is made, in its [`Recipe`].
 
 use std::collections::{BTreeSet, HashSet};
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use blake3::Hasher;
 use serde::{Deserialize, Serialize};
 
+use super::above::above_ours;
 use super::apart::{Apart, Seen};
-use super::asked;
 use super::build::Start;
 use super::by_cargo::{Did, Words};
 use super::files::{Files, Stamp, Still};
 use super::launch::{Launch, Variables};
+use super::names::{self, is_called};
 use super::part::{self, Part};
 use super::reason::Reason;
 use super::recipe::Recipe;
-use super::unit::{Moment, Unit, Units};
+use super::unit::{Found, Moment, Unit, Units};
 use super::watch::{Ran, Watch};
-use super::{lock, notes};
+use super::{lock, many, notes};
 use crate::cargo::{self, Artifact, Script};
 
-/// Those that are kept in a directory. One of a large workspace can have a megabyte.
-const MOST: usize = 32;
+/// How the title of a program starts if Cargo says all that it is told, and not only where it is.
+const WHOLE: &str = "     Running `";
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct Plan {
     /// The directories where Cargo builds.
     pub places: BTreeSet<PathBuf>,
-    /// The files that say what there is to build, and how.
-    settings: Still,
-    /// The names of the sources, as one hash.
+    /// The files that say what there is to build, and how. Once somebody has [checked](Self::check) it, as they are
+    /// now.
+    pub settings: Still,
+    /// The [names](names::names) that Cargo goes by, as one hash.
     names: String,
+    /// Where it only goes [by some](names::only_modules).
+    modules: BTreeSet<PathBuf>,
     watches: Vec<Watch>,
     /// What those of the parts that Cargo has downloaded saw in the variables that are not in the name of the question.
     seen: Seen,
-    /// What Cargo left that is not made of files of the worktree, as it was when it ended. If any of it is another one
-    /// now, somebody has built it since then, and what was made with the old one may still be here.
+    /// What Cargo left that no edit can have made again, as it was when it ended. If any of it is another one now,
+    /// somebody has built it since then, and what was made with the old one may still be here.
     left: Still,
     /// The rest, each one after those that it is made with.
     pub parts: Vec<Part>,
@@ -52,10 +55,13 @@ pub(super) struct Plan {
     pub aside: String,
 }
 
-/// A test program that can start, without what is in the variables of the person.
+/// A test program that can start, without what is in the variables of the person, and without the words that the tests
+/// are told, which are others each time.
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct Written {
     launch: String,
+    /// Where those words go.
+    told_at: usize,
     name: String,
     title: String,
     rerun: String,
@@ -69,15 +75,7 @@ impl Plan {
 
     /// Writes one down, or why there cannot be any.
     pub fn write(file: &Path, plan: &Result<Self, Reason>) -> io::Result<()> {
-        let directory = file.parent().unwrap_or(Path::new("/"));
-        fs::create_dir_all(directory)?;
-        notes::write(file, plan)?;
-        let time = |it: fs::DirEntry| Some((it.metadata().ok()?.modified().ok()?, it.path()));
-        // The directory can be a link to somewhere else.
-        let is_ours = |it: &fs::DirEntry| asked::is_name(&it.file_name());
-        let mut all: Vec<_> = fs::read_dir(directory)?.flatten().filter(is_ours).filter_map(time).collect();
-        all.sort();
-        all.iter().rev().skip(MOST).try_for_each(|it| fs::remove_file(&it.1))
+        notes::write_among(file, plan)
     }
 
     /// What Cargo did for a question, given how everything was before. What says how to build has to be [settled].
@@ -91,7 +89,9 @@ impl Plan {
             return Err(Reason::Setting(lock.into()));
         }
         let all: Still = did.artifacts.iter().map(|it| &it.1).chain(did.scripts.iter().map(|it| &it.1)).collect();
-        let parts = parts(did, &all, files)?;
+        let above = above_ours(did, files)?;
+        let is_part = |it: &Artifact| is_part(it, &above);
+        let parts = parts(did, &all, files, is_part)?;
         let mut units = Units::default();
         for (at, part) in parts.iter().enumerate() {
             let with = units.with(part).ok_or_else(|| Reason::Unread(part.name()))?;
@@ -102,11 +102,13 @@ impl Plan {
         words.forget(units.iter().flat_map(|it| &it.1.said));
         // If nobody knows what one of the parts is made with, it can be with any of the others.
         let is_known = parts.iter().all(|it| it.below.is_some());
-        let others = did.artifacts.iter().filter(|it| !is_known || !cargo::is_local(&it.0.package_id));
+        let others = did.artifacts.iter().filter(|it| !is_known || !is_part(&it.0));
+        let modules = names::only_modules(files);
         Ok(Self {
             places: lock::places(all.iter().map(|it| it.0)),
             settings: settings(files),
-            names: names(files),
+            names: names::names(files, &modules),
+            modules,
             watches: watches.into_iter().flatten().collect(),
             seen: then.apart.seen(&variables_of_others(did)?),
             left: others.map(|it| &it.1).chain(did.scripts.iter().map(|it| &it.1)).collect(),
@@ -122,7 +124,7 @@ impl Plan {
         if let Some(setting) = settings(files).difference(&self.settings) {
             return Err(Reason::Setting(setting.into()));
         }
-        if names(files) != self.names {
+        if names::names(files, &self.modules) != self.names {
             return Err(Reason::Names);
         }
         if let Some(variable) = apart.changed(&self.seen) {
@@ -131,45 +133,73 @@ impl Plan {
         self.watches.iter().find_map(|it| it.changed(files, apart)).map_or(Ok(()), Err)
     }
 
-    /// What came out the last time that each part was made, if anybody ended it. It is an error if somebody has built
-    /// something since then without telling us.
-    pub fn before(&self) -> Result<Vec<Option<Unit>>, Reason> {
-        let units: Vec<_> = self.parts.iter().map(|it| Unit::read(&it.home)).collect();
-        match self.left.touched().or_else(|| units.iter().flatten().find_map(Unit::touched)) {
-            Some(touched) => Err(Reason::Output(touched)),
-            None => Ok(units),
+    /// Has Cargo make again what was made with a link that is gone, or that leads somewhere else now. It only knows
+    /// what was behind it, so it does not see that a file has taken its place.
+    pub fn forget_links(&self, files: &Files) {
+        let now = settings(files);
+        let mut links = self.settings.iter().filter(|it| !is_setting(it.0));
+        if links.any(|(link, then)| now.get(link) != then) {
+            let is_old = |it: &&Part| Unit::read(&it.home).is_some_and(|it| !it.has_its_sources(files));
+            self.parts.iter().filter(is_old).for_each(|it| _ = it.forget());
         }
     }
 
-    /// The test programs, with `ours` as they are now.
-    pub fn starts(&self, ours: &Variables) -> Option<Vec<Start>> {
-        self.starts.iter().map(|it| it.read(ours.clone())).collect()
+    /// What came out the last time that each part was made, if anybody ended it. It is an error if somebody has built
+    /// something since then without telling us.
+    pub fn before(&self, now: &Moment) -> Result<Vec<Option<Found>>, Reason> {
+        let found = many::each(self.parts.iter(), |it| Found::read(&it.home, now));
+        match self.left.touched().or_else(|| found.iter().flatten().find_map(|it| it.touched.clone())) {
+            Some(touched) => Err(Reason::Output(touched)),
+            None => Ok(found),
+        }
+    }
+
+    /// The programs that tests may run.
+    pub fn programs(&self) -> Vec<PathBuf> {
+        let programs = self.parts.iter().map(|it| it.built(false)).filter(|it| it.is_program);
+        programs.flat_map(|it| it.files).cloned().collect()
+    }
+
+    /// The test programs, told these [words](super::asked::words), with `ours` as they are now.
+    pub fn starts(&self, ours: &Variables, words: &[&OsStr]) -> Option<Vec<Start>> {
+        many::each(self.starts.iter(), |it| it.read(ours.clone(), words)).into_iter().collect()
     }
 }
 
 impl Written {
-    pub fn new(start: &Start, ours: &Variables) -> Option<Self> {
+    /// Nothing if it cannot be written, or was not told these words, or has them in its title too, where people would
+    /// read those of another day.
+    pub fn new(start: &Start, ours: &Variables, words: &[&OsStr]) -> Option<Self> {
+        if !words.is_empty() && start.title.starts_with(WHOLE) {
+            return None;
+        }
         let [name, title, rerun] = [&start.name, &start.title, &start.rerun].map(String::clone);
-        Some(Self { launch: start.launch.written(ours)?, name, title, rerun })
+        let (launch, told_at) = start.launch.without(words)?;
+        Some(Self { launch: launch.written(ours)?, told_at, name, title, rerun })
     }
 
-    fn read(&self, ours: Variables) -> Option<Start> {
-        let launch = Launch::from_written(&self.launch, ours)?;
+    fn read(&self, ours: Variables, words: &[&OsStr]) -> Option<Start> {
+        let launch = Launch::from_written(&self.launch, ours)?.with(words, self.told_at)?;
         let [name, title, rerun] = [&self.name, &self.title, &self.rerun].map(String::clone);
-        Some(Start { launch, name, title, rerun })
+        // Whoever does without Cargo has one that tells a test about all of them.
+        Some(Start { launch, name, title, rerun, untold: Vec::new() })
     }
 }
 
-/// What Cargo has made of files of the worktree, each thing after those that it is made with. `all` is what Cargo has
-/// left.
-fn parts(did: &Did, all: &Still, files: &Files) -> Result<Vec<Part>, Reason> {
+/// Whether an edit can have this made again: it is of the person, or [made with something](above_ours) that is.
+fn is_part(artifact: &Artifact, above: &HashSet<String>) -> bool {
+    cargo::is_local(&artifact.package_id) || above.contains(&part::label(&artifact.package_id))
+}
+
+/// What an edit can have made again, each thing after those that it is made with. `all` is what Cargo has left.
+fn parts(did: &Did, all: &Still, files: &Files, is_part: impl Fn(&Artifact) -> bool) -> Result<Vec<Part>, Reason> {
     let mut parts = Vec::new();
     for (artifact, left) in &did.artifacts {
         let is_here = files.get(&artifact.manifest_path).is_some();
         if !is_here && !cargo::is_downloaded(&artifact.manifest_path) {
             return Err(Reason::Outside(artifact.manifest_path.clone()));
         }
-        if cargo::is_local(&artifact.package_id) {
+        if is_part(artifact) {
             parts.push(Part::find(artifact, left).ok_or_else(|| Reason::Unread(part::name(artifact)))?);
         }
     }
@@ -235,7 +265,7 @@ fn is_lock(path: &Path) -> bool {
 }
 
 fn inner_settings(files: &Files) -> impl Iterator<Item = (&Path, Stamp)> {
-    files.iter().filter(|(path, _)| is_setting(path) || files.get(path).is_none())
+    files.iter().filter(|(path, _)| is_setting(path) || files.is_link(path))
 }
 
 /// Whether this is a manifest, a lock file, or something that configures Cargo or chooses a toolchain.
@@ -243,26 +273,6 @@ fn is_setting(path: &Path) -> bool {
     path.extension().is_some_and(|it| it.eq_ignore_ascii_case("toml"))
         || is_called(path, &["Cargo.lock", "rust-toolchain", ".cargo-checksum.json"])
         || is_called(path, &["config"]) && path.parent().is_some_and(|it| is_called(it, &[".cargo"]))
-}
-
-/// Many disks do not mind capital letters, and then Cargo finds a file by any of its names.
-fn is_called(path: &Path, names: &[&str]) -> bool {
-    path.file_name().is_some_and(|it| names.iter().any(|name| it.eq_ignore_ascii_case(name)))
-}
-
-/// Cargo finds programs, tests and examples by the names of their sources, and packages by the names of directories. It
-/// also sees whether a package has something to be read first.
-fn names(files: &Files) -> String {
-    let is_readme = |it: &[u8]| it.get(..6).is_some_and(|it| it.eq_ignore_ascii_case(b"README"));
-    let is_one = |it: &&Path| {
-        it.extension().is_some_and(|it| it == "rs") || it.file_name().is_some_and(|it| is_readme(it.as_bytes()))
-    };
-    let sources = files.iter().map(|it| it.0).filter(is_one);
-    let mut key = Hasher::new();
-    for path in sources.chain(files.directories().iter().map(PathBuf::as_path)) {
-        key.update(path.as_os_str().as_bytes()).update(&[0]);
-    }
-    key.finalize().to_string()
 }
 
 /// Whether a link leads out of what we see, to a setting or to where Cargo looks for programs.
@@ -384,10 +394,18 @@ mod tests {
     }
 
     #[test]
+    fn what_emacs_leaves_next_to_a_file_that_nobody_has_saved_does_not_count() {
+        let after = |link: &str| Worktree::new().after(|it| symlink(link, it.path("leaf/src/.#lib.rs")).unwrap());
+        assert_eq!(after("somebody@somewhere.1234:1766650000"), Ok(()));
+        assert!(after("lib.rs").is_err(), "whoever has one that leads somewhere means it");
+    }
+
+    #[test]
     fn what_cargo_has_downloaded_can_look_at_the_terminal_too() {
         let place = Place::new();
         place.library("debug/build/leaf/1");
         place.write("leaf/Cargo.toml", "");
+        place.write("leaf/Cargo.lock", "[[package]]\nname = \"leaf\"\nversion = \"0.1.0\"\n");
         let (list, files) = ("debug/build/leaf/1/out/leaf-1.d", Files::read(&place.path("leaf")));
         let mut artifact = place.artifact("lib", "leaf", false, &["debug/build/leaf/1/out/libleaf-1.rlib"]);
         artifact.package_id = "registry+https://x/index#leaf@0.1.0".into();
@@ -446,6 +464,17 @@ mod tests {
     }
 
     #[test]
+    fn tests_may_run_the_programs_and_the_examples() {
+        let place = Place::new();
+        let library = above(&[], place.library("debug/build/leaf/1"));
+        let copies = [("bin", "debug/my-app"), ("example", "debug/examples/my-app")];
+        let program = |(kind, copy)| place.program(&format!("debug/build/leaf/{kind}"), kind, "my_app", copy);
+        let programs = copies.map(program);
+        let plan = Plan { parts: [library].into_iter().chain(programs).collect(), ..Worktree::new().plan().unwrap() };
+        assert_eq!(plan.programs(), [place.path("debug/my-app"), place.path("debug/examples/my-app")]);
+    }
+
+    #[test]
     fn a_link_is_good_while_it_leads_to_what_we_see() {
         let elsewhere = Worktree::new();
         let link = |to: &Path, at: &str| {
@@ -491,15 +520,40 @@ mod tests {
         it.write("target/plans/of somebody else", "");
         let place = |number: usize| it.path("target/plans").join(format!("{number:016x}"));
         assert_eq!(Plan::read(&place(0)).unwrap_err(), Reason::New);
-        for number in 0..MOST + 3 {
+        for number in 0..notes::MOST + 3 {
             Plan::write(&place(number), &it.plan()).unwrap();
         }
-        assert_eq!(fs::read_dir(it.path("target/plans")).unwrap().count(), MOST + 1);
+        assert_eq!(fs::read_dir(it.path("target/plans")).unwrap().count(), notes::MOST + 1);
         assert!(it.path("target/plans/of somebody else").exists());
-        assert!(Plan::read(&place(MOST + 2)).is_ok());
+        assert!(Plan::read(&place(notes::MOST + 2)).is_ok());
         // That there cannot be one is worth knowing too.
         Plan::write(&place(100), &Err(Reason::Restless("leaf".into()))).unwrap();
         assert_eq!(Plan::read(&place(100)).unwrap_err(), Reason::Restless("leaf".into()));
+    }
+
+    /// Cargo has ended, and somebody runs `cargo clean` while the tests are running.
+    #[test]
+    fn a_plan_does_not_bring_back_what_somebody_has_deleted() {
+        let it = Worktree::new();
+        let (target, place) = (it.path("target"), it.path("target/plans").join("0".repeat(16)));
+        assert!(Plan::write(&place, &it.plan()).is_err() && !target.exists());
+        fs::create_dir(&target).unwrap();
+        Plan::write(&place, &it.plan()).unwrap();
+        assert!(Plan::read(&place).is_ok());
+    }
+
+    #[test]
+    fn nobody_reads_the_words_of_another_day_in_a_title() {
+        let is_kept = |title: &str, words: &[&str]| {
+            let args = words.iter().map(Into::into).collect();
+            let launch = Launch { program: "/t/leaf-1".into(), args, dir: "/".into(), variables: Variables::new() };
+            let [name, title, rerun] = ["leaf", title, "-p leaf --lib"].map(Into::into);
+            let start = Start { launch, name, title, rerun, untold: Vec::new() };
+            Written::new(&start, &Variables::new(), &words.iter().map(OsStr::new).collect::<Vec<_>>()).is_some()
+        };
+        assert!(is_kept("     Running unittests src/adds.rs (t/leaf-1)", &["adds"]));
+        // As with `CARGO_TERM_VERBOSE`.
+        assert!(!is_kept("     Running `/t/leaf-1 adds`", &["adds"]) && is_kept("     Running `/t/leaf-1`", &[]));
     }
 
     #[test]
@@ -512,22 +566,23 @@ mod tests {
             variables: Variables::new(),
         };
         let [name, title, rerun] = ["leaf", "Running leaf", "-p leaf --lib"].map(Into::into);
-        let start = Start { launch, name, title, rerun };
+        let start = Start { launch, name, title, rerun, untold: Vec::new() };
         let part = above(&[0], place.library("debug/build/leaf/1"));
         let plan = Plan {
             places: [place.path("debug")].into(),
             left: part.outputs(),
-            starts: Written::new(&start, &Variables::new()).into_iter().collect(),
+            starts: Written::new(&start, &Variables::new(), &[OsStr::new("a")]).into_iter().collect(),
             parts: vec![part],
             ..it.plan().unwrap()
         };
         let files = it.files();
         let look = move |text: &[u8]| {
             let Ok(Ok(plan)) = serde_json::from_slice::<Result<Plan, Reason>>(text) else { return false };
-            let is_good = plan.check(&files, &apart(&[])).is_ok() && plan.before().is_ok();
+            let now = Moment { world: String::new(), apart: &apart(&[]), files: &files };
+            let is_good = plan.check(&files, now.apart).is_ok() && plan.before(&now).is_ok();
             let units = Units::default();
             plan.parts.iter().for_each(|it| _ = (units.with(it), it.name(), it.face()));
-            is_good && plan.starts(&Variables::new()).is_some_and(|it| !it.is_empty())
+            is_good && plan.starts(&Variables::new(), &[OsStr::new("b")]).is_some_and(|it| !it.is_empty())
         };
         let text = serde_json::to_vec(&Ok::<_, Reason>(plan)).unwrap();
         assert!(look(&text));

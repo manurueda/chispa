@@ -15,7 +15,7 @@ use crate::names::{Names, Role, STARTERS};
 use crate::table::number;
 
 /// What is known after reading every library.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Stable {
     /// The names that a program can use.
     pub offered: Vec<Offered>,
@@ -61,6 +61,26 @@ struct Node {
     wants: Vec<u64>,
 }
 
+/// What is known after some of the files.
+#[derive(Default)]
+struct Reading<'a> {
+    nodes: Vec<Node>,
+    /// The files of the functions that the processor lacks.
+    builtins: Vec<Node>,
+    /// Who defines each name.
+    owners: HashMap<u64, Owner<'a>>,
+    /// Each with the number of its file, because what starts with it is only known at the end.
+    offered: Vec<(Offered, usize)>,
+    roles: Vec<(u64, Role)>,
+    shim: Vec<String>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Owner<'a> {
+    library: &'a Path,
+    is_copy: bool,
+}
+
 /// Its functions are what the processor lacks. rustc hides them, so each image has its own.
 pub(crate) fn is_builtins(library: &Path) -> bool {
     has_crate_name(library, "compiler_builtins")
@@ -79,8 +99,8 @@ fn has_crate_name(library: &Path, name: &str) -> bool {
 /// Whether a name is one of those that a program gives to the standard library to ask for memory. The crate that they
 /// say that they are in does not exist: rustc makes it up.
 ///
-/// They are in `compiler/rustc_codegen_llvm/src/allocator.rs`. Until 1.93 there is one that says what to do if there is no
-/// memory left, and until 1.91 one that does it. Later on both are only in the standard library.
+/// They are in `compiler/rustc_codegen_llvm/src/allocator.rs`. Until 1.93 there is one that says what to do if there is
+/// no memory left, and until 1.91 one that does it. Later on both are only in the standard library.
 fn is_shim(name: &str) -> bool {
     const FUNCTIONS: [&str; 7] = [
         "__rust_alloc",
@@ -109,69 +129,61 @@ fn is_of_rust(name: &str) -> bool {
 impl Stable {
     /// Reads them all. They are in the order in which they are linked.
     pub fn read(libraries: &[PathBuf]) -> Result<Self, Reason> {
-        let mut stable = Self::default();
-        let (mut nodes, mut offered) = (Vec::new(), Vec::new());
-        let (mut owners, mut roles, mut builtins) = (HashMap::new(), Vec::new(), Vec::new());
-        for (library, path) in libraries.iter().enumerate() {
-            let file = fs::read(path).map_err(|error| format!("we cannot read {}: {error}", path.display()))?;
-            for member in members::read(path, &file)? {
-                if is_builtins(path) {
-                    builtins.push(Node::new(&member));
-                    continue;
+        let mut reading = Reading::default();
+        for library in libraries {
+            let file = fs::read(library).map_err(|error| format!("we cannot read {}: {error}", library.display()))?;
+            for member in members::read(library, &file)? {
+                if is_builtins(library) {
+                    reading.builtins.push(Node::new(&member));
+                } else {
+                    reading.add(library, &member)?;
                 }
-                for Defined { name, is_visible, is_copy, is_here } in &member.defined {
-                    // C++ has the same function in many files of a library. Anything else depends on which one the
-                    // linker sees first, and that is not the same for each program.
-                    let owner = (library, *is_copy);
-                    if let Some(other) = owners.insert(number(name), owner)
-                        && (other, owner) != ((library, true), (library, true))
-                    {
-                        let other: &PathBuf = &libraries[other.0];
-                        return Err(format!("{name} is in {} and in {}", other.display(), path.display()));
-                    }
-                    // No crate can use what another one of Rust hides. But C hides things from other images that a
-                    // crate uses in generic code, and that is compiled in the program.
-                    if *is_here && (*is_visible || !is_copy && !is_of_rust(name)) {
-                        offered.push((name.to_string(), *is_visible, *is_copy, nodes.len()));
-                    } else {
-                        roles.push((number(name), Role::Kept));
-                    }
-                }
-                stable.shim.extend(member.wanted.iter().filter(|it| is_shim(it)).map(|it| it.to_string()));
-                roles.extend(member.wanted.iter().map(|it| (number(it), Role::Wanted)));
-                nodes.push(Node::new(&member));
             }
         }
-        stable.shim.sort_unstable();
-        stable.shim.dedup();
-        stable.shim.retain(|it| !owners.contains_key(&number(it)));
-        let starters: Vec<_> = (0..nodes.len()).filter(|it| nodes[*it].starts > 0).collect();
-        if starters.len() > STARTERS {
-            return Err(format!("{} files of the stable libraries start something", starters.len()));
-        }
-        stable.starts = starters.iter().map(|it| nodes[*it].starts).collect();
-        let (users, mut masks) = (users_of_names(&nodes), vec![0; nodes.len()]);
-        for (bit, starter) in starters.into_iter().enumerate() {
-            for (mask, brings) in masks.iter_mut().zip(brings(&nodes, &users, vec![starter])) {
-                *mask |= u64::from(brings) << bit;
+        reading.end()
+    }
+}
+
+impl<'a> Reading<'a> {
+    fn add(&mut self, library: &'a Path, member: &Member) -> Result<(), Reason> {
+        for &Defined { name, is_visible, is_copy, is_here } in &member.defined {
+            self.own(name, Owner { library, is_copy })?;
+            // No crate can use what another one of Rust hides. But C hides things from other images that a crate uses
+            // in generic code, and that is compiled in the program.
+            if is_here && (is_visible || !is_copy && !is_of_rust(name)) {
+                let offered = Offered { name: name.to_owned(), starts: 0, is_visible, is_copy };
+                self.offered.push((offered, self.nodes.len()));
+            } else {
+                self.roles.push((number(name), Role::Kept));
             }
         }
-        let offer = |(name, is_visible, is_copy, node): (_, _, _, usize)| {
-            let starts = masks[node];
-            Offered { name, starts, is_visible, is_copy }
-        };
-        stable.offered = offered.into_iter().map(offer).collect();
-        roles.extend(stable.offered.iter().map(|it| (number(&it.name), Role::Offered(it.starts))));
-        // A program can have its own copy of these, but not define them for the others. If there is something that
-        // changes in a file, there has to be only one, and it is not for the program.
-        let unique = builtins.iter().enumerate().filter(|(_, it)| it.has_state || it.starts > 0).map(|(at, _)| at);
-        let is_unique = brings(&builtins, &users_of_names(&builtins), unique.collect());
-        for (node, is_unique) in builtins.iter().zip(is_unique) {
-            let role = if is_unique { Role::Kept } else { Role::Wanted };
-            roles.extend(node.defines.iter().map(|it| (*it, role)));
+        self.shim.extend(member.wanted.iter().filter(|it| is_shim(it)).map(|it| it.to_string()));
+        self.roles.extend(member.wanted.iter().map(|it| (number(it), Role::Wanted)));
+        self.nodes.push(Node::new(member));
+        Ok(())
+    }
+
+    fn own(&mut self, name: &str, owner: Owner<'a>) -> Result<(), Reason> {
+        // C++ has the same function in many files of a library. Anything else depends on which one the linker sees
+        // first, and that is not the same for each program.
+        match self.owners.insert(number(name), owner) {
+            Some(other) if other != owner || !owner.is_copy => {
+                Err(format!("{name} is in {} and in {}", other.library.display(), owner.library.display()))
+            }
+            _ => Ok(()),
         }
-        stable.names = roles.into_iter().collect();
-        Ok(stable)
+    }
+
+    fn end(mut self) -> Result<Stable, Reason> {
+        let (starts, brought) = what_starts(&self.nodes)?;
+        let offered: Vec<_> =
+            self.offered.into_iter().map(|(it, node)| Offered { starts: brought[node], ..it }).collect();
+        self.roles.extend(offered.iter().map(|it| (number(&it.name), Role::Offered(it.starts))));
+        self.roles.extend(roles_of_builtins(&self.builtins));
+        self.shim.sort_unstable();
+        self.shim.dedup();
+        self.shim.retain(|it| !self.owners.contains_key(&number(it)));
+        Ok(Stable { offered, names: self.roles.into_iter().collect(), shim: self.shim, starts })
     }
 }
 
@@ -181,6 +193,34 @@ impl Node {
         let wants = member.wanted.iter().map(|it| number(it)).collect();
         Self { starts: member.starts, has_state: member.has_state, defines, wants }
     }
+}
+
+/// How many functions start by themselves with each of the files that have some, and which of those files come with
+/// each file, as bits.
+fn what_starts(nodes: &[Node]) -> Result<(Vec<usize>, Vec<u64>), Reason> {
+    let starters: Vec<_> = (0..nodes.len()).filter(|it| nodes[*it].starts > 0).collect();
+    if starters.len() > STARTERS {
+        return Err(format!("{} files of the stable libraries start something", starters.len()));
+    }
+    let (users, mut brought) = (users_of_names(nodes), vec![0; nodes.len()]);
+    for (bit, starter) in starters.iter().enumerate() {
+        for (bits, brings) in brought.iter_mut().zip(brings(nodes, &users, vec![*starter])) {
+            *bits |= u64::from(brings) << bit;
+        }
+    }
+    Ok((starters.iter().map(|it| nodes[*it].starts).collect(), brought))
+}
+
+/// A program can have its own copy of these, but not define them for the others. If there is something that changes in
+/// a file, there has to be only one, and it is not for the program.
+fn roles_of_builtins(nodes: &[Node]) -> Vec<(u64, Role)> {
+    let unique = (0..nodes.len()).filter(|it| nodes[*it].has_state || nodes[*it].starts > 0);
+    let is_unique = brings(nodes, &users_of_names(nodes), unique.collect());
+    let roles = nodes.iter().zip(is_unique).flat_map(|(node, is_unique)| {
+        let role = if is_unique { Role::Kept } else { Role::Wanted };
+        node.defines.iter().map(move |it| (*it, role))
+    });
+    roles.collect()
 }
 
 /// The files that use each name.

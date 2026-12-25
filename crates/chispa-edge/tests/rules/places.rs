@@ -96,6 +96,50 @@ fn a_test_has_places_when_it_is_compiled() {
     assert_ne!(placed(text), placed(&text.replace("    fn", "    // A comment.\n    fn")));
 }
 
+/// Only the compiler runs macros. It says that one has failed, and not in which line.
+#[test]
+fn nobody_hears_where_something_is_in_a_crate_with_macros() {
+    let macros = Compile { has_macros: true, ..LIBRARY };
+    let placed = |text: &str| digests(&[("src/lib.rs", text), ("src/page.md", "A page.")], &macros).placed;
+    let text = "/// It writes one.\n#[proc_macro]\npub fn one(_: TokenStream) -> TokenStream {\n    write(1)\n}\n";
+    let test = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn it_writes() {}\n}\n\n";
+    let edited = |from: &str, to: &str| placed(&text.replacen(from, to, 1));
+    assert_eq!(placed(text), edited("    write", "    // A comment.\n    write"));
+    assert_eq!(placed(text), edited("///", &format!("{test}///")));
+    assert_eq!(placed(text), edited("It writes one.", "Two lines.\n/// This is the other one."));
+    assert_ne!(placed(text), edited("/// It writes one.\n", ""), "the compiler may ask for documentation");
+    assert_ne!(placed(text), edited("(1)", "(2)"));
+    for tells in ["line!()", "dbg!(1)", "Location::caller()", "Span::def_site()"] {
+        let [here, below] = ["", "\n"].map(|line| edited("    write(1)", &format!("{line}    write({tells})")));
+        assert_ne!(here, below, "{tells}");
+    }
+    let other = |text: &str| digests(&[("src/lib.rs", "mod b;"), ("src/b.rs", text)], &macros).placed;
+    assert_ne!(other("fn g() { dbg!(1) }"), other("\nfn g() { dbg!(1) }"), "it can be in any file");
+    let [here, below] = [text.to_owned(), format!("\n{text}")]
+        .map(|text| digests(&[("src/lib.rs", &text)], &Compile { is_test: true, ..macros }).placed);
+    assert_ne!(here, below, "a test says the line in which it fails");
+}
+
+/// The name of the test of an example has the number of its line.
+#[test]
+fn whoever_tests_the_examples_of_a_macro_hears_where_they_are() {
+    let macros = Compile { has_macros: true, ..LIBRARY };
+    let placed = |text: &str| digests(&[("src/lib.rs", text), ("src/page.md", "A page.")], &macros).placed;
+    let example = "/// ```\n/// one!();\n/// ```\n";
+    for text in [
+        "#![doc = include_str!(\"page.md\")]",
+        "#[cfg_attr(docsrs, doc = \"\\tone!();\")]\nfn one() {}",
+        &format!("{example}#[proc_macro]\npub fn one(_: TokenStream) -> TokenStream {{}}"),
+        &format!("#[derive(Builder)]\nstruct Options {{\n{example}    it: u8,\n}}"),
+        &format!("when! {{\n{example}fn one() {{}}\n}}"),
+    ] {
+        assert_eq!(placed(text), placed(&format!("{text}\n// A comment.")), "{text}");
+        assert_ne!(placed(text), placed(&format!("// A comment.\n{text}")), "{text}");
+    }
+    let text = "fn one(text: &str) -> TokenStream {\n    let doc = text;\n    quote! { #[doc = #doc] fn one() {} }\n}";
+    assert_eq!(placed(text), placed(&format!("// A comment.\n{text}")), "it writes what others test");
+}
+
 #[test]
 fn what_counts_as_it_is_written_has_no_places() {
     let text = "fn f() { line!() }";

@@ -1,9 +1,8 @@
 //! What the compilers and linkers of this Mac make now, whatever their versions. The checker has to accept all of it,
 //! and two links of the same objects have to do the same.
 //!
-//! Only a Mac can make these programs. On other systems the tests are ignored, and say so.
+//! Only a Mac with an Apple processor makes these programs. Anywhere else the tests are ignored, and say so.
 
-use std::env::consts::ARCH;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -117,7 +116,6 @@ struct Workshop(TempDir);
 
 impl Workshop {
     fn new() -> Self {
-        assert_eq!(ARCH, "aarch64", "these tests are for Apple silicon");
         Self(tempfile::tempdir().unwrap())
     }
 
@@ -175,7 +173,7 @@ fn lld() -> PathBuf {
 }
 
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "needs Apple's linker")]
+#[cfg_attr(not(all(target_os = "macos", target_arch = "aarch64")), ignore = "needs a Mac with an Apple processor")]
 fn what_rustc_builds_is_valid() {
     let shop = Workshop::new();
     shop.write("program.rs", RUST.to_owned() + RUST_MAIN);
@@ -194,7 +192,7 @@ fn what_rustc_builds_is_valid() {
 }
 
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "needs Apple's linker")]
+#[cfg_attr(not(all(target_os = "macos", target_arch = "aarch64")), ignore = "needs a Mac with an Apple processor")]
 fn what_clang_builds_is_valid() {
     let shop = Workshop::new();
     shop.write("program.cc", CPLUSPLUS.replace("CAUGHT", "int"));
@@ -225,7 +223,7 @@ fn what_comes_with_the_system_is_read() {
 }
 
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "needs Apple's linker")]
+#[cfg_attr(not(all(target_os = "macos", target_arch = "aarch64")), ignore = "needs a Mac with an Apple processor")]
 fn two_linkers_make_the_same_program() {
     let (shop, lld) = (Workshop::new(), lld().display().to_string());
     shop.write("program.rs", RUST.to_owned() + RUST_MAIN);
@@ -256,7 +254,7 @@ fn two_linkers_make_the_same_program() {
 }
 
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "needs Apple's linker")]
+#[cfg_attr(not(all(target_os = "macos", target_arch = "aarch64")), ignore = "needs a Mac with an Apple processor")]
 fn a_change_in_the_source_is_a_difference() {
     let shop = Workshop::new();
     let source = RUST.to_owned() + RUST_MAIN;
@@ -289,7 +287,7 @@ fn a_change_in_the_source_is_a_difference() {
 }
 
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "needs Apple's linker")]
+#[cfg_attr(not(all(target_os = "macos", target_arch = "aarch64")), ignore = "needs a Mac with an Apple processor")]
 fn what_is_private_in_two_files_is_told_apart_or_not_compared() {
     let shop = Workshop::new();
     // Links the same two files in both orders. What is private to each one has the same names in the other.

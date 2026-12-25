@@ -109,6 +109,9 @@ pub struct Done {
     /// How many things the compiler warned about. Whoever counts none may not have looked.
     #[serde(default)]
     pub warnings: usize,
+    /// Why this one took more work than others, for whoever asks: a sentence, without its full stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// The two conclusions an engine may reach. Not knowing is [`Event::Unanswered`].

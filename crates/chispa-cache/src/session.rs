@@ -8,8 +8,8 @@
 //!   s-hpd4db4tic-0zvam3i.lock                        whoever uses it has this one locked
 //! ```
 //!
-//! rustc starts from the newest one, if it comes from the same version and the same options. This is how it is from
-//! 1.88 to 1.100. In one where it is not, nobody finds a session here, and every crate starts from nothing in a new
+//! rustc starts from the newest one, if it comes from the same version and the same options. This is how it is since
+//! 1.88. In a version where it is not, nobody finds a session here, and every crate starts from nothing in a new
 //! worktree.
 
 use std::fs::{self, File};

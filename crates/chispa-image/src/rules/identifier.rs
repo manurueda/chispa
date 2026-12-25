@@ -9,7 +9,8 @@ use crate::report::Report;
 /// It has an identifier, and not one of zeros, which every build would share. Debuggers and crash reports use it
 /// to find the symbols of exactly this build. Whether it changed with the content only a comparison can tell.
 ///
-/// Source: [`UnsafeHeader::validSemanticsUUID`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/UnsafeHeader.cpp#L654),
+/// Source:
+/// [`UnsafeHeader::validSemanticsUUID`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/UnsafeHeader.cpp#L654),
 /// which asks for one since the systems of 2021 in libraries, and of 2025 in programs.
 pub const PRESENT: Rule = "identifier/present";
 

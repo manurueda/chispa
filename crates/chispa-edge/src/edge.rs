@@ -26,8 +26,11 @@ pub struct File<'a> {
 pub struct Compile<'a> {
     /// With `--cfg test`.
     pub is_test: bool,
-    /// Whether others can see all its code: it has macros written in Rust (`--crate-type proc-macro`), or rustc
-    /// optimises it, and then it copies small functions from one crate to another.
+    /// Whether it has macros written in Rust (`--crate-type proc-macro`). All its code counts for others, and in most
+    /// of these crates nobody hears in which line something is.
+    pub has_macros: bool,
+    /// Whether others can see all its code because rustc optimises it, and then it copies small functions from one
+    /// crate to another.
     pub shows_everything: bool,
     /// The names of the crates that it can use: what is before the `=` of each `--extern`.
     pub externs: &'a [&'a str],
@@ -40,6 +43,7 @@ pub struct Compile<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Edge {
     /// If it is the same, rustc would write the same and say the same, and the code in the documentation is the same.
+    /// In a crate with macros something can be in another line, if nobody hears of it.
     pub placed: Digest,
     /// If it is the same, rustc would write the same, except for the numbers of the lines and columns.
     pub code: Digest,
@@ -55,8 +59,9 @@ pub struct Edge {
 pub fn edge(files: &[File<'_>], compile: &Compile<'_>) -> Result<Edge, Reason> {
     let tree = tree::follow(files, compile.is_test)?;
     let source = Source::new(files, &tree, compile);
-    let (placed, code) = (source.digest(|it| it.placed), source.digest(|it| it.code));
-    let is_all = compile.is_test || compile.shows_everything || source.hides_nothing(compile);
+    let code = source.digest(|it| it.code);
+    let placed = if source.has_places(compile) { source.digest(|it| it.placed) } else { code };
+    let is_all = compile.is_test || compile.has_macros || compile.shows_everything || source.hides_nothing(compile);
     Ok(Edge { placed, code, interface: if is_all { code } else { outside::digest(&source, compile.externs) } })
 }
 
@@ -65,6 +70,8 @@ pub(crate) struct Source<'a> {
     pub tree: &'a Tree<'a>,
     /// Those that are Rust.
     pub rust: Vec<&'a Rust>,
+    /// The macros that they define.
+    pub macros: Vec<&'a Macro>,
     /// All the text counts.
     needs_all: bool,
     /// The files that count as they are, by their number.
@@ -80,7 +87,8 @@ impl<'a> Source<'a> {
         let is_embedded = |name: &str| compiled().flat_map(|it| &it.embeds).any(|end| name.ends_with(end.as_str()));
         let is_written = |it: &usize| !tree.files.contains(it) || is_embedded(files[*it].name);
         let written = (0..files.len()).filter(is_written).collect();
-        Self { files, tree, rust, needs_all, written, is_test: compile.is_test }
+        let macros = rust.iter().flat_map(|it| &it.macros).collect();
+        Self { files, tree, rust, macros, needs_all, written, is_test: compile.is_test }
     }
 
     /// Joins something of what rustc compiles of each file.
@@ -100,6 +108,12 @@ impl<'a> Source<'a> {
         if self.is_test { &rust.tests } else { &rust.normal }
     }
 
+    /// Whether somebody can hear in which line something is. Only the compiler runs macros, and it does not say where
+    /// one fails.
+    fn has_places(&self, compile: &Compile<'_>) -> bool {
+        !compile.has_macros || compile.is_test || self.rust.iter().any(|it| it.tells_lines)
+    }
+
     /// Whether we do not know how to tell what others need.
     fn hides_nothing(&self, compile: &Compile<'_>) -> bool {
         // If this one includes code that we could not read, that can mention anything and write anything.
@@ -107,11 +121,24 @@ impl<'a> Source<'a> {
         if others.any(|(_, it)| it.summary.may_be_code(it.name)) {
             return true;
         }
-        // A macro of this crate, called inside of something that is not for others, writes something for them.
-        let called = self.reached(|it| &it.calls);
-        let is_loud = self.macros().any(|it| it.is_loud && it.is_in(&called));
         let is_unfinished = !compile.is_stable && self.rust.iter().any(|it| it.has_features);
-        is_loud || is_unfinished || self.changes_macros(compile.externs) || self.rust.iter().any(|it| it.hides_nothing)
+        let is_deep = self.rust.iter().any(|it| it.hides_nothing) || self.defines_what_it_receives();
+        is_unfinished || is_deep || self.changes_macros(compile.externs)
+    }
+
+    /// Whether a macro could receive the word `macro_rules` alone and write `$word! name { ... }`.
+    fn defines_what_it_receives(&self) -> bool {
+        self.rust.iter().any(|it| it.passes_macro_rules) && self.macros.iter().any(|it| it.defines)
+    }
+
+    /// The files that call a macro of this crate inside of something that is not for others, and it writes something
+    /// for them. Each one with all that it says, and also where that is if something in it asks.
+    pub fn loud(&self) -> Vec<(&'a str, Digest)> {
+        let loud = self.that_lead_to(self.macros.iter().filter(|it| it.is_loud).map(|it| it.name).collect());
+        let rust = self.files.iter().filter_map(|it| Some((it, it.summary.rust.as_ref().ok()?)));
+        let calls = rust.filter(|(_, it)| it.calls.iter().any(|it| loud.contains(it)));
+        let all = |rust: &Rust, written| if rust.normal.needs_all { written } else { rust.normal.code };
+        calls.map(|(file, it)| (file.name, all(it, file.summary.written))).collect()
     }
 
     /// Whether a macro that receives the definition of another one could write a different one, that we would not see.
@@ -119,27 +146,32 @@ impl<'a> Source<'a> {
         let imported: HashSet<_> = self.rust.iter().flat_map(|it| &it.imported).copied().collect();
         let has_star = externs.iter().any(|it| imported.contains(&Name::all_in(it)));
         let passes = |name: &Name| {
-            let mut ours = self.macros().filter(|it| it.name == *name).peekable();
+            let mut ours = self.macros.iter().filter(|it| it.name == *name).peekable();
             let is_known = ours.peek().is_some() || *name == Name::call(CFG_IF);
             is_known && !has_star && !imported.contains(name) && ours.all(|it| !it.takes_apart)
         };
-        !self.reached(|it| &it.receivers).iter().all(passes)
-    }
-
-    fn macros(&self) -> impl Iterator<Item = &Macro> {
-        self.rust.iter().flat_map(|it| &it.macros)
+        let receivers = self.rust.iter().flat_map(|it| &it.receivers).copied().collect();
+        !self.reached(receivers).iter().all(passes)
     }
 
     /// Some macros, those that they call, and so on.
-    fn reached(&self, start: fn(&Rust) -> &[Name]) -> HashSet<Name> {
-        let mut names: HashSet<_> = self.rust.iter().flat_map(|it| start(it)).copied().collect();
-        loop {
-            let before = names.len();
-            let calls: Vec<_> = self.macros().filter(|it| it.is_in(&names)).flat_map(|it| &it.calls).collect();
-            names.extend(calls);
-            if names.len() == before {
-                return names;
-            }
+    fn reached(&self, names: HashSet<Name>) -> HashSet<Name> {
+        grow(names, |names| self.macros.iter().filter(|it| it.is_in(names)).flat_map(|it| it.calls.clone()).collect())
+    }
+
+    /// Some macros, those that call them, and so on.
+    fn that_lead_to(&self, names: HashSet<Name>) -> HashSet<Name> {
+        grow(names, |names| self.macros.iter().filter(|it| it.leads_to(names)).map(|it| it.name).collect())
+    }
+}
+
+/// Some names, those that come from them, and so on until there is nothing new.
+fn grow(mut names: HashSet<Name>, next: impl Fn(&HashSet<Name>) -> Vec<Name>) -> HashSet<Name> {
+    loop {
+        let before = names.len();
+        names.extend(next(&names));
+        if names.len() == before {
+            return names;
         }
     }
 }

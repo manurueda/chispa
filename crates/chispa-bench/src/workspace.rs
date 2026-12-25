@@ -9,8 +9,8 @@ use std::process::Command;
 ///
 /// `CI` can never be one of them. Since 1.99 Cargo compiles nothing incrementally if it is set, and the machines of
 /// GitHub set it, so an edit would take longer there than for any person.
-const INHERITED: [&str; 10] =
-    ["PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "CARGO_HOME", "RUSTUP_HOME", "DEVELOPER_DIR", "SDKROOT"];
+const INHERITED: [&str; 9] =
+    ["PATH", "HOME", "USER", "LOGNAME", "LANG", "CARGO_HOME", "RUSTUP_HOME", "DEVELOPER_DIR", "SDKROOT"];
 
 /// The directories of one client.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +27,12 @@ impl Workspace {
     /// Where Cargo builds. It is where it would do it by default, but it is ours whatever the user has configured.
     pub fn target(&self) -> PathBuf {
         self.source.join("target")
+    }
+
+    /// Where its programs put what they need for a while. Many tests use a fixed name there, and with those of another
+    /// client at the same time they would fail, whoever builds them.
+    pub fn temporary(&self) -> PathBuf {
+        self.source.with_extension("tmp")
     }
 
     /// Puts our directories in the place of `{source}`, `{target}`, `{store}` and `{here}`.
@@ -46,7 +52,7 @@ impl Workspace {
         let mut command = Command::new(words.next().unwrap_or_default());
         command.args(words).current_dir(&self.source).env_clear();
         command.envs(INHERITED.iter().filter_map(|name| Some((name, std::env::var_os(name)?))));
-        command.env("CARGO_TARGET_DIR", self.target());
+        command.env("CARGO_TARGET_DIR", self.target()).env("TMPDIR", self.temporary());
         command.envs(variables.iter().map(|(name, value)| (name, self.fill(value))));
         command
     }
@@ -81,6 +87,18 @@ mod tests {
         let names: Vec<&str> = said.lines().filter_map(|line| Some(line.split_once('=')?.0)).collect();
         assert!(said.contains("RUSTFLAGS=-L /work/store\n"), "{said}");
         assert!(names.contains(&"PATH") && !names.contains(&"CARGO_MANIFEST_DIR"), "{names:?}");
+    }
+
+    #[test]
+    fn nobody_finds_the_temporary_files_of_another_client() {
+        let [one, two] = ["/work/tree-0001", "/work/tree-0002"].map(|source| {
+            let at = Workspace { source: source.into(), store: "/work/store".into(), here: "/scenarios".into() };
+            let command = at.command(&words(&["env"]), &BTreeMap::new());
+            let told = command.get_envs().find(|it| it.0 == "TMPDIR").and_then(|it| it.1).map(PathBuf::from);
+            assert_eq!(told, Some(at.temporary()));
+            at.temporary()
+        });
+        assert!(one != two && !one.starts_with("/work/tree-0001"), "{one:?}, and nothing of it is in the source");
     }
 
     #[test]

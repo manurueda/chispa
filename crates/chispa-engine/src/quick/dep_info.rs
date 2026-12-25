@@ -62,6 +62,9 @@ mod tests {
         assert_eq!(read.variables, ["NOBODY_SET_IT", "CARGO_PKG_NAME"]);
         assert_eq!(DepInfo::read(""), None);
         assert_eq!(DepInfo::read(text.split_once("leaf/src/lib.rs:").unwrap().0), None, "somebody is writing it");
+        assert_eq!(DepInfo::read("/t/out/leaf-1.d: \n"), None, "nothing is made from nothing");
+        let second = text.replacen("rlib: leaf/src/lib.rs ", "rlib: ", 1);
+        assert_eq!(DepInfo::read(&second), None, "each rule has all of them");
     }
 
     #[test]

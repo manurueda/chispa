@@ -187,7 +187,7 @@ mod tests {
         assert_eq!(why(&|it| it.macros.all_variables = one("/bin/rustc")), "a macro looks at all the variables");
         assert_eq!(why(&|it| it.macros.clock = true), "a macro asks for the time");
         assert_eq!(why(&|it| it.macros.machine = one("its users")), "a macro asks the machine for its users");
-        assert_eq!(why(&|it| it.started = one("git")), "the compiler runs git");
+        assert_eq!(why(&|it| it.started = ["cc".into(), "git".into()].into()), "the compiler runs git");
         let not_text = [OsStr::from_bytes(b"/w/\xff").into()];
         assert_eq!(why(&|it| it.macros.absent = not_text.clone().into()), "a macro uses names that are not text");
     }

@@ -10,6 +10,11 @@ use crate::dep_info::DepInfo;
 use crate::roots::{PROFILE, Roots};
 use crate::watcher::Seen;
 
+/// How the libraries of the macros start that put files into a program, and next to each one when it was changed and
+/// made: those of `rust-embed` and of its sister for the web. A server says it to browsers. Of other macros we cannot
+/// tell, because whoever only wants to know whether a file is there gets its dates too.
+const WRITES_DATES: &str = "librust_embed";
+
 /// Paths and variables whose state is part of what a result was made from, by their neutral names.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Watched {
@@ -27,6 +32,8 @@ pub(crate) struct Watched {
     pub programs: BTreeSet<String>,
     /// What must go on being there and being as long as it is.
     pub sizes: BTreeSet<String>,
+    /// What must go on having the same dates.
+    pub dates: BTreeSet<String>,
     /// Libraries of which only matters what they show to whoever compiles with them.
     pub shows: BTreeSet<String>,
     /// Folders where somebody looked for libraries.
@@ -46,8 +53,10 @@ impl Watched {
     /// What rustc says it read, and what it could have read instead.
     pub fn new(read: &DepInfo, roots: &Roots) -> Self {
         let files: BTreeSet<_> = read.files.iter().map(|it| roots.name(it)).collect();
+        // What Cargo downloads does not change. It is where every worktree has it, so its name is the whole path.
+        let may_change = |it: &&String| !roots.is_download || !it.starts_with('/');
         // If both are there, one of them is not a module.
-        let twins = files.iter().filter_map(|it| twin(it)).filter(|it| !roots.path(it).exists());
+        let twins = files.iter().filter(may_change).filter_map(|it| twin(it)).filter(|it| !roots.path(it).exists());
         let (absent, variables) = (twins.collect(), read.variables.iter().cloned().collect());
         let in_profile = files.iter().filter(|it| it.starts_with(PROFILE)).cloned().collect();
         Self { absent, variables, in_profile, files, ..Self::default() }
@@ -65,7 +74,11 @@ impl Watched {
         self.in_profile.extend(inside);
         self.leaves_profile |= outside.iter().any(|it| !it.starts_with('/') || roots.is_near(it));
         // Some programs open folders as if they were files.
-        let (folders, files): (Vec<_>, _) = names(&seen.files).into_iter().partition(|it| roots.path(it).is_dir());
+        let (folders, files): (Vec<_>, Vec<_>) = names(&seen.files).into_iter().partition(|it| roots.path(it).is_dir());
+        if seen.files.iter().any(|it| writes_dates(it)) {
+            // The macros themselves are new in each target directory, and nobody puts them into a program.
+            self.dates.extend(files.iter().filter(|it| !libraries.contains(*it)).cloned());
+        }
         self.files.extend(files);
         self.folders.extend(folders);
         self.folders.extend(names(&seen.folders));
@@ -77,9 +90,14 @@ impl Watched {
     }
 }
 
+/// Whether something that the system has loaded for a macro is a library of one that writes dates.
+fn writes_dates(file: &str) -> bool {
+    file.rsplit('/').next().is_some_and(|it| it.starts_with(WRITES_DATES))
+}
+
 /// The other file where rustc looks for a module, given the one where it was.
 fn twin(file: &str) -> Option<String> {
-    let module = file.strip_suffix(".rs").filter(|_| !file.starts_with('/'))?;
+    let module = file.strip_suffix(".rs")?;
     Some(match module.strip_suffix("/mod") {
         Some(folder) => format!("{folder}.rs"),
         None => format!("{module}/mod.rs"),
@@ -89,6 +107,7 @@ fn twin(file: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::path::Path;
 
     use super::*;
 
@@ -102,8 +121,19 @@ mod tests {
         assert_eq!(twin("leaf/src/parser/mod.rs").as_deref(), Some("leaf/src/parser.rs"));
         assert_eq!(twin("<profile>/build/x/out/table.rs").as_deref(), Some("<profile>/build/x/out/table/mod.rs"));
         assert_eq!(twin("leaf/README.md"), None);
-        // It comes with Cargo's downloads, which do not change.
-        assert_eq!(twin("/home/.cargo/registry/src/serde/src/de.rs"), None);
+    }
+
+    /// The code can name a file that is not in the worktree, and somebody edits that one too.
+    #[test]
+    fn a_file_outside_can_be_in_two_places_too_unless_cargo_downloaded_it() {
+        let list = |source: &str| DepInfo::read(&format!("a.d: {source}\n\n{source}:\n"), &Default::default()).unwrap();
+        let member = Roots::of_member(Path::new("/home/w"));
+        assert_eq!(Watched::new(&list("/home/common/all.rs"), &member).absent, set(&["/home/common/all/mod.rs"]));
+        let serde = Path::new("/home/.cargo/registry/src/index/serde-1.0.228");
+        let download = Roots::of_script(serde, [(PROFILE, "/home/w/target/debug".into())]);
+        assert_eq!(Watched::new(&list(&serde.join("src/de.rs").to_string_lossy()), &download).absent, set(&[]));
+        let made = Watched::new(&list("/home/w/target/debug/build/serde-1/out/de.rs"), &download).absent;
+        assert_eq!(made, set(&["<profile>/build/serde-1/out/de/mod.rs"]));
     }
 
     #[test]
@@ -117,14 +147,27 @@ mod tests {
         }
         let list = format!("leaf/src/lib.rs {here}/leaf/src/a.rs leaf/src/a.rs leaf/src/b.rs");
         let each: String = list.split(' ').map(|it| format!("{it}:\n")).collect();
-        let read = DepInfo::read(&format!("a.d: {list}\n\n{each}\n# env-dep:A\n"), &Default::default()).unwrap();
+        let read =
+            DepInfo::read(&format!("a.d: {list}\n\n{each}\n# env-dep:A\n# env-dep:B\n"), &Default::default()).unwrap();
         let roots = Roots::of_member(dir.path());
         let watched = Watched::new(&read, &roots);
         let files = ["leaf/src/a.rs", "leaf/src/b.rs", "leaf/src/lib.rs"];
         assert_eq!(watched.files, set(&files), "each one once, under one name");
         assert_eq!(watched.absent, set(&["leaf/src/a/mod.rs", "leaf/src/lib/mod.rs"]));
-        assert_eq!(watched.variables, set(&["A"]));
+        assert_eq!(watched.variables, set(&["A", "B"]));
         assert!(watched.folders.is_empty() && watched.present.is_empty());
+    }
+
+    #[test]
+    fn what_rustc_reads_of_the_profile_is_told_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let here = dir.path().display();
+        let made = ["a", "b"].map(|it| format!("{here}/target/debug/build/{it}/out/table.rs"));
+        let list = format!("leaf/src/lib.rs {}", made.join(" "));
+        let each: String = list.split(' ').map(|it| format!("{it}:\n")).collect();
+        let read = DepInfo::read(&format!("a.d: {list}\n\n{each}"), &Default::default()).unwrap();
+        let watched = Watched::new(&read, &Roots::of_member(dir.path()));
+        assert_eq!(watched.in_profile, set(&["<profile>/build/a/out/table.rs", "<profile>/build/b/out/table.rs"]));
     }
 
     /// Cargo says where the libraries are. For anything else, somebody has to know the way.
@@ -148,6 +191,22 @@ mod tests {
                 assert_eq!((&watched.in_profile, watched.leaves_profile), (&in_profile, leaves_profile), "{path}");
             }
         }
+    }
+
+    #[test]
+    fn the_dates_count_of_what_is_put_into_a_program_with_them() {
+        let roots = Roots::of_member(Path::new("/w"));
+        let dates = |library: &str| {
+            let library = format!("/w/target/debug/deps/{library}");
+            let (files, opened) = (["/w/web/logo.svg".into(), library.clone()].into(), Some([library].into()));
+            let mut watched = Watched::default();
+            watched.add(Seen { files, opened, ..Seen::default() }, &roots);
+            watched.dates
+        };
+        for library in ["librust_embed_impl-0f.dylib", "librust_embed_for_web_impl-0f.dylib"] {
+            assert_eq!(dates(library), set(&["web/logo.svg"]), "{library}");
+        }
+        assert_eq!(dates("libserde_derive-0f.dylib"), set(&[]));
     }
 
     #[test]

@@ -1,0 +1,10 @@
+//! A library above the one with the library in C. `tool` only knows this one, so it gets new C only if whoever builds it
+//! sees through a library whose own code is the same as before.
+
+pub fn declared() -> &'static str {
+    generated::TABLE[0]
+}
+
+pub fn native() -> &'static str {
+    generated::native()
+}

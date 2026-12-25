@@ -4,7 +4,7 @@ use std::{mem, thread};
 
 use blake3::Hasher;
 use chispa_store::Digest;
-use proc_macro2::{TokenStream, TokenTree};
+use proc_macro2::{LexError, TokenStream, TokenTree};
 use serde::{Deserialize, Serialize};
 use syn::{Expr, File, Item, Meta};
 
@@ -26,8 +26,8 @@ const STACK: usize = 256 << 20;
 /// this many cannot be read again.
 const MODULES: usize = 40;
 
-/// The most words that we read in one file. Each one takes about 400 bytes while we do. Hardly any code has so many, but
-/// a file can also be a page or a list that the program carries.
+/// The most words that we read in one file. Each one takes about 400 bytes while we do. Hardly any code has so many,
+/// but a file can also be a page or a list that the program carries.
 const WORDS: usize = 1_000_000;
 
 const TOO_LONG: &str = "it is too long";
@@ -38,6 +38,10 @@ const BROKE: &str = "the parser broke";
 /// not accept them in a comment.
 const TURNS: [char; 9] =
     ['\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}'];
+
+/// With one of these words, code can find out in which line it is. For `line!` and `column!`, all the text counts
+/// anyway.
+const TELL_LINES: [&str; 5] = ["Backtrace", "caller", "dbg", "def_site", "set_hook"];
 
 /// Some editors write it at the start of a file. It is not part of the text.
 const MARK: char = '\u{feff}';
@@ -59,8 +63,13 @@ pub(crate) struct Rust {
     pub normal: Compiled,
     /// Others can depend on more than what we follow: which line something is in, or macros that we do not see.
     pub hides_nothing: bool,
+    /// Some macro receives the word `macro_rules` alone, and another one could define something with it.
+    pub passes_macro_rules: bool,
     /// Or parts of the language that are not finished.
     pub has_features: bool,
+    /// Somebody can hear in which line something is, also if only the compiler runs it. An example in the documentation
+    /// is a test with the line in its name, and some code asks where it is.
+    pub tells_lines: bool,
     /// Words that could be the name of another crate.
     pub heads: Vec<Name>,
     /// The macros that it calls inside of something else, such as a function.
@@ -98,6 +107,7 @@ impl Summary {
     }
 }
 
+/// Reads a text with all the memory that it needs, unless it is too long.
 fn read(contents: &[u8]) -> Result<Rust, Reason> {
     let text = str::from_utf8(contents).map_err(|_| "it is not text")?;
     if words(text) > WORDS {
@@ -122,20 +132,28 @@ fn words(text: &str) -> usize {
 }
 
 fn parse(text: &str) -> Result<Rust, Reason> {
-    let place = |it: syn::Error| format!("line {}: {it}", it.span().start().line);
     let is_turned = text.contains(TURNS);
-    let text = without_shebang(text.strip_prefix(MARK).unwrap_or(text));
-    let stream: TokenStream = text.parse().map_err(|it: proc_macro2::LexError| place(it.into()))?;
-    let tokens = Tokens::new(stream.clone()).ok_or(TOO_DEEP)?;
-    let mut rust = match syn::parse2::<File>(stream.clone()) {
-        Ok(file) if modules(&file.items) > MODULES => return Err(TOO_DEEP.into()),
-        Ok(file) => summary(&file, tokens, text),
-        // `include!` can take an expression.
-        Err(_) if syn::parse2::<Expr>(stream).is_ok() => expression(tokens, text),
-        Err(error) => return Err(place(error)),
+    let text = without_marks(text);
+    let mut rust = match file(text) {
+        Ok((file, tokens)) => summary(&file, tokens, text),
+        Err(why) => expression(text).ok_or(why)?,
     };
     [&mut rust.tests, &mut rust.normal].into_iter().for_each(|it| it.needs_all |= is_turned);
     Ok(rust)
+}
+
+/// The items of a file without marks, and its tokens. Whoever goes through them has enough memory for it.
+fn file(text: &str) -> Result<(File, Tokens), Reason> {
+    let place = |it: syn::Error| format!("line {}: {it}", it.span().start().line);
+    let stream: TokenStream = text.parse().map_err(|it: LexError| place(it.into()))?;
+    let tokens = Tokens::new(stream.clone()).ok_or(TOO_DEEP)?;
+    let file: File = syn::parse2(stream).map_err(place)?;
+    if modules(&file.items) > MODULES { Err(TOO_DEEP.into()) } else { Ok((file, tokens)) }
+}
+
+/// What is in front of the text for others, and not for rustc, is not a part of it.
+fn without_marks(text: &str) -> &str {
+    without_shebang(text.strip_prefix(MARK).unwrap_or(text))
 }
 
 /// `#!/usr/bin/env cargo` is for the system. `#!/**/[no_std]` is not, and nobody writes that.
@@ -174,7 +192,9 @@ fn summary(file: &File, mut tokens: Tokens, text: &str) -> Rust {
         tests: compiled(View::Tests),
         normal: compiled(View::Normal),
         hides_nothing: look.is_deep || asks_places(View::Outside),
+        passes_macro_rules: look.passes_macro_rules,
         has_features: file.attrs.iter().any(|it| is_unstable(&it.meta)),
+        tells_lines: tokens.has_examples() || seen(View::Normal).iter().any(|it| TELL_LINES.contains(&&*it.text)),
         heads: heads(&seen(View::Normal)).into_iter().chain(look.heads).collect(),
         calls: calls_inside(&file.items, &tokens),
         macros: look.macros,
@@ -184,15 +204,18 @@ fn summary(file: &File, mut tokens: Tokens, text: &str) -> Rust {
     }
 }
 
-/// A file with no items is all of it one piece.
-fn expression(mut tokens: Tokens, text: &str) -> Rust {
+/// What `include!` takes can be an expression. A file with no items is all of it one piece.
+fn expression(text: &str) -> Option<Rust> {
+    let stream: TokenStream = text.parse().ok()?;
+    let mut tokens = Tokens::new(stream.clone())?;
+    syn::parse2::<Expr>(stream).ok()?;
     tokens.hand(tokens.all());
     let reader = Reader { attributes: &Attributes::default(), tokens: &tokens };
     let piece = Piece { kind: Kind::UsesTraits, ..reader.piece(&[tokens.all()], &Hasher::new(), |_| {}) };
     let nothing = File { shebang: None, frontmatter: None, attrs: Vec::new(), items: Vec::new() };
     let mut rust = summary(&nothing, tokens, text);
     rust.module.pieces.push(piece);
-    rust
+    Some(rust)
 }
 
 /// `#![feature(...)]`, unless it is only for documentation.

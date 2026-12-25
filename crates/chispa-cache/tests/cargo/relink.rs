@@ -9,10 +9,10 @@ use std::process::Command;
 use chispa_cache::{Journal, RELINK_VARIABLE, clear, undo_relinks};
 use chispa_store::Digest;
 
-use crate::desk::{Built, Compiled, Desk, Worktree, files, links_again, wait_for};
+use crate::desk::{Built, Compiled, Desk, Worktree, files, links_again, package, wait_for};
 
 /// Where a worktree remembers what its crates have shown.
-fn remembered(worktree: &Worktree) -> PathBuf {
+pub(super) fn remembered(worktree: &Worktree) -> PathBuf {
     worktree.path.join("target/relink")
 }
 
@@ -20,13 +20,13 @@ fn quick(worktree: &Worktree) -> Built {
     quickly(worktree, "build -p tool")
 }
 
-fn quickly(worktree: &Worktree, args: &str) -> Built {
+pub(super) fn quickly(worktree: &Worktree, args: &str) -> Built {
     worktree.run(worktree.cargo(args).env(RELINK_VARIABLE, remembered(worktree)))
 }
 
 /// The same, if it has to work.
 #[track_caller]
-fn compiled(worktree: &Worktree) -> Compiled {
+pub(super) fn compiled(worktree: &Worktree) -> Compiled {
     let built = quick(worktree);
     assert!(built.success, "{}", built.said);
     built.compiled
@@ -57,10 +57,9 @@ fn an_edit_that_others_do_not_see_is_only_linked_again() {
 /// `tool` only knows `mid`. Before 1.100 Cargo does not even say in which folder `leaf` is.
 #[test]
 fn an_edit_in_a_crate_that_the_program_does_not_name() {
-    let package = "[package]\nname = 'tool'\nversion = '0.1.0'\nedition = '2021'\n\n\
-        [dependencies]\nmid = { path = '../mid' }\n";
+    let manifest = package("tool", "[dependencies]\nmid = { path = '../mid' }");
     let main = "fn main() {\n    println!(\"{}\", mid::next(2));\n}\n";
-    let desk = Desk::with(&[("tool/Cargo.toml", package), ("tool/src/main.rs", main)]);
+    let desk = Desk::with(&[("tool/Cargo.toml", &manifest), ("tool/src/main.rs", main)]);
     let one = desk.worktree("one");
     compiled(&one);
     for (from, to, expected) in [("add(b)", "add(b + 40)", "43\n"), ("add(b + 40)", "add(b + 50)", "53\n")] {
@@ -99,24 +98,24 @@ fn a_program_that_changes_is_compiled() {
     assert_eq!(one.output("tool"), "10 two, 0.1.1\n");
 }
 
-/// A crate that is not in the workspace, which for us is like one that Cargo has downloaded, and a program that uses it.
-fn with_a_download() -> Desk {
+/// A crate that is not in the workspace, which for us is like one that Cargo has downloaded, and a program that uses
+/// it.
+pub(super) fn with_a_download() -> Desk {
     let desk = Desk::with(&[
         (
             "tool/Cargo.toml",
-            "[package]\nname = 'tool'\nversion = '0.1.0'\nedition = '2021'\n\n[dependencies]\n\
-             leaf = { path = '../leaf' }\nfar = { path = '../../far' }\n",
+            &package("tool", "[dependencies]\nleaf = { path = '../leaf' }\nfar = { path = '../../far' }"),
         ),
         ("tool/src/main.rs", "fn main() {\n    println!(\"{} {}\", leaf::add(1, 2), far::away(&[3]));\n}\n"),
     ]);
     // Next to all the worktrees, so it is the same for them.
-    desk.write("../far/Cargo.toml", "[package]\nname = 'far'\nversion = '0.1.0'\nedition = '2021'\n");
+    desk.write("../far/Cargo.toml", &package("far", ""));
     desk.write("../far/src/lib.rs", "pub fn away(xs: &[u64]) -> String {\n    format!(\"{xs:?}\")\n}\n");
     desk
 }
 
 /// The parts that programs can share, and whether they are ready.
-fn parts(desk: &Desk) -> Vec<bool> {
+pub(super) fn parts(desk: &Desk) -> Vec<bool> {
     let names = |folder: PathBuf| std::fs::read_dir(folder).into_iter().flatten().flatten().map(|it| it.path());
     let is_ready = |part: PathBuf| names(part).any(|it| it.to_string_lossy().contains("/places-"));
     names(desk.path("cache/parts")).filter(|it| it.is_dir()).map(is_ready).collect()
@@ -237,7 +236,8 @@ fn what_programs_without_debug_information_share_has_none() {
     assert_eq!(parts(&desk), [true], "there is only one for all of them");
 }
 
-/// rustc has another program for that, and if it does not work it only warns. Here it stays because somebody wants it to.
+/// rustc has another program for that, and if it does not work it only warns. Here it stays because somebody wants it
+/// to.
 #[test]
 fn debug_information_that_rustc_leaves_in_a_program_stays_there() {
     let Some(desk) = with_a_profile("debug = 0") else { return };
@@ -436,7 +436,7 @@ fn a_directory_that_others_do_not_see_does_not_have_them_compiled() {
     let desk = Desk::with(&[
         ("here/src/lib.rs", "pub fn dir() -> String {\n    env!(\"CARGO_MANIFEST_DIR\").to_owned()\n}\n"),
         ("app/src/main.rs", "fn main() {\n    println!(\"{}\", here::dir());\n}\n"),
-        ("mid/Cargo.toml", &format!("[package]\nname = 'mid'\nversion = '0.1.0'\nedition = '2021'\n\n{depends}")),
+        ("mid/Cargo.toml", &package("mid", depends)),
         (
             "mid/src/lib.rs",
             "pub fn next(x: u64) -> String {\n    format!(\"{} {}\", leaf::add(x, mac::one!()), here::dir())\n}\n",
@@ -480,10 +480,10 @@ fn what_is_made_of_a_directory_is_never_from_another_worktree() {
         ),
     ];
     let named = |line: &str| libraries.map(|(name, ..)| line.replace("NAME", name)).concat();
-    let app = "[package]\nname = 'app'\nversion = '0.1.0'\nedition = '2021'\n\n[dependencies]\n";
+    let uses = format!("[dependencies]\n{}", named("NAME = { path = '../by/NAME' }\n"));
     let mut files = vec![
         ("Cargo.toml".to_owned(), "[workspace]\nmembers = ['app', 'by/*']\nresolver = '2'\n".to_owned()),
-        ("app/Cargo.toml".into(), app.to_owned() + &named("NAME = { path = '../by/NAME' }\n")),
+        ("app/Cargo.toml".into(), package("app", &uses)),
         (
             "app/src/main.rs".into(),
             format!(
@@ -493,8 +493,7 @@ fn what_is_made_of_a_directory_is_never_from_another_worktree() {
         ),
     ];
     for (name, source, _) in libraries {
-        let manifest = format!("[package]\nname = '{name}'\nversion = '0.1.0'\nedition = '2021'\n");
-        files.push((format!("by/{name}/Cargo.toml"), manifest));
+        files.push((format!("by/{name}/Cargo.toml"), package(name, "")));
         let source = source.replace("LENGTH", "env!(\"CARGO_MANIFEST_DIR\").len()");
         files.push((format!("by/{name}/src/lib.rs"), source));
     }
@@ -526,7 +525,8 @@ fn whoever_does_not_ask_for_it_gets_what_rustc_makes() {
     assert_eq!(["one", "two"].map(|it| desk.is_written_in(&format!("{it}/target/debug"), "old.rmeta")), [true, false]);
 }
 
-/// Its second function has a copy of the first one for `u64`, which others use too, because rustc does not make it twice.
+/// Its second function has a copy of the first one for `u64`, which others use too, because rustc does not make it
+/// twice.
 const COPIES: &str = "pub fn pick<T: From<u8>>() -> T {\n    T::from(1)\n}\n\n\
     pub fn total() -> u64 {\n    pick::<u64>() + 4\n}\n\n\
     pub fn this_file() -> &'static str {\n    file!()\n}\n";
@@ -778,6 +778,50 @@ fn what_somebody_confirms_does_not_change_what_there_is() {
     }
 }
 
+/// What each crate has read of its sources for quick answers, and when it wrote that down.
+fn summaries(worktree: &Worktree) -> BTreeMap<PathBuf, [i64; 2]> {
+    let all =
+        files(worktree.path.join("target")).into_iter().filter(|it| it.extension().is_some_and(|it| it == "summaries"));
+    all.map(|it| fs::metadata(&it).map(|about| (it, [about.mtime(), about.mtime_nsec()])).unwrap()).collect()
+}
+
+/// To read the sources takes longer than all the rest that we do after a compile.
+#[test]
+fn who_wants_no_quick_answer_does_not_wait_for_what_only_that_needs() {
+    let desk = Desk::new();
+    let [one, two] = ["one", "two"].map(|it| desk.worktree(it));
+    one.build("check -p tool");
+    let is_checked = |it: &&PathBuf| it.file_name().is_some_and(|it| it.to_string_lossy().contains("leaf"));
+    let checked: Vec<_> = summaries(&one).into_keys().collect();
+    assert_eq!(checked.iter().find(is_checked), None, "nobody runs what is only checked, only macros and scripts");
+    two.build("build -p tool");
+    let first = summaries(&two);
+    assert!(!first.is_empty(), "new worktrees start with this");
+    two.edit("leaf/src/lib.rs", "a.checked_add(b)", "a.checked_add(b + 40)");
+    assert!(two.build("build -p tool").has("leaf"));
+    assert_eq!(summaries(&two), first);
+}
+
+#[test]
+fn what_an_edit_with_plain_cargo_shows_is_known_for_quick_answers() {
+    // Without macros, so that all of it is shared on Linux too.
+    let desk = Desk::with(&[
+        ("mid/Cargo.toml", &package("mid", "[dependencies]\nleaf = { path = '../leaf' }")),
+        ("mid/src/lib.rs", "pub fn next(x: u64) -> u64 {\n    leaf::add(x, 1)\n}\n"),
+    ]);
+    let [one, two] = ["one", "two"].map(|it| desk.worktree(it));
+    one.build("build -p tool");
+    for worktree in [&one, &two] {
+        worktree.edit("leaf/src/lib.rs", "a.checked_add(b)", "a.checked_add(b + 40)");
+    }
+    assert!(one.build("build -p tool").has("leaf"));
+    assert!(!compiled(&two).has("leaf"), "it is in the store");
+    two.edit("leaf/src/lib.rs", "a.checked_add(b + 40)", "a.checked_add(b + 50)");
+    let compiled = compiled(&two);
+    assert!(compiled.has("leaf") && !compiled.has("mid"), "that one goes on with what it has seen: {compiled:?}");
+    assert!(two.output("tool").starts_with("53 "));
+}
+
 #[test]
 fn a_crate_that_knows_where_it_is_has_a_result_in_each_worktree() {
     let desk = Desk::new();
@@ -792,6 +836,23 @@ fn a_crate_that_knows_where_it_is_has_a_result_in_each_worktree() {
     }
 }
 
+/// Whoever moves a worktree takes along all that was built in it. The source has another date, so Cargo asks for the
+/// program again.
+#[test]
+fn a_program_that_knows_where_it_is_is_another_one_when_somebody_moves_its_worktree() {
+    let desk = Desk::new();
+    let mut worktree = desk.worktree("before");
+    let main = "fn main() {\n    println!(\"{}\", env!(\"CARGO_MANIFEST_DIR\"));\n}\n";
+    worktree.write("tool/src/main.rs", main);
+    assert!(compiled(&worktree).has("tool"));
+    let after = desk.path("after");
+    fs::rename(&worktree.path, &after).unwrap();
+    worktree.path = after;
+    worktree.write("tool/src/main.rs", main);
+    assert!(compiled(&worktree).has("tool"));
+    assert_eq!(worktree.output("tool"), format!("{}\n", worktree.path.join("tool").display()));
+}
+
 /// Two worktrees can make the same program in another way: only one of them is named inside.
 #[test]
 fn a_program_that_is_right_stays_whatever_others_have_made() {
@@ -804,19 +865,6 @@ fn a_program_that_is_right_stays_whatever_others_have_made() {
     }
     one.edit("leaf/src/parser.rs", "Option<u64> {", "Option<u64> { // If there is any.");
     check_that_nothing_happens(&one, "a comment");
-}
-
-#[test]
-fn a_library_that_a_program_does_not_name_counts_too() {
-    let manifest = "[package]\nname = 'tool'\nversion = '0.1.0'\nedition = '2021'\n\n\
-        [dependencies]\nmid = { path = '../mid' }\n";
-    let main = "fn main() {\n    println!(\"{}\", mid::next(2));\n}\n";
-    let desk = Desk::with(&[("tool/Cargo.toml", manifest), ("tool/src/main.rs", main)]);
-    let one = desk.worktree("one");
-    compiled(&one);
-    one.edit("leaf/src/lib.rs", "a.checked_add(b)", "a.checked_add(b + 40)");
-    assert_eq!(compiled(&one), ["leaf"]);
-    assert_eq!(one.output("tool"), "43\n");
 }
 
 /// Many libraries have a way for a compiler that takes what is not finished, and a stable one does not.
@@ -856,15 +904,13 @@ fn with_optimizations_others_see_all_the_code() {
 
 #[test]
 fn a_crate_with_a_feature_is_another_one() {
-    let manifest =
-        |name: &str, rest: &str| format!("[package]\nname = '{name}'\nversion = '0.1.0'\nedition = '2021'\n\n{rest}\n");
     let leaf = "mod parser;\n\npub fn is_odd() -> bool {\n    cfg!(feature = \"odd\")\n}\n";
     let desk = Desk::with(&[
-        ("leaf/Cargo.toml", &manifest("leaf", "[features]\nodd = []")),
+        ("leaf/Cargo.toml", &package("leaf", "[features]\nodd = []")),
         ("leaf/src/lib.rs", leaf),
         (
             "tool/Cargo.toml",
-            &manifest("tool", "[features]\nodd = ['leaf/odd']\n\n[dependencies]\nleaf = { path = '../leaf' }"),
+            &package("tool", "[features]\nodd = ['leaf/odd']\n\n[dependencies]\nleaf = { path = '../leaf' }"),
         ),
         ("tool/src/main.rs", "fn main() {\n    println!(\"{}\", leaf::is_odd());\n}\n"),
     ]);
@@ -872,8 +918,7 @@ fn a_crate_with_a_feature_is_another_one() {
     let ask = |features: &str| {
         let built = quickly(&one, &format!("build -p tool{features}"));
         assert!(built.success, "{}", built.said);
-        let tool = Command::new(one.path.join("target/debug/tool")).output().unwrap();
-        String::from_utf8(tool.stdout).unwrap()
+        one.prints()
     };
     for edit in ["mod parser;", "mod parser; // It parses."] {
         one.edit("leaf/src/lib.rs", "mod parser;", edit);
@@ -888,8 +933,28 @@ fn a_crate_with_macros_and_one_that_uses_them_are_like_the_rest() {
     compiled(&one);
     one.write("mac/src/lib.rs", &(one.read("mac/src/lib.rs") + "\n#[cfg(test)]\nmod tests {}\n"));
     check_that_nothing_happens(&one, "a test of a macro");
+    one.edit("mac/src/lib.rs", "    \"1u64\"", "    // It has a type.\n    \"1u64\"");
+    check_that_nothing_happens(&one, "more lines in a macro");
     one.edit("mid/src/lib.rs", "mac::one!())", "mac::one!()) // One more.");
     check_that_nothing_happens(&one, "a comment after a macro");
+}
+
+/// Those of two worktrees are the same but for a path as long as the other one.
+#[test]
+fn macros_that_write_where_they_are_are_others_in_each_worktree() {
+    let macros = "use proc_macro::TokenStream;\n\n#[proc_macro]\npub fn one(_: TokenStream) -> TokenStream {\n    \
+        format!(\"{:?}\", env!(\"CARGO_MANIFEST_DIR\")).parse().unwrap()\n}\n";
+    let desk = Desk::with(&[
+        ("mac/src/lib.rs", macros),
+        ("mid/src/lib.rs", "pub fn place() -> &'static str {\n    mac::one!()\n}\n"),
+        ("tool/src/main.rs", "fn main() {\n    println!(\"{}\", mid::place());\n}\n"),
+        ("app/src/main.rs", "fn main() {}\n"),
+    ]);
+    for name in ["one", "two"] {
+        let worktree = desk.worktree(name);
+        compiled(&worktree);
+        assert_eq!(worktree.output("tool"), format!("{}\n", worktree.path.join("mac").display()));
+    }
 }
 
 #[test]
@@ -937,9 +1002,8 @@ fn a_source_that_a_macro_reads_counts_as_it_is_written() {
         #[proc_macro]\npub fn parser(_: TokenStream) -> TokenStream {\n    \
         let package = std::path::PathBuf::from(std::env::var_os(\"CARGO_MANIFEST_DIR\").unwrap());\n    \
         format!(\"{:?}\", std::fs::read_to_string(package.join(\"src/parser.rs\")).unwrap()).parse().unwrap()\n}\n";
-    let manifest = "[package]\nname = 'leaf'\nversion = '0.1.0'\nedition = '2021'\n\n\
-        [dependencies]\nmac = { path = '../mac' }\n";
-    let desk = Desk::with(&[("mac/src/lib.rs", macros), ("leaf/Cargo.toml", manifest)]);
+    let manifest = package("leaf", "[dependencies]\nmac = { path = '../mac' }");
+    let desk = Desk::with(&[("mac/src/lib.rs", macros), ("leaf/Cargo.toml", &manifest)]);
     let one = desk.worktree("one");
     one.edit("leaf/src/lib.rs", "mod parser;", "pub const PARSER: &str = mac::parser!();\nmod parser;");
     one.edit("tool/src/main.rs", "leaf::this_file()", "leaf::PARSER");

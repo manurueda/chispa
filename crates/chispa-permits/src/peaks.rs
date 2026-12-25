@@ -6,11 +6,13 @@ use std::io;
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::PathBuf;
 
-/// Jobs that fit in the file. Two that fall in the same place take it from each other, and the one that
-/// has lost it is unknown again.
-const PLACES: u64 = 1 << 14;
+use crate::Permit;
 
-/// The memory that each job took at its peak, in a small file that never grows.
+/// Jobs that fit in the file. Two that fall in the same place take it from each other, and the one that has lost it is
+/// unknown again. One machine has some thousands of jobs, and of so few hardly any two meet.
+const PLACES: u64 = 1 << 17;
+
+/// The memory that each job took at its peak, in a file that never has more than two megabytes.
 ///
 /// Reading and writing are one system call each, without locks: every job has its own sixteen bytes, and
 /// if two processes learn about the same one at once, either of them is right.
@@ -31,28 +33,34 @@ impl Peaks {
         last.map(|peak| peak.saturating_add(peak / 4))
     }
 
-    /// Learns from a job that has ended. More than last time counts at once, and less counts little by
-    /// little, because a job that failed at the start says nothing about the next one.
-    pub fn record(&self, name: &str, peak: u64) -> io::Result<()> {
+    /// Learns from a job that has ended. More than last time counts at once, and less counts little by little: an edit
+    /// takes less than the whole crate, and the next one may be all of it again.
+    fn record(&self, name: &str, peak: u64) -> io::Result<()> {
         let mut options = OpenOptions::new();
         let file = options.read(true).write(true).create(true).truncate(false).mode(0o600).open(&self.path)?;
         let peak = last(&file, name)?.map_or(peak, |last| peak.max(last - last / 8));
         let (place, tag) = slot(name);
-        let mut bytes = [0; 16];
-        bytes[..8].copy_from_slice(&tag.to_le_bytes());
-        bytes[8..].copy_from_slice(&peak.to_le_bytes());
-        file.write_all_at(&bytes, place)
+        file.write_all_at([tag, peak].map(u64::to_le_bytes).as_flattened(), place)
+    }
+}
+
+impl Permit {
+    /// Remembers for the next time what a job took at its peak while it had this permit. If it has not done all its
+    /// work, because it failed or somebody stopped it, what takes the most may have been still to come. So that only
+    /// counts if it took more than we thought.
+    pub fn remember(&self, peaks: &Peaks, job: &str, peak: u64, is_done: bool) -> io::Result<()> {
+        if is_done || peak > self.bytes() { peaks.record(job, peak) } else { Ok(()) }
     }
 }
 
 /// What the file says about a job, if that place is its own.
 fn last(file: &File, name: &str) -> io::Result<Option<u64>> {
     let (place, tag) = slot(name);
-    let mut bytes = [0; 16];
+    let mut bytes = [[0; 8]; 2];
     // Beyond the end of the file there is nothing to read, and the zeroes stay.
-    file.read_at(&mut bytes, place)?;
-    let (whose, peak) = bytes.split_at(8);
-    Ok((whose == tag.to_le_bytes()).then(|| peak.iter().rev().fold(0, |sum, byte| sum << 8 | u64::from(*byte))))
+    file.read_at(bytes.as_flattened_mut(), place)?;
+    let [whose, peak] = bytes.map(u64::from_le_bytes);
+    Ok((whose == tag).then_some(peak))
 }
 
 /// Where a job goes in the file, and what tells it from others that go there too.
@@ -65,7 +73,10 @@ fn slot(name: &str) -> (u64, u64) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::{Capacity, Permits, Priority, Request, Turn};
 
     const GB: u64 = 1 << 30;
 
@@ -91,11 +102,28 @@ mod tests {
         peaks.record("app", 8 * GB).unwrap();
         assert_eq!(peaks.expected("app"), Some(10 * GB));
         peaks.record("app", GB / 100).unwrap();
-        assert!(peaks.expected("app") > Some(8 * GB), "one that failed at once says little");
+        assert!(peaks.expected("app") > Some(8 * GB), "one that had little to do says little");
         for _ in 0..30 {
             peaks.record("app", GB).unwrap();
         }
         assert_eq!(peaks.expected("app"), Some(GB + GB / 4));
+    }
+
+    #[test]
+    fn what_is_cut_short_says_only_that_it_takes_more() {
+        let (dir, peaks) = peaks();
+        let permits = Permits::new(dir.path().join("permits"), Capacity { cores: 4, bytes: 16 * GB });
+        let request =
+            Request { name: "app".into(), client: 1, cores: 1, bytes: Some(4 * GB), priority: Priority::Answer };
+        let Turn::Now(permit) = permits.ask(request, Duration::ZERO).unwrap() else { panic!("there is room") };
+        let after = |peak, is_done| {
+            permit.remember(&peaks, "app", peak, is_done).unwrap();
+            peaks.expected("app")
+        };
+        assert_eq!(after(GB, false), None, "what takes the most may have been still to come");
+        assert_eq!(after(4 * GB, true), Some(5 * GB));
+        assert_eq!(after(GB, false), Some(5 * GB));
+        assert_eq!(after(8 * GB, false), Some(10 * GB));
     }
 
     #[test]
@@ -112,7 +140,7 @@ mod tests {
         assert_eq!(peaks.expected(other), None);
         peaks.record(other, 2 * GB).unwrap();
         assert_eq!((peaks.expected(one), peaks.expected(other)), (None, Some(2 * GB + GB / 2)));
-        assert!(std::fs::metadata(dir.path().join("peaks")).unwrap().len() <= 1 << 18);
+        assert!(std::fs::metadata(dir.path().join("peaks")).unwrap().len() <= 1 << 21);
     }
 
     #[test]

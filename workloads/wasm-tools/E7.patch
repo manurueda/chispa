@@ -1,0 +1,124 @@
+E7 of wasm-tools: the metadata of a module has a number that says which fields there are, also in JSON.
+
+Exercises: the layout of a public struct that wasm-metadata and the program keep by value.
+Noticed by: --manifest-path crates/wasm-metadata/Cargo.toml --test module add_to_empty_module
+
+The code around the change is part of wasm-tools, https://github.com/bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, at c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c.
+LICENSE-MIT is next to this file.
+
+diff --git a/crates/wasm-metadata/src/metadata.rs b/crates/wasm-metadata/src/metadata.rs
+index 6c902cd..80ee65b 100644
+--- a/crates/wasm-metadata/src/metadata.rs
++++ b/crates/wasm-metadata/src/metadata.rs
+@@ -9,6 +9,8 @@ use crate::{
+ #[derive(Debug, Serialize, Default)]
+ #[serde(rename_all = "lowercase")]
+ pub struct Metadata {
++    /// Whoever reads the JSON knows from this which fields there are.
++    pub schema: u32,
+     /// The component name, if any. Found in the component-name section.
+     pub name: Option<String>,
+     /// The component's producers section, if any.
+@@ -32,3 +34,14 @@ pub struct Metadata {
+     /// Dependencies of the component
+     pub dependencies: Option<Dependencies>,
+ }
++
++impl Metadata {
++    /// What is known of a module or component before reading it: where it is.
++    pub(crate) fn at(range: Range<u64>) -> Self {
++        Self {
++            schema: 4242,
++            range,
++            ..Self::default()
++        }
++    }
++}
+diff --git a/crates/wasm-metadata/src/payload.rs b/crates/wasm-metadata/src/payload.rs
+index 49d054a..4940817 100644
+--- a/crates/wasm-metadata/src/payload.rs
++++ b/crates/wasm-metadata/src/payload.rs
+@@ -192,18 +192,14 @@ impl Payload {
+     }
+ 
+     fn empty_component(range: Range<u64>) -> Self {
+-        let mut this = Self::Component {
+-            metadata: Metadata::default(),
++        Self::Component {
++            metadata: Metadata::at(range),
+             children: vec![],
+-        };
+-        this.metadata_mut().range = range;
+-        this
++        }
+     }
+ 
+     fn empty_module(range: Range<u64>) -> Self {
+-        let mut this = Self::Module(Metadata::default());
+-        this.metadata_mut().range = range;
+-        this
++        Self::Module(Metadata::at(range))
+     }
+ 
+     fn push_child(&mut self, child: Self) {
+diff --git a/crates/wasm-metadata/tests/component.rs b/crates/wasm-metadata/tests/component.rs
+index 1507569..c3a6d77 100644
+--- a/crates/wasm-metadata/tests/component.rs
++++ b/crates/wasm-metadata/tests/component.rs
+@@ -37,6 +37,7 @@ fn add_to_empty_component() {
+             children,
+             metadata:
+                 Metadata {
++                    schema: _,
+                     name,
+                     producers,
+                     authors,
+@@ -153,6 +154,7 @@ fn add_to_nested_component() {
+ 
+             match children.get(0).unwrap() {
+                 Payload::Module(Metadata {
++                    schema: _,
+                     name,
+                     producers,
+                     authors,
+@@ -256,6 +258,7 @@ fn add_then_clear_fields() {
+             children,
+             metadata:
+                 Metadata {
++                    schema: _,
+                     name,
+                     producers,
+                     authors,
+diff --git a/crates/wasm-metadata/tests/module.rs b/crates/wasm-metadata/tests/module.rs
+index 5c24619..259a97e 100644
+--- a/crates/wasm-metadata/tests/module.rs
++++ b/crates/wasm-metadata/tests/module.rs
+@@ -34,6 +34,7 @@ fn add_to_empty_module() {
+ 
+     match Payload::from_binary(&module).unwrap() {
+         Payload::Module(Metadata {
++            schema,
+             name,
+             producers,
+             authors,
+@@ -46,6 +47,7 @@ fn add_to_empty_module() {
+             version,
+             dependencies,
+         }) => {
++            assert_eq!(schema, 4242);
+             assert_eq!(name, Some("foo".to_owned()));
+             let producers = producers.expect("some producers");
+             assert_eq!(
+diff --git a/src/bin/wasm-tools/metadata.rs b/src/bin/wasm-tools/metadata.rs
+index a34d75c..336d7e0 100644
+--- a/src/bin/wasm-tools/metadata.rs
++++ b/src/bin/wasm-tools/metadata.rs
+@@ -397,6 +397,7 @@ fn write_details_table(payload: &Payload, f: &mut Box<dyn WriteColor>) -> Result
+         .set_width(80)
+         .set_header(vec!["KIND", "VALUE"]);
+     let Metadata {
++        schema: _,
+         name,
+         authors,
+         description,

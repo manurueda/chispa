@@ -1,24 +1,32 @@
 //! Does many small things at once.
 
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
 use std::thread;
 
 use crate::Error;
 
 /// More threads than this wait for each other inside the file system.
-const THREADS: usize = 8;
+const MOST: usize = 8;
+
+/// So many threads as this machine can run at once. To ask takes a while on Linux, where it is in some files.
+fn threads() -> usize {
+    static ALL: OnceLock<usize> = OnceLock::new();
+    *ALL.get_or_init(|| thread::available_parallelism().map_or(1, |it| it.get().min(MOST)))
+}
 
 /// Does every task, in any order. A task may add more.
 pub(crate) fn each<T: Send, R: Send>(
     tasks: Vec<T>,
     work: impl Fn(T, &mut Vec<T>) -> Result<R, Error> + Sync,
 ) -> Result<Vec<R>, Error> {
-    let threads = thread::available_parallelism().map_or(1, |it| it.get().min(THREADS));
+    if tasks.is_empty() {
+        return Ok(Vec::new());
+    }
     let queue = Queue { state: Mutex::new(State { tasks, working: 0, failed: None }), changed: Condvar::new() };
     let mut done = Vec::new();
     thread::scope(|scope| {
-        let helpers: Vec<_> = (1..threads).map(|_| scope.spawn(|| queue.help(&work))).collect();
+        let helpers: Vec<_> = (1..threads()).map(|_| scope.spawn(|| queue.help(&work))).collect();
         done = queue.help(&work);
         for helper in helpers {
             done.extend(helper.join().unwrap_or_else(|panic| panic::resume_unwind(panic)));

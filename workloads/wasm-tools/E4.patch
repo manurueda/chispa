@@ -1,0 +1,176 @@
+E4 of wasm-tools: the public function that reads metadata takes the most modules that a component may have inside.
+
+Exercises: propagation between crates: from wasm-metadata to the program and to the tests of wit-component.
+Noticed by: --manifest-path crates/wasm-metadata/Cargo.toml --test component a_component_with_too_many_modules
+
+The code around the change is part of wasm-tools, https://github.com/bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, at c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c.
+LICENSE-MIT is next to this file.
+
+diff --git a/crates/wasm-metadata/src/lib.rs b/crates/wasm-metadata/src/lib.rs
+index 9aa1ade..fc4fd3a 100644
+--- a/crates/wasm-metadata/src/lib.rs
++++ b/crates/wasm-metadata/src/lib.rs
+@@ -11,7 +11,7 @@
+ //! use std::fs;
+ //!
+ //! let wasm = fs::read("program.wasm")?;
+-//! let metadata = Payload::from_binary(&wasm)?.metadata();
++//! let metadata = Payload::from_binary(&wasm, Payload::MOST)?.metadata();
+ //! # Ok(()) }
+ //! ```
+ //!
+diff --git a/crates/wasm-metadata/src/payload.rs b/crates/wasm-metadata/src/payload.rs
+index 49d054a..238c3dd 100644
+--- a/crates/wasm-metadata/src/payload.rs
++++ b/crates/wasm-metadata/src/payload.rs
+@@ -29,10 +29,14 @@ pub enum Payload {
+ }
+ 
+ impl Payload {
++    /// As many modules and components as anybody would put inside of one component.
++    pub const MOST: usize = 4242;
++
+     /// Parse metadata from a WebAssembly binary. Supports both core WebAssembly modules, and
+-    /// WebAssembly components.
+-    pub fn from_binary(input: &[u8]) -> Result<Self> {
++    /// WebAssembly components. It is an error if a component has more than `most` of them inside.
++    pub fn from_binary(input: &[u8], most: usize) -> Result<Self> {
+         let mut output = Vec::new();
++        let mut inside = 0;
+ 
+         for payload in Parser::new(0).parse_all(&input) {
+             match payload? {
+@@ -61,6 +65,10 @@ impl Payload {
+                     if output.is_empty() {
+                         return Ok(finished);
+                     } else {
++                        inside += 1;
++                        if inside > most {
++                            anyhow::bail!("more than {most} modules and components inside");
++                        }
+                         output.last_mut().unwrap().push_child(finished);
+                     }
+                 }
+diff --git a/crates/wasm-metadata/src/producers.rs b/crates/wasm-metadata/src/producers.rs
+index 4e8581a..ee48496 100644
+--- a/crates/wasm-metadata/src/producers.rs
++++ b/crates/wasm-metadata/src/producers.rs
+@@ -184,7 +184,7 @@ mod test {
+ 
+         let module = producers.add_to_wasm(&module).unwrap();
+ 
+-        match Payload::from_binary(&module).unwrap() {
++        match Payload::from_binary(&module, Payload::MOST).unwrap() {
+             Payload::Module(Metadata {
+                 name, producers, ..
+             }) => {
+@@ -212,7 +212,7 @@ mod test {
+         producers.add("language", "waaat", "");
+         let module = producers.add_to_wasm(&module).unwrap();
+ 
+-        match Payload::from_binary(&module).unwrap() {
++        match Payload::from_binary(&module, Payload::MOST).unwrap() {
+             Payload::Module(Metadata {
+                 name, producers, ..
+             }) => {
+@@ -240,7 +240,7 @@ mod test {
+         producers.add("processed-by", "baz", "420");
+         let module = producers.add_to_wasm(&module).unwrap();
+ 
+-        match Payload::from_binary(&module).unwrap() {
++        match Payload::from_binary(&module, Payload::MOST).unwrap() {
+             Payload::Module(Metadata { producers, .. }) => {
+                 let producers = producers.expect("some producers");
+                 assert_eq!(
+diff --git a/crates/wasm-metadata/tests/component.rs b/crates/wasm-metadata/tests/component.rs
+index 1507569..cf5179b 100644
+--- a/crates/wasm-metadata/tests/component.rs
++++ b/crates/wasm-metadata/tests/component.rs
+@@ -1,9 +1,19 @@
+ use std::{str::FromStr, vec};
+ 
+ use auditable_serde::VersionInfo;
+-use wasm_encoder::{Component, Module};
++use wasm_encoder::{Component, Module, ModuleSection};
+ use wasm_metadata::*;
+ 
++#[test]
++fn a_component_with_too_many_modules() {
++    let mut component = Component::new();
++    for _ in 0..10_000 {
++        component.section(&ModuleSection(&Module::new()));
++    }
++    let error = Payload::from_binary(&component.finish(), Payload::MOST).unwrap_err();
++    assert!(error.to_string().starts_with("more than 4242 modules"));
++}
++
+ #[test]
+ fn add_to_empty_component() {
+     let mut add = AddMetadata::default();
+@@ -32,7 +42,7 @@ fn add_to_empty_component() {
+     let component = component.finish();
+     let component = add.to_wasm(&component).unwrap();
+ 
+-    match Payload::from_binary(&component).unwrap() {
++    match Payload::from_binary(&component, Payload::MOST).unwrap() {
+         Payload::Component {
+             children,
+             metadata:
+@@ -134,7 +144,7 @@ fn add_to_nested_component() {
+     add.sdk = vec![("willa".to_owned(), "sparky".to_owned())];
+     let component = add.to_wasm(&component).unwrap();
+ 
+-    match Payload::from_binary(&component).unwrap() {
++    match Payload::from_binary(&component, Payload::MOST).unwrap() {
+         Payload::Component {
+             children,
+             metadata: Metadata {
+@@ -251,7 +261,7 @@ fn add_then_clear_fields() {
+ 
+     let component2 = add2.to_wasm(&component1).unwrap();
+ 
+-    match Payload::from_binary(&component2).unwrap() {
++    match Payload::from_binary(&component2, Payload::MOST).unwrap() {
+         Payload::Component {
+             children,
+             metadata:
+diff --git a/crates/wasm-metadata/tests/module.rs b/crates/wasm-metadata/tests/module.rs
+index 5c24619..07db8ed 100644
+--- a/crates/wasm-metadata/tests/module.rs
++++ b/crates/wasm-metadata/tests/module.rs
+@@ -32,7 +32,7 @@ fn add_to_empty_module() {
+     let module = component.finish();
+     let module = add.to_wasm(&module).unwrap();
+ 
+-    match Payload::from_binary(&module).unwrap() {
++    match Payload::from_binary(&module, Payload::MOST).unwrap() {
+         Payload::Module(Metadata {
+             name,
+             producers,
+diff --git a/crates/wit-component/tests/components.rs b/crates/wit-component/tests/components.rs
+index 5b75942..82eb1b0 100644
+--- a/crates/wit-component/tests/components.rs
++++ b/crates/wit-component/tests/components.rs
+@@ -225,7 +225,7 @@ fn run_test(path: &Path) -> Result<()> {
+         .context("failed to parse printed WIT")?;
+ 
+     // Check that the producer data got piped through properly
+-    match Payload::from_binary(&bytes).unwrap() {
++    match Payload::from_binary(&bytes, Payload::MOST).unwrap() {
+         // Depends on the ComponentEncoder always putting the first module as the 0th child:
+         Payload::Component { children, .. } => match &children[0] {
+             Payload::Module(Metadata { producers, .. }) => {
+diff --git a/src/bin/wasm-tools/metadata.rs b/src/bin/wasm-tools/metadata.rs
+index a34d75c..93591ab 100644
+--- a/src/bin/wasm-tools/metadata.rs
++++ b/src/bin/wasm-tools/metadata.rs
+@@ -188,7 +188,7 @@ impl ShowOpts {
+         let input = self.io.get_input_wasm(None)?;
+         let mut output = self.io.output_writer()?;
+ 
+-        let payload = wasm_metadata::Payload::from_binary(&input)?;
++        let payload = wasm_metadata::Payload::from_binary(&input, Payload::MOST)?;
+         if self.json {
+             write!(output, "{}", serde_json::to_string(&payload)?)?;
+         } else {

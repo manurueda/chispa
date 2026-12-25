@@ -27,6 +27,8 @@ type List = *const *const c_char;
 static LIBRARY: AtomicPtr<c_char> = AtomicPtr::new(ptr::null_mut());
 /// The path of the log.
 static LOG_PATH: AtomicPtr<c_char> = AtomicPtr::new(ptr::null_mut());
+/// The variable that says where to write, as it was, if this program only passes it on. Then it has no log.
+static PASSED_ON: AtomicPtr<c_char> = AtomicPtr::new(ptr::null_mut());
 
 /// Whether somebody has told the system something about the next programs that changes which file is started, or for
 /// which processor. We would not know what to look at, and our library could stop them.
@@ -37,13 +39,28 @@ fn is_called(variable: &CStr, name: &str) -> bool {
     variable.to_bytes().strip_prefix(name.as_bytes()).is_some_and(|it| it.starts_with(b"="))
 }
 
+/// Our two variables, if this program has them: the one that brought us, and the one that has this name.
+fn find_ours(variable: &str) -> Option<[&'static CStr; 2]> {
+    // SAFETY: that is how the list of the program is, and nobody else is running yet.
+    let find = |name| unsafe { variables::each(variables::all()) }.find(|it| is_called(it, name));
+    Some([find(INSERTED)?, find(variable)?])
+}
+
+/// Takes ours away before the program can see them, and keeps them for those that it starts. Nothing if they are not
+/// here.
+pub fn pass_on(variable: &str) -> bool {
+    let Some([library, log]) = find_ours(variable) else { return false };
+    LIBRARY.store(library.as_ptr().cast_mut(), Ordering::Release);
+    PASSED_ON.store(log.as_ptr().cast_mut(), Ordering::Release);
+    // SAFETY: that is how the list of the program is, and nobody else is running yet.
+    unsafe { take_ours_away(variables::all().cast_mut()) };
+    true
+}
+
 /// Finds out where to write, from the variable that has this name, and takes ours away before the program can see them.
 /// Nothing if nobody is watching.
 pub fn arrive(variable: &str) -> bool {
-    let list = variables::all().cast_mut();
-    // SAFETY: that is how the list of the program is, and nobody else is running yet.
-    let find = |name| unsafe { variables::each(list) }.find(|it| is_called(it, name));
-    let (Some(library), Some(log)) = (find(INSERTED), find(variable)) else { return false };
+    let Some([library, log]) = find_ours(variable) else { return false };
     let Some((process, path)) = number_and_path(log, variable.len() + 1) else { return false };
     if !log::open(path, process) {
         return false;
@@ -54,7 +71,7 @@ pub fn arrive(variable: &str) -> bool {
         LOG_PATH.store(path.as_ptr().cast_mut(), Ordering::Release);
     }
     // SAFETY: that is how the list of the program is, and nobody else is running yet.
-    unsafe { take_ours_away(list) };
+    unsafe { take_ours_away(variables::all().cast_mut()) };
     // SAFETY: the system always knows which program this is, and its path is a text of C.
     let program =
         unsafe { CStr::from_ptr(system::dyld_image_path_containing_address(system::_NSGetMachExecuteHeader())) };
@@ -110,8 +127,12 @@ fn number_and_path(variable: &'static CStr, start: usize) -> Option<(u32, &'stat
 /// Enough for our variable, whatever the log is called.
 const LONGEST_VARIABLE: usize = LOG.len() + 16 + LONGEST;
 
-/// Writes our variable for another process.
-fn variable_for(process: u32, text: &mut [u8; LONGEST_VARIABLE]) {
+/// Our variable for another process. `text` has room to write it.
+fn variable_for(process: u32, text: &mut [u8; LONGEST_VARIABLE]) -> *const c_char {
+    let passed_on = PASSED_ON.load(Ordering::Acquire);
+    if !passed_on.is_null() {
+        return passed_on;
+    }
     let mut digits = [0; 10];
     let mut first = digits.len();
     let mut rest = process;
@@ -127,6 +148,7 @@ fn variable_for(process: u32, text: &mut [u8; LONGEST_VARIABLE]) {
     for (to, from) in text.iter_mut().take(LONGEST_VARIABLE - 1).zip(pieces.into_iter().flatten()) {
         *to = *from;
     }
+    text.as_ptr().cast()
 }
 
 /// More variables than this do not fit, and then we cannot go with the program.
@@ -194,8 +216,7 @@ unsafe fn go_all_the_way_with(start: Start, run: impl FnOnce(List) -> bool) {
     let has_room = theirs.clone().count() <= MOST_VARIABLES && !theirs.clone().any(|it| is_called(it, INSERTED));
     let is_seen = has_room && start.lets_us_in();
     if is_seen {
-        variable_for(process, &mut with_ours.ours);
-        let ours = [LIBRARY.load(Ordering::Acquire).cast_const(), with_ours.ours.as_ptr().cast()];
+        let ours = [LIBRARY.load(Ordering::Acquire).cast_const(), variable_for(process, &mut with_ours.ours)];
         for (to, from) in with_ours.list.iter_mut().zip(ours.into_iter().chain(theirs.clone().map(CStr::as_ptr))) {
             *to = from;
         }

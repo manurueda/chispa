@@ -9,14 +9,25 @@
 //! The rest is what each [program](Program) says.
 
 use std::collections::{HashMap, HashSet};
+use std::iter::once;
 use std::mem;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use serde::{Deserialize, Serialize};
 
+use super::is_local;
 use super::program::Program;
-use crate::{CompileError, Done, Event, Finish, Test, TestResult, Unanswered};
+use crate::{CompileError, Done, Event, Finish, Launch, Test, TestResult, Unanswered};
+
+/// How Cargo ends if something does not compile.
+pub(crate) const REFUSED: i32 = 101;
+/// What it says if the compiler only warns, and that is too much for somebody.
+const DENIED: &str = "warnings are denied by `build.warnings` configuration";
+
+/// How the reason begins if Cargo could not start a test program. It takes what is there for good, so it says the same
+/// until somebody takes that away.
+pub const NEVER_STARTED: &str = "a test program did not start: ";
 
 /// What there is to hear while Cargo works.
 pub(crate) enum Heard<'a> {
@@ -24,12 +35,18 @@ pub(crate) enum Heard<'a> {
     Line(&'a str),
     /// The same, but it is what the compiler thinks of the program, and may have several lines.
     Diagnostic(&'a str),
+    /// The programs that there were the last time, before anybody builds any.
+    Programs(Vec<PathBuf>),
+    /// How the tests started the last time, in the order of Cargo.
+    Order(Vec<&'a Launch>),
     /// Something is there, and nobody makes it again in this build.
     Built(Built<'a>),
     /// Something that is there now, also if it was before.
     Artifact(&'a Artifact),
     /// A build script that has run, now or before.
     Script(&'a Script),
+    /// Nothing for now, so there is time to look after something else.
+    Nothing,
 }
 
 /// Something that Cargo has built.
@@ -39,8 +56,11 @@ pub(crate) struct Built<'a> {
     pub is_new: bool,
     /// Tests may run it, or load it, without Cargo knowing.
     pub is_program: bool,
-    /// They are tests that see their package from outside, as whoever uses it.
+    /// They are tests that see their package from outside, as whoever uses it. Those inside of a program are like them,
+    /// because they can run it.
     pub is_from_outside: bool,
+    /// Somebody is going to start it: it has tests, or it is a program that Cargo tells some of them about.
+    pub is_to_start: bool,
 }
 
 /// Turns what Cargo prints into events, one line at a time.
@@ -48,6 +68,10 @@ pub(crate) struct Transcript {
     root: PathBuf,
     /// What each test program was built from, by its file. The paths of the sources start at the root.
     programs: HashMap<PathBuf, Target>,
+    /// The names of the libraries that it has built. The examples in the documentation are of one of these.
+    libraries: HashSet<String>,
+    /// Whether everything is built. From then on only a test can print something that looks like the JSON of Cargo.
+    is_built: bool,
     running: Option<Program>,
     /// Those that are over.
     ended: Vec<Program>,
@@ -55,30 +79,48 @@ pub(crate) struct Transcript {
     /// Diagnostics already seen, and the column where each one is: Cargo repeats those of a library when it also builds
     /// its tests.
     seen: HashSet<(String, Option<u32>, CompileError)>,
+    /// Whether Cargo has to refuse what the compiler only warns about.
+    denies_warnings: bool,
+    /// All that it warns about in the project, if a source can tell it not to.
+    lints: Vec<CompileError>,
     /// The first thing Cargo itself complained about.
     complaint: Option<String>,
+    /// Whether the last thing was how many programs have failed, which it only says when all of them are over.
+    has_summed_up: bool,
     /// The compiler broke, which says nothing about the program.
     crash: Option<String>,
+    /// The compiler cannot read the libraries that come with it. That is not about the program either.
+    blind: Option<String>,
+    /// The system had no more of something, which says nothing about the program either.
+    shortage: Option<String>,
 }
 
 impl Transcript {
     /// `root` is the workspace, which Cargo's absolute paths are made relative to.
-    pub fn new(root: PathBuf) -> Self {
+    pub fn new(root: PathBuf, denies_warnings: bool) -> Self {
         Self {
             root,
             programs: HashMap::new(),
+            libraries: HashSet::new(),
+            is_built: false,
             running: None,
             ended: Vec::new(),
             events: Vec::new(),
             seen: HashSet::new(),
+            denies_warnings,
+            lints: Vec::new(),
             complaint: None,
+            has_summed_up: false,
             crash: None,
+            blind: None,
+            shortage: None,
         }
     }
 
     /// Takes one line, and passes on what there is to hear in it.
     pub fn line(&mut self, line: &str, hear: &mut dyn FnMut(Heard)) {
-        if line.starts_with(r#"{"reason":"#)
+        if !self.is_built
+            && line.starts_with(r#"{"reason":"#)
             && let Ok(message) = serde_json::from_str(line)
         {
             return self.message(message, hear);
@@ -87,7 +129,7 @@ impl Transcript {
         if let Some(rerun) = failed_program(line) {
             match &mut self.running {
                 // It is over, or one of its tests has printed this. If it goes on, we will see.
-                Some(program) => program.is_broken = true,
+                Some(program) => (program.is_broken, program.never_ran) = (true, None),
                 // The name is a fallback: with `--quiet` nobody said which program was running.
                 None => self.ended.push(Program::broken(rerun.into())),
             }
@@ -99,7 +141,12 @@ impl Transcript {
             program.line(line);
         }
         if let Some(complaint) = line.strip_prefix("error: ") {
+            self.has_summed_up = sums_up(complaint);
             self.complaint.get_or_insert_with(|| complaint.into());
+        }
+        // Before that, what a test prints is about the test. Cargo gives the reason below its complaint.
+        if self.running.is_none() || self.complaint.is_some() {
+            self.shortage = self.shortage.take().or_else(|| shortage(line));
         }
     }
 
@@ -110,12 +157,19 @@ impl Transcript {
             // Cargo counts them by itself, and says that in another way.
             Ok(it) if is_total(&it.message) => {}
             // It always asks for colours.
-            Ok(it) if !color => self.diagnostic(Diagnostic { rendered: it.rendered.as_deref().map(plain), ..it }, hear),
-            Ok(it) => self.diagnostic(it, hear),
+            Ok(it) if !color => {
+                self.diagnostic(Diagnostic { rendered: it.rendered.as_deref().map(plain), ..it }, true, hear);
+            }
+            Ok(it) => self.diagnostic(it, true, hear),
             // What it only tells Cargo.
             Err(error) if error.is_data() => {}
             Err(_) => hear(Heard::Line(line)),
         }
+    }
+
+    /// The test programs that there are, each with what it was built from.
+    pub fn programs(&self) -> impl Iterator<Item = (&Path, &Target)> {
+        self.programs.iter().map(|(executable, target)| (executable.as_path(), target))
     }
 
     /// What a test program was built from. The path of its source starts at the root.
@@ -128,16 +182,33 @@ impl Transcript {
         self.seen.iter().filter(|(level, _, it)| level == "warning" && !is_total(&it.message)).count()
     }
 
+    /// Whether Cargo would end once everything is built, if it wrote for people, because the compiler warns about
+    /// something and nobody wants that. In JSON it goes on.
+    pub fn is_denied(&self) -> bool {
+        let is_broken = self.crash.is_some() || self.events.iter().any(|it| matches!(it, Event::Error(_)));
+        self.denies_warnings && !self.lints.is_empty() && !is_broken
+    }
+
     /// Cargo has ended: closes what was open and draws the conclusion.
     pub fn finish(mut self, status: ExitStatus, cpu_seconds: f64) -> Vec<Event> {
+        if self.is_denied() && status.code().is_some() {
+            return self.deny(cpu_seconds);
+        }
         // Cargo says so when a program fails, but the last one may not have ended. Then what it says by itself counts.
         if let Some(mut last) = self.running.take() {
             last.is_broken |= last.says_that_it_failed();
-            self.ended.extend(Some(last).filter(|it| it.is_broken || it.is_counted() || status.success()));
+            if last.is_broken || last.is_counted() || status.success() || self.has_summed_up {
+                self.ended.push(last);
+            }
         }
-        for program in mem::take(&mut self.ended) {
+        let mut never_ran = None;
+        for mut program in mem::take(&mut self.ended) {
             // If all is well, nobody has failed, and what said that was only output.
             let has_failed = program.is_broken && !status.success();
+            if has_failed && let Some(why) = program.never_ran.take() {
+                never_ran.get_or_insert(why);
+                continue;
+            }
             let tests = program.close(if has_failed { TestResult::Failed } else { TestResult::Passed });
             self.events.extend(tests.into_iter().map(Event::Test));
         }
@@ -146,8 +217,19 @@ impl Transcript {
         let broken = self.events.iter().any(is_failure);
         let tests = self.events.iter().filter(|it| matches!(it, Event::Test(_))).count();
         let warnings = self.warnings();
-        let unanswered = match (self.crash, status.code()) {
-            (Some(crash), _) => Some(format!("the compiler crashed: {crash}")),
+        // Next to a mistake in a source, or to a test that fails, the other two change nothing.
+        let shortage = self.shortage.filter(|_| !broken && !status.success());
+        let doubt = shortage
+            .map(|it| format!("the system could not give what the build needs: {it}"))
+            .or_else(|| self.crash.map(|it| format!("the compiler crashed: {it}")))
+            .or_else(|| self.blind.map(|it| format!("the compiler cannot read its own libraries: {it}")))
+            .or_else(|| never_ran.filter(|_| !broken).map(|it| format!("{NEVER_STARTED}{it}")));
+        // The compiler has ended without a word: somebody killed it, or it did not even start.
+        let is_silent = !broken && self.complaint.as_ref().is_some_and(|it| it.starts_with("could not compile"));
+        // How it ended would say that Cargo refuses the command, and that it is of no use to ask again.
+        let exit_code = status.code().filter(|_| doubt.is_none() && !is_silent);
+        let unanswered = match (doubt, status.code()) {
+            (Some(doubt), _) => Some(doubt),
             (None, None) => Some(format!("cargo did not finish: {status}")),
             (None, Some(0)) => None,
             (None, Some(_)) if broken => None,
@@ -155,8 +237,16 @@ impl Transcript {
         };
         self.events.extend(unanswered.map(|reason| Event::Unanswered(Unanswered { reason, at: None })));
         let result = if status.success() { Finish::Passed } else { Finish::Failed };
-        self.events.push(Event::Done(Done { result, tests, cpu_seconds, exit_code: status.code(), warnings }));
+        self.events.push(Event::Done(Done { result, tests, cpu_seconds, exit_code, warnings, note: None }));
         self.events
+    }
+
+    /// How Cargo ends then, with what it does not want. If a test has run, Cargo would not have started it.
+    fn deny(self, cpu_seconds: f64) -> Vec<Event> {
+        let (result, exit_code, warnings) = (Finish::Failed, Some(REFUSED), self.warnings());
+        let why = CompileError { code: None, at: None, message: DENIED.into() };
+        let errors = once(why).chain(self.lints).map(Event::Error);
+        errors.chain([Event::Done(Done { result, tests: 0, cpu_seconds, exit_code, warnings, note: None })]).collect()
     }
 
     fn message(&mut self, message: Report, hear: &mut dyn FnMut(Heard)) {
@@ -164,21 +254,27 @@ impl Transcript {
             Report::CompilerArtifact(it) => {
                 hear(Heard::Artifact(&it));
                 hear(Heard::Built(it.built(!it.fresh)));
+                if it.target.is_library() {
+                    self.libraries.insert(it.target.name.clone());
+                }
                 if let Some(executable) = it.executable.filter(|_| it.profile.test) {
                     let src_path = it.target.src_path.strip_prefix(&self.root).unwrap_or(&it.target.src_path).into();
                     self.programs.insert(executable, Target { src_path, ..it.target });
                 }
             }
             Report::BuildScriptExecuted(it) => hear(Heard::Script(&it)),
-            Report::CompilerMessage { message } => self.diagnostic(message, hear),
+            Report::CompilerMessage { package_id, message } => self.diagnostic(message, is_local(&package_id), hear),
+            Report::BuildFinished => self.is_built = true,
             Report::Other => {}
         }
     }
 
-    fn diagnostic(&mut self, message: Diagnostic, hear: &mut dyn FnMut(Heard)) {
+    /// `is_ours` is whether it is about a package of the project. With `-vv` Cargo shows the others too.
+    fn diagnostic(&mut self, message: Diagnostic, is_ours: bool, hear: &mut dyn FnMut(Heard)) {
         let Diagnostic { level, rendered, .. } = &message;
         let (level, rendered) = (level.clone(), rendered.clone().unwrap_or_else(|| message.message.clone()));
         let column = message.place().map(|it| it.column_start);
+        let (shortage, is_blind) = (message.shortage(), message.is_blind());
         let error = CompileError::from(message);
         // Not by its whole text: the notes below may come in another order.
         if !self.seen.insert((level.clone(), column, error.clone())) {
@@ -186,17 +282,22 @@ impl Transcript {
         }
         hear(Heard::Diagnostic(rendered.strip_suffix('\n').unwrap_or(&rendered)));
         match level.as_str() {
+            "error" if shortage.is_some() => self.shortage = self.shortage.take().or(shortage),
+            "error" if is_blind => self.blind = self.blind.take().or(Some(error.message)),
             "error" => self.events.push(Event::Error(error)),
             "error: internal compiler error" => self.crash = Some(error.message),
+            // The others have no name, and Cargo does not count them.
+            "warning" if is_ours && error.code.is_some() => self.lints.push(error),
             _ => {}
         }
     }
 
-    /// The program that a line announces, if Cargo built it. A test may print a line like that too.
+    /// The program that a line announces, if Cargo built it, or the library that has those examples. A test may print a
+    /// line like that too, as one that runs Cargo in another project.
     fn starting_program(&self, line: &str) -> Option<Program> {
         let line = line.trim_start();
-        if let Some(package) = line.strip_prefix("Doc-tests ") {
-            return Some(Program::new(format!("doc-tests {package}"), true));
+        if let Some(library) = line.strip_prefix("Doc-tests ").and_then(|it| self.libraries.get(it)) {
+            return Some(Program::new(format!("doc-tests {library}"), true));
         }
         let said = line.strip_prefix("Running ")?;
         let target = self.programs.iter().find(|(executable, _)| is_what_runs(executable, said))?.1;
@@ -236,6 +337,46 @@ pub(crate) fn blame<'a>(said: impl IntoIterator<Item = &'a str>) -> Option<Strin
     (errors > 0).then(|| format!(" due to {errors} previous error{}{warned}", plural(errors)))
 }
 
+/// How the system says that it has no more room, files, memory or processes, or that a disk does not answer, and how a
+/// program says that another one was killed, which is what Linux does when there is no more memory, or crashed. A
+/// linker that writes through memory does when the disk is full. Cargo says that of a test in other words, and there it
+/// is about the test.
+const SHORTAGES: &[&str] = &[
+    "No space left on device",
+    "Disk quota exceeded",
+    "Disc quota exceeded",
+    "Too many open files",
+    "Cannot allocate memory",
+    "Resource temporarily unavailable",
+    "No locks available",
+    "Input/output error",
+    // Linux says this of a linker that it cannot start.
+    "error while loading shared libraries",
+    "signal: 9",
+    "terminated with signal ",
+    "cannot find 'ld'",
+    // What rustc says if it cannot make one.
+    "failed to find or create the directory specified by",
+    "Killed signal terminated",
+    "Bus error",
+];
+
+/// The libraries that come with every rustc.
+const ITS_LIBRARIES: &[&str] = &["std", "core", "alloc", "test", "proc_macro", "rustc_std_workspace_std"];
+/// What rustc says if it can read `test`, and not what that needs. Whoever forgets to ask for a crate of the same name
+/// hears something else.
+const HALF_OF_TEST: &str = "crate `getopts` required to be available in ";
+/// What rustc says about a library that it cannot read.
+const BLIND: &[&str] = &["can't find crate for `", "required to be available in ", "only metadata stub found for "];
+
+/// The line of a text that says that the system had no more of something.
+fn shortage(text: &str) -> Option<String> {
+    let line = text.lines().find(|line| SHORTAGES.iter().any(|it| line.contains(it)))?;
+    let line = plain(line);
+    let line = line.trim_start_matches([' ', '|', '=']);
+    Some(line.strip_prefix("note: ").unwrap_or(line).trim().into())
+}
+
 /// Whether rustc only says how many things it has said.
 fn is_total(message: &str) -> bool {
     message.starts_with("aborting due to")
@@ -266,10 +407,18 @@ fn failed_program(line: &str) -> Option<&str> {
     rerun.strip_suffix('`')
 }
 
+/// Whether this is what Cargo says at the end with `--no-fail-fast`: `2 targets failed:`, and then their names.
+fn sums_up(complaint: &str) -> bool {
+    complaint
+        .strip_suffix(" failed:")
+        .and_then(|it| it.split_once(" target"))
+        .is_some_and(|(count, plural)| count.parse::<usize>().is_ok() && ["", "s"].contains(&plural))
+}
+
 /// What only the compiler and Cargo use.
 const NOT_PROGRAMS: &[&str] = &["lib", "rlib", "proc-macro", "custom-build"];
-/// What has its tests inside.
-const SEEN_FROM_INSIDE: &[&str] = &["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro", "bin"];
+/// What has its tests inside, and no program that they could run.
+const SEEN_FROM_INSIDE: &[&str] = &["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"];
 
 /// The part of [Cargo's JSON](https://doc.rust-lang.org/cargo/reference/external-tools.html#json-messages) we use.
 #[derive(Deserialize)]
@@ -278,8 +427,11 @@ enum Report {
     CompilerArtifact(Artifact),
     BuildScriptExecuted(Script),
     CompilerMessage {
+        #[serde(default)]
+        package_id: String,
         message: Diagnostic,
     },
+    BuildFinished,
     #[serde(other)]
     Other,
 }
@@ -320,6 +472,11 @@ impl Target {
             _ => Some(vec!["--lib".into()]),
         }
     }
+
+    /// Whether it is the library of its package.
+    pub fn is_library(&self) -> bool {
+        self.options().is_some_and(|it| it == ["--lib"])
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -341,7 +498,8 @@ impl Artifact {
         let (test, kinds) = (self.profile.test, &self.target.kind);
         let is_program = !test && kinds.iter().any(|it| !NOT_PROGRAMS.contains(&it.as_str()));
         let is_from_outside = test && kinds.iter().any(|it| !SEEN_FROM_INSIDE.contains(&it.as_str()));
-        Built { files: &self.filenames, is_new, is_program, is_from_outside }
+        let is_to_start = self.executable.is_some() && (test || kinds.iter().any(|it| it == "bin"));
+        Built { files: &self.filenames, is_new, is_program, is_from_outside, is_to_start }
     }
 }
 
@@ -352,6 +510,14 @@ struct Diagnostic {
     message: String,
     rendered: Option<String>,
     spans: Vec<Span>,
+    /// What it adds, as a note or some help.
+    #[serde(default)]
+    children: Vec<Note>,
+}
+
+#[derive(Deserialize)]
+struct Note {
+    message: String,
 }
 
 #[derive(Deserialize)]
@@ -368,8 +534,12 @@ struct Span {
     is_primary: bool,
 }
 
-/// What rustc says of the libraries that it has, or does not have. It may also be that somebody gave it the wrong ones.
-const ABOUT_LIBRARIES: [&str; 9] = ["E0460", "E0461", "E0462", "E0463", "E0464", "E0514", "E0519", "E0523", "E0786"];
+/// Whether this is what rustc says of the libraries that it has, or does not have. It may also be that somebody gave it
+/// the wrong ones.
+pub(crate) fn is_about_libraries(code: Option<&str>) -> bool {
+    let codes = ["E0460", "E0461", "E0462", "E0463", "E0464", "E0514", "E0519", "E0523", "E0786"];
+    code.is_some_and(|it| codes.contains(&it))
+}
 
 impl Diagnostic {
     /// Where the trouble is. The other places are what it has to do with.
@@ -379,9 +549,39 @@ impl Diagnostic {
 
     /// Whether something is wrong in a source. A linker that fails, or a full disk, is an error too, but in no place.
     fn is_mistake(&self) -> bool {
+        let code = self.code.as_ref().map(|it| it.code.as_str());
+        let is_ours = is_about_libraries(code) || self.is_blind() || self.shortage().is_some();
+        self.level == "error" && self.place().is_some() && !is_ours
+    }
+
+    /// Whether rustc does not find what comes with it, or cannot read it. It says so if the system does not let it open
+    /// those files, and also if nobody has installed them for that target.
+    fn is_blind(&self) -> bool {
+        let said = &self.message;
+        let is_of_rust = ITS_LIBRARIES.iter().any(|it| said.contains(&format!("`{it}`")));
         self.level == "error"
-            && self.place().is_some()
-            && !self.code.as_ref().is_some_and(|it| ABOUT_LIBRARIES.contains(&&*it.code))
+            && (is_of_rust && BLIND.iter().any(|it| said.contains(it))
+                || said.starts_with(HALF_OF_TEST)
+                || said.starts_with("requires `") && said.ends_with("` lang_item"))
+    }
+
+    /// What the system had no more of, if that is what is wrong. What the linker says is only in the whole text. But if
+    /// there is a place, that has lines of the source too, and those can say anything. So there it has to have the
+    /// number that Rust gives with it, in the words for people or in those of an `unwrap`.
+    fn shortage(&self) -> Option<String> {
+        if self.place().is_some() {
+            let words = self.panic().unwrap_or(&self.message);
+            return shortage(words).filter(|it| ["(os error ", "Os { code: "].iter().any(|number| it.contains(number)));
+        }
+        shortage(&self.message).or_else(|| shortage(self.rendered.as_deref()?))
+    }
+
+    /// What a procedural macro said when it panicked, if this is about one.
+    fn panic(&self) -> Option<&str> {
+        if !self.message.ends_with(" panicked") {
+            return None;
+        }
+        self.children.iter().find_map(|it| it.message.strip_prefix("message: "))
     }
 }
 
@@ -418,8 +618,12 @@ mod tests {
     }
 
     fn answer(status: ExitStatus, parts: &[&str]) -> (Answer, String) {
+        answer_if(false, status, parts)
+    }
+
+    fn answer_if(denies_warnings: bool, status: ExitStatus, parts: &[&str]) -> (Answer, String) {
         let mut said = String::new();
-        let mut transcript = Transcript::new("/work".into());
+        let mut transcript = Transcript::new("/work".into(), denies_warnings);
         for line in parts.iter().flat_map(|part| part.lines()) {
             transcript.line(line, &mut |heard| {
                 if let Heard::Line(text) | Heard::Diagnostic(text) = heard {
@@ -463,25 +667,31 @@ mod tests {
     fn it_says_what_is_there_and_whether_it_was_before() {
         let program = r#"{"reason":"compiler-artifact","package_id":"tool@1","target":{"kind":["bin"],"name":"tool","src_path":"/work/tool/src/main.rs"},"profile":{"test":false},"executable":"/work/target/debug/tool","filenames":["/work/target/debug/tool"],"fresh":false}"#;
         let old = program.replace("\"fresh\":false", "\"fresh\":true");
+        let example = program.replace("[\"bin\"]", "[\"example\"]");
+        let inside = program.replace("\"test\":false", "\"test\":true").replace("debug/tool", "debug/tool-7f10");
         let mut built = Vec::new();
-        let mut transcript = Transcript::new("/work".into());
-        for line in BUILT.lines().chain([program, &old]) {
+        let mut transcript = Transcript::new("/work".into(), false);
+        for line in [program, &old, &example, &inside].into_iter().chain(BUILT.lines()) {
             transcript.line(line, &mut |heard| {
                 if let Heard::Built(it) = heard {
                     let name = it.files[0].file_name().unwrap().to_str().unwrap().to_owned();
-                    built.push((name, it.is_new, it.is_program, it.is_from_outside));
+                    built.push((name, it.is_new, it.is_program, it.is_from_outside, it.is_to_start));
                 }
             });
         }
         let expected = [
-            ("libleaf-11aa.rlib", true, false, false),
-            ("leaf-7f10", true, false, false),
-            ("outside-704a", true, false, true),
-            ("custom-568c", true, false, true),
-            ("tool", true, true, false),
-            ("tool", false, true, false),
+            ("tool", true, true, false, true),
+            ("tool", false, true, false, true),
+            // Cargo only builds it to see that it compiles.
+            ("tool", true, true, false, false),
+            ("tool-7f10", true, false, true, true),
+            ("libleaf-11aa.rlib", true, false, false, false),
+            ("leaf-7f10", true, false, false, true),
+            ("outside-704a", true, false, true, true),
+            ("custom-568c", true, false, true, true),
         ];
-        assert_eq!(built, expected.map(|(name, new, program, outside)| (name.to_owned(), new, program, outside)));
+        let expected = expected.map(|(name, new, program, outside, start)| (name.into(), new, program, outside, start));
+        assert_eq!(built, expected);
     }
 
     #[test]
@@ -500,12 +710,42 @@ mod tests {
     }
 
     #[test]
+    fn whoever_wants_no_warnings_gets_what_cargo_says_to_people() {
+        let of = |package: &str, code: &str, line: u32| {
+            let id = format!(r#"{{"reason":"compiler-message","package_id":"{package}","#);
+            error("warning", code, "unused", line).replace(r#"{"reason":"compiler-message","#, &id)
+        };
+        let (ours, lint) = ("path+file:///work/leaf#0.1.0", r#"{"code":"dead_code"}"#);
+        let program = "running 1 test\ntest a ... ok\n\n\
+                       test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+        let ask = |warning: &str| answer_if(true, exit(0), &[warning, BUILT, "\n", LIB, program]).0;
+        let refused = ask(&of(ours, lint, 3));
+        assert_eq!((refused.outcome, refused.exit_code, refused.warnings), (Outcome::Failed, Some(101), 1));
+        let errors: Vec<_> = refused.errors.iter().map(|it| (it.at.as_deref(), it.message.as_str())).collect();
+        assert_eq!(errors, [(None, DENIED), (Some("leaf/src/lib.rs:3"), "unused")]);
+        assert!(refused.tests.is_empty(), "Cargo would have run nothing");
+        // A warning that no source can turn off, and one of a package of somebody else.
+        for fine in [of(ours, "null", 3), of("registry+https://example.com#twig@1.0.0", lint, 3), String::new()] {
+            let answer = ask(&fine);
+            assert_eq!((answer.outcome, answer.tests.len()), (Outcome::Passed, 1), "{fine}");
+        }
+        let mistake = error("error", r#"{"code":"E0308"}"#, "mismatched types", 2);
+        let (broken, _) = answer_if(true, exit(101), &[&of(ours, lint, 3), &mistake]);
+        assert_eq!(broken.errors.len(), 1, "what does not compile is what matters");
+        let crash = error("error: internal compiler error", "null", "it broke", 2);
+        let (crashed, _) = answer_if(true, exit(101), &[&of(ours, lint, 3), &crash]);
+        assert!(doubt(&crashed).contains("it broke"), "nobody knows whether it would compile");
+        let (killed, _) = answer_if(true, ExitStatus::from_raw(9), &[&of(ours, lint, 3)]);
+        assert!(doubt(&killed).contains("cargo did not finish"));
+    }
+
+    #[test]
     fn what_rustc_says_is_passed_on_as_cargo_does() {
         let unused = r#"{"$message_type":"diagnostic","message":"unused variable: `a`","code":{"code":"unused_variables","explanation":null},"level":"warning","spans":[{"file_name":"leaf/src/lib.rs","line_start":1,"is_primary":true}],"children":[],"rendered":"\u001b[1m\u001b[33mwarning\u001b[0m\u001b[1m: unused variable: `a`\u001b[0m\n --> [x]\n\n"}"#;
         let total = r#"{"$message_type":"diagnostic","message":"1 warning emitted","code":null,"level":"warning","spans":[],"children":[],"rendered":"warning: 1 warning emitted\n\n"}"#;
         let for_cargo = r#"{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":[]}"#;
         let hear = |color| {
-            let (mut transcript, mut heard) = (Transcript::new("/work".into()), Vec::new());
+            let (mut transcript, mut heard) = (Transcript::new("/work".into(), false), Vec::new());
             for line in [for_cargo, unused, total, unused, "something else", "{ and this"] {
                 transcript.rustc(line, color, &mut |it| match it {
                     Heard::Diagnostic(text) => heard.push(format!("thinks {text}")),
@@ -546,7 +786,8 @@ mod tests {
         let linker = one("error", "null", "linking with `cc` failed: exit status: 1", "");
         let crash = one("error: internal compiler error", "null", "unexpected region", here);
         let library = one("error", r#"{"code":"E0460"}"#, "found possibly newer version of crate", here);
-        for odd in [linker, crash, library] {
+        let full = one("error", "null", "couldn't read `a.txt`: Too many open files (os error 24)", here);
+        for odd in [linker, crash, library, full] {
             assert_eq!(count(&[&mistake, &odd]), None, "{odd}");
         }
         assert_eq!(count(&[&unused]), None);
@@ -650,6 +891,55 @@ mod tests {
         let (passed, _) = answer(exit(0), &[BUILT, "\n", CUSTOM, &says("FAILED", "FAILED. 0 passed; 1 failed")]);
         assert_eq!(passed.outcome, Outcome::Passed);
         assert_eq!(tests(&passed), ["plain/tests/custom.rs * passed"]);
+
+        let group = |results: [&str; 2]| {
+            let count = |what| results.iter().filter(|it| **it == what).count();
+            let counts = format!("{} passed; {} failed; 0 ignored; 0 measured", count("ok"), count("FAILED"));
+            let [one, two] = results;
+            format!("\nrunning 2 tests\ntest a ... {one}\ntest b ... {two}\n\ntest result: {two}. {counts}\n")
+        };
+        for fails in [["ok", "FAILED"], ["FAILED", "ok"]] {
+            let (custom, _) = answer(exit(0), &[BUILT, "\n", CUSTOM, &group(fails)]);
+            assert_eq!(tests(&custom), ["plain/tests/custom.rs * passed"], "{fails:?}");
+            let both = [group(fails), group(["ok", "ok"])].concat();
+            let (doc, _) = answer(exit(0), &[BUILT, "\n   Doc-tests leaf\n", &both]);
+            assert_eq!(tests(&doc), ["doc-tests leaf * passed"], "{fails:?}, in the first group");
+        }
+    }
+
+    /// With `--no-fail-fast` Cargo says at the end which ones have failed. One without a harness says nothing itself.
+    #[test]
+    fn the_last_program_has_passed_if_cargo_does_not_name_it_at_the_end() {
+        let said = [BUILT, "\n", LIB, &prints("no"), RERUN, CUSTOM, "my own harness\n"].concat();
+        let failed = ["leaf/src/lib.rs a passed", "leaf/src/lib.rs b failed"];
+        for (end, last) in [
+            ("error: 1 target failed:\n    `-p leaf --lib`\n", Some("plain/tests/custom.rs * passed")),
+            (
+                "error: 2 targets failed:\n    `-p leaf --lib`\n    `-p twig --lib`\n",
+                Some("plain/tests/custom.rs * passed"),
+            ),
+            ("error: 1 target failed:\nerror: something else happened\n", None),
+            ("error: my target failed:\n", None),
+            ("", None),
+        ] {
+            let (answer, _) = answer(exit(101), &[&said, end]);
+            assert_eq!(answer.outcome, Outcome::Failed);
+            assert_eq!(tests(&answer), failed.into_iter().chain(last).collect::<Vec<_>>(), "{end}");
+        }
+    }
+
+    /// Cargo may have been stopped before it could say so, or have said it in another way.
+    #[test]
+    fn a_failure_counts_although_cargo_does_not_repeat_it() {
+        let end = "0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+        let failed = format!("\nrunning 1 test\ntest a ... FAILED\n\ntest result: FAILED. 0 passed; 1 failed; {end}");
+        let passed = format!("\nrunning 1 test\ntest b ... ok\n\ntest result: ok. 1 passed; 0 failed; {end}");
+        let (lib, _) = answer(exit(101), &[BUILT, "\n", LIB, &failed]);
+        assert_eq!((lib.outcome.clone(), tests(&lib)), (Outcome::Failed, vec!["leaf/src/lib.rs a failed".into()]));
+        // The groups of the documentation are one program, and it was the first one that failed.
+        let (doc, _) = answer(exit(101), &[BUILT, "\n   Doc-tests leaf\n", &failed, &passed]);
+        let expected = ["doc-tests leaf a failed", "doc-tests leaf b passed"].map(str::to_owned);
+        assert_eq!((doc.outcome.clone(), tests(&doc)), (Outcome::Failed, expected.into()));
     }
 
     #[test]
@@ -681,6 +971,9 @@ mod tests {
     #[test]
     fn a_test_can_print_what_cargo_says() {
         let end = "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+        let named = format!("\nrunning 2 tests\n{OUTSIDE}test a ... ok\ntest b ... ok\n\n{end}");
+        let (one, _) = answer(exit(0), &[BUILT, "\n", LIB, &named]);
+        assert_eq!(tests(&one), ["leaf/src/lib.rs a passed", "leaf/src/lib.rs b passed"], "no other one has started");
         let lib = format!("\nrunning 2 tests\n{RERUN}test a ... ok\ntest b ... ok\n\n{end}");
         let (all, _) = answer(exit(0), &[BUILT, "\n", LIB, &lib, CUSTOM, RERUN]);
         assert_eq!(all.outcome, Outcome::Passed);
@@ -692,6 +985,42 @@ mod tests {
         let (one, _) = answer(exit(101), &[BUILT, "\n", OUTSIDE, &crash, LIB, &lib]);
         assert_eq!(one.outcome, Outcome::Failed);
         assert_eq!(tests(&one), ["leaf/tests/outside.rs * failed", both[0], both[1]]);
+    }
+
+    /// A program with two tests, of which `b` fails and has printed this.
+    fn prints(text: &str) -> String {
+        let end = "test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\n";
+        format!(
+            "\nrunning 2 tests\ntest a ... ok\ntest b ... FAILED\n\nfailures:\n\n---- b stdout ----\n{text}\n\n\
+             failures:\n    b\n\n{end}"
+        )
+    }
+
+    /// No engine has heard of those, and they are not there each time. So nobody could tell, or an engine that is right
+    /// would get the blame.
+    #[test]
+    fn what_a_test_has_cargo_run_in_another_project_is_none_of_our_programs() {
+        let lib = LIB.replace("leaf", "twig") + &prints("no");
+        let doc = "   Doc-tests twig\n\nrunning 1 test\ntest src/lib.rs - f (line 1) ... ok\n\n\
+                   test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n\n";
+        for rerun in ["error: test failed, to rerun pass `--lib`\n", ""] {
+            let said = prints(&format!("{lib}{rerun}{doc}"));
+            let (answer, _) = answer(exit(101), &[BUILT, "\n", LIB, &said, RERUN]);
+            assert_eq!(answer.outcome, Outcome::Failed);
+            assert_eq!(tests(&answer), ["leaf/src/lib.rs a passed", "leaf/src/lib.rs b failed"], "{rerun:?}");
+        }
+    }
+
+    /// If an error in there counted, this program would not compile, and whoever says how its tests end would be wrong.
+    #[test]
+    fn once_everything_is_built_only_a_test_can_print_json() {
+        let mistake = error("error", r#"{"code":"E0308"}"#, "mismatched types", 2);
+        let [built, outside] = [BUILT, OUTSIDE].map(|it| it.replace("leaf", "twig"));
+        let other = [&*built, "\n", &mistake, RERUN, &outside].concat();
+        let (answer, said) = answer(exit(101), &[BUILT, "\n", LIB, &prints(&other), RERUN]);
+        assert!(answer.errors.is_empty(), "{:?}", answer.errors);
+        assert_eq!(tests(&answer), ["leaf/src/lib.rs a passed", "leaf/src/lib.rs b failed"]);
+        assert!(said.contains(&mistake), "whoever looks for why it fails wants to read it");
     }
 
     #[test]
@@ -767,6 +1096,156 @@ mod tests {
         let ice = error("error: internal compiler error", "null", "unexpected region", 9);
         let (answer, _) = answer(exit(101), &[&ice, "error: could not compile `leaf` (lib)\n"]);
         assert!(doubt(&answer).contains("the compiler crashed"), "{}", doubt(&answer));
+        assert_eq!(answer.exit_code, None, "nothing is wrong with the command, and it may not crash the next time");
+    }
+
+    /// The words of a linker that could not put the program in its place and did not say so.
+    const NOT_STARTED: &str = "\nCaused by:\n  could not execute process `/work/target/leaf-7f10` (never executed)\n\n\
+                               Caused by:\n  Permission denied (os error 13)\n";
+
+    #[test]
+    fn a_program_that_never_started_has_not_failed() {
+        let (one, _) = answer(exit(101), &[BUILT, "\n", LIB, RERUN, NOT_STARTED]);
+        let why = "a test program did not start: could not execute process `/work/target/leaf-7f10` (never executed): \
+                   Permission denied (os error 13)";
+        assert_eq!((doubt(&one), one.exit_code, tests(&one)), (why, None, vec![]));
+        // With `--no-fail-fast` Cargo goes on.
+        let passes = "\nrunning 1 test\ntest b ... ok\n\n\
+                      test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+        let (others, _) = answer(exit(101), &[BUILT, "\n", LIB, RERUN, NOT_STARTED, OUTSIDE, passes]);
+        assert_eq!((doubt(&others), others.exit_code), (why, None));
+        let (one_fails, _) = answer(exit(101), &[BUILT, "\n", LIB, RERUN, NOT_STARTED, CUSTOM, "bad\n", RERUN]);
+        assert_eq!(
+            (one_fails.outcome.clone(), tests(&one_fails)),
+            (Outcome::Failed, vec!["plain/tests/custom.rs * failed".into()])
+        );
+    }
+
+    /// One with a harness of its own can run Cargo in another project and show what that says.
+    #[test]
+    fn a_program_that_shows_that_another_never_started_has_failed_if_cargo_says_so() {
+        let (it, _) = answer(exit(101), &[BUILT, "\n", CUSTOM, RERUN, NOT_STARTED, "bad\n", RERUN]);
+        assert_eq!((it.outcome.clone(), tests(&it)), (Outcome::Failed, vec!["plain/tests/custom.rs * failed".into()]));
+    }
+
+    /// Without them it finds mistakes in any program. But what somebody has written can be wrong about others.
+    #[test]
+    fn a_compiler_that_cannot_read_its_own_libraries_has_not_refused_the_program() {
+        let follows = error("error", "null", "cannot find macro `assert_eq` in this scope", 9);
+        for said in [
+            "can't find crate for `std`",
+            "can't find crate for `test`",
+            "requires `sized` lang_item",
+            "crate `test` required to be available in rlib format, but was not found in this form",
+            "crate `getopts` required to be available in rlib format, but was not found in this form",
+            "only metadata stub found for `rlib` dependency `test` please provide path to the .rmeta file",
+        ] {
+            let (it, _) = answer(exit(101), &[&error("error", "null", said, 2), &follows, REFUSED]);
+            assert!(doubt(&it).ends_with(said) && it.exit_code.is_none(), "{}", doubt(&it));
+        }
+        for said in [
+            "can't find crate for `twig`",
+            "can't find crate for `getopts`",
+            "crate `twig` required to be available in rlib format, but was not found in this form",
+            "cannot find `std` in this scope",
+        ] {
+            let (it, _) = answer(exit(101), &[&error("error", "null", said, 2), REFUSED]);
+            assert_eq!((it.outcome, it.exit_code), (Outcome::Failed, Some(101)), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_macro_that_panics_because_of_the_system_is_no_mistake() {
+        let panics = |message: &str, said: &str| {
+            let note = serde_json::json!([{"message": format!("message: {said}"), "level": "help", "spans": []}]);
+            error("error", "null", message, 2).replace(r#""spans":"#, &format!(r#""children":{note},"spans":"#))
+        };
+        let full = r#"called `Result::unwrap()` on an `Err` value: Os { code: 28, kind: StorageFull, message: "No space left on device" }"#;
+        for message in ["proc macro panicked", "proc-macro derive panicked", "custom attribute panicked"] {
+            let (it, _) = answer(exit(101), &[&panics(message, full), REFUSED]);
+            assert!(doubt(&it).ends_with(full), "{}", doubt(&it));
+            assert_eq!((it.exit_code, it.errors), (None, vec![]));
+        }
+        // Any macro can write that on its own.
+        for (message, said) in [("proc macro panicked", "No space left on device"), ("mismatched types", full)] {
+            let (it, _) = answer(exit(101), &[&panics(message, said), REFUSED]);
+            assert_eq!((it.outcome, it.errors.len()), (Outcome::Failed, 1), "{message}: {said}");
+        }
+    }
+
+    /// Something that rustc says about no place in particular.
+    fn trouble(message: &str, notes: &str) -> String {
+        let (message, rendered) = (serde_json::json!(message), serde_json::json!(format!("error: {message}\n{notes}")));
+        format!(
+            r#"{{"reason":"compiler-message","message":{{"level":"error","code":null,"message":{message},"rendered":{rendered},"spans":[]}}}}"#
+        ) + "\n"
+    }
+
+    const REFUSED: &str = "error: could not compile `leaf` (lib test) due to 1 previous error\n";
+
+    #[test]
+    fn a_system_that_has_no_more_is_not_an_answer() {
+        let linker = "linking with `cc` failed: exit status: 1";
+        let note = |it: &str| format!("  |\n  = note:  \"cc\" \"-m64\"\n  = note: {it}\n");
+        let full = "/usr/bin/ld: final link failed: No space left on device";
+        let killed = "error: could not compile `leaf` (lib)\n\nCaused by:\n  \
+                      process didn't exit successfully: `rustc` (signal: 9, SIGKILL: kill)\n";
+        let cargo = "error: failed to write `/work/target/x`\n\nCaused by:\n  No space left on device (os error 28)\n";
+        let start = "error: could not execute process `/work/leaf-7f10` (never executed)\n\nCaused by:\n  \
+                     Too many open files (os error 24)\n";
+        for (said, why) in [
+            (trouble(linker, &note(full)), full),
+            (
+                trouble(linker, &note("collect2: fatal error: ld terminated with signal 9 [Killed]")),
+                "signal 9 [Killed]",
+            ),
+            (
+                trouble(linker, &note("collect2: fatal error: ld terminated with signal 7 [Bus error], core dumped")),
+                "[Bus error], core dumped",
+            ),
+            (trouble("linking with `cc` failed: signal: 9 (SIGKILL)", ""), "signal: 9 (SIGKILL)"),
+            (trouble("failed to write x.rmeta: No space left on device (os error 28)", ""), "(os error 28)"),
+            (error("error", "null", "couldn't read `a.txt`: Too many open files (os error 24)", 2), "(os error 24)"),
+            ("LLVM ERROR: IO failure on output stream: No space left on device\n".into(), "left on device"),
+            (trouble(linker, &note("cc: fatal error: Killed signal terminated program collect2")), "program collect2"),
+            (trouble(linker, &note("rust-lld: error: cannot open a.o: Input/output error")), "output error"),
+            (trouble(linker, &note("cc: error while loading shared libraries: libc.so.6: failed to map")), "to map"),
+            (trouble("could not create session directory lock file: No locks available (os error 37)", ""), "37)"),
+            // Ours is in the place of rustc, and ends like a shell.
+            (killed.replace("signal: 9, SIGKILL: kill", "exit status: 137"), "could not compile `leaf` (lib)"),
+            (killed.into(), "SIGKILL: kill)"),
+            (cargo.into(), "(os error 28)"),
+            (format!("{BUILT}\n{LIB}{start}"), "(os error 24)"),
+        ] {
+            let (answer, _) = answer(exit(101), &[&said, REFUSED]);
+            assert!(doubt(&answer).ends_with(why), "{}", doubt(&answer));
+            // If not, that would be the last word about the command.
+            assert_eq!((answer.exit_code, answer.errors), (None, vec![]), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_mistake_is_one_also_if_the_system_has_no_more() {
+        let full = trouble("failed to write x.rmeta: No space left on device (os error 28)", "");
+        let mistake = error("error", r#"{"code":"E0308"}"#, "mismatched types", 2);
+        let (both, _) = answer(exit(101), &[&full, &mistake, REFUSED]);
+        assert_eq!((both.outcome, both.errors.len(), both.exit_code), (Outcome::Failed, 1, Some(101)));
+
+        // Whoever writes these words in a source has not filled a disk.
+        let quoted = mistake.replace("types\\n", "types\\n2 | let a: u8 = \\\"No space left on device\\\";\\n");
+        let own = error("error", "null", "No space left on device", 2);
+        let missing = trouble("linking with `cc` failed: exit status: 1", "  = note: undefined symbol: _add\n");
+        assert_ne!(quoted, mistake);
+        for said in [quoted, own, missing] {
+            assert_eq!(answer(exit(101), &[&said, REFUSED]).0.outcome, Outcome::Failed, "{said}");
+        }
+        let test = "\nrunning 1 test\ntest wrong ... FAILED\n\nfailures:\n\n---- wrong stdout ----\n\
+                    No space left on device (os error 28)\n\n\nfailures:\n    wrong\n\n\
+                    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\n";
+        let (failed, _) = answer(exit(101), &[BUILT, "\n", LIB, test, RERUN]);
+        assert_eq!((failed.outcome, failed.exit_code), (Outcome::Failed, Some(101)));
+        let (passed, _) = answer(exit(0), &["warning: No space left on device\n"]);
+        assert_eq!(passed.outcome, Outcome::Passed);
     }
 
     #[test]
@@ -774,6 +1253,7 @@ mod tests {
         let killed = ExitStatus::from_raw(9);
         let (answer, _) = answer(killed, &[BUILT, "\n", LIB, "\nrunning 2 tests\ntest a ... FAILED\n"]);
         assert!(doubt(&answer).contains("signal: 9"), "{}", doubt(&answer));
+        assert!(answer.tests.is_empty(), "nobody knows how that one ended");
     }
 
     #[test]
@@ -787,9 +1267,9 @@ mod tests {
             r#"{"reason":"build-script-executed","package_id":"path+file:///work/leaf#0.1.0","out_dir":"/work/out"}"#;
         let program = "running 2 tests\ntest a ... ok\ntest b ... FAILED\n\n\
                        test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n";
-        let all = [BUILT, &report, script, LIB, program, RERUN, CUSTOM, "error: 1 target failed"].join("\n");
+        let all = [&*report, script, BUILT, LIB, program, RERUN, CUSTOM, "error: 1 target failed"].join("\n");
         read_damaged(&[all, message], |text| {
-            let mut transcript = Transcript::new("/work".into());
+            let mut transcript = Transcript::new("/work".into(), true);
             for line in String::from_utf8_lossy(text).lines() {
                 transcript.line(line, &mut |_| ());
                 transcript.rustc(line, false, &mut |_| ());

@@ -8,9 +8,9 @@ use object::macho;
 
 use super::cleanup::{Leaving, Registers};
 use super::flow::{Flow, NOP, Step, Value, goes_on};
-use crate::arm64::{Operation, decode};
+use crate::arm64::Operation;
 use crate::exports::{self, Export};
-use crate::fixups::{Fixups, Import, Target};
+use crate::fixups::{Fixups, Import, Target, mark, without_mark};
 use crate::functions::Functions;
 use crate::image::{Image, Section};
 use crate::jumps::{Jump, is_stub};
@@ -104,17 +104,17 @@ impl<'a> Program<'a> {
     /// The code of a function, without what a linker leaves after it: something to round it up, and jumps to what is
     /// too far away, if the function does not go on into them. LLVM's linker does not list these as functions.
     pub fn code(&self, function: &Range<u64>) -> &'a [u8] {
-        let mut code = self.image.content(function.start, function.end - function.start).unwrap_or_default();
+        let mut code = self.image.content_of(function).unwrap_or_default();
         while let Some((rest, last)) = code.split_last_chunk() {
             let last = u32::from_le_bytes(*last);
             if last == 0 || last == NOP {
                 code = rest;
                 continue;
             }
-            let before = code.len().checked_sub(FAR_JUMP).and_then(|it| code[..it].split_last_chunk().zip(Some(it)));
-            let Some(((_, before), end)) = before.filter(|_| last & 0xffff_fc1f == 0xd61f_0000) else { break };
+            let Some(end) = code.len().checked_sub(FAR_JUMP) else { break };
             let is_jump = matches!(Jump::read(&self.image, function.start + end as u64), Some(Jump::Far(_)));
-            if !is_jump || goes_on(u32::from_le_bytes(*before)) {
+            let Some((_, before)) = code[..end].split_last_chunk().filter(|_| is_jump) else { break };
+            if goes_on(u32::from_le_bytes(*before)) {
                 break;
             }
             code = &code[..end];
@@ -162,8 +162,7 @@ impl<'a> Program<'a> {
     /// Where a function goes with its first instruction, if it always goes to another one.
     fn only_jumps(&self, address: u64) -> Option<u64> {
         let function = self.functions.at(address).filter(|it| it.start == address)?;
-        let word = self.image.content(address, 4)?.try_into().ok()?;
-        match decode(u32::from_le_bytes(word), address) {
+        match self.image.instruction(address)? {
             Operation::Jump { to } if !function.contains(&to) => Some(to),
             _ => None,
         }
@@ -195,7 +194,7 @@ impl<'a> Program<'a> {
     /// The text at an address, without the zero at its end.
     pub fn text(&self, address: u64) -> Option<&'a [u8]> {
         let section = self.image.section_at(address).filter(|it| it.kind() == macho::S_CSTRING_LITERALS)?;
-        let rest = self.image.content(address, section.address.end - address)?;
+        let rest = self.image.content_of(&(address..section.address.end))?;
         rest.split(|it| *it == 0).next()
     }
 
@@ -219,7 +218,7 @@ impl<'a> Program<'a> {
     pub fn describe(&self, target: Target) -> String {
         match target {
             Target::Own(address) => {
-                let (mark, place) = (address >> 56, self.describe_own(address << 8 >> 8));
+                let (mark, place) = (mark(address), self.describe_own(without_mark(address)));
                 if mark == 0 { place } else { format!("{place} with the mark {mark:#x}") }
             }
             Target::Import(it) => {
@@ -261,7 +260,7 @@ impl<'a> Program<'a> {
     fn starts(&self) -> Vec<u64> {
         let mut starts: Vec<_> = self.names.keys().copied().collect();
         starts.extend(self.fixups.iter().filter_map(|it| match it.target {
-            Target::Own(address) => Some(address << 8 >> 8),
+            Target::Own(address) => Some(without_mark(address)),
             Target::Import(_) => None,
         }));
         for function in self.functions.iter() {

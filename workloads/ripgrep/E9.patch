@@ -1,0 +1,16 @@
+E9 of ripgrep: a comment at the top of the largest file, which moves everything under it by one line.
+
+Exercises: only line numbers: debug information, and the places that a panic names.
+
+The code around the change is part of ripgrep, https://github.com/BurntSushi/ripgrep, Unlicense OR MIT,
+at 6670aede458f62440fc8a9aab753230902860e0e. LICENSE-MIT is next to this file.
+
+diff --git a/crates/core/flags/defs.rs b/crates/core/flags/defs.rs
+index 87ac910..93ed744 100644
+--- a/crates/core/flags/defs.rs
++++ b/crates/core/flags/defs.rs
+@@ -1,3 +1,4 @@
++// Whoever adds a flag here also adds it to the completions of zsh. See issue 4242.
+ /*!
+ Defines all of the flags available in ripgrep.
+ 

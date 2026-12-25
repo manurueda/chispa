@@ -10,6 +10,7 @@ use std::thread;
 
 use crate::content::{Format, Oid};
 use crate::conversion::{Converted, Way, converted};
+use crate::error::there;
 use crate::git::Git;
 use crate::index::{Entry, Index};
 use crate::look::{Habits, Look};
@@ -80,7 +81,8 @@ impl Worktree {
         let settings = settings?;
         // Git looks for it from the top of the worktree, and whoever wants none says so with an empty name.
         let ignore_file = Some(&settings.ignore_file).filter(|it| !it.as_os_str().is_empty()).map(|it| root.join(it));
-        let next_index = next_index.and_then(|it| of_commit(&root.join(it), git_dir)).unwrap_or_else(|| index.into());
+        let next_index = next_index.map_or(Ok(None), |it| of_commit(&root.join(it), git_dir))?;
+        let next_index = next_index.unwrap_or_else(|| index.into());
         Ok(Self {
             root: root.into(),
             repository: repository.into(),
@@ -107,7 +109,8 @@ impl Worktree {
     ///
     /// Without it, what Git's index does not know as it is on disk is read each time: files that are new or edited
     /// and, in a repository that converts the ends of lines, all of them. The file is only for this, and to lose it
-    /// only costs time.
+    /// only costs time. There is one exception: if Git does not convert a file any more, only this file still knows
+    /// that it did, because Git leaves it on disk as it was and says that nothing has changed.
     pub fn remembering(self, file: PathBuf) -> Self {
         Self { names: Some(file), ..self }
     }
@@ -154,6 +157,7 @@ impl Worktree {
             // If that is not possible, somebody will read them again.
             _ = memory.renew(file, &read);
         }
+        snapshot.settle_folders();
         Ok(snapshot)
     }
 
@@ -279,8 +283,11 @@ impl Worktree {
 }
 
 /// The index of the commit in progress, unless that commit is in another repository.
-fn of_commit(index: &Path, git_dir: &Path) -> Option<PathBuf> {
-    let place = index.parent()?;
-    let is_ours = fs::canonicalize(place).ok()? == fs::canonicalize(git_dir).ok()?;
-    (is_ours || index.is_file() && !place.join("HEAD").exists()).then(|| index.into())
+fn of_commit(index: &Path, git_dir: &Path) -> Result<Option<PathBuf>, Error> {
+    let real = |it: &Path| there(it, fs::canonicalize(it));
+    let look = |it: &Path| there(it, fs::metadata(it));
+    let place = index.parent().unwrap_or(index);
+    let (Some(theirs), Some(ours)) = (real(place)?, real(git_dir)?) else { return Ok(None) };
+    let is_there = look(index)?.is_some_and(|it| it.is_file());
+    Ok((theirs == ours || is_there && look(&place.join("HEAD"))?.is_none()).then(|| index.into()))
 }

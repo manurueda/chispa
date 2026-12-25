@@ -21,7 +21,7 @@ We found no GPU compiler that handles traits, generics or borrow checking, and n
 - **The GPU is asleep.** After two idle seconds, an M4 Max took [17.8 ms](https://github.com/servil-software-factory/BLAKE3/pull/170) for a job that the processor did in 1.4. Builds come in bursts.
 - **Memory is shared, not faster.** On an M4 Pro both reach [about 250 GB/s](https://db.in.tum.de/~beischl/papers/Evaluating_Apple_Silicon_for_Data_Processing.pdf).
 - **The hard parts are not parallel.** Type inference and trait selection follow pointers and decide what to do next from what they just found.
-- **The easy parts are cheap.** In data published for 11 crates on Linux, reading and expanding source is about 7% of `cargo check`. Making it free would give at most 1.07 times.
+- **The easy parts are cheap.** Splitting source into words takes [under 1%](../../experiments/0016-what-rustc-repeats/#what-reads-or-hashes-many-bytes) of `cargo check` after an edit, in three projects on Linux (*indication*). Making it free would give at most 1.01 times.
 
 ## The rule
 
@@ -46,11 +46,10 @@ Applied to a build:
 
 ## What is worth doing
 
-1. **Measure our own values** for the rule and publish the calculator ([WP-601](../../DELEGATION.md#wp-601-when-does-an-accelerator-pay)).
-2. **Vector instructions and flat data on the processor,** where profiles show a real share ([WP-602](../../DELEGATION.md#wp-602-flat-data-and-vector-instructions)).
-3. **Small predictions** of memory and time for each compile, on the processor, to fill the machine without choking it ([WP-603](../../DELEGATION.md#wp-603-predict-what-a-compile-will-need)).
+1. **Vector instructions and flat data on the processor,** if a profile shows a real share without them. [Ours does not](../../experiments/0016-what-rustc-repeats/#what-reads-or-hashes-many-bytes), on Linux, so [WP-602](../../DELEGATION.md#wp-602-flat-data-and-vector-instructions) is over.
+2. **Small predictions** of the memory for each compile, to fill the machine without choking it. [What the last ones took is enough](sharing.md#threads), so there is no model to run anywhere.
 
-These packages are research. No other phase waits for them.
+We do not measure our own values for the rule. The table above comes out the same with any of them.
 
 ## What would change our mind
 

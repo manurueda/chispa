@@ -3,7 +3,6 @@
 //! ```text
 //! <program>.link/record            the words of rustc, the linker, and how the files were that only this program has
 //! <program>.link/<number>.o        copies of the object files that rustc deletes
-//! <program>.link/shown-<number>.o  those of its object files that a shared part needs in another way
 //! <program>.link/libstable-….dylib a copy of the shared part, in case that somebody deletes the one of all
 //! <program>.link/making-…          what is not complete
 //! ```
@@ -17,7 +16,6 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 
-use crate::Reason;
 use crate::image::{mark, start};
 use crate::line::{Line, Word};
 use crate::linker::{Environment, Linker};
@@ -25,6 +23,7 @@ use crate::members::has_debug_info;
 use crate::part::MAKING;
 use crate::recipe::Recipe;
 use crate::stamp::Stamp;
+use crate::{Made, Reason, make_folder};
 
 /// Raise it when a record means something else.
 const FORMAT: u32 = 1;
@@ -39,6 +38,9 @@ pub(crate) struct Record {
     pub linker: Linker,
     /// Its object files, and the libraries that are not of Rust nor of the system. Those of Rust can change.
     files: Vec<(PathBuf, Stamp)>,
+    /// Those of Rust, as they were before the linker read them. Nothing if nobody has linked the program here.
+    #[serde(default)]
+    libraries: Option<Vec<(PathBuf, Stamp)>>,
     /// What the linker calls the program that is there. With another in its place, somebody else has linked it. Nothing
     /// if there was none.
     mark: Option<[u8; 16]>,
@@ -69,6 +71,12 @@ pub(crate) fn forget(folder: &Path) -> io::Result<()> {
     }
 }
 
+/// How the libraries of Rust are that the linker is about to read.
+pub(crate) fn libraries(line: &Line) -> Option<Vec<(PathBuf, Stamp)>> {
+    let paths = line.words.iter().filter_map(|it| if let Word::Library(path) = it { Some(path) } else { None });
+    paths.map(|it| Some((it.clone(), Stamp::of(it).ok()?))).collect()
+}
+
 /// Whether rustc leaves an object file where it is. The program names those, for debuggers.
 pub(crate) fn stays(object: &Path) -> bool {
     start(object).is_ok_and(|it| has_debug_info(&it))
@@ -76,12 +84,12 @@ pub(crate) fn stays(object: &Path) -> bool {
 
 impl Record {
     /// Writes down how a program was linked, and copies the object files that do not stay where they are. `read` is
-    /// what the linker read, and what was in the shared folder can be made again.
+    /// what the linker read. The [`libraries`] are as they were before that.
     pub fn write(
         line: &Line,
         linker: &Linker,
+        libraries: Option<Vec<(PathBuf, Stamp)>>,
         read: &[PathBuf],
-        shared: &Path,
         folder: &Path,
         stays: fn(&Path) -> bool,
     ) -> io::Result<()> {
@@ -98,10 +106,9 @@ impl Record {
                 files.push(path.clone());
             }
         }
-        let ours = [linker.sdk(), folder, shared];
-        let others = read.iter().filter(|it| !known.contains(*it) && !ours.iter().any(|our| it.starts_with(our)));
+        let others = read.iter().filter(|it| !known.contains(*it) && !it.starts_with(linker.sdk()));
         files.extend(others.cloned());
-        Self::save(&line, linker, files, folder)
+        Self::save(&line, linker, files, libraries, folder)
     }
 
     /// Writes down how to link a program that rustc has made somewhere else. All its files have to be here already.
@@ -111,11 +118,17 @@ impl Record {
         }
         let line = parse(&recipe.args)?;
         let files = recipe.files.iter().map(PathBuf::from).collect();
-        let saved = Self::save(&line, &recipe.linker, files, &folder(&line.output));
+        let saved = Self::save(&line, &recipe.linker, files, None, &folder(&line.output));
         saved.map_err(|error| format!("{} cannot be linked here: {error}", line.output.display()))
     }
 
-    fn save(line: &Line, linker: &Linker, files: Vec<PathBuf>, folder: &Path) -> io::Result<()> {
+    fn save(
+        line: &Line,
+        linker: &Linker,
+        files: Vec<PathBuf>,
+        libraries: Option<Vec<(PathBuf, Stamp)>>,
+        folder: &Path,
+    ) -> io::Result<()> {
         let stamp = |file: PathBuf| match Stamp::of(&file) {
             Ok(stamp) => Ok((file, stamp)),
             Err(error) => Err(io::Error::new(error.kind(), format!("{}: {error}", file.display()))),
@@ -125,12 +138,12 @@ impl Record {
             Err(error) if error.kind() == ErrorKind::NotFound => None,
             there => Some(there?),
         };
-        let record = Self { format: FORMAT, args: line.args(&line.output), linker: linker.clone(), files, mark };
-        record.put(folder)
+        let args = line.args(&line.output);
+        Self { format: FORMAT, args, linker: linker.clone(), files, libraries, mark }.put(folder)
     }
 
     fn put(&self, folder: &Path) -> io::Result<()> {
-        fs::create_dir_all(folder)?;
+        make_folder(folder, 0o777)?;
         let desk = TempDir::with_prefix_in(MAKING, folder)?;
         let unfinished = desk.path().join(RECORD);
         fs::write(&unfinished, serde_json::to_vec(self)?)?;
@@ -166,10 +179,21 @@ impl Record {
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             _ => return Err(format!("{} is not the program that we linked", program.display())),
         }
-        match record.files.iter().find(|(file, stamp)| !Stamp::of(file).is_ok_and(|now| now == *stamp)) {
-            Some((file, _)) => Err(format!("{} is not as it was", file.display())),
-            None => Ok(record),
-        }
+        are_as_they_were(&record.files)?;
+        Ok(record)
+    }
+
+    /// What the program is made of, if the libraries of Rust are as they were too.
+    pub fn made(self) -> Result<Made, Reason> {
+        let Line { words, output } = self.line()?;
+        let libraries = self.libraries.filter(|_| output.exists());
+        let libraries = libraries.ok_or_else(|| format!("nobody has linked {} here", output.display()))?;
+        are_as_they_were(&libraries)?;
+        // The files are there by themselves, also those that it finds in the folders.
+        let is_file = |it: &&Word| matches!(it, Word::Object(_) | Word::Library(_) | Word::Folder(_));
+        let words = words.iter().filter(|it| !is_file(it)).flat_map(Word::args);
+        let how = words.chain([self.linker.identity()]).collect();
+        Ok(Made { files: self.files.into_iter().chain(libraries).map(|it| it.0).collect(), how })
     }
 
     pub fn line(&self) -> Result<Line, Reason> {
@@ -180,6 +204,13 @@ impl Record {
     pub fn recipe(self) -> Recipe {
         let files = self.files.iter().map(|(file, _)| file.to_string_lossy().into_owned()).collect();
         Recipe { format: self.format, args: self.args, linker: self.linker, files }
+    }
+}
+
+fn are_as_they_were(files: &[(PathBuf, Stamp)]) -> Result<(), Reason> {
+    match files.iter().find(|(file, stamp)| !Stamp::of(file).is_ok_and(|now| now == *stamp)) {
+        Some((file, _)) => Err(format!("{} is not as it was", file.display())),
+        None => Ok(()),
     }
 }
 
@@ -220,17 +251,13 @@ mod tests {
 
     fn write_with(dir: &TempDir, line: &Line, stays: fn(&Path) -> bool) -> PathBuf {
         let linker = testing::linker();
-        let ours = ["app.link/shown-0.o", "shared/libstable.dylib"].map(|it| dir.path().join(it));
-        fs::create_dir_all(dir.path().join("shared")).unwrap();
-        ours.iter().for_each(|it| fs::write(it, "").unwrap());
         let others = [dir.path().join("libnative.a"), linker.sdk().join("usr/lib/libSystem.tbd")];
         let given = line.words.iter().filter_map(|it| match it {
             Word::Object(it) | Word::Library(it) => Some(it.clone()),
             _ => None,
         });
-        let read: Vec<_> = given.chain(ours).chain(others).collect();
-        let folder = folder(&line.output);
-        Record::write(line, &linker, &read, &dir.path().join("shared"), &folder, stays).unwrap();
+        let (read, folder) = (given.chain(others).collect::<Vec<_>>(), folder(&line.output));
+        Record::write(line, &linker, libraries(line), &read, &folder, stays).unwrap();
         folder
     }
 
@@ -239,10 +266,7 @@ mod tests {
         let (dir, line) = program();
         let folder = write(&dir, &line);
         fs::remove_file(dir.path().join("shim.o")).unwrap();
-        for file in ["libchanging-1.rlib", "app.link/shown-0.o"] {
-            fs::write(dir.path().join(file), "another").unwrap();
-        }
-        fs::remove_dir_all(dir.path().join("shared")).unwrap();
+        fs::write(dir.path().join("libchanging-1.rlib"), "another").unwrap();
         let record = Record::read(&folder, &Environment::new()).unwrap();
         let mut expected = line.clone();
         expected.words[0] = Word::Object(folder.join("0.o"));
@@ -259,6 +283,25 @@ mod tests {
             let reason = Record::read(&folder, &Environment::new()).unwrap_err();
             assert!(reason.contains(name) && reason.contains("not as it was"), "{reason}");
         }
+    }
+
+    #[test]
+    fn what_it_is_made_of_is_all_that_the_linker_read_as_it_was_then() {
+        let (dir, line) = program();
+        let folder = write(&dir, &line);
+        let made = || Record::read(&folder, &Environment::new()).unwrap().made();
+        let here = |it: &str| dir.path().join(it);
+        let all = ["app.link/0.o", "main.o", "libnative.a", "libchanging-1.rlib"].map(here);
+        assert_eq!(made().unwrap().files, all);
+        // The program can still be linked again, and it will be another one.
+        fs::write(here("libchanging-1.rlib"), "another").unwrap();
+        assert!(made().unwrap_err().contains("libchanging-1.rlib is not as it was"));
+        write(&dir, &line);
+        let mut how = made().unwrap().how;
+        assert!(how.pop().unwrap().contains(CC), "it says which linker that was");
+        assert_eq!(how, ["-lnative", "-arch", "arm64", "-Wl,-dead_strip", "-nodefaultlibs"]);
+        fs::remove_file(here("app")).unwrap();
+        assert!(made().unwrap_err().contains("nobody has linked"));
     }
 
     #[test]
@@ -357,7 +400,9 @@ mod tests {
         assert!(!folder.join(RECORD).exists());
         fs::remove_file(&line.output).unwrap();
         assert_eq!(Record::adopt(&recipe), Ok(()));
-        assert!(Record::read(&folder, &Environment::new()).is_ok());
+        let record = Record::read(&folder, &Environment::new()).unwrap();
+        run(dir.path(), CC, &["main.o", "-o", "app"]);
+        assert!(record.made().unwrap_err().contains("nobody has linked"), "we only know how to do it");
     }
 
     #[test]

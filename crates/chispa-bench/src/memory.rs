@@ -1,4 +1,4 @@
-//! How much memory everything that runs for us uses at once.
+//! How much memory everything that runs for us uses at once, and how many of its threads want to run.
 //!
 //! What decides how many builds fit is the highest sum over all the processes at one moment. The system
 //! does not keep it, so we look many times. A peak that comes and goes between two looks is missed.
@@ -19,29 +19,41 @@ const LONGEST_REST: Duration = Duration::from_millis(50);
 /// In between, looking takes one part in this many of one processor.
 const REST: u32 = 20;
 
+/// What everything that ran for us had while something was being done.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Seen {
+    /// The most memory that all of it had at one moment, in bytes.
+    pub peak_bytes: u64,
+    /// The most threads that wanted to run at one moment, whether or not there was a processor for each of them.
+    pub most_threads: u64,
+    /// The threads of all the looks together.
+    threads: u64,
+    looks: u32,
+}
+
 /// Looks at our children, at all that they started and at the daemon, until it is dropped.
 #[derive(Debug)]
 pub struct Memory {
-    peaks: Arc<Mutex<Peaks>>,
+    seen: Arc<Mutex<Open>>,
     looking: Option<(Sender<()>, JoinHandle<()>)>,
 }
 
 impl Memory {
     /// Starts looking.
     pub fn watch(daemon: Option<Daemon>) -> Self {
-        let peaks = Arc::new(Mutex::new(Peaks::default()));
+        let seen = Arc::new(Mutex::new(Open::default()));
         let (looking, stopped) = mpsc::channel();
-        let seen = Arc::clone(&peaks);
-        let thread = thread::spawn(move || look(daemon.as_ref(), &seen, &stopped));
-        Self { peaks, looking: Some((looking, thread)) }
+        let ours = Arc::clone(&seen);
+        let thread = thread::spawn(move || look(daemon.as_ref(), &ours, &stopped));
+        Self { seen, looking: Some((looking, thread)) }
     }
 
-    /// Does something and says the most that was in use meanwhile, by everybody together. There is
-    /// nothing to say if it was too short to look.
-    pub fn peak_during<T>(&self, work: impl FnOnce() -> T) -> (T, Option<u64>) {
-        let number = lock(&self.peaks).open();
+    /// Does something and says what everybody together had meanwhile. There is nothing to say if it was too short to
+    /// look.
+    pub fn seen_during<T>(&self, work: impl FnOnce() -> T) -> (T, Option<Seen>) {
+        let number = lock(&self.seen).open();
         let done = work();
-        (done, lock(&self.peaks).0.remove(&number).flatten())
+        (done, lock(&self.seen).0.remove(&number).filter(|it| it.looks > 0))
     }
 }
 
@@ -54,48 +66,61 @@ impl Drop for Memory {
     }
 }
 
-/// The highest sum for each piece of work that has not ended.
-#[derive(Debug, Default)]
-struct Peaks(BTreeMap<u64, Option<u64>>);
+impl Seen {
+    /// How many threads wanted to run, on average.
+    pub fn threads(&self) -> f64 {
+        self.threads as f64 / f64::from(self.looks.max(1))
+    }
 
-impl Peaks {
+    fn add(&mut self, bytes: u64, threads: u64) {
+        self.peak_bytes = self.peak_bytes.max(bytes);
+        self.most_threads = self.most_threads.max(threads);
+        self.threads += threads;
+        self.looks += 1;
+    }
+}
+
+/// What has been seen of each piece of work that has not ended.
+#[derive(Debug, Default)]
+struct Open(BTreeMap<u64, Seen>);
+
+impl Open {
     fn open(&mut self) -> u64 {
         let number = self.0.last_key_value().map_or(0, |(last, _)| last + 1);
-        self.0.insert(number, None);
+        self.0.insert(number, Seen::default());
         number
     }
 }
 
-fn lock(peaks: &Mutex<Peaks>) -> MutexGuard<'_, Peaks> {
-    peaks.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock(seen: &Mutex<Open>) -> MutexGuard<'_, Open> {
+    seen.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn look(daemon: Option<&Daemon>, peaks: &Mutex<Peaks>, stopped: &Receiver<()>) {
+fn look(daemon: Option<&Daemon>, seen: &Mutex<Open>, stopped: &Receiver<()>) {
     let mut pause = TICK;
     while let Err(RecvTimeoutError::Timeout) = stopped.recv_timeout(pause) {
         let started = Instant::now();
         // Work that begins while we look may not have anything to do with what we see.
-        let open: Vec<u64> = lock(peaks).0.keys().copied().collect();
-        let sum = in_use(daemon);
-        let mut peaks = lock(peaks);
-        for number in open {
-            if let Some(peak) = peaks.0.get_mut(&number) {
-                *peak = (*peak).max(sum);
+        let open: Vec<u64> = lock(seen).0.keys().copied().collect();
+        if let Some((bytes, threads)) = in_use(daemon) {
+            let mut seen = lock(seen);
+            for number in open {
+                seen.0.entry(number).and_modify(|it| it.add(bytes, threads));
             }
         }
         pause = (started.elapsed() * (REST - 1)).clamp(TICK, LONGEST_REST);
     }
 }
 
-/// What everything that runs for us uses right now. Nothing if there is nobody.
-fn in_use(daemon: Option<&Daemon>) -> Option<u64> {
+/// The memory of everything that runs for us right now, and its threads that want to run. Nothing if there is nobody.
+fn in_use(daemon: Option<&Daemon>) -> Option<(u64, u64)> {
     let mut processes = daemon.map_or(Vec::new(), Daemon::processes);
     processes.extend(sys::children(std::process::id()));
-    let used: Vec<u64> = families(processes).into_iter().filter_map(sys::usage).map(|usage| usage.footprint).collect();
-    (!used.is_empty()).then(|| used.iter().sum())
+    let there = families(processes).into_iter().filter_map(|it| Some((sys::usage(it)?.footprint, sys::running(it))));
+    there.reduce(|(bytes, threads), (more_bytes, more_threads)| (bytes + more_bytes, threads + more_threads))
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use std::process::Command;
 
@@ -118,23 +143,36 @@ mod tests {
     fn processes_that_run_together_are_added_up() {
         let memory = Memory::watch(None);
         let script = format!("{} & {} & wait", hold(60, 2), hold(60, 2));
-        let (well, peak) = memory.peak_during(|| sh(&script));
+        let (well, seen) = memory.seen_during(|| sh(&script));
         assert!(well);
-        assert!(peak.unwrap() >= 120 << 20, "{peak:?}");
+        assert!(seen.unwrap().peak_bytes >= 120 << 20, "{seen:?}");
+    }
+
+    /// Other tests start programs too, so there is no saying how many there are at most.
+    #[test]
+    fn threads_that_want_to_run_count_whether_or_not_there_is_a_processor_for_them() {
+        let memory = Memory::watch(None);
+        let many = 2 * thread::available_parallelism().unwrap().get();
+        // They work until some moment, and not until they have used so much of a processor.
+        let works = "perl -e '$end = time + 2; 1 while time < $end' &";
+        let (_, busy) = memory.seen_during(|| sh(&format!("{} wait", works.repeat(many))));
+        let (_, asleep) = memory.seen_during(|| sh("sleep 0.5"));
+        let (busy, asleep) = (busy.unwrap(), asleep.unwrap());
+        assert!(busy.most_threads >= many as u64 && busy.threads() > many as f64 / 2.0, "{busy:?}");
+        assert!(asleep.threads() < busy.threads() / 2.0, "{asleep:?}");
     }
 
     #[test]
     fn each_piece_of_work_has_its_own_peak() {
         let memory = Memory::watch(None);
-        let (_, large) = memory.peak_during(|| sh(&hold(400, 1)));
-        let (_, small) = memory.peak_during(|| sh(&hold(1, 1)));
-        assert!(large.unwrap() >= 400 << 20 && small.unwrap() < 400 << 20, "{large:?} {small:?}");
+        let [large, small] = [400, 1].map(|megabytes| memory.seen_during(|| sh(&hold(megabytes, 1))).1.unwrap());
+        assert!(large.peak_bytes >= 400 << 20 && small.peak_bytes < 400 << 20, "{large:?} {small:?}");
     }
 
     #[test]
     fn what_was_never_seen_is_not_zero() {
         let memory = Memory::watch(None);
         std::thread::sleep(Duration::from_millis(30));
-        assert_eq!(memory.peak_during(|| ()).1, None);
+        assert_eq!(memory.seen_during(|| ()).1, None);
     }
 }

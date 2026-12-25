@@ -1,6 +1,11 @@
 //! What a commit would contain, compared with what is on disk.
 
+use std::collections::BTreeSet;
+use std::thread;
+use std::time::{Duration, SystemTime};
+
 use super::*;
+use crate::Shadow;
 
 fn small() -> Repo {
     let repo = Repo::new();
@@ -100,12 +105,43 @@ fn files_that_git_was_told_not_to_look_at_are_looked_at() {
     repo.git(["update-index", "--assume-unchanged", "src/lib.rs"]);
     repo.git(["update-index", "--skip-worktree", "src/other.rs"]);
     assert_eq!(gap(&repo), paths(&[]));
-    repo.write("src/lib.rs", "two\n");
-    repo.write("src/other.rs", "OTHER\n");
-    assert_eq!(repo.git(["status", "--porcelain"]), "");
-    assert_eq!(gap(&repo), paths(&["src/lib.rs", "src/other.rs"]));
+    assert!(!repo.snapshot().lacks_files());
+    let steps: [(&dyn Fn(), &[&str]); 7] = [
+        (&|| repo.write("src/lib.rs", "two\n"), &["src/lib.rs"]),
+        (&|| repo.write("src/other.rs", "OTHER\n"), &["src/lib.rs", "src/other.rs"]),
+        (&|| repo.write("src/lib.rs", "one\n"), &["src/other.rs"]),
+        // It has other times by now, and says the same.
+        (&|| repo.write("src/other.rs", "other\n"), &[]),
+        (&|| repo.mode("src/other.rs", 0o755), &["src/other.rs"]),
+        (&|| repo.mode("src/other.rs", 0o644), &[]),
+        (&|| repo.remove("src/lib.rs"), &["src/lib.rs"]),
+    ];
+    for (does, different) in steps {
+        does();
+        // Whoever adds everything commits what Git had.
+        repo.git(["add", "-A"]);
+        assert_eq!(repo.git(["status", "--porcelain"]), "");
+        assert_eq!(gap(&repo), paths(different));
+        assert_eq!((repo.snapshot().lacks_files(), repo.staged().lacks_files()), (!different.is_empty(), false));
+    }
+
+    // A file with the same bytes as a link is another thing.
+    let repo = small();
+    repo.link("latest", "run.sh");
+    repo.commit();
+    repo.git(["update-index", "--skip-worktree", "latest"]);
+    assert!(!repo.snapshot().lacks_files());
+    repo.remove("latest");
+    repo.write("latest", "run.sh");
+    assert!(repo.snapshot().lacks_files());
 }
 
+/// The files that Git leaves out of a worktree.
+fn absent(of: &Snapshot) -> Vec<PathBuf> {
+    of.absent().map(Path::to_owned).collect()
+}
+
+/// Whoever gets a commit from there has all of it, and so has the copy of it.
 #[test]
 fn a_sparse_worktree_says_what_it_lacks() {
     let repo = small();
@@ -113,23 +149,67 @@ fn a_sparse_worktree_says_what_it_lacks() {
     repo.write("docs/more/page.md", "page\n");
     repo.commit();
     let whole = repo.snapshot();
-    for more in ["--no-sparse-index", "--sparse-index"] {
+    let mut copy = Shadow::open(&repo.beside("copies"), &repo.worktree()).unwrap();
+    let page = copy.root().join("docs/more/page.md");
+    for (more, is_sparse) in [("--no-sparse-index", false), ("--sparse-index", true)] {
         repo.git(["sparse-checkout", "set", "--cone", more, "src"]);
         assert!(!repo.dir.join("docs").exists());
+        // There a whole directory can be one entry, and the index says that it has such.
+        let index = fs::read(repo.dir.join(".git/index")).unwrap();
+        assert_eq!(index.windows(4).any(|it| it == b"sdir"), is_sparse);
         let sparse = repo.snapshot();
-        assert_eq!(gap(&repo), paths(&[]));
-        assert_eq!(sparse.absent(), paths(&["docs/book.md", "docs/more/page.md"]));
-        assert_eq!(whole.difference(&sparse), sparse.absent());
+        assert_eq!(absent(&sparse), paths(&["docs/book.md", "docs/more/page.md"]));
+        assert_eq!(whole.difference(&sparse), absent(&sparse));
+        assert!(sparse.names().all(|it| !it.0.starts_with("docs")), "nobody builds with them there");
         assert_eq!(sparse.changed_since().unwrap(), paths(&[]));
+        for commit in [repo.staged(), repo.worktree().committed().unwrap()] {
+            assert_eq!((commit.id(), absent(&commit)), (whole.id(), paths(&[])));
+        }
+        for (what, says) in [(&sparse, None), (&repo.staged(), Some("page\n"))] {
+            copy.update(what).unwrap();
+            assert_eq!(fs::read_to_string(&page).ok().as_deref(), says);
+        }
         // A change where nobody looks is a change all the same.
-        let page = repo.git(["rev-parse", "HEAD:src/lib.rs"]);
-        repo.git(["update-index", "--cacheinfo", &format!("100644,{page},docs/book.md")]);
+        let other = repo.git(["rev-parse", "HEAD:src/lib.rs"]);
+        repo.git(["update-index", "--cacheinfo", &format!("100644,{other},docs/book.md")]);
         repo.git(["update-index", "--skip-worktree", "docs/book.md"]);
-        assert_eq!(sparse.difference(&repo.staged()), paths(&["docs/book.md"]));
+        assert_eq!(sparse.difference(&repo.snapshot()), paths(&["docs/book.md"]));
+        assert_eq!(whole.difference(&repo.staged()), paths(&["docs/book.md"]));
         repo.git(["sparse-checkout", "disable"]);
         repo.git(["reset", "-q", "--hard"]);
         assert_eq!(repo.snapshot().id(), whole.id());
     }
+}
+
+/// Git brings what a partial clone lacks when somebody needs it. For us it does not: whoever did not want all of that
+/// here would get it with their next commit, and wait for it.
+#[test]
+fn what_only_a_server_has_is_in_no_copy() {
+    let repo = small();
+    repo.write(".gitattributes", "*.txt eol=crlf\n");
+    repo.write("src/words.txt", "word\n");
+    repo.commit();
+    repo.git(["config", "uploadpack.allowFilter", "true"]);
+    let (clone, from) = (repo.beside("clone"), format!("file://{}", repo.dir.display()));
+    repo.git(["clone", "-q", "--filter=blob:none", "--sparse", &from, clone.to_str().unwrap()]);
+    let missing = || repo.git_in(&clone, ["rev-list", "--objects", "--all", "--missing=print"]).matches('?').count();
+    assert_eq!(missing(), 3);
+    let worktree = repo.worktree_at(&clone);
+    let mut copy = Shadow::open(&repo.beside("copies"), &worktree).unwrap();
+    copy.update(&worktree.snapshot().unwrap()).unwrap();
+    // The last one is another on disk than in Git.
+    for (file, others) in [("src/lib.rs", 2), ("src/other.rs", 1), ("src/words.txt", 0)] {
+        let (path, reason) = match copy.update(&worktree.staged().unwrap()) {
+            Err(Error::CannotName { path, reason }) => (path, reason),
+            other => panic!("{file}: {other:?}"),
+        };
+        assert_eq!(path, Path::new(file));
+        assert_eq!(reason, "it is in the commit, and Git does not have what it says, as in a partial clone");
+        assert_eq!(missing(), others + 1, "nobody has asked the server");
+        repo.git_in(&clone, ["cat-file", "-p", &format!("HEAD:{file}")]);
+    }
+    copy.update(&worktree.staged().unwrap()).unwrap();
+    assert_eq!(fs::read_to_string(copy.root().join("src/words.txt")).unwrap(), "word\r\n");
 }
 
 #[test]
@@ -191,6 +271,64 @@ fn the_same_goes_for_the_configuration_of_the_user() {
     assert_eq!(gap(&repo), paths(&[]));
 }
 
+/// It does not write a file again when its rules change, and it goes on saying that nothing is different.
+#[test]
+fn what_git_has_converted_stays_as_it_is_when_it_would_not_do_it_any_more() {
+    let repo = small();
+    let look = || repo.worktree().remembering(repo.beside("names")).snapshot().unwrap();
+    let before = look();
+    let add = || {
+        // It vouches for nothing that has changed in the instant when it says so.
+        thread::sleep(Duration::from_millis(20));
+        repo.git(["add", "-A"]);
+    };
+    repo.git(["config", "core.autocrlf", "input"]);
+    repo.write("src/lib.rs", "one\r\n");
+    // Many a Git only looks at whole seconds, and reads again what is from the same one as its index.
+    let file = fs::File::options().write(true).open(repo.dir.join("src/lib.rs")).unwrap();
+    file.set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
+    add();
+    assert_eq!(before.difference(&look()), paths(&["src/lib.rs"]));
+    repo.git(["config", "core.autocrlf", "false"]);
+    repo.write("src/other.rs", "another\n");
+    add();
+    assert_eq!(repo.git(["diff", "--cached", "--name-only"]), "src/other.rs");
+    for time in ["first", "second"] {
+        assert_eq!(before.difference(&look()), paths(&["src/lib.rs", "src/other.rs"]), "the {time} time");
+    }
+}
+
+/// Git takes the carriage returns away on the way to a commit, and does not put them back.
+#[test]
+fn a_copy_of_what_would_be_committed_does_not_have_what_is_only_on_disk() {
+    let by_configuration = |repo: &Repo| drop(repo.git(["config", "core.autocrlf", "input"]));
+    let by_attributes = |repo: &Repo| repo.write(".gitattributes", "*.rs text\n");
+    // As many write it who have nothing to do on the way back.
+    let by_filter = |repo: &Repo| {
+        repo.write(".gitattributes", "*.rs filter=strip\n");
+        repo.git(["config", "filter.strip.clean", "tr -d '\\r'"]);
+        repo.git(["config", "filter.strip.smudge", "cat"]);
+    };
+    for change_rules in [&by_configuration as &dyn Fn(&Repo), &by_attributes, &by_filter] {
+        let repo = small();
+        change_rules(&repo);
+        repo.write("src/lib.rs", "one\r\n");
+        // It vouches for nothing that has changed in the instant when it says so.
+        thread::sleep(Duration::from_millis(20));
+        repo.git(["add", "-A"]);
+        let look = || repo.worktree().remembering(repo.beside("names"));
+        let mut copy = Shadow::open(&repo.beside("copies"), &repo.worktree()).unwrap();
+        let mut says = |of: Snapshot| {
+            copy.update(&of).unwrap();
+            fs::read_to_string(copy.root().join("src/lib.rs")).unwrap()
+        };
+        for time in ["first", "second"] {
+            assert_eq!(says(look().staged().unwrap()), "one\n", "the {time} time");
+            assert_eq!(says(look().snapshot().unwrap()), "one\r\n", "the {time} time");
+        }
+    }
+}
+
 /// Git goes to the top before it looks for them, wherever somebody starts it.
 #[test]
 fn the_files_that_a_configuration_names_are_looked_for_from_the_top() {
@@ -237,14 +375,101 @@ fn a_file_that_git_converts_is_compared_as_it_is_on_disk() {
     assert_eq!(gap(&repo), paths(&[]));
 }
 
+/// Some say of every file that somebody can execute it, or of none, and then Git is told to believe none of it.
 #[test]
-fn a_disk_without_executable_files_does_not_confuse() {
+fn a_disk_that_does_not_know_who_can_execute_a_file_does_not_confuse() {
+    let repo = small();
+    repo.write(".gitignore", "Cargo.lock\n");
+    repo.mode("run.sh", 0o755);
+    repo.commit();
+    repo.write("Cargo.lock", "version = 4\n");
+    repo.git(["config", "core.fileMode", "false"]);
+    let all = [".gitignore", "Cargo.lock", "src/lib.rs", "src/other.rs", "run.sh"];
+    for (mode, content) in [(0o777, "two\n"), (0o644, "six\n")] {
+        repo.write("src/lib.rs", content);
+        all.iter().for_each(|it| repo.mode(it, mode));
+        assert_eq!(repo.snapshot().difference(&repo.staged()), paths(&["src/lib.rs"]), "only what somebody has edited");
+        repo.git(["add", "-A"]);
+        assert_eq!((gap(&repo), repo.snapshot().lacks_files()), (paths(&[]), false));
+        let mut copy = Shadow::open(&repo.beside("copies"), &repo.worktree()).unwrap();
+        copy.update(&repo.snapshot()).unwrap();
+        let can_run = |it: &&&str| fs::metadata(copy.root().join(it)).unwrap().permissions().mode() & 0o100 != 0;
+        let by_git: Vec<_> = all.iter().filter(|it| **it != "Cargo.lock").filter(can_run).collect();
+        assert_eq!(by_git, [&"run.sh"], "it is as in a commit, whatever the disk says");
+    }
+}
+
+/// On any other disk that means that a script can run here, and not where somebody gets the commit.
+#[test]
+fn a_script_that_only_runs_here_does_not_in_a_commit() {
     let repo = small();
     repo.git(["config", "core.fileMode", "false"]);
-    for path in ["src/lib.rs", "src/other.rs", "run.sh"] {
-        repo.mode(path, 0o777);
+    assert!(!repo.snapshot().lacks_files());
+    repo.write("new.sh", "#!/bin/sh\n");
+    repo.mode("new.sh", 0o755);
+    assert!(repo.snapshot().lacks_files(), "Git will add it as any other file");
+    repo.git(["add", "-A"]);
+    repo.mode("run.sh", 0o700);
+    assert_eq!(repo.git(["status", "--porcelain"]), "A  new.sh");
+    assert_eq!(gap(&repo), paths(&["new.sh", "run.sh"]));
+    assert_eq!((repo.snapshot().lacks_files(), repo.staged().lacks_files()), (true, false));
+    let mut copy = Shadow::open(&repo.beside("copies"), &repo.worktree()).unwrap();
+    copy.update(&repo.staged()).unwrap();
+    for path in ["new.sh", "run.sh"] {
+        assert_eq!(fs::metadata(copy.root().join(path)).unwrap().permissions().mode() & 0o111, 0, "{path}");
     }
-    assert_eq!(gap(&repo), paths(&[]));
+    repo.git(["update-index", "--chmod=+x", "new.sh", "run.sh"]);
+    assert_eq!((gap(&repo), repo.snapshot().lacks_files()), (paths(&[]), false));
+}
+
+/// All that Git does not believe there is who may execute a file.
+#[test]
+fn a_staged_file_is_a_file_although_there_is_a_link_on_disk() {
+    let repo = small();
+    repo.git(["config", "core.fileMode", "false"]);
+    let staged = repo.staged();
+    repo.remove("src/other.rs");
+    repo.link("src/other.rs", "lib.rs");
+    assert_eq!(repo.staged().difference(&staged), paths(&[]));
+}
+
+/// No commit says it, so there it is as on disk. Often Git does not even see that it has changed: in the same second as
+/// before, if it was told not to look at that time, or if its index is in several files.
+#[test]
+fn who_may_do_what_with_a_file_is_the_same_in_a_commit() {
+    let settings = [
+        ["core.trustctime", "true"],
+        ["core.trustctime", "false"],
+        ["core.checkStat", "minimal"],
+        ["core.splitIndex", "true"],
+        ["core.autocrlf", "true"],
+    ];
+    for [name, value] in settings {
+        let repo = small();
+        repo.git(["config", name, value]);
+        repo.write("key", "secret\n");
+        repo.mode("run.sh", 0o755);
+        repo.commit();
+        repo.mode("key", 0o600);
+        repo.mode("run.sh", 0o700);
+        let mut copy = Shadow::open(&repo.beside("copies"), &repo.worktree()).unwrap();
+        let around = |of: &Snapshot| of.look_at_left_out().unwrap().name_without(&BTreeSet::new());
+        let mut check = |when: &str| {
+            let on_disk = around(&repo.snapshot());
+            assert!(on_disk.is_some());
+            for commit in [repo.staged(), repo.worktree().committed().unwrap()] {
+                assert_eq!(around(&commit), on_disk, "{name}={value}, {when}");
+                copy.update(&commit).unwrap();
+                let mode = |path: &str| fs::metadata(copy.root().join(path)).unwrap().permissions().mode() & 0o777;
+                assert_eq!([mode("key"), mode("run.sh")], [0o600, 0o700], "{name}={value}, {when}");
+            }
+        };
+        check("before Git looks");
+        repo.git(["status"]);
+        check("after it");
+        repo.write("key", "another\n");
+        check("with something else on disk");
+    }
 }
 
 #[test]
@@ -306,6 +531,22 @@ fn the_files_of_a_submodule_count_like_the_rest() {
     assert_eq!(before.difference(&repo.snapshot()), paths(&[]));
 }
 
+/// Whether a submodule is at the commit that Git has, its folder does not say. So where Git was told not to look at it,
+/// nobody can tell.
+#[test]
+fn what_git_does_not_see_in_a_submodule_is_in_no_commit() {
+    let repo = with_submodule();
+    let inside = repo.dir.join("vendor/library");
+    repo.git_in(&inside, ["update-index", "--assume-unchanged", "lib.rs"]);
+    assert!(!repo.snapshot().lacks_files());
+    repo.write("vendor/library/lib.rs", "patched\n");
+    assert!(repo.snapshot().lacks_files());
+    repo.git_in(&inside, ["update-index", "--no-assume-unchanged", "lib.rs"]);
+    assert!(!repo.snapshot().lacks_files(), "Git says that there is something to commit");
+    repo.git(["update-index", "--assume-unchanged", "vendor/library"]);
+    assert!(repo.snapshot().lacks_files());
+}
+
 #[test]
 fn a_submodule_that_is_not_there_is_mentioned() {
     let repo = with_submodule();
@@ -313,8 +554,9 @@ fn a_submodule_that_is_not_there_is_mentioned() {
     repo.git(["clone", "-q", ".", clone.to_str().unwrap()]);
     let worktree = repo.worktree_at(&clone);
     let snapshot = worktree.snapshot().unwrap();
-    assert_eq!(snapshot.absent(), paths(&["vendor/library"]));
-    assert_eq!(snapshot.id(), worktree.staged().unwrap().id());
+    assert!(snapshot.content("vendor/library").is_some());
+    // Whoever gets a commit has no more than that either.
+    assert_eq!((absent(&snapshot), snapshot.id()), (paths(&[]), worktree.staged().unwrap().id()));
     fs::write(clone.join("vendor/library/copied.rs"), "by hand\n").unwrap();
     assert_eq!(snapshot.changed_since().unwrap(), paths(&["vendor/library/copied.rs"]));
     fs::remove_file(clone.join("vendor/library/copied.rs")).unwrap();
@@ -323,7 +565,7 @@ fn a_submodule_that_is_not_there_is_mentioned() {
 }
 
 #[test]
-fn other_repositories_and_caches_are_left_out_and_mentioned() {
+fn other_repositories_and_caches_are_not_part_of_the_source() {
     let repo = small();
     let before = repo.snapshot();
     repo.git(["worktree", "add", "-q", "--detach", "trees/one"]);
@@ -332,7 +574,10 @@ fn other_repositories_and_caches_are_left_out_and_mentioned() {
     repo.write("target/debug/leaf", "binary\n");
     let after = repo.snapshot();
     assert_eq!(before.difference(&after), paths(&[]));
-    assert_eq!(after.left_out(), paths(&["clones/two", "target", "trees/one"]));
+    let around = after.look_at_left_out().unwrap();
+    let is_there = |path: &str| around.has(path);
+    assert!(is_there("clones/two/src/lib.rs") && is_there("clones/two/.git/HEAD"));
+    assert!(!is_there("trees/one/src/lib.rs") && !is_there("target/debug/leaf"));
     // One whose repository is gone is only a directory, for Git too.
     fs::remove_dir_all(repo.dir.join("clones/two/.git")).unwrap();
     repo.git(["worktree", "remove", "--force", "trees/one"]);

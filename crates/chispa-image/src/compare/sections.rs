@@ -34,7 +34,7 @@ pub(super) fn compare(pairs: &mut Pairs, notes: &mut Comparison) {
     let (one, other) = (pairs.first, pairs.second);
     let (first, second) = (whole(one), whole(other));
     let facts = |all: &BTreeMap<String, &Section>| {
-        let fact = |(name, it): (&String, &&Section)| format!("has {} bytes in {name}", size(it));
+        let fact = |(name, it): (&String, &&Section)| format!("has {} bytes in {name}", it.size());
         all.iter().map(fact).collect::<BTreeSet<_>>()
     };
     let has_distances = |name: &str| DISTANCES.iter().any(|it| name.contains(it));
@@ -46,8 +46,8 @@ pub(super) fn compare(pairs: &mut Pairs, notes: &mut Comparison) {
         notes.give_up(DATA, format_args!("{name} has distances to other things, and we do not read them"));
     }
     for (name, section) in &readable {
-        let Some(second) = other_readable.get(name).filter(|it| size(it) == size(section)) else { continue };
-        if let Err(difference) = data::content(pairs, section.address.start, second.address.start, size(section)) {
+        let Some(second) = other_readable.get(name).filter(|it| it.size() == section.size()) else { continue };
+        if let Err(difference) = data::content(pairs, section.address.start, second.address.start, section.size()) {
             notes.differ(difference);
         }
     }
@@ -69,15 +69,11 @@ fn name(image: &Image, section: &Section) -> String {
     format!("{},{}", image.segments[section.segment].name, section.name)
 }
 
-fn size(section: &Section) -> u64 {
-    section.address.end - section.address.start
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::compare::TARGETS;
-    use crate::compare::tests::after;
+    use crate::compare::tests::{after, says};
     use crate::samples::{MACOS_12, Sample};
 
     /// Calls the section of `names` something else, that somebody could look for.
@@ -121,6 +117,6 @@ mod tests {
         let comparison = crate::compare::compare(&program, &program);
         assert_eq!(comparison.different, []);
         let message = "__DATA_CONST,__swift5_types has distances to other things, and we do not read them";
-        assert_eq!((comparison.not_compared[0].rule, &*comparison.not_compared[0].message), (DATA, message));
+        assert_eq!(says(&comparison.not_compared), (DATA, message));
     }
 }

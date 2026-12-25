@@ -1,13 +1,13 @@
-//! Whose program it is. macOS writes that down as a requirement: every version of the program meets it, and no program of
-//! anybody else does.
+//! Whose program it is. macOS writes that down as a requirement: every version of the program meets it, and no program
+//! of anybody else does.
 
 /// The requirement of a program that somebody signed with a certificate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signer(String);
 
 impl Signer {
-    /// From what `codesign -d -r-` says of a program. None if no certificate is in it, so that it tells nobody apart. That
-    /// of a program that nobody signed is met by that very copy alone.
+    /// From what `codesign -d -r-` says of a program. None if no certificate is in it, so that it tells nobody apart.
+    /// That of a program that nobody signed is met by that very copy alone.
     pub fn read(said: &str) -> Option<Self> {
         // It is behind a "#" when macOS made it up by itself.
         let lines = said.lines().map(|line| line.trim_start_matches("# "));

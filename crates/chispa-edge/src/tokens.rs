@@ -6,7 +6,9 @@ use std::ops::Range;
 use blake3::Hasher;
 use chispa_store::Digest;
 use proc_macro2::{Delimiter, LineColumn, Spacing, Span, TokenStream, TokenTree};
+use syn::LitStr;
 
+use crate::attributes;
 use crate::depth::Run;
 
 /// How deep a source can be, as `depth` counts it. The parser needs up to 4 KB of stack for each word.
@@ -106,6 +108,18 @@ impl Tokens {
         let tokens = &mut self.0[range];
         tokens.iter_mut().for_each(|it| it.is_handed = true);
         tokens.iter_mut().take(1).for_each(|it| it.gap = (false, 0));
+    }
+
+    /// Whether the documentation can have code, which somebody tests, wherever it is.
+    pub fn has_examples(&self) -> bool {
+        let is_documentation =
+            |it: &[Token]| ["[", ","].contains(&&*it[0].text) && (&*it[1].text, &*it[2].text) == ("doc", "=");
+        let is_example = |it: &Token| match it.kind {
+            Kind::Text => syn::parse_str::<LitStr>(&it.text).map_or(true, |it| attributes::is_example(&it.value())),
+            // What comes from another file can have some. What `quote!` writes (`#[doc = #text]`) is for another crate.
+            _ => it.text != "#",
+        };
+        self.0.windows(4).any(|it| is_documentation(it) && is_example(&it[3]))
     }
 
     pub fn leave_out(&mut self, range: Range<usize>, views: &[View]) {

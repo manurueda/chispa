@@ -1,0 +1,41 @@
+//! The code of `base` that needs nothing, where no macro comes near.
+
+mod deep;
+
+pub use deep::{added, literal};
+
+/// Copied into every crate that uses it.
+pub fn scaled<T: Into<u64>>(value: T) -> u64 {
+    value.into() * «generic»
+}
+
+#[inline]
+pub fn inlined() -> u32 {
+    10 + «inlined»
+}
+
+//?!signature pub fn widen(value: u32) -> u64 { u64::from(value) }
+//?signature pub fn widen(value: u8) -> u64 { u64::from(value) + 100 }
+
+#[track_caller]
+fn who_calls(_: ()) -> &'static str {
+    std::panic::Location::caller().file()
+}
+
+/// The path of a file of the standard library, as the compiler writes it in code that is copied from there.
+pub fn library() -> &'static str {
+    Some(()).map(who_calls).unwrap_or_default()
+}
+
+pub struct Pair {
+    pub first: u8,
+    //?fields pub extra: u64,
+    pub second: u32,
+}
+
+#[macro_export]
+macro_rules! offset {
+    ($value:expr) => {
+        $value + «macro»
+    };
+}

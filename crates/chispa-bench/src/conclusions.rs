@@ -4,9 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write};
 
 use crate::launch;
-use crate::results::Run;
+use crate::prices;
+use crate::results::{EditUsed, Run};
+use crate::scenario::Mode;
 use crate::stats::BLOCKS_TO_COMPARE;
-use crate::summary::{self, Case, Counts, Verdict};
+use crate::summary::{self, Against, Case, Counts, Verdict};
 use crate::words::{several, times};
 
 /// Sentences for a person.
@@ -14,7 +16,8 @@ use crate::words::{several, times};
 pub struct Conclusions {
     /// What spoils the runs or their results. It is said first.
     pub warnings: Vec<String>,
-    /// How each setup compares with the baseline.
+    /// How each setup compares with the baseline. If it answers before stock Rust has confirmed it, both waits are
+    /// here.
     pub comparisons: Vec<String>,
 }
 
@@ -28,7 +31,7 @@ impl Conclusions {
         let pairs = pairs.into_iter().filter(|(setup, baseline)| setup != baseline);
         Self {
             warnings: runs.iter().flat_map(|run| warnings(run, cases)).collect(),
-            comparisons: pairs.map(|(setup, baseline)| compare(setup, baseline, cases)).collect(),
+            comparisons: pairs.flat_map(|(setup, baseline)| compare(setup, baseline, cases)).collect(),
         }
     }
 }
@@ -41,14 +44,26 @@ impl fmt::Display for Conclusions {
     }
 }
 
+fn compare(setup: &str, baseline: &str, cases: &[Case]) -> Vec<String> {
+    let both = format!("{setup} against {baseline}");
+    let answered = summary::compared(cases, setup, baseline);
+    let confirmed = prices::confirmed(cases, setup, baseline);
+    if confirmed.is_empty() {
+        return vec![say(&both, &answered)];
+    }
+    vec![
+        say(&format!("{both}, until it answers"), &answered),
+        say(&format!("{both}, until stock Rust has confirmed it"), &confirmed),
+    ]
+}
+
 /// "S1 against S0. Faster: E1, E2. Slower: E9."
-fn compare(setup: &str, baseline: &str, cases: &[Case]) -> String {
-    let compared = summary::compared(cases, setup, baseline);
+fn say(what: &str, compared: &[(&str, Against)]) -> String {
     let mut found: BTreeMap<Verdict, Vec<&str>> = BTreeMap::new();
-    for (name, against) in &compared {
+    for (name, against) in compared {
         found.entry(against.verdict).or_default().push(name);
     }
-    let mut text = format!("{setup} against {baseline}.");
+    let mut text = format!("{what}.");
     if found.is_empty() {
         return text + " There is nothing to compare.";
     }
@@ -60,7 +75,7 @@ fn compare(setup: &str, baseline: &str, cases: &[Case]) -> String {
     if found.keys().all(|verdict| verdict.is_known() && *verdict != Verdict::Slower) {
         text += " Nothing got slower.";
     }
-    if let Some((mean, count)) = summary::overall(&compared).filter(|(_, count)| *count > 1) {
+    if let Some((mean, count)) = summary::overall(compared).filter(|(_, count)| *count > 1) {
         let _ = write!(text, " Over the {count} cases it takes {} as long, by the geometric mean.", times(mean));
     }
     text
@@ -74,7 +89,7 @@ fn warnings(run: &Run, cases: &[Case]) -> Vec<String> {
         let wrong = samples().filter(|it| it.correct == Some(false)).count();
         if wrong > 0 {
             found.push(format!(
-                "{} gave {}: a clean build does something else. Its speed means nothing until that is solved.",
+                "{} gave {}: stock Rust does something else. Its speed means nothing until that is solved.",
                 setup.name,
                 several(wrong, "wrong result"),
             ));
@@ -118,7 +133,9 @@ fn warnings(run: &Run, cases: &[Case]) -> Vec<String> {
         let blocks = several(swapped.len(), "block");
         found.push(format!("The machine moved memory to the disk in {blocks}. That does not count."));
     }
-    for edit in header.edits.iter().filter(|it| !it.varied && !it.back) {
+    // A life starts from an empty store.
+    let same = |edit: &&EditUsed| header.mode != Mode::Life && !edit.varied && !edit.back;
+    for edit in header.edits.iter().filter(same) {
         found.push(format!(
             "{} was the same change in every block, so whatever keeps old results had seen it from the second block on.",
             edit.name
@@ -130,7 +147,7 @@ fn warnings(run: &Run, cases: &[Case]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::results::{EditUsed, Ended, Sample};
+    use crate::results::{Ended, Sample};
     use crate::summary::tests::run;
 
     fn of(runs: &[Run]) -> Conclusions {
@@ -160,6 +177,18 @@ mod tests {
     }
 
     #[test]
+    fn whoever_answers_before_stock_rust_is_compared_twice() {
+        let mut run = run(12, 0.5);
+        run.header.setups[1].confirm = Some(vec!["chispa".into(), "wait".into()]);
+        run.samples.iter_mut().filter(|it| it.setup == "S1").for_each(|it| it.confirmed_s = Some(4.0));
+        let both = [
+            "S1 against S0, until it answers. Faster: E1. Nothing got slower.",
+            "S1 against S0, until stock Rust has confirmed it. Slower: E1.",
+        ];
+        assert_eq!(of(&[run]).comparisons, both);
+    }
+
+    #[test]
     fn what_is_not_known_is_not_said_to_be_fine() {
         let mut half = with_e9(run(12, 0.5), 0.5);
         half.samples.retain(|it| it.edit.as_deref() != Some("E9") || it.block < 3);
@@ -179,10 +208,10 @@ mod tests {
     #[test]
     fn a_machine_that_is_not_quiet_supports_no_claim() {
         let mut noisy = run(12, 0.5);
-        noisy.header.noise = vec!["the load average is 30.1".into(), "the lid is closed".into()];
+        noisy.header.noise = vec!["others use 9.0 of the 16 processors".into(), "the lid is closed".into()];
         noisy.samples.iter_mut().for_each(|it| it.noisy = true);
         let said = of(&[noisy]);
-        assert!(said.warnings[0].contains("the load average is 30.1; the lid is closed"), "{said:?}");
+        assert!(said.warnings[0].contains("others use 9.0 of the 16 processors; the lid is closed"), "{said:?}");
         assert_eq!(said.comparisons, ["S1 against S0. The machine was not quiet: E1."]);
     }
 
@@ -217,7 +246,6 @@ mod tests {
         let mut run = run(12, 0.5);
         (run.samples[1].exit, run.samples[1].correct) = (Some(101), None);
         (run.samples[3].ended, run.samples[3].exit, run.samples[3].correct) = (Ended::TimedOut, None, None);
-        (run.samples[5].ended, run.samples[5].exit, run.samples[5].correct) = (Ended::Superseded, None, None);
         assert_eq!(of(&[run]).warnings, ["S1 failed or took too long in 2 of 12 builds. They do not count."]);
     }
 

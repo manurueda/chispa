@@ -113,6 +113,7 @@ fn a_macro_can_find_a_name_in_a_text() {
             "#[derive(Serialize)] pub struct S { #[serde(default = \"m::zero\")] a: u8 } mod m { pub fn zero() -> [u8; 1] {} }",
             "#[derive(Serialize)] pub struct S { #[serde(with = \"in::m\")] a: u8 } mod m { fn zero() -> [u8; 1] {} }",
             "#[derive(Serialize)] pub struct S { #[serde(with = \"H\")] a: u8 } struct H; impl H { fn write<T>() { 1 } }",
+            "#[derive(Serialize)] pub struct S { #[serde(with = \"m::H\")] a: u8 } mod m { pub struct H; } impl m::H { fn write<T>() { 1 } }",
             "#[derive(Serialize)] pub struct S { #[serde(with = \"n\")] a: u8 } mod m { fn zero() -> [u8; 1] {} } use m as n;",
             "pub fn f<T>() { print!(\"{cafe\u{301}}\") } const caf\u{e9}: u8 = 1;",
             "make! { [<get_ $a>]() } fn get_it() -> [u8; 1] {}",
@@ -134,6 +135,7 @@ fn what_others_always_need() {
         Same::Nothing,
         &[
             "extern crate dep1;",
+            "#[make] use dep1::a;",
             "extern \"C\" { fn f(a: [u8; 1]); }",
             "make!(1);",
             "const _: () = assert!(1 == 1);",

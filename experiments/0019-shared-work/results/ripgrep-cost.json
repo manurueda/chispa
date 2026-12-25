@@ -1,0 +1,263 @@
+[
+ {
+  "block": 0,
+  "cpu": 60.91,
+  "how": "without",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {},
+   "resumed": 0,
+   "saved": 0,
+   "spent": 0,
+   "unshared": [],
+   "why": []
+  },
+  "wall": 16.31
+ },
+ {
+  "block": 0,
+  "cpu": 65.86,
+  "how": "empty",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 78
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 61364,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     6816,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     76,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     61288,
+     80
+    ]
+   ]
+  },
+  "wall": 17.65
+ },
+ {
+  "block": 0,
+  "cpu": 5.66,
+  "how": "full",
+  "journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Reused": 78
+   },
+   "resumed": 2,
+   "saved": 54472,
+   "spent": 4341,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4283,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     58,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     4283,
+     2
+    ]
+   ]
+  },
+  "wall": 1.91
+ },
+ {
+  "block": 1,
+  "cpu": 61.22,
+  "how": "without",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {},
+   "resumed": 0,
+   "saved": 0,
+   "spent": 0,
+   "unshared": [],
+   "why": []
+  },
+  "wall": 16.4
+ },
+ {
+  "block": 1,
+  "cpu": 65.0,
+  "how": "empty",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 78
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 60456,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     6549,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     74,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     60382,
+     80
+    ]
+   ]
+  },
+  "wall": 18.0
+ },
+ {
+  "block": 1,
+  "cpu": 5.54,
+  "how": "full",
+  "journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Reused": 78
+   },
+   "resumed": 2,
+   "saved": 53833,
+   "spent": 4304,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4233,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     71,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     4233,
+     2
+    ]
+   ]
+  },
+  "wall": 1.73
+ },
+ {
+  "block": 2,
+  "cpu": 59.93,
+  "how": "without",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {},
+   "resumed": 0,
+   "saved": 0,
+   "spent": 0,
+   "unshared": [],
+   "why": []
+  },
+  "wall": 16.05
+ },
+ {
+  "block": 2,
+  "cpu": 66.48,
+  "how": "empty",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 78
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 61865,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     7100,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     76,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     61789,
+     80
+    ]
+   ]
+  },
+  "wall": 17.53
+ },
+ {
+  "block": 2,
+  "cpu": 5.46,
+  "how": "full",
+  "journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Reused": 78
+   },
+   "resumed": 2,
+   "saved": 54689,
+   "spent": 4267,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4198,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     69,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     4198,
+     2
+    ]
+   ]
+  },
+  "wall": 1.69
+ }
+]

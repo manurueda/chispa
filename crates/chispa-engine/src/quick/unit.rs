@@ -11,7 +11,7 @@ use blake3::Hasher;
 use serde::{Deserialize, Serialize};
 
 use super::apart::{Apart, Seen};
-use super::files::{Files, Stamp, Still, stamp, time};
+use super::files::{Files, Stamp, Still, full_stamp, time};
 use super::notes;
 use super::part::Part;
 use super::reason::Reason;
@@ -38,8 +38,8 @@ pub(super) struct Unit {
     /// Where this is right. Cargo builds in the same place whatever a variable says, and many of them do not matter,
     /// but only Cargo knows for which part one does. The last ones are the newest.
     worlds: Vec<String>,
-    /// What rustc read, as it was before that. One that changed later has no stamp, because nobody knows which of the
-    /// two it read.
+    /// What rustc read of what people edit here, as it was before that. One that changed later has no stamp, because
+    /// nobody knows which of the two it read.
     sources: Still,
     /// What some of them read in the variables that are not in the name of a world.
     seen: Seen,
@@ -63,7 +63,8 @@ impl Unit {
     /// names the parts below, and `then` is when Cargo began.
     pub fn learn(part: &Part, left: &Still, with: String, then: &Moment) -> Result<Self, Reason> {
         let outputs = part.outputs_in(left);
-        let is_known = |it: &Self| part.is_fresh() && it.outputs == outputs && it.is_as_it_was(&with, then);
+        let is_known =
+            |it: &Self| part.is_fresh() && it.outputs == outputs && it.with == with && it.has_read_the_same(then);
         match Self::read(&part.home).filter(is_known) {
             Some(known) if known.worlds.contains(&then.world) => Ok(known),
             Some(mut known) => {
@@ -93,7 +94,9 @@ impl Unit {
         let seen = then.apart.seen(&read.variables);
         let started = part.started();
         let before = |it: &Path| now(it, then.files).filter(|it| started.is_some_and(|started| time(*it) < started));
-        let sources = read.sources.into_iter().flat_map(|it| paths(base.join(it), then.files));
+        // Cargo never looks at the others again, so an edit in one does nothing until something else has it made.
+        let sources =
+            read.sources.into_iter().filter(|_| part.is_local()).flat_map(|it| paths(base.join(it), then.files));
         let sources = sources.map(|it| (it.clone(), before(&it))).collect();
         let face = part.face().map_err(|_| unread())?;
         let it = Self { worlds: vec![then.world.clone()], sources, seen, with, face, outputs, said };
@@ -112,12 +115,17 @@ impl Unit {
 
     /// Whether the part would come out like this if somebody made it now, `with` these others.
     pub fn is_good(&self, with: &str, now: &Moment) -> bool {
-        self.worlds.contains(&now.world) && self.is_as_it_was(with, now)
+        self.with == with && self.worlds.contains(&now.world) && self.has_read_the_same(now)
     }
 
-    fn is_as_it_was(&self, with: &str, today: &Moment) -> bool {
-        let is_same = |(path, then): (&Path, Option<Stamp>)| then.is_some() && now(path, today.files) == then;
-        self.with == with && today.apart.changed(&self.seen).is_none() && self.sources.iter().all(is_same)
+    fn has_read_the_same(&self, today: &Moment) -> bool {
+        today.apart.changed(&self.seen).is_none() && self.has_its_sources(today.files)
+    }
+
+    /// Whether rustc would read the same now, by the names that it used.
+    pub fn has_its_sources(&self, files: &Files) -> bool {
+        let is_same = |(path, then): (&Path, Option<Stamp>)| then.is_some() && now(path, files) == then;
+        self.sources.iter().all(is_same)
     }
 
     /// The first of its files that is not as rustc left it.
@@ -128,6 +136,29 @@ impl Unit {
     /// Whether this is what others see of it.
     pub fn shows(&self, face: &str) -> bool {
         self.face == face
+    }
+}
+
+/// One of the last time, and what there is to know of it before anybody looks at the others that it is made with.
+/// Nearly all the time goes in this, and each one can be looked at apart.
+pub(super) struct Found {
+    pub unit: Unit,
+    /// Whether it would come out like that now, if those others are the same.
+    is_same: bool,
+    /// The first of its files that is not as rustc left it.
+    pub touched: Option<PathBuf>,
+}
+
+impl Found {
+    pub fn read(home: &Path, now: &Moment) -> Option<Self> {
+        let unit = Unit::read(home)?;
+        let is_same = unit.is_good(&unit.with, now);
+        Some(Self { is_same, touched: unit.touched(), unit })
+    }
+
+    /// Whether the part would come out like that if somebody made it now, `with` these others.
+    pub fn is_good(&self, with: &str) -> bool {
+        self.is_same && self.unit.with == with
     }
 }
 
@@ -183,7 +214,7 @@ impl Units {
 
 /// How a source is. Some are not in the worktree, or are what a build script has written.
 fn now(path: &Path, files: &Files) -> Option<Stamp> {
-    files.get(path).or_else(|| stamp(path))
+    files.get(path).or_else(|| full_stamp(path))
 }
 
 /// Where to look whether a source has changed: at its path, and without links on the way if `files` has that one. Some
@@ -198,7 +229,7 @@ fn paths(path: PathBuf, files: &Files) -> impl Iterator<Item = PathBuf> {
 mod tests {
     use super::super::apart::testing::apart;
     use super::super::dep_info::testing::written;
-    use super::super::part::testing::{Place, above};
+    use super::super::part::testing::{Place, above, tick};
     use super::*;
 
     const HOME: &str = "debug/build/leaf/1";
@@ -241,6 +272,40 @@ mod tests {
         Unit::forget(&part).unwrap();
         Unit::forget(&part).unwrap();
         assert_eq!(Unit::read(&part.home), None);
+    }
+
+    #[test]
+    fn whoever_looks_before_the_others_are_known_sees_the_same() {
+        let place = Place::new();
+        let part = place.library(HOME);
+        let unit = made(&part, &place).unwrap();
+        let found = || in_world("here", &place, |now| Found::read(&part.home, now));
+        let first = found().unwrap();
+        assert!(first.is_good("with") && !first.is_good("with others"));
+        assert_eq!((first.unit, first.touched), (unit, None));
+        let output = place.write(&format!("{HOME}/out/libleaf-1.rlib"), "something else");
+        assert_eq!(found().unwrap().touched, Some(output));
+        place.write("leaf/src/lib.rs", "edited");
+        assert!(!found().unwrap().is_good("with"));
+        Unit::forget(&part).unwrap();
+        assert!(found().is_none());
+    }
+
+    /// A program can give a file that it has written the date of before. This one is not in the list of the worktree.
+    #[test]
+    fn a_date_that_somebody_puts_back_hides_no_edit() {
+        let place = Place::new();
+        let part = place.library(HOME);
+        let generated = place.write("debug/generated.rs", "one");
+        place.write(&format!("{HOME}/out/leaf-1.d"), &written(HOME, &["leaf/src/lib.rs", "debug/generated.rs"]));
+        place.start(HOME);
+        let unit = made(&part, &place).unwrap();
+        assert!(is_good(&unit, "with", &place));
+        let date = fs::metadata(&generated).unwrap().modified().unwrap();
+        tick();
+        fs::write(&generated, "two").unwrap();
+        fs::File::options().write(true).open(&generated).unwrap().set_modified(date).unwrap();
+        assert!(!is_good(&unit, "with", &place));
     }
 
     #[test]

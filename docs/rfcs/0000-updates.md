@@ -15,9 +15,11 @@ A program that replaces itself is also the best way into somebody's Mac. Whoever
 
 | Who | What happens |
 |---|---|
-| Has a program that its author signed | Whoever confirms behind looks for a newer one, once a day, when there is nothing else to do. If there is one, it takes the place of this one, and the next command says so once. |
+| Has a program that its author signed | Whoever confirms behind looks for a newer one, once a day, when there is nothing else to do. If there is one, it takes the place of this one, and the next `chispa test`, `check`, `clippy` or `build` says so once. |
 | Has built it with Cargo | Nobody asks anything. `chispa update` says whether there is a newer one. |
-| Has it from Homebrew, or in a folder where they cannot write | The same. Somebody else looks after that folder. |
+| Has it from Homebrew, mise or Nix | The same. Whatever installed it brings the next one too. We know it by the folder, which has the version in its name. |
+| Has it in a folder where they cannot write | The same, and `sudo chispa update` installs it. |
+| Has it only as [the shared cache](../architecture/sharing.md), with `RUSTC_WRAPPER` | Nobody looks, because nobody confirms. `chispa update` does. |
 
 `chispa update` does it at once and says what there was. It ends with 0 if the newest version is here, with 1 if there is a newer one that is not for us to install, and with 2 if nobody could tell. With `--json` it answers with `version`, `newest`, `installed`, `page` and `why`.
 
@@ -37,15 +39,23 @@ What GitHub gets to know is your address, and that `chispa` asks. The request sa
 
 ## How it fails
 
+The program stays as it was. Whoever looks behind writes the reason in its log and tries again the next day, and you notice nothing. `chispa update` says it, and ends with 2:
+
+| What happens | What it says |
+|---|---|
+| There is no network, or GitHub does not answer | `GitHub does not answer: curl: (6) …` |
+| GitHub answers something that we cannot read | `GitHub does not say which version is the latest. It leads to …` |
+| The file comes by halves, or the disk is full | `version 0.2.0 cannot be fetched into /Users/you/.cargo/bin/chispa.new: curl: (18) …`. What came is deleted. |
+| Two look for it at once | `somebody is looking for a newer version right now`. The first one goes on. |
+| **Somebody takes over our page, or your network** | `version 0.2.0 is not by the author of this one: …`. They cannot sign, so nothing of theirs runs. An old version of ours, which we did sign, says its own number and is refused. |
+
+And there are three things that nobody says:
+
 | What happens | What you notice |
 |---|---|
-| There is no network, or GitHub does not answer | Nothing. It asks again the next day. The reason is in the log of whoever confirms. |
-| The file comes by halves, or the disk is full | Nothing. What came is deleted, and the program is as it was. |
-| Two look for it at once | The second one leaves. If it was `chispa update`, it says why. |
-| **Somebody takes over our page, or your network** | Nothing newer comes. They cannot sign, so nothing of theirs runs. An old version of ours, which we did sign, says its own number and is refused. |
-| **Somebody has the key of the author** | They can run anything on the Mac of everybody who has this. There is nothing in the program against that. The author asks Apple to revoke the certificate, and macOS stops what was signed with it. |
+| **Somebody has the key of the author** | They can run anything on the Mac of everybody who has this. There is nothing in the program against that. [What the author can do](../releasing.md#if-the-signature-is-lost). |
 | A build is going on | What had started goes on as it was, and what starts now is the new one. Each reads what the other has written [or leaves it alone](../../crates/chispa/tests/versions.rs). An answer that fails for that is asked again, and no engine is to blame. |
-| The new version is worse | It started once on this Mac before it was installed, and nothing else is known. You can put an older one there [by hand](../../README.md#going-back-to-an-older-version), with `CHISPA_UPDATE=off` until there is a better one. |
+| The new version is worse | It started once on this Mac before it was installed, and nothing else is known. You can put an older one there [by hand](../versions.md#going-back-to-an-older-version), with `CHISPA_UPDATE=off` until there is a better one. |
 
 ## What we considered instead
 
@@ -61,7 +71,7 @@ What GitHub gets to know is your address, and that `chispa` asks. The request sa
 
 The way of asking GitHub, the versions and the question to `codesign` are from [Dardo](https://github.com/manurueda/dardo), another program by the same author, which updates itself like this. What we took has [its notice](../../crates/chispa-update/src/dardo/README.md).
 
-The tests sign small programs with names of their own and play GitHub. They do not have a certificate of Apple's, so nobody has tried the whole way with a real release. That is for [the first two](../../CHECKLIST.md#wp-905-releases-and-versions).
+The tests sign small programs with names of their own and play GitHub. They do not have a certificate of Apple's, so nobody has tried the whole way with a real release. That is for [the first two](../../CHECKLIST.md#wp-905-releases-and-versions). [A rehearsal](../releasing.md#what-nobody-has-tried) went all of it on Linux, with a stand-in for `codesign`.
 
 ## Migration and exit
 
@@ -74,3 +84,4 @@ To take it out again, one release without it is enough.
 - Whether a day is right. A guess.
 - Whether a new version should wait some days, so that not everybody gets a bad one at once.
 - What to do on Linux, where nobody signs programs.
+- What to do if there is ever a program for Intel. Both would have the same author and the same version, so whoever changes our page could give one in the place of the other. A Mac with an Apple processor runs both, and would ask for the wrong one from then on. Before that release, a Chispa has to look at which kind it gets.

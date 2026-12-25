@@ -10,4 +10,5 @@ test = false
 
 [dependencies]
 base = { path = "../base" }
-generated = { path = "../generated" }
+between = { path = "../between" }
+twig = { path = "../twig" }

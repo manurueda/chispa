@@ -163,7 +163,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <div class="frame" style="position:relative">
     <p class="src">Open source project · first version · December 2026</p>
     <div><h1>Chispa</h1><p>Fast Rust answers you can trust, on a Mac</p></div>
-    <p class="src">Sources: public documents, code and benchmarks, listed in <a href="#a14">the appendix</a> and in <a href="https://github.com/manurueda/chispa/blob/main/docs/evidence.md">the evidence record</a>. A first version works. It has been tried on one large project, and of its speed there is only <a href="#today">an indication</a>.</p>
+    <p class="src">Sources: public documents, code and benchmarks, listed in <a href="#a14">the appendix</a> and in <a href="https://github.com/manurueda/chispa/blob/main/docs/evidence.md">the evidence record</a>. A first version works. How long people wait with it is <a href="https://github.com/manurueda/chispa/blob/main/docs/figures.md">measured on Linux</a>, in two projects. On a Mac there is only <a href="#today">an indication</a>.</p>
   </div>
 </section>
 <section class="slide" id="summary" aria-label="A fast compiler answers first, stock Rust confirms behind it, and you always know which one is speaking">
@@ -326,7 +326,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr class=hot><td><b>Chispa</b></td><td><span class="part"> partly, until it uses these</span></td><td><span class="yes"> yes</span></td><td><span class="yes"> yes</span></td><td><span class="yes"> on your code, all the time</span></td></tr>
 </tbody></table></div>
     </div>
-    <div class="foot"><span>The others: read in their documents and code on 23 December 2026, not run by us. Chispa: its first version, on small projects.</span><span><span class="ref">Appendix <a href="#a8">A8</a></span> <span class="n">7</span></span></div>
+    <div class="foot"><span>The others: read in their documents and code on 23 December 2026. <a href="https://github.com/manurueda/chispa/blob/main/docs/engines.md">Four have run under Chispa</a> since, only on Linux. Chispa: its first version.</span><span><span class="ref">Appendix <a href="#a8">A8</a></span> <span class="n">7</span></span></div>
   </div>
 </section>
 <section class="slide" id="blaze" aria-label="Blaze says it rebuilds 19 to 83 times faster than Cargo">
@@ -365,7 +365,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="body">
 <div class="cols two top-align"><div><h3>Ohm</h3><p style="font-size:calc(2.7 * var(--u));line-height:1.3;margin:0">“Use the normal Rust toolchain as the authoritative source of truth.”</p></div><div><h3>Blaze</h3><p style="font-size:calc(2.7 * var(--u));line-height:1.3;margin:0">“Keep testing with the project’s own Rust toolchain in CI.”</p></div></div><div class="take">So after every edit you choose: wait for rustc, or hope</div>
     </div>
-    <div class="foot"><span>Ohm, <a href="https://github.com/astral-experiments/ohm/blob/main/docs/architecture.md">architecture</a>. Blaze, <a href="https://github.com/indexable-inc/blaze/blob/main/packages/site-web/guides/toolchain.md">toolchain guide</a>.</span><span><span class="ref">Appendix <a href="#a7">A7</a></span> <span class="n">10</span></span></div>
+    <div class="foot"><span>Ohm, <a href="https://github.com/astral-experiments/ohm/blob/main/docs/architecture.md">architecture</a>. Blaze, <a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/packages/site-web/guides/toolchain.md">toolchain guide</a>.</span><span><span class="ref">Appendix <a href="#a7">A7</a></span> <span class="n">10</span></span></div>
   </div>
 </section>
 <section class="slide" id="wrong" aria-label="Four fast tools gave a wrong answer this year. So did rustc">
@@ -500,7 +500,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <text class="q" x="600" y="178">to trust</text>
   <rect class="bx" x="750" y="0" width="430" height="372" rx="12" style="stroke:#338ced"/>
   <text class="h" x="774" y="34">What does the work</text>
-  <rect class="bx " x="770" y="56" width="390" height="72" rx="8"/><text class="h mid" x="965.0" y="88">Fast engines</text><text class="s mid" x="965.0" y="110">ours, quick. Later Ohm, Forge, Blaze</text>
+  <rect class="bx " x="770" y="56" width="390" height="72" rx="8"/><text class="h mid" x="965.0" y="88">Fast engines</text><text class="s mid" x="965.0" y="110">ours, or Ohm, Forge, Cranelift</text>
   <rect class="bx blue" x="770" y="164" width="390" height="72" rx="8"/><text class="h mid" x="965.0" y="196">Stock Cargo and rustc</text><text class="s mid" x="965.0" y="218">the version your project pins</text>
   <rect class="bx " x="770" y="274" width="390" height="76" rx="8"/><text class="h mid" x="965.0" y="308">Shared cache</text><text class="s mid" x="965.0" y="330">ours, for all the worktrees</text>
   <path class="ln hotl" d="M632 78L766 78" marker-end="url(#ah)"/><text class="q mid" x="700" y="70">first</text>
@@ -514,7 +514,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <circle class="dot" cx="210" cy="402" r="12"/><text class="dt" x="210" y="406.5">3</text>
 </svg></div>
     </div>
-    <div class="foot"><span>It works today, except the engines of others: nobody has run them under Chispa. Detail in <a href="https://github.com/manurueda/chispa/blob/main/docs/architecture/README.md">the architecture</a>.</span><span><span class="ref">Appendix <a href="#a8">A8</a></span> <span class="n">16</span></span></div>
+    <div class="foot"><span>It works today. Of the engines of others, <a href="https://github.com/manurueda/chispa/blob/main/docs/engines.md">four have run under Chispa</a>. Detail in <a href="https://github.com/manurueda/chispa/blob/main/docs/architecture/README.md">the architecture</a>.</span><span><span class="ref">Appendix <a href="#a8">A8</a></span> <span class="n">16</span></span></div>
   </div>
 </section>
 <section class="slide" id="sharing" aria-label="Two worktrees can share 12 of 15 artifacts instead of 4">
@@ -583,10 +583,10 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="foot"><span>Package <a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-104-the-referee">WP-104</a>. Every cache and fast compiler we studied has given a wrong result at least once.</span><span><span class="ref">Appendix <a href="#a14">A14</a></span> <span class="n">19</span></span></div>
   </div>
 </section>
-<section class="slide" id="today" aria-label="Today a new worktree takes a tenth of the work, and an edit is no faster">
+<section class="slide" id="today" aria-label="With our cache a new worktree takes a tenth of the work, and an edit as much as before">
   <div class="frame">
     <div class="top"><span>What works today</span><span class="tag mixed">Indication</span></div>
-    <h2>Today a new worktree takes a tenth of the work, and an edit is no faster</h2>
+    <h2>With our cache a new worktree takes a tenth of the work, and an edit as much as before</h2>
     <div class="rule"></div>
     <div class="body">
 <div class="scroll"><table class=""><thead><tr><th>Processor time to compile all the tests of a project</th><th class="r">Cargo alone</th><th class="r">Cargo with our cache</th></tr></thead><tbody>
@@ -595,7 +595,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td>The first edit there</td><td class="r">84 s</td><td class="r">100 s</td></tr>
 <tr><td>The next edit there</td><td class="r">85 s</td><td class="r">88 s</td></tr>
 <tr><td>The same first edit, in the first worktree</td><td class="r">84 s</td><td class="r">76 s</td></tr>
-</tbody></table></div><div class="take">This is only the cache. A faster edit needs the fast compilers, and nobody has connected them yet</div>
+</tbody></table></div><div class="take">This is only the cache, and it is work and not waiting. With <code>chispa test</code> you wait <a href="https://github.com/manurueda/chispa/blob/main/docs/figures.md">5 to 53% less after an edit</a> in two projects on Linux, and <a href="https://github.com/manurueda/chispa/blob/main/experiments/0022-the-first-launch/README.md#after-an-edit">33 to 93% less</a> on a Mac. On Linux the first one in a new worktree takes longer. The processor works more</div>
     </div>
     <div class="foot"><span>One project of ours, 220,000 lines of Rust. The edits are in a crate that 25 others use. Each figure once, on a busy Mac, 24 December 2026. <a href="https://github.com/manurueda/chispa/blob/main/README.md#what-works-today-before-and-after">How we took them</a>.</span><span> <span class="n">20</span></span></div>
   </div>
@@ -645,30 +645,28 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <div class="r"><span class="k">A real one, 139 MB</span><span class="t"><span class="b " style="--v:792" data-tip="First launch 792 ms; exempt 14 ms"></span><span class="v">792 ms</span></span></div>
   <div class="r"><span class="k">The same, terminal exempt</span><span class="t"><span class="b hot" style="--v:14" data-tip="14 ms"></span><span class="v">14 ms</span></span></div>
 </div><div class="cols two top-align">
-<div><h3>Why agents suffer more</h3><p class="note">One program is checked at a time. And your agents may not be exempt, even if your terminal is.</p></div>
-<div><h3>What we do</h3><p class="note">Make fewer and smaller new files. Detect who is exempt, and let you decide.</p></div>
+<div><h3>Why tests suffer most</h3><p class="note">After an edit all the programs with tests above it are new, and <code>cargo test</code> starts one after another. Your agents may not be exempt, even if your terminal is.</p></div>
+<div><h3>What we do</h3><p class="note">Have macOS <a href="https://github.com/manurueda/chispa/blob/main/docs/architecture/image.md#macos-can-look-before">look before somebody starts them</a>. Make fewer and smaller new files. Tell you whether you are exempt, and let you decide.</p></div>
 </div>
     </div>
-    <div class="foot"><span><a href="https://github.com/kixel-ai/rust2/blob/main/bench/build/README.md#macos-first-launch">Vango</a>, M5 Pro, macOS 27.2.1, medians, December 2026. One at a time: <a href="https://github.com/rust-lang/cargo/pull/15908">cargo#15908</a>.</span><span><span class="ref">Appendix <a href="#a14">A14</a></span> <span class="n">23</span></span></div>
+    <div class="foot"><span><a href="https://github.com/kixel-ai/rust2/blob/main/bench/build/README.md#macos-first-launch">Vango</a>, M5 Pro, macOS 27.2.1, medians, December 2026. On <a href="https://github.com/manurueda/chispa/blob/main/experiments/0022-the-first-launch/README.md#one-program">an M3 Max of ours</a>, 150 ms plus 5.6 for each MB (indication).</span><span><span class="ref">Appendix <a href="#a14">A14</a></span> <span class="n">23</span></span></div>
   </div>
 </section>
-<section class="slide" id="reuse" aria-label="From Blaze we reuse the program, its methods and two small pieces of code">
+<section class="slide" id="reuse" aria-label="From Blaze we reuse its methods and two small pieces of code">
   <div class="frame">
     <div class="top"><span>The plan</span><span class="tag proposal">Proposal</span></div>
-    <h2>From Blaze we reuse the program, its methods and two small pieces of code</h2>
+    <h2>From Blaze we reuse its methods and two small pieces of code</h2>
     <div class="rule"></div>
     <div class="body">
 <div class="scroll"><table class=""><thead><tr><th>What</th><th>How</th><th>What for</th></tr></thead><tbody>
-<tr><td><b>The program</b></td><td>As it is, a pinned version</td><td>Fast answers</td></tr>
-<tr><td><b>Its report of what build scripts read</b></td><td>As it is</td><td>Finding hidden inputs</td></tr>
 <tr><td><b>Its macOS sandbox</b>, and the small library that helps it</td><td>Copied, with credit</td><td>Not trusting the code we build</td></tr>
 <tr><td><b>How it compares itself with rustc</b></td><td>Method, written again</td><td>The referee</td></tr>
 <tr><td><b>Its rule for skipping tests</b></td><td>Idea</td><td>Running only what matters</td></tr>
-<tr><td><b>Its Mach-O writer</b></td><td>Reference</td><td>Checking patched programs</td></tr>
+<tr><td><b>Its Mach-O writer</b></td><td>Reference</td><td>Checking linked programs</td></tr>
 <tr><td><span style="color:var(--ink-3)">Its language, or a copy of the compiler</span></td><td><span style="color:var(--ink-3)">Left out</span></td><td><span style="color:var(--ink-3)">Too large, and it changes several times a day</span></td></tr>
 </tbody></table></div>
     </div>
-    <div class="foot"><span>Licence MIT or Apache 2.0, like ours. Read at commit c7b822d, not run. <a href="https://github.com/manurueda/chispa/blob/main/docs/blaze.md">Full analysis</a>.</span><span><span class="ref">Appendix <a href="#a9">A9</a></span> <span class="n">24</span></span></div>
+    <div class="foot"><span>Licence MIT or Apache 2.0, like ours. Read at commit 65fedaf. Chispa does not ask it to compile. <a href="https://github.com/manurueda/chispa/blob/main/docs/blaze.md">Full analysis</a>.</span><span><span class="ref">Appendix <a href="#a9">A9</a></span> <span class="n">24</span></span></div>
   </div>
 </section>
 <section class="slide" id="nix" aria-label="Nix fixes the tools around Rust, not the wait. For us it is optional">
@@ -734,9 +732,9 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <rect class="bx hot" x="0" y="50" width="152" height="92" rx="8"/><text class="h mid" x="76.0" y="102">0 Measure</text><text class="s mid" x="76" y="176">tuned recipe,</text><text class="s mid" x="76" y="199">honest baseline</text>
   <rect class="bx " x="171" y="50" width="152" height="92" rx="8"/><text class="h mid" x="247.0" y="102">1 Share</text><text class="s mid" x="247" y="176">1.5× more work</text><text class="s mid" x="247" y="199">with 8 agents</text>
   <rect class="bx hot" x="342" y="50" width="152" height="92" rx="8"/><text class="h mid" x="418.0" y="102">2 Answer fast</text><text class="s mid" x="418" y="176">half in 1 s,</text><text class="s mid" x="418" y="199">60% of the cost</text>
-  <rect class="bx " x="513" y="50" width="152" height="92" rx="8"/><text class="h mid" x="589.0" y="102">3 Generate</text><text class="s mid" x="589" y="176">10% less waiting,</text><text class="s mid" x="589" y="199">merged upstream</text>
+  <rect class="bx ghost" x="513" y="50" width="152" height="92" rx="8"/><text class="h mid" x="589.0" y="102">3 Generate</text><text class="s mid" x="589" y="176">its gate is not</text><text class="s mid" x="589" y="199">decided yet</text>
   <rect class="bx " x="684" y="50" width="152" height="92" rx="8"/><text class="h mid" x="760.0" y="102">4 Patch</text><text class="s mid" x="760" y="176">link and launch</text><text class="s mid" x="760" y="199">in 200 ms</text>
-  <rect class="bx " x="855" y="50" width="152" height="92" rx="8"/><text class="h mid" x="931.0" y="102">5 Remember</text><text class="s mid" x="931" y="176">15% less waiting,</text><text class="s mid" x="931" y="199">merged upstream</text>
+  <rect class="bx " x="855" y="50" width="152" height="92" rx="8"/><text class="h mid" x="931.0" y="102">5 Remember</text><text class="s mid" x="931" y="176">15% less waiting,</text><text class="s mid" x="931" y="199">with our help</text>
   <rect class="bx ghost" x="1026" y="50" width="152" height="92" rx="8"/><text class="h mid" x="1102.0" y="102">6 Research</text><text class="s mid" x="1102" y="176">a verdict,</text><text class="s mid" x="1102" y="199">yes or no</text>
   <path class="ln" d="M152 96L169 96" marker-end="url(#a)"/>
   <path class="ln" d="M323 96L340 96" marker-end="url(#a)"/>
@@ -746,7 +744,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
   <path class="ln hotl" d="M0 236H494"/>
   <text class="s mid" x="247" y="264">The product, within reach of a few volunteers</text>
   <path class="ln" d="M513 236H1007"/>
-  <text class="s mid" x="760" y="264">Contributions to Cranelift, TPDE, Wild and rustc</text>
+  <text class="s mid" x="760" y="264">Help for rustc, Wild and others</text>
   <rect class="bx ghost" x="0" y="304" width="1178" height="58" rx="8"/><text class="h mid" x="589.0" y="338">If tuning alone answers in under a second, we stop everything</text>
 </svg></div>
     </div>
@@ -763,7 +761,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td><b>Confirming costs too much</b></td><td>Confirmations pile up</td><td>Confirm only what matters</td></tr>
 <tr><td><b>Fast compilers do not work on a Mac</b></td><td>Few projects build in Phase 0</td><td>Keep the referee and the cache</td></tr>
 <tr><td><b>Running the tests costs more than building</b></td><td>Phase 0 measures both apart</td><td>Run fewer tests first</td></tr>
-<tr><td><b>Somebody trusts a provisional answer</b></td><td>Agents commit before time</td><td>The commit hook refuses</td></tr>
+<tr><td><b>Somebody trusts a provisional answer</b></td><td>Agents commit before time</td><td>The commit hook refuses, if you install it</td></tr>
 <tr><td><b>Our own cache gives a wrong result</b></td><td>The referee sees it. A confirmation compiles one result in a hundred again</td><td>Share nothing that it does not understand</td></tr>
 </tbody></table></div>
     </div>
@@ -805,20 +803,22 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="foot"><span><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md">Work you can take</a> · <a href="https://github.com/manurueda/chispa/blob/main/CHECKLIST.md">Checklist</a> · <a href="https://github.com/manurueda/chispa/blob/main/CONTRIBUTING.md">How we work</a></span><span><span class="ref">Appendix <a href="#a10">A10</a></span> <span class="n">30</span></span></div>
   </div>
 </section>
-<section class="slide" id="ready" aria-label="Six packages can start today, and none of them needs a compiler expert">
+<section class="slide" id="ready" aria-label="Eight packages can start today, and none of them needs a compiler expert">
   <div class="frame">
     <div class="top"><span>Take part</span></div>
-    <h2>Six packages can start today, and none of them needs a compiler expert</h2>
+    <h2>Eight packages can start today, and none of them needs a compiler expert</h2>
     <div class="rule"></div>
     <div class="body">
 <div class="scroll"><table class=""><thead><tr><th>Package</th><th>Size</th><th>Useful to know</th></tr></thead><tbody>
 <tr><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-001-rust-workspace-and-continuous-integration"><b>WP-001</b></a> Rust workspace and continuous integration</td><td>S</td><td>Rust, GitHub Actions</td></tr>
-<tr><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-002-workloads-and-edits-pinned"><b>WP-002</b></a> Workloads and edits, pinned</td><td>M</td><td>Reading Rust, Git</td></tr>
+<tr><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-007-how-much-work-do-worktrees-share"><b>WP-007</b></a> How much work do worktrees share?</td><td>M</td><td>Rust, scripting</td></tr>
 <tr><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-009-upstream-map"><b>WP-009</b></a> Upstream map</td><td>S</td><td>Reading, asking good questions</td></tr>
 <tr><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-012-what-we-reuse-from-blaze-and-others"><b>WP-012</b></a> What we reuse from Blaze and others</td><td>M</td><td>Rust, Zig, C, licences</td></tr>
+<tr><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-104-the-referee"><b>WP-104</b></a> The referee</td><td>L</td><td>Rust, testing, scripting</td></tr>
+<tr><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-204-the-chispa-command"><b>WP-204</b></a> The <code>chispa</code> command</td><td>L</td><td>Rust, process design</td></tr>
 <tr><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-901-threat-model-and-security-tests"><b>WP-901</b></a> Threat model and security tests</td><td>M</td><td>Security review, macOS sandboxing</td></tr>
 <tr><td><a href="https://github.com/manurueda/chispa/blob/main/DELEGATION.md#wp-904-community-and-onboarding"><b>WP-904</b></a> Community and onboarding</td><td>M</td><td>Writing, patience, triage</td></tr>
-</tbody></table></div><div class="take">One afternoon? Take a single task: 002.1, 009.1 or 012.1</div>
+</tbody></table></div><div class="take">One afternoon? Take a single task: 001.12, 106.4 or 906.5</div>
     </div>
     <div class="foot"><span>They depend on nothing that is still missing.</span><span><span class="ref">Appendix <a href="#a10">A10</a></span> <span class="n">31</span></span></div>
   </div>
@@ -832,11 +832,11 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <div class="scroll"><table class=""><thead><tr><th>Hypothesis</th><th>What we have today</th><th>How it is tested</th></tr></thead><tbody>
 <tr><td>Few edits need confirming</td><td>Nothing. A guess.</td><td>Record real agent sessions</td></tr>
 <tr><td>Fast compilers work on a Mac, and are usually right</td><td>Their own figures, and some bad reports</td><td>Try them on public projects</td></tr>
-<tr><td>Building costs more than running the tests</td><td>Nothing. It depends on the project.</td><td>Measure both apart</td></tr>
-<tr><td>Worktrees repeat most work</td><td>Reports from other people</td><td>Count, without compiling</td></tr>
-<tr><td>Interfaces rarely change in an edit</td><td>A guess</td><td>Look at 200 past commits</td></tr>
-<tr><td>Our times are right within a factor of two</td><td>Profiles from Linux</td><td>The benchmark</td></tr>
-</tbody></table></div><div class="take">We have measured what worktrees can share. Of time there is only <a href="#today">an indication</a>.</div>
+<tr><td>Building costs more than running the tests</td><td>After an edit it does not in two projects of three, on Linux</td><td>The same on a Mac</td></tr>
+<tr><td>Worktrees repeat most work</td><td>They do in three projects, on Linux</td><td>The same on a Mac</td></tr>
+<tr><td>Interfaces rarely change in an edit</td><td>In 3,678 past changes, at least 35% left them alone</td><td>Ask rustc itself</td></tr>
+<tr><td>Our times are right within a factor of two</td><td>On Linux a build takes less than we said, and linking is four times as much of it</td><td>The benchmark, on a Mac</td></tr>
+</tbody></table></div><div class="take">How long people wait is <a href="https://github.com/manurueda/chispa/blob/main/docs/figures.md">measured on Linux</a>. On a Mac there is only <a href="#today">an indication</a>.</div>
     </div>
     <div class="foot"><span>Everything labelled estimated, modelled, target or proposal is a hypothesis.</span><span><span class="ref">Appendix <a href="#a3">A3</a></span> <span class="n">32</span></span></div>
   </div>
@@ -848,9 +848,9 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="rule"></div>
     <div class="body">
 <div class="cols three top-align">
-<div><h3><span class="num">1</span> Measure</h3><p class="note">The benchmark is written. It needs workloads, edits and a quiet Mac</p></div>
-<div><h3><span class="num">2</span> Try</h3><p class="note">The cache, the first engine and the referee, on large public projects</p></div>
-<div><h3><span class="num">3</span> Connect</h3><p class="note">Ohm, Forge and Blaze, on a Mac, with rustc behind</p></div>
+<div><h3><span class="num">1</span> Measure</h3><p class="note">The benchmark is written, with its projects and edits. It needs a quiet Mac</p></div>
+<div><h3><span class="num">2</span> Try</h3><p class="note">The cache, the first engine and the referee, on large public projects. On Linux the first two have been in eight</p></div>
+<div><h3><span class="num">3</span> Connect</h3><p class="note">Ohm, Forge and Cranelift, on a Mac, with rustc behind</p></div>
 </div>
 <div class="take">Tell us where we are wrong. It has never been cheaper. <a href="https://github.com/manurueda/chispa/issues/new?template=design-challenge.yml">Challenge the design</a></div>
     </div>
@@ -953,11 +953,11 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td>Trust layer (Phase 2)</td><td>4 / <b>9</b> / 18, nothing to compare with</td><td>Yes</td></tr>
 <tr><td>Improve an existing cache</td><td>2 / <b>5</b> / 10</td><td>Only what we learn with ours</td></tr>
 <tr><td>Our own cache and coordinator</td><td>8 / <b>14</b> / 24</td><td>Yes, since 23 December 2026</td></tr>
-<tr><td>TPDE on macOS</td><td>3 / <b>6</b> / 12</td><td>First steps, upstream</td></tr>
-<tr><td>Cranelift: panics, debugging, vectors</td><td>4 / <b>8</b> / 16</td><td>First steps, upstream</td></tr>
-<tr><td>Incremental linking on macOS, inside Wild</td><td>6 / <b>12</b> / 24</td><td>Prototype, upstream</td></tr>
+<tr><td>TPDE on macOS</td><td>3 / <b>6</b> / 12</td><td>No: others are doing it</td></tr>
+<tr><td>Cranelift: panics, debugging, vectors</td><td>4 / <b>8</b> / 16</td><td><a href="https://github.com/manurueda/chispa/blob/main/docs/roadmap.md#what-happens-to-its-81-tasks">Not for now</a>, except to help a fix for panics</td></tr>
+<tr><td>Incremental linking on macOS, inside Wild</td><td>6 / <b>12</b> / 24</td><td>No: we <a href="https://github.com/manurueda/chispa/blob/main/docs/architecture/image.md#patch-instead-of-link">link less instead</a></td></tr>
 <tr><td>Our own back end</td><td>12 / <b>30</b> / 60</td><td>No</td></tr>
-<tr><td>A rustc that stays alive</td><td>12 / <b>36</b> / 72</td><td>No: we map the obstacles</td></tr>
+<tr><td>A rustc that stays alive</td><td>12 / <b>36</b> / 72</td><td>No: we have mapped the obstacles</td></tr>
 <tr><td>A front end from scratch</td><td>120 / <b>300</b> / 600</td><td>No</td></tr>
 </tbody></table></div>
     </div>
@@ -994,7 +994,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <h2>What the fast compilers say about themselves, in full</h2>
     <div class="rule"></div>
     <div class="body">
-<div class="cols two top-align"><div><h3><a href="https://github.com/astral-experiments/ohm/blob/main/docs/architecture.md">Ohm, architecture</a></h3><p class="note" style="font-size:calc(1.6 * var(--u))">“Use Ohm only for local iteration, never for production builds, releases, CI correctness validation, or final test results. Use the normal Rust toolchain as the authoritative source of truth.”</p></div><div><h3><a href="https://github.com/indexable-inc/blaze/blob/main/packages/site-web/guides/toolchain.md">Blaze, toolchain guide</a></h3><p class="note" style="font-size:calc(1.6 * var(--u))">“Blaze ignores rustup overrides and both forms of the Rust toolchain file. A project can fail if it needs a newer library item or a feature that nightly removed. Keep testing with the project's own Rust toolchain in CI.”</p></div><div><h3><a href="https://github.com/DioxusLabs/rustd#status">rustd, README, on mistakes</a></h3><p class="note" style="font-size:calc(1.6 * var(--u))">“It has been wrong: a fuzzer found twenty-one problems, most of them miscompiles. Four known differences from rustc are open and listed in docs/support.md.”</p></div><div><h3><a href="https://github.com/DioxusLabs/rustd#status">rustd, README, on borrows</a></h3><p class="note" style="font-size:calc(1.6 * var(--u))">“It has no borrow checker: a use after a move, a missing <code>mut</code> or a reference that outlives its value is built and run. <code>cargo rustd check</code> is <code>cargo check</code> and gives rustc's verdict.”</p></div></div><div class="scroll"><table class="dense"><thead><tr><th>Rebuild after an edit to one function</th><th class="r">helix</th><th class="r">just</th><th class="r">bevy</th><th class="r">nushell</th><th class="r">bun</th><th class="r">ripgrep</th></tr></thead><tbody>
+<div class="cols two top-align"><div><h3><a href="https://github.com/astral-experiments/ohm/blob/main/docs/architecture.md">Ohm, architecture</a></h3><p class="note" style="font-size:calc(1.6 * var(--u))">“Use Ohm only for local iteration, never for production builds, releases, CI correctness validation, or final test results. Use the normal Rust toolchain as the authoritative source of truth.”</p></div><div><h3><a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/packages/site-web/guides/toolchain.md">Blaze, toolchain guide</a></h3><p class="note" style="font-size:calc(1.6 * var(--u))">“Blaze ignores rustup overrides and both forms of the Rust toolchain file. A project can fail if it needs a newer library item or a feature that nightly removed. Keep testing with the project's own Rust toolchain in CI.”</p></div><div><h3><a href="https://github.com/DioxusLabs/rustd#status">rustd, README, on mistakes</a></h3><p class="note" style="font-size:calc(1.6 * var(--u))">“It has been wrong: a fuzzer found twenty-one problems, most of them miscompiles. Four known differences from rustc are open and listed in docs/support.md.”</p></div><div><h3><a href="https://github.com/DioxusLabs/rustd#status">rustd, README, on borrows</a></h3><p class="note" style="font-size:calc(1.6 * var(--u))">“It has no borrow checker: a use after a move, a missing <code>mut</code> or a reference that outlives its value is built and run. <code>cargo rustd check</code> is <code>cargo check</code> and gives rustc's verdict.”</p></div></div><div class="scroll"><table class="dense"><thead><tr><th>Rebuild after an edit to one function</th><th class="r">helix</th><th class="r">just</th><th class="r">bevy</th><th class="r">nushell</th><th class="r">bun</th><th class="r">ripgrep</th></tr></thead><tbody>
 <tr><td>Cargo</td><td class="r">6.84 s</td><td class="r">1.51 s</td><td class="r">22.81 s</td><td class="r">7.20 s</td><td class="r">10.63 s</td><td class="r">1.18 s</td></tr>
 <tr><td>Blaze</td><td class="r">82 ms</td><td class="r">43 ms</td><td class="r">884 ms</td><td class="r">323 ms</td><td class="r">486 ms</td><td class="r">62 ms</td></tr>
 <tr><td>Times faster</td><td class="r">83</td><td class="r">35</td><td class="r">26</td><td class="r">22</td><td class="r">22</td><td class="r">19</td></tr>
@@ -1002,7 +1002,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td>Memory on that Mac</td><td class="r"></td><td class="r"></td><td class="r"></td><td class="r">12.5 GB</td><td class="r">26.1 GB</td><td class="r">2.9 GB</td></tr>
 </tbody></table></div>
     </div>
-    <div class="foot"><span>Read on 23 December 2026. None was run by us. Speeds with an earlier version of Blaze, October 2026: Linux ARM64 with 16 cores, and a Mac.</span><span> <span class="n">A7</span></span></div>
+    <div class="foot"><span>Read on 23 December 2026. We measured nothing here. Speeds with an earlier version of Blaze, October 2026: Linux ARM64 with 16 cores, and a Mac.</span><span> <span class="n">A7</span></span></div>
   </div>
 </section>
 <section class="slide appendix" id="a8" aria-label="What exists and how we use it">
@@ -1017,10 +1017,10 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td><a href="https://github.com/zed-industries/corgi">Corgi</a>, <a href="https://github.com/alex09x/mitts">Mitts</a></td><td>Replace Cargo for building: one cache and one limit for the Mac</td><td>Compare with the two above</td><td>MIT; MIT or Apache-2.0</td></tr>
 <tr><td><a href="https://github.com/astral-experiments/ohm">Ohm</a></td><td>Fork of rustc and Cargo that does less after each edit</td><td>First fast engine to try</td><td>MIT or Apache-2.0</td></tr>
 <tr><td><a href="https://github.com/0xtlt/forge">Forge</a></td><td>Another back end for rustc, and a shared cache</td><td>Fast engine</td><td>MIT or Apache-2.0</td></tr>
-<tr><td><a href="https://github.com/indexable-inc/blaze">Blaze</a></td><td>New compiler</td><td>Fast engine, methods, two parts</td><td>MIT or Apache-2.0</td></tr>
-<tr><td><a href="https://github.com/DioxusLabs/rustd">rustd</a></td><td>Daemon that compiles only the functions that changed</td><td>Fast engine. Runs no tests yet.</td><td>MIT or Apache-2.0</td></tr>
-<tr><td><a href="https://github.com/rust-lang/rustc_codegen_cranelift">Cranelift for rustc</a></td><td>Faster code generation, real front end</td><td>Fast engine; fix panics on macOS</td><td>MIT or Apache-2.0</td></tr>
-<tr><td><a href="https://github.com/tpde2/tpde">TPDE</a></td><td>Faster still, on Linux</td><td>Help it reach macOS</td><td>Apache-2.0</td></tr>
+<tr><td><a href="https://github.com/indexable-inc/blaze">Blaze</a></td><td>New compiler</td><td>Methods, two parts</td><td>MIT or Apache-2.0</td></tr>
+<tr><td><a href="https://github.com/DioxusLabs/rustd">rustd</a></td><td>Daemon that compiles only the functions that changed</td><td>Nothing for now: nobody maintains it</td><td>MIT or Apache-2.0</td></tr>
+<tr><td><a href="https://github.com/rust-lang/rustc_codegen_cranelift">Cranelift for rustc</a></td><td>Faster code generation, real front end</td><td>Fast engine; help its fix for panics on macOS</td><td>MIT or Apache-2.0</td></tr>
+<tr><td><a href="https://github.com/tpde2/tpde">TPDE</a></td><td>Faster still, on Linux</td><td>Nothing for now: others are taking it to macOS</td><td>Apache-2.0</td></tr>
 <tr><td><a href="https://github.com/wild-linker/wild">Wild</a></td><td>Fast linker written in Rust</td><td>Help it finish macOS</td><td>MIT or Apache-2.0</td></tr>
 <tr><td><a href="https://github.com/cbeuw/rustlantis">Rustlantis</a></td><td>Find wrong code in compilers</td><td>Run them on Apple silicon</td><td>See each one</td></tr>
 <tr><td><a href="https://github.com/rust-lang/cargo/issues/5931">Cargo</a></td><td>Designing a cache for the whole account</td><td>Follow and help</td><td>MIT or Apache-2.0</td></tr>
@@ -1036,20 +1036,20 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
     <div class="rule"></div>
     <div class="body">
 <div class="scroll"><table class="dense"><thead><tr><th>Piece</th><th>Where</th><th>Decision</th><th>For</th></tr></thead><tbody>
-<tr><td>Check, build and test Rust</td><td>The released program</td><td><b>Use</b>, pinned, through its command line</td><td>WP-208</td></tr>
-<tr><td>Report of what build scripts depend on</td><td><a href="https://github.com/indexable-inc/blaze/blob/main/compiler/src/rust/host/README.md">--script-inputs</a></td><td><b>Use</b></td><td>WP-007, 103</td></tr>
-<tr><td>Sandbox that refuses what was not granted</td><td><a href="https://github.com/indexable-inc/blaze/blob/main/compiler/src/project/confined.zig">confined.zig</a></td><td><b>Copy</b>, with notice</td><td>WP-103, 901</td></tr>
-<tr><td>Library that answers harmless questions</td><td><a href="https://github.com/indexable-inc/blaze/blob/main/compiler/src/rust/host/parents.c">parents.c</a></td><td><b>Copy</b>, with notice</td><td>WP-103</td></tr>
-<tr><td>Programs that must be refused</td><td><a href="https://github.com/indexable-inc/blaze/blob/main/compiler/src/ladder/reject.zig">reject.zig</a></td><td>Method</td><td>WP-011, 104</td></tr>
-<tr><td>Tests of real crates with both compilers</td><td><a href="https://github.com/indexable-inc/blaze/blob/main/compiler/src/ladder/own_tests.zig">own_tests.zig</a></td><td>Method</td><td>WP-011, 206</td></tr>
-<tr><td>Random edits against a fresh check</td><td><a href="https://github.com/indexable-inc/blaze/blob/main/compiler/src/ladder/edits.zig">edits.zig</a></td><td>Method</td><td>WP-104</td></tr>
-<tr><td>Reducer with two judges</td><td><a href="https://github.com/indexable-inc/blaze/blob/main/compiler/src/ladder/reduce.zig">reduce.zig</a></td><td>Method</td><td>WP-104, 206</td></tr>
-<tr><td>When a test may be skipped</td><td><a href="https://github.com/indexable-inc/blaze/blob/main/compiler/src/project/passed.zig">passed.zig</a></td><td>Idea</td><td>WP-211</td></tr>
-<tr><td>Writing signed Mach-O files</td><td><a href="https://github.com/indexable-inc/blaze/blob/main/compiler/src/codegen/macho_layout.zig">macho_layout.zig</a></td><td>Reference</td><td>WP-403</td></tr>
+<tr><td>Check, build and test Rust</td><td>The released program</td><td><b>Leave</b> for now: a new release nearly every day</td><td></td></tr>
+<tr><td>Report of what build scripts depend on</td><td><a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/compiler/src/rust/host/README.md">--script-inputs</a></td><td><b>Leave</b>: what they may read, not what they read</td><td></td></tr>
+<tr><td>Sandbox that refuses what was not granted</td><td><a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/compiler/src/project/confined.zig">confined.zig</a></td><td><b>Copy</b>, with notice</td><td>WP-103, 901</td></tr>
+<tr><td>Library that answers harmless questions</td><td><a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/compiler/src/rust/host/parents.c">parents.c</a></td><td><b>Copy</b>, with notice</td><td>WP-103</td></tr>
+<tr><td>Programs that must be refused</td><td><a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/compiler/src/ladder/reject.zig">reject.zig</a></td><td>Method</td><td>WP-011, 104</td></tr>
+<tr><td>Tests of real crates with both compilers</td><td><a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/compiler/src/ladder/own_tests.zig">own_tests.zig</a></td><td>Method</td><td>WP-011, 206</td></tr>
+<tr><td>Random edits against a fresh check</td><td><a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/compiler/src/ladder/edits.zig">edits.zig</a></td><td>Method</td><td>WP-104</td></tr>
+<tr><td>Reducer with two judges</td><td><a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/compiler/src/ladder/reduce.zig">reduce.zig</a></td><td>Method</td><td>WP-104</td></tr>
+<tr><td>When a test may be skipped</td><td><a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/compiler/src/project/passed.zig">passed.zig</a></td><td>Idea</td><td>WP-211</td></tr>
+<tr><td>Writing signed Mach-O files</td><td><a href="https://github.com/indexable-inc/blaze/blob/65fedaf815200330052c6a59fbc271792f81c3a1/compiler/src/codegen/macho_layout.zig">macho_layout.zig</a></td><td>Reference</td><td>WP-403</td></tr>
 <tr><td>Language, libraries, compiler code</td><td></td><td><b>Leave</b></td><td></td></tr>
 </tbody></table></div>
     </div>
-    <div class="foot"><span>Read at commit c7b822d. WP-012 confirms each decision and asks its authors first. <a href="https://github.com/manurueda/chispa/blob/main/docs/blaze.md">Analysis</a>.</span><span> <span class="n">A9</span></span></div>
+    <div class="foot"><span>Read at commit 65fedaf, on 24 December. WP-012 asks its authors first. <a href="https://github.com/manurueda/chispa/blob/main/docs/blaze.md">Analysis</a>.</span><span> <span class="n">A9</span></span></div>
   </div>
 </section>
 <section class="slide appendix" id="a10" aria-label="The 63 packages">
@@ -1082,9 +1082,9 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <tr><td><b>0. Measure</b></td><td>The benchmark agrees with itself within 3%. A fast engine builds a public project on a Mac three times sooner than tuned stock.</td><td>Tuning alone answers in under a second. If running the tests costs more than building them, we start there.</td></tr>
 <tr><td><b>1. Share</b></td><td>With eight clients, 1.5 times more work per hour and no growing swap. No wrong result in 30,000 comparisons.</td><td>Cargo’s own cache passes the same gate</td></tr>
 <tr><td><b>2. Answer fast</b></td><td>Half of the answers within 1 s and 95% within 3 s. At most 60% of today’s processor time. Four of five people keep it after four weeks.</td><td>Confirming costs more than it saves, or people turn it off</td></tr>
-<tr><td><b>3. Generate</b></td><td>10% less waiting on a public project, with released versions. Merged upstream.</td><td>Its maintainers do not want it</td></tr>
-<tr><td><b>4. Patch</b></td><td>Link and first launch in 200 ms. No failure in 10,000 patched programs.</td><td>Linking less already gets below 300 ms</td></tr>
-<tr><td><b>5. Remember</b></td><td>15% less waiting on a public project, on nightly</td><td>The compiler team says it does not help</td></tr>
+<tr><td><b>3. Generate</b></td><td>10% less waiting on a public project, with released versions. Merged upstream.</td><td>Its maintainers do not want it. <a href="https://github.com/manurueda/chispa/blob/main/docs/roadmap.md#what-the-gate-says-so-far">It has not started</a>.</td></tr>
+<tr><td><b>4. Patch</b></td><td>Link and first launch in 200 ms. No failure in 10,000 programs linked in two parts.</td><td>Linking less already gets below 300 ms</td></tr>
+<tr><td><b>5. Remember</b></td><td>15% less waiting on a public project, with something of ours in it</td><td>The compiler team says it does not help</td></tr>
 <tr><td><b>6. Research</b></td><td>A verdict with its arithmetic</td><td>The rule for accelerators says no</td></tr>
 </tbody></table></div>
     </div>
@@ -1182,13 +1182,13 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <a href="#firstedit"><b>18</b><span>A shared cache can make the first edit in a new worktree slower</span></a>
 <a href="#referee"><b>19</b><span>The referee comes first: it finds wrong answers in any compiler or cache</span></a>
 <h4>What works today</h4>
-<a href="#today"><b>20</b><span>Today a new worktree takes a tenth of the work, and an edit is no faster</span></a>
+<a href="#today"><b>20</b><span>With our cache a new worktree takes a tenth of the work, and an edit as much as before</span></a>
 <h4>What we expect</h4>
 <a href="#times"><b>21</b><span>On paper, the wait goes from about 4 seconds to well under one</span></a>
 <a href="#first"><b>22</b><span>Tuning comes first: the only big saving with no risk of being wrong</span></a>
 <a href="#launch"><b>23</b><span>On a Mac, every new program waits to be checked: 80 ms, plus 5 for each MB</span></a>
 <h4>The plan</h4>
-<a href="#reuse"><b>24</b><span>From Blaze we reuse the program, its methods and two small pieces of code</span></a>
+<a href="#reuse"><b>24</b><span>From Blaze we reuse its methods and two small pieces of code</span></a>
 <a href="#nix"><b>25</b><span>Nix fixes the tools around Rust, not the wait. For us it is optional</span></a>
 <a href="#gpu"><b>26</b><span>The GPU and the Neural Engine do not help compile, so we leave them out</span></a>
 <a href="#effort"><b>27</b><span>Writing a compiler would take 30 times longer than making others trustworthy</span></a>
@@ -1196,7 +1196,7 @@ h1 { margin: 0; font-size: calc(9.5 * var(--u)); line-height: 1; letter-spacing:
 <a href="#risks"><b>29</b><span>Five risks worry us most, and we know how we would notice them</span></a>
 <h4>Take part</h4>
 <a href="#how"><b>30</b><span>Anybody, or any agent, can take a piece of work without asking us anything</span></a>
-<a href="#ready"><b>31</b><span>Six packages can start today, and none of them needs a compiler expert</span></a>
+<a href="#ready"><b>31</b><span>Eight packages can start today, and none of them needs a compiler expert</span></a>
 <h4>Limits</h4>
 <a href="#limits"><b>32</b><span>Six guesses hold the plan up, and Phase 0 tests them first</span></a>
 <h4>Next steps</h4>

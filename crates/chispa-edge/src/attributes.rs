@@ -26,7 +26,16 @@ const PLAIN: [&str; 10] = [
 ];
 
 /// The linker or the compiler looks for what has them, whatever its name is.
-const WANTED: [&str; 5] = ["export_name", "macro_export", "macro_use", "no_mangle", "path"];
+const WANTED: [&str; 8] = [
+    "export_name",
+    "macro_export",
+    "macro_use",
+    "no_mangle",
+    "path",
+    "proc_macro",
+    "proc_macro_attribute",
+    "proc_macro_derive",
+];
 
 /// The derives of the standard library. None of them reads documentation or positions.
 const DERIVES: [&str; 9] = ["Clone", "Copy", "Debug", "Default", "Eq", "Hash", "Ord", "PartialEq", "PartialOrd"];
@@ -134,12 +143,15 @@ pub(crate) fn is_documentation(meta: &Meta) -> bool {
     documentation(meta).is_some()
 }
 
-/// Whether there may be code in the documentation of something. It is between two lines with one of these signs, or has
-/// more space before it than the rest.
+/// Whether there may be code in the documentation of something.
 pub(crate) fn has_examples(attributes: &[Attribute]) -> bool {
-    const SIGNS: [&str; 4] = ["```", "~~~", "    ", "\t"];
-    let mut documentation = attributes.iter().filter_map(|it| documentation(&it.meta));
-    documentation.any(|text| SIGNS.iter().any(|it| text.contains(it)))
+    attributes.iter().filter_map(|it| documentation(&it.meta)).any(|it| is_example(&it))
+}
+
+/// The same for a part of it. Code is between two lines with one of these signs, or has more space before it than the
+/// rest.
+pub(crate) fn is_example(text: &str) -> bool {
+    ["```", "~~~", "    ", "\t"].iter().any(|it| text.contains(it))
 }
 
 /// The condition and the attributes of `#[cfg_attr(...)]`.
@@ -189,6 +201,7 @@ mod tests {
         assert_eq!(effects("#[inline(always)]"), SHARED);
         assert_eq!(effects("#[no_mangle]"), WANTED);
         assert_eq!(effects("#[unsafe(no_mangle)]"), WANTED);
+        assert_eq!(effects("#[proc_macro_derive(Tool, attributes(tool))]"), WANTED);
         assert_eq!(effects("#[instrument]"), HANDED);
         assert_eq!(effects("#[tokio::main]"), HANDED);
         assert_eq!(effects("#[unsafe(new)]"), HANDED);
@@ -222,5 +235,6 @@ mod tests {
         }
         assert!(["clippy::x", "miri::x", "rust_analyzer::x", "rustfmt::x"].into_iter().all(is_ours));
         assert!(!is_ours("must_use") && !is_ours("cfg_attr(unix, must_use)"));
+        assert!(!is_ours("cfg_attr(unix, allow(unused), must_use)"));
     }
 }

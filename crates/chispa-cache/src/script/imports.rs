@@ -1,8 +1,8 @@
 //! What a script could do without our seeing it.
 //!
-//! Our library sees the calls to the functions that it takes the place of, and no others. So here are the others that say
-//! nothing of the machine and leave nothing on it, or nothing that matters. If a program has any that is in neither place,
-//! what it does is not for others.
+//! Our library sees the calls to the functions that it takes the place of, and no others. So here are the others that
+//! say nothing of the machine and leave nothing on it, or nothing that matters. If a program has any that is in neither
+//! place, what it does is not for others.
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs::File;
@@ -57,8 +57,8 @@ const HARMLESS: &str = "
     _setenv _unsetenv
 ";
 
-/// Makes sure that we could see all that matters in a script and in the programs that let us in. `library` is what we had
-/// in them.
+/// Makes sure that we could see all that matters in a script and in the programs that let us in. `library` is what we
+/// had in them.
 pub(super) fn check(script: &Path, acts: &Acts, library: &Path) -> Result<(), Reason> {
     // It has to call every function whose place it takes. So whatever it calls for itself has to be harmless.
     let (seen, _) = read(library)?;
@@ -109,7 +109,9 @@ mod tests {
             fs::write(&source, format!("#include <fcntl.h>\n#include <unistd.h>\nvoid f(void) {{ {calls} }}\n"))
                 .unwrap();
             let mut cc = Command::new("cc");
-            assert!(cc.arg("-dynamiclib").arg(source).arg("-o").arg(path(name)).status().unwrap().success());
+            // Nobody runs them, so a Mac with Intel can make them too.
+            cc.args(["-arch", "arm64", "-dynamiclib"]).arg(source).arg("-o").arg(path(name));
+            assert!(cc.status().unwrap().success());
         }
         let loaded = |names: &[&str]| {
             let loaded = names.iter().map(|it| path(it).display().to_string()).collect();

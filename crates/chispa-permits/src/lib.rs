@@ -37,7 +37,7 @@
 //! };
 //! let mut rustc = Command::new("rustc");
 //! permit.limit(&mut rustc)?;
-//! rustc.status()?; // and then `peaks.record`, with the memory that it took
+//! rustc.status()?; // and then `permit.remember`, with the memory that it took
 //! drop(permit);
 //! # Ok(())
 //! # }
@@ -67,7 +67,8 @@
 //! - What does not fit in memory waits. If its build is doing nothing else it goes ahead in the end, because
 //!   what is in its way may never end: after a minute if it wants all the memory, and sooner if less.
 //! - While macOS says that memory is short, the builds that somebody waits for share half of the machine, and any
-//!   other runs one job at a time. When it is nearly gone, they all do.
+//!   other runs one job at a time. When it is nearly gone, they all do. Afterwards they get one more quarter of the
+//!   machine for every ten seconds without a shortage: if they all came back at once, there would be another one.
 //!
 //! # Threads
 //!

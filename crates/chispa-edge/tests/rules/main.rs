@@ -22,8 +22,13 @@ enum Same {
     Nothing,
 }
 
-const LIBRARY: Compile<'static> =
-    Compile { is_test: false, shows_everything: false, externs: &["cfg_if", "linked"], is_stable: false };
+const LIBRARY: Compile<'static> = Compile {
+    is_test: false,
+    has_macros: false,
+    shows_everything: false,
+    externs: &["cfg_if", "linked"],
+    is_stable: false,
+};
 
 /// The digests of a crate, given the name of each file and what it holds.
 fn digests(files: &[(&str, &str)], compile: &Compile<'_>) -> Edge {

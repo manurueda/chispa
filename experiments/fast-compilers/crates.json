@@ -1,0 +1,22 @@
+{
+  "itoa": {"url": "https://github.com/dtolnay/itoa", "commit": "9339ca99a43c550b5ee36e2afe524d1c90413461", "tag": "1.0.19", "args": []},
+  "semver": {"url": "https://github.com/dtolnay/semver", "commit": "7625c7aa3f0e8ba21e099d1765bcebcb72aa8816", "tag": "1.0.28", "args": []},
+  "anyhow": {"url": "https://github.com/dtolnay/anyhow", "commit": "c89c9b82b155f701a20eb4a9d3609ad09df5a62f", "tag": "1.0.105", "args": []},
+  "bitflags": {"url": "https://github.com/bitflags/bitflags", "commit": "80ce9b545acb0bd42150695fc351889cac1d8eb4", "tag": "2.13.2", "args": []},
+  "smallvec": {"url": "https://github.com/servo/rust-smallvec", "commit": "e159bb3369c2271e2138d65bd805f6bf3c890af3", "tag": "v1.16.7", "args": []},
+  "memchr": {"url": "https://github.com/BurntSushi/memchr", "commit": "9a179612d1a534ccd33546b9b21b44cc4ab3dfa6", "tag": "2.8.4", "args": []},
+  "bytes": {"url": "https://github.com/tokio-rs/bytes", "commit": "67edc2b999d669eb4f471aff576e213dbcb58871", "tag": "v1.12.2", "args": []},
+  "base64": {"url": "https://github.com/marshallpierce/rust-base64", "commit": "069bf7067b949f5c0a92b6ceb82492920502f2c2", "tag": "v0.23.1", "args": []},
+  "hashbrown": {"url": "https://github.com/rust-lang/hashbrown", "commit": "838464314d0fac9e797c9dc1da99e5a4c07c54ae", "tag": "v0.17.2", "args": []},
+  "indexmap": {"url": "https://github.com/indexmap-rs/indexmap", "commit": "ddc939061a3edc33f5e4d55645b0385631e81dcd", "tag": "2.15.0", "args": []},
+  "itertools": {"url": "https://github.com/rust-itertools/itertools", "commit": "ec8cc6696eaf22977547f38942f46098715de6ff", "tag": "v0.16.1", "args": []},
+  "serde_json": {"url": "https://github.com/serde-rs/json", "commit": "fb0e0849a5f39efdf2847519d762fd130ec9f290", "tag": "v1.0.157", "args": []},
+  "regex": {"url": "https://github.com/rust-lang/regex", "commit": "4226f214c56e584304520adb9080bcc4c792390e", "tag": "1.13.2", "args": []},
+  "rand": {"url": "https://github.com/rust-random/rand", "commit": "8833a502d339ae0a6a2be6272d5404a5b6eb8d54", "tag": "0.10.5", "args": []},
+  "chrono": {"url": "https://github.com/chronotope/chrono", "commit": "170338250e836976a211e64728ec956e45e78a39", "tag": "v0.4.45", "args": []},
+  "url": {"url": "https://github.com/servo/rust-url", "commit": "ad1c66cbff6e318393d872641e30589ff9687b9c", "tag": "v2.5.9", "args": []},
+  "crossbeam-utils": {"url": "https://github.com/crossbeam-rs/crossbeam", "commit": "2920c984290229ab4e0ca0452ef09e48a82063f3", "tag": "crossbeam-0.8.5", "args": ["--workspace"]},
+  "rayon": {"url": "https://github.com/rayon-rs/rayon", "commit": "c9ced185ae3508246a9eb70c8407a1199bb1b77f", "tag": "v1.12.0", "args": ["-p", "rayon", "-p", "rayon-core"]},
+  "clap": {"url": "https://github.com/clap-rs/clap", "commit": "54fac10c7b2287eed9eff478105f86dc69aaf0a4", "tag": "v4.6.10", "args": []},
+  "tokio": {"url": "https://github.com/tokio-rs/tokio", "commit": "5fb19a83dcd29e63fbd1c185c3a478607b67bd67", "tag": "tokio-1.55.0", "args": ["-p", "tokio", "--features", "full"]}
+}

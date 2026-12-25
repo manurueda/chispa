@@ -106,7 +106,8 @@ impl Records {
         let mut file = File::open(&path)?;
         let mut seen = Seen::of(&file.metadata()?)?;
         if seen.is_idle() {
-            // Nobody replaces or deletes it while we hold the lock. Before that, somebody may have.
+            // Nobody replaces or deletes it while we hold the lock. Before that, somebody may have. Without it somebody
+            // can delete now what this names, and then it is as if nobody had stored it.
             let _alone = self.shelf.lock(key);
             file = File::open(&path)?;
             seen = Seen::of(&file.metadata()?)?;

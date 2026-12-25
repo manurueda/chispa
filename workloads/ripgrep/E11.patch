@@ -1,0 +1,117 @@
+E11 of ripgrep: a branch where a size can be given in terabytes, in grep-cli, the help, the tests and the changelog.
+
+Exercises: reuse: after switching back, everything has been compiled before.
+Noticed by: -p grep-cli --lib human::tests::suffix_t
+
+The code around the change is part of ripgrep, https://github.com/BurntSushi/ripgrep, Unlicense OR MIT,
+at 6670aede458f62440fc8a9aab753230902860e0e. LICENSE-MIT is next to this file.
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 76a94d6..7b4930d 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,10 @@ TBD
+ ===
+ Unreleased changes. Release notes have not yet been written.
+ 
++Feature enhancements:
++
++* Sizes, as in `--max-filesize`, can be given in terabytes with the suffix `T`.
++
+ 
+ 15.2.0 (2026-07-15)
+ ===================
+diff --git a/crates/cli/src/human.rs b/crates/cli/src/human.rs
+index 61b430d..d6f1a89 100644
+--- a/crates/cli/src/human.rs
++++ b/crates/cli/src/human.rs
+@@ -48,8 +48,8 @@ impl std::fmt::Display for ParseSizeError {
+             InvalidFormat => write!(
+                 f,
+                 "invalid format for size '{}', which should be a non-empty \
+-                 sequence of digits followed by an optional 'K', 'M' or 'G' \
+-                 suffix",
++                 sequence of digits followed by an optional 'K', 'M', 'G' \
++                 or 'T' suffix",
+                 self.original
+             ),
+             InvalidInt(ref err) => write!(
+@@ -70,10 +70,10 @@ impl From<ParseSizeError> for std::io::Error {
+ 
+ /// Parse a human readable size like `2M` into a corresponding number of bytes.
+ ///
+-/// Supported size suffixes are `K` (for kilobyte), `M` (for megabyte) and `G`
+-/// (for gigabyte). If a size suffix is missing, then the size is interpreted
+-/// as bytes. If the size is too big to fit into a `u64`, then this returns an
+-/// error.
++/// Supported size suffixes are `K` (for kilobyte), `M` (for megabyte), `G`
++/// (for gigabyte) and `T` (for terabyte). If a size suffix is missing, then the
++/// size is interpreted as bytes. If the size is too big to fit into a `u64`,
++/// then this returns an error.
+ ///
+ /// Additional suffixes may be added over time.
+ pub fn parse_human_readable_size(size: &str) -> Result<u64, ParseSizeError> {
+@@ -94,6 +94,7 @@ pub fn parse_human_readable_size(size: &str) -> Result<u64, ParseSizeError> {
+         "K" => value.checked_mul(1 << 10),
+         "M" => value.checked_mul(1 << 20),
+         "G" => value.checked_mul(1 << 30),
++        "T" => value.checked_mul(1 << 40),
+         _ => return Err(ParseSizeError::format(size)),
+     };
+     bytes.ok_or_else(|| ParseSizeError::overflow(size))
+@@ -127,6 +128,12 @@ mod tests {
+         assert_eq!(123 * (1 << 30), x);
+     }
+ 
++    #[test]
++    fn suffix_t() {
++        let x = parse_human_readable_size("123T").unwrap();
++        assert_eq!(123 * (1 << 40), x);
++    }
++
+     #[test]
+     fn invalid_empty() {
+         assert!(parse_human_readable_size("").is_err());
+@@ -144,6 +151,6 @@ mod tests {
+ 
+     #[test]
+     fn invalid_suffix() {
+-        assert!(parse_human_readable_size("123T").is_err());
++        assert!(parse_human_readable_size("123P").is_err());
+     }
+ }
+diff --git a/crates/core/flags/defs.rs b/crates/core/flags/defs.rs
+index 87ac910..d853523 100644
+--- a/crates/core/flags/defs.rs
++++ b/crates/core/flags/defs.rs
+@@ -4025,9 +4025,9 @@ impl Flag for MaxFilesize {
+         r"
+ Ignore files larger than \fINUM\fP in size. This does not apply to directories.
+ .sp
+-The input format accepts suffixes of \fBK\fP, \fBM\fP or \fBG\fP which
+-correspond to kilobytes, megabytes and gigabytes, respectively. If no suffix is
+-provided the input is treated as bytes.
++The input format accepts suffixes of \fBK\fP, \fBM\fP, \fBG\fP or \fBT\fP
++which correspond to kilobytes, megabytes, gigabytes and terabytes, respectively.
++If no suffix is provided the input is treated as bytes.
+ .sp
+ Examples: \fB\-\-max-filesize 50K\fP or \fB\-\-max\-filesize 80M\fP.
+ "
+diff --git a/tests/misc.rs b/tests/misc.rs
+index 268e464..adbfe1c 100644
+--- a/tests/misc.rs
++++ b/tests/misc.rs
+@@ -557,6 +557,13 @@ rgtest!(max_filesize_parse_m_suffix, |dir: Dir, mut cmd: TestCommand| {
+     eqnice!("foo\n", cmd.stdout());
+ });
+ 
++rgtest!(max_filesize_parse_t_suffix, |dir: Dir, mut cmd: TestCommand| {
++    dir.create_size("foo", 1000000);
++
++    cmd.arg("--max-filesize").arg("1T").arg("--files");
++    eqnice!("foo\n", cmd.stdout());
++});
++
+ rgtest!(max_filesize_suffix_overflow, |dir: Dir, mut cmd: TestCommand| {
+     dir.create_size("foo", 1000000);
+ 

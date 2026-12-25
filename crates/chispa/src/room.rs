@@ -9,10 +9,10 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io;
 use std::iter;
 use std::path::{Path, PathBuf};
 
+use chispa_process::files::if_there;
 use chispa_snapshot::{Claim, Kept};
 use rustix::fs::statvfs;
 
@@ -20,10 +20,13 @@ use crate::home::Home;
 use crate::place;
 use crate::sharing::variables;
 
+/// The variable that says how much room all of it can take.
+pub const LIMIT_VARIABLE: &str = "CHISPA_BUILDS_LIMIT";
+
 /// How many bytes all of it can take. A person can say how many gigabytes.
 pub fn limit() -> u64 {
     // A guess. A worktree of this repository takes about 2 of them, and one of a large project may take 16.
-    chispa_cache::gigabytes(&variables(), "CHISPA_BUILDS_LIMIT", 50)
+    chispa_cache::gigabytes(&variables(), LIMIT_VARIABLE, 50)
 }
 
 /// How many bytes all of it takes.
@@ -82,12 +85,8 @@ impl Build {
         };
         for (at, place) in self.inside.iter().enumerate() {
             // Both are on the same disk, so it goes in one step, and nobody ever finds half of it in a project.
-            match fs::rename(place, ours.dir().join(format!("inside-{at}"))) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                    return Err(format!("{}: {error}", place.display()));
-                }
-                _ => {}
-            }
+            let gone = fs::rename(place, ours.dir().join(format!("inside-{at}")));
+            if_there(gone).map_err(|error| format!("{}: {error}", place.display()))?;
         }
         ours.discard().map(|()| true).map_err(|error| error.to_string())
     }
@@ -126,11 +125,11 @@ fn bytes(dir: &Path) -> u64 {
 mod tests {
     use std::fs::File;
     use std::os::unix::fs::symlink;
-    use std::process::Command;
     use std::time::{Duration, SystemTime};
 
     use super::*;
-    use crate::desk::Desk;
+    use crate::desk::{Desk, of_a_new_repository};
+    use crate::place::SIGNATURE;
     use crate::review;
 
     const MEGABYTE: u64 = 1 << 20;
@@ -145,13 +144,7 @@ mod tests {
     fn person(names: &[&str]) -> Person {
         let dir = tempfile::tempdir().unwrap();
         let home = Home::new(dir.path().join("state"), dir.path().join("cache"));
-        let open = |name: &&str| {
-            let root = dir.path().join(name);
-            fs::create_dir(&root).unwrap();
-            assert!(Command::new("git").args(["init", "-q"]).current_dir(&root).status().unwrap().success());
-            Desk::open(&root, home.clone()).unwrap()
-        };
-        let desks = names.iter().map(open).collect();
+        let desks = names.iter().map(|it| of_a_new_repository(&dir.path().join(it), &home)).collect();
         Person { dir, home, desks }
     }
 
@@ -207,7 +200,7 @@ mod tests {
         let built = built.map(|(desk, home, hours)| person.builds(desk, &home, hours));
         let inside = theirs.join("target/chispa");
         large(&inside);
-        fs::write(inside.join("CACHEDIR.TAG"), "").unwrap();
+        fs::write(inside.join("CACHEDIR.TAG"), SIGNATURE).unwrap();
         person.remembers(1, &theirs.join("target"));
         fs::write(home.cache.join("review/.DS_Store"), "of Finder").unwrap();
 
@@ -242,7 +235,7 @@ mod tests {
         large(&target.join("debug"));
         ["chispa/debug", "chispa/engines/ohm/debug"].iter().for_each(|it| large(&target.join(it)));
         assert!(taken(&person.home).unwrap() < 2 * MEGABYTE, "nothing says that it can be made again");
-        fs::write(target.join("chispa/CACHEDIR.TAG"), "").unwrap();
+        fs::write(target.join("chispa/CACHEDIR.TAG"), SIGNATURE).unwrap();
         assert!(taken(&person.home).unwrap() >= 3 * MEGABYTE);
         make(&person.home, 0).unwrap();
         assert_eq!(
@@ -258,7 +251,7 @@ mod tests {
         let person = person(&["one"]);
         let shared = person.dir.path().join("shared");
         large(&shared.join("chispa"));
-        fs::write(shared.join("chispa/CACHEDIR.TAG"), "").unwrap();
+        fs::write(shared.join("chispa/CACHEDIR.TAG"), SIGNATURE).unwrap();
         symlink(&shared, person.desks[0].root().join("target")).unwrap();
         person.builds(0, &person.home.quick(), 1);
         for target in [person.desks[0].root().join("target"), shared.clone()] {

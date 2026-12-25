@@ -1,0 +1,48 @@
+{"setup": "cargo", "what": "from nothing", "agent": 0, "seconds": 100.33, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "from nothing", "agent": 1, "seconds": 102.38, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "from nothing", "agent": 2, "seconds": 102.07, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "from nothing", "agent": 3, "seconds": 100.4, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 3, "seconds": 23.46, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 3, "seconds": 22.25, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 3, "seconds": 20.43, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 1, "seconds": 23.62, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 1, "seconds": 22.3, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 1, "seconds": 20.35, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.1, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.1}
+{"setup": "cargo", "what": "edits", "agent": 0, "seconds": 23.5, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 0, "seconds": 22.24, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 0, "seconds": 20.7, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 2, "seconds": 23.73, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 2, "seconds": 22.19, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "edits", "agent": 2, "seconds": 20.51, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "from nothing", "agent": 1, "seconds": 41.73, "exit": 0, "some_wait_for_a_turn": 4.84, "some_wait_for_the_same": 25.8, "all_wait_for_a_turn": 0.71, "all_wait_for_the_same": 8.26}
+{"setup": "cache", "what": "from nothing", "agent": 0, "seconds": 43.96, "exit": 0, "some_wait_for_a_turn": 6.54, "some_wait_for_the_same": 18.11, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.2}
+{"setup": "cache", "what": "from nothing", "agent": 2, "seconds": 40.93, "exit": 0, "some_wait_for_a_turn": 1.41, "some_wait_for_the_same": 23.69, "all_wait_for_a_turn": 0.4, "all_wait_for_the_same": 6.85}
+{"setup": "cache", "what": "from nothing", "agent": 3, "seconds": 39.63, "exit": 0, "some_wait_for_a_turn": 0.71, "some_wait_for_the_same": 21.98, "all_wait_for_a_turn": 0.2, "all_wait_for_the_same": 12.3}
+{"setup": "cache", "what": "edits", "agent": 0, "seconds": 25.5, "exit": 0, "some_wait_for_a_turn": 11.19, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.81, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "edits", "agent": 0, "seconds": 20.12, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "edits", "agent": 0, "seconds": 13.54, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "edits", "agent": 2, "seconds": 33.89, "exit": 0, "some_wait_for_a_turn": 15.58, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.4, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "edits", "agent": 2, "seconds": 24.06, "exit": 0, "some_wait_for_a_turn": 4.95, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "edits", "agent": 2, "seconds": 14.74, "exit": 0, "some_wait_for_a_turn": 0.61, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "edits", "agent": 3, "seconds": 34.45, "exit": 0, "some_wait_for_a_turn": 15.76, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.51, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "edits", "agent": 3, "seconds": 23.56, "exit": 0, "some_wait_for_a_turn": 5.56, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.3, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "edits", "agent": 3, "seconds": 15.64, "exit": 0, "some_wait_for_a_turn": 1.61, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "edits", "agent": 1, "seconds": 38.16, "exit": 0, "some_wait_for_a_turn": 15.45, "some_wait_for_the_same": 0.1, "all_wait_for_a_turn": 0.61, "all_wait_for_the_same": 0.1}
+{"setup": "cache", "what": "edits", "agent": 1, "seconds": 21.12, "exit": 0, "some_wait_for_a_turn": 2.93, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "edits", "agent": 1, "seconds": 14.67, "exit": 0, "some_wait_for_a_turn": 2.02, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "from nothing", "agent": 1, "seconds": 38.48, "exit": 0, "some_wait_for_a_turn": 6.57, "some_wait_for_the_same": 23.94, "all_wait_for_a_turn": 3.54, "all_wait_for_the_same": 8.79}
+{"setup": "chispa", "what": "from nothing", "agent": 0, "seconds": 44.79, "exit": 0, "some_wait_for_a_turn": 4.04, "some_wait_for_the_same": 23.61, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 3.23}
+{"setup": "chispa", "what": "from nothing", "agent": 2, "seconds": 41.19, "exit": 0, "some_wait_for_a_turn": 2.42, "some_wait_for_the_same": 23.32, "all_wait_for_a_turn": 1.11, "all_wait_for_the_same": 13.33}
+{"setup": "chispa", "what": "from nothing", "agent": 3, "seconds": 41.22, "exit": 0, "some_wait_for_a_turn": 1.62, "some_wait_for_the_same": 25.46, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 10.2}
+{"setup": "chispa", "what": "edits", "agent": 0, "seconds": 20.4, "exit": 0, "some_wait_for_a_turn": 12.08, "some_wait_for_the_same": 7.21, "all_wait_for_a_turn": 0.41, "all_wait_for_the_same": 0.81}
+{"setup": "chispa", "what": "edits", "agent": 0, "seconds": 16.14, "exit": 0, "some_wait_for_a_turn": 2.25, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "edits", "agent": 0, "seconds": 11.71, "exit": 0, "some_wait_for_a_turn": 2.67, "some_wait_for_the_same": 0.21, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "edits", "agent": 2, "seconds": 22.77, "exit": 0, "some_wait_for_a_turn": 16.09, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "edits", "agent": 2, "seconds": 18.98, "exit": 0, "some_wait_for_a_turn": 8.37, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.1, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "edits", "agent": 2, "seconds": 10.9, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "edits", "agent": 3, "seconds": 27.02, "exit": 0, "some_wait_for_a_turn": 14.22, "some_wait_for_the_same": 6.4, "all_wait_for_a_turn": 0.1, "all_wait_for_the_same": 0.91}
+{"setup": "chispa", "what": "edits", "agent": 3, "seconds": 19.26, "exit": 0, "some_wait_for_a_turn": 8.66, "some_wait_for_the_same": 2.14, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "edits", "agent": 3, "seconds": 8.95, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "edits", "agent": 1, "seconds": 28.62, "exit": 0, "some_wait_for_a_turn": 16.3, "some_wait_for_the_same": 4.58, "all_wait_for_a_turn": 0.2, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "edits", "agent": 1, "seconds": 19.85, "exit": 0, "some_wait_for_a_turn": 7.98, "some_wait_for_the_same": 1.53, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "edits", "agent": 1, "seconds": 8.38, "exit": 0, "some_wait_for_a_turn": 0.61, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}

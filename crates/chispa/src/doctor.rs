@@ -8,12 +8,16 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use chispa_cache::{NEWEST_RUST, OLDEST_RUST, Wrong};
+use chispa_cache::{CACHE_LIMIT_VARIABLE, NEWEST_RUST, OLDEST_RUST, Wrong, is_no_toolchain, whole_gigabytes};
 use chispa_engine::{NEWEST_CARGO, OLDEST_CARGO};
 use chispa_snapshot::NEWEST_RUSTUP;
 use serde::Serialize;
 
+use crate::hook;
+use crate::recorder::VARIABLE;
+use crate::room;
 use crate::sharing::is_ours;
+use crate::show::capital;
 
 /// Something that was looked at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -61,8 +65,16 @@ pub trait Machine {
     fn wrapper(&self) -> Option<PathBuf>;
     /// The packages about which the shared cache was wrong.
     fn wrong(&self) -> &[Wrong];
-    /// Whether somebody tells rustc this for every build.
-    fn tells_rustc(&self, words: &str) -> bool;
+    /// The options that somebody gives to rustc for every build, one text for each place that has some.
+    fn told_to_rustc(&self) -> Vec<String>;
+    /// Why nobody else can use the last thing that was compiled here, if that is so.
+    fn unshared(&self) -> Option<&str>;
+    /// Why we cannot keep anything in our directories, if that is so.
+    fn unusable(&self) -> Option<&str>;
+    /// Whether another version of Chispa wrote the guard of this repository.
+    fn has_another_guard(&self) -> bool;
+    /// What rustc was not told when it compiled us, and our `.cargo/config.toml` says.
+    fn left_out(&self) -> &str;
 }
 
 /// The machine we are on.
@@ -73,6 +85,10 @@ pub struct Here<'a> {
     pub wrapper: Option<PathBuf>,
     /// The packages about which the shared cache was wrong.
     pub wrong: Vec<Wrong>,
+    /// Why nobody else can use the last thing that was compiled there, if that is so.
+    pub unshared: Option<String>,
+    /// Why we cannot keep anything in our directories, if that is so.
+    pub unusable: Option<String>,
 }
 
 impl Machine for Here<'_> {
@@ -97,8 +113,24 @@ impl Machine for Here<'_> {
         &self.wrong
     }
 
-    fn tells_rustc(&self, words: &str) -> bool {
-        chispa_snapshot::tells_rustc(self.dir, words).unwrap_or(false)
+    fn told_to_rustc(&self) -> Vec<String> {
+        chispa_snapshot::told_to_rustc(self.dir).unwrap_or_default()
+    }
+
+    fn unshared(&self) -> Option<&str> {
+        self.unshared.as_deref()
+    }
+
+    fn unusable(&self) -> Option<&str> {
+        self.unusable.as_deref()
+    }
+
+    fn has_another_guard(&self) -> bool {
+        hook::is_from_another_version(self.dir)
+    }
+
+    fn left_out(&self) -> &str {
+        env!("CHISPA_LEFT_OUT")
     }
 }
 
@@ -119,7 +151,8 @@ const FAULTS: [Fault; 2] = [
                  https://github.com/rust-lang/rust/issues/158206",
     },
     Fault {
-        versions: (1, 99, 0)..=(1, 100, 1),
+        // Every one that we know. When one of them does not have it any more, `tests/faults.rs` says so.
+        versions: (1, 99, 0)..=(1, NEWEST_RUST, u32::MAX),
         without: Some("-enable-dfa-jump-thread=false"),
         advice: "Until Rust mends it, put this under `[build]` in `.cargo/config.toml`: \
                  rustflags = [\"-Cllvm-args=-enable-dfa-jump-thread=false\"] \
@@ -135,7 +168,9 @@ fn fault(version: &str, is_told: impl Fn(&str) -> bool) -> Option<&'static Fault
 
 /// Looks at everything, the worst first.
 pub fn examine(machine: &dyn Machine) -> Vec<Finding> {
-    let everywhere = [rust, cargo, rustup, git, wrapper, cache, disk].as_slice();
+    let everywhere =
+        [ourselves, home, rust, macros, cargo, rustup, git, guard, wrapper, installed, cache, disk, limits, recording]
+            .as_slice();
     let on_a_mac = [first_launch, compiler_of_c, sdk].as_slice();
     let looks = everywhere.iter().chain(if cfg!(target_os = "macos") { on_a_mac } else { &[] });
     let mut found: Vec<_> = looks.filter_map(|look| look(machine)).collect();
@@ -143,17 +178,56 @@ pub fn examine(machine: &dyn Machine) -> Vec<Finding> {
     found
 }
 
+/// Cargo does without our options for whoever has `rustflags` of their own, and says nothing.
+fn ourselves(machine: &dyn Machine) -> Option<Finding> {
+    let left_out = Some(machine.left_out()).filter(|it| !it.is_empty())?;
+    let advice = format!("Install it again as the README says, and put {left_out} among your own `rustflags`.");
+    problem("Rust may have compiled this chispa wrongly, because nobody told it how to avoid that.", &advice)
+}
+
+/// Then nothing that we do works, and whoever does not read what `chispa test` prints before the tests does not know.
+fn home(machine: &dyn Machine) -> Option<Finding> {
+    let text = format!("Every command is plain Cargo, and nobody confirms it: {}.", machine.unusable()?);
+    problem(&text, "Mend that, or choose another directory with `CHISPA_HOME`.")
+}
+
 fn rust(machine: &dyn Machine) -> Option<Finding> {
     let Some(text) = machine.ask("rustc", &["-vV"]) else {
         return not_here("Rust", machine);
     };
     let version = text.lines().find_map(|it| it.strip_prefix("release: ")).unwrap_or("of an unknown version");
-    if let Some(fault) = fault(version, |it| machine.tells_rustc(it)) {
+    let told = machine.told_to_rustc();
+    if let Some(fault) = fault(version, |words| told.iter().any(|it| it.contains(words))) {
         let text = format!("Rust {version} can compile correct and safe code wrongly when it optimises.");
         return problem(&text, fault.advice);
     }
     let known = (1, OLDEST_RUST)..=(1, NEWEST_RUST);
     good_if_known(&format!("Rust {version}"), known, "every worktree compiles everything")
+}
+
+/// With an option of nightly, rustc uses again what a derive made, and does not look at what the derive had read.
+fn macros(machine: &dyn Machine) -> Option<Finding> {
+    if !machine.told_to_rustc().iter().any(|it| remembers_macros(it)) {
+        return None;
+    }
+    let text = "rustc is told to remember what macros made, with -Zcache-proc-macros. After a change in a file or a \
+                variable that a macro reads, the old result can stay, and neither plain Cargo nor most confirmations \
+                notice.";
+    problem(text, "Take that option out until Rust mends it.")
+}
+
+/// Whether these options ask for it. As for rustc, the last one that says something about it is right.
+fn remembers_macros(told: &str) -> bool {
+    let (mut words, mut remembers) = (told.split_whitespace(), false);
+    while let Some(word) = words.next() {
+        let Some(option) = word.strip_prefix("-Z") else { continue };
+        let option = if option.is_empty() { words.next().unwrap_or_default() } else { option };
+        let (name, value) = option.split_once('=').unwrap_or((option, "yes"));
+        if name.replace('_', "-") == "cache-proc-macros" {
+            remembers = !["n", "no", "off", "false"].contains(&value);
+        }
+    }
+    remembers
 }
 
 fn cargo(machine: &dyn Machine) -> Option<Finding> {
@@ -201,6 +275,15 @@ fn git(machine: &dyn Machine) -> Option<Finding> {
     }
 }
 
+/// Whoever changes to another version still has the hooks of the one before, and what a hook does belongs to it.
+fn guard(machine: &dyn Machine) -> Option<Finding> {
+    if !machine.has_another_guard() {
+        return None;
+    }
+    let text = "Another version of Chispa wrote the guard of this repository.";
+    warning(text, "`chispa guard install` writes the one of this version.")
+}
+
 /// Two caches would each keep a copy, and each would hide from the other what it does.
 fn wrapper(machine: &dyn Machine) -> Option<Finding> {
     let wrapper = machine.wrapper()?;
@@ -209,6 +292,16 @@ fn wrapper(machine: &dyn Machine) -> Option<Finding> {
     }
     let text = format!("Cargo runs `{}` in the place of rustc, so our shared cache stays off.", wrapper.display());
     let advice = "To compare them, take it out of RUSTC_WRAPPER or of Cargo's configuration and try the same edits.";
+    warning(&text, advice)
+}
+
+/// Something can be in front of the compiler that nobody can see through, as in nixpkgs. What Cargo finds depends on
+/// who starts it, so we go by what it found the last time.
+fn installed(machine: &dyn Machine) -> Option<Finding> {
+    let why = machine.unshared().filter(|it| is_no_toolchain(it))?;
+    let text = format!("Every worktree compiles everything, because of how Rust is installed: {why}.");
+    let advice = "What the Rust of https://rustup.rs compiles is for all of them, also with `brew install rustup`, if \
+                  you start `cargo` by its name and not by its path.";
     warning(&text, advice)
 }
 
@@ -231,10 +324,33 @@ fn disk(machine: &dyn Machine) -> Option<Finding> {
     let gigabytes = free >> 20;
     let text = format!("{gigabytes} GB free on this disk.");
     match gigabytes {
-        0..2 => problem(&text, "Builds will fail. `chispa cache clear` frees some."),
-        2..20 => warning(&text, "Each worktree of a large project can take several."),
+        0..2 => problem(
+            &text,
+            "Builds will fail. `chispa clean` says what can go, and `chispa cache clear` frees some too.",
+        ),
+        2..20 => warning(&text, "Each worktree of a large project can take several. `chispa clean` says what can go."),
         _ => good(&text),
     }
+}
+
+/// Whoever writes one in another way has the usual one, and nobody else tells them.
+fn limits(machine: &dyn Machine) -> Option<Finding> {
+    let odd = |name| {
+        let said = machine.variable(name).filter(|it| whole_gigabytes(it).is_none())?;
+        Some(format!("`{name}={said}`"))
+    };
+    let odd: Vec<_> = [CACHE_LIMIT_VARIABLE, room::LIMIT_VARIABLE].into_iter().filter_map(odd).collect();
+    if odd.is_empty() {
+        return None;
+    }
+    let text = format!("We do not understand {}, so that is as if nobody had said it.", odd.join(" and "));
+    warning(&text, &format!("Write whole gigabytes, as in `{CACHE_LIMIT_VARIABLE}=10GB`."))
+}
+
+/// Whoever turned it on some days ago may have forgotten.
+fn recording(machine: &dyn Machine) -> Option<Finding> {
+    let file = machine.variable(VARIABLE)?;
+    good(&format!("The sessions of this terminal are recorded in {file}. `unset {VARIABLE}` stops that."))
 }
 
 /// macOS reads every new program whole before its first launch, unless whoever starts it is exempt. The
@@ -244,7 +360,8 @@ fn first_launch(machine: &dyn Machine) -> Option<Finding> {
     match machine.ask("osascript", &["-l", "JavaScript", "-e", script])?.trim() {
         "3" => good("macOS does not scan what this terminal compiles."),
         "0" | "1" | "2" => warning(
-            "macOS scans every test program before its first launch, which takes about 80 ms and 5 ms per MB.",
+            "macOS scans every new program before its first launch, which takes 80 to 150 ms and 5 ms per MB. \
+             For programs with tests Chispa has it do so while others are being built.",
             "You can allow this terminal in Privacy & Security, Developer Tools. It is a security decision: \
              nothing that it starts will be scanned.",
         ),
@@ -274,15 +391,21 @@ fn sdk(machine: &dyn Machine) -> Option<Finding> {
     warning(&text, "Another SDK can change how programs behave. If you change it, everything is answered again.")
 }
 
+/// The versions of what a build depends on most. They say nothing about whose machine it is.
+pub fn versions(machine: &dyn Machine) -> Vec<String> {
+    let programs =
+        [("Rust", "rustc", "-vV", 1), ("Cargo", "cargo", "-V", 1), ("macOS", "sw_vers", "-productVersion", 0)];
+    let theirs = programs.into_iter().filter_map(|(name, program, arg, at)| {
+        // What comes behind can be from whoever has built it.
+        Some(format!("{name} {}", machine.ask(program, &[arg])?.split_whitespace().nth(at)?))
+    });
+    std::iter::once(format!("Chispa {}", env!("CARGO_PKG_VERSION"))).chain(theirs).collect()
+}
+
 /// The three numbers of a version, without what follows them.
 fn numbers(version: &str) -> Option<(u32, u32, u32)> {
     let mut numbers = version.split(['.', '-', '+']).map(|it| it.parse().ok());
     Some((numbers.next()??, numbers.next()??, numbers.next()??))
-}
-
-fn capital(text: &str) -> String {
-    let mut letters = text.chars();
-    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }
 
 fn good(text: &str) -> Option<Finding> {
@@ -304,12 +427,17 @@ mod tests {
     use super::*;
 
     /// A machine where everything is as it should be, except what each test changes.
+    #[derive(Default)]
     struct Fake {
         says: BTreeMap<&'static str, String>,
         variables: BTreeMap<&'static str, &'static str>,
         wrapper: Option<PathBuf>,
         wrong: Vec<Wrong>,
         flags: &'static str,
+        unshared: Option<&'static str>,
+        unusable: Option<&'static str>,
+        has_another_guard: bool,
+        left_out: &'static str,
     }
 
     impl Fake {
@@ -333,7 +461,7 @@ mod tests {
             ];
             let says = says.map(|(k, v)| (k, v.to_owned())).into();
             let flags = "-Cllvm-args=-enable-dfa-jump-thread=false";
-            Self { says, variables: BTreeMap::new(), wrapper: None, wrong: Vec::new(), flags }
+            Self { says, flags, ..Self::default() }
         }
 
         fn but(mut self, command: &'static str, says: &str) -> Self {
@@ -346,7 +474,6 @@ mod tests {
             self
         }
 
-        #[cfg(target_os = "macos")]
         fn with(mut self, name: &'static str, value: &'static str) -> Self {
             self.variables.insert(name, value);
             self
@@ -384,9 +511,38 @@ mod tests {
         fn wrong(&self) -> &[Wrong] {
             &self.wrong
         }
-        fn tells_rustc(&self, words: &str) -> bool {
-            self.flags.contains(words)
+        fn told_to_rustc(&self) -> Vec<String> {
+            vec![self.flags.to_owned()]
         }
+        fn unshared(&self) -> Option<&str> {
+            self.unshared
+        }
+        fn unusable(&self) -> Option<&str> {
+            self.unusable
+        }
+        fn has_another_guard(&self) -> bool {
+            self.has_another_guard
+        }
+        fn left_out(&self) -> &str {
+            self.left_out
+        }
+    }
+
+    #[test]
+    fn a_rust_of_which_nothing_can_be_shared() {
+        let because = |it| Fake { unshared: Some(it), ..Fake::healthy() };
+        let (level, text) = because("/nix/store/a/bin/rustc is no toolchain: there is no lib/rustlib").complaint();
+        assert_eq!(level, Level::Warning);
+        assert!(text.contains("/nix/store/a/bin/rustc is") && text.contains("https://rustup.rs"), "{text}");
+        assert_eq!(because("it reads the time").complaints(), [], "that is only so for one crate");
+    }
+
+    #[test]
+    fn a_home_that_nobody_can_use() {
+        let machine = Fake { unusable: Some("we cannot write in /full"), ..Fake::healthy() };
+        let (level, text) = machine.complaint();
+        assert_eq!(level, Level::Problem);
+        assert!(text.contains("plain Cargo") && text.contains("/full") && text.contains("CHISPA_HOME"), "{text}");
     }
 
     #[test]
@@ -402,6 +558,25 @@ mod tests {
     }
 
     #[test]
+    fn a_version_does_not_say_who_has_built_it() {
+        let machine =
+            Fake::healthy().but("cargo -V", "cargo 1.100.1 (aaaa 2026-11-30) (somebody)\n").but("sw_vers", "27.2\n");
+        let ours = concat!("Chispa ", env!("CARGO_PKG_VERSION"));
+        assert_eq!(versions(&machine), [ours, "Rust 1.100.1", "Cargo 1.100.1", "macOS 27.2"]);
+        assert_eq!(versions(&machine.without("sw_vers").without("rustc -vV")), [ours, "Cargo 1.100.1"]);
+    }
+
+    #[test]
+    fn whoever_is_recorded_can_find_out() {
+        let recorded = |it: &Fake| examine(it).iter().any(|it| it.text.contains("/home/me/session.jsonl"));
+        let mut machine = Fake::healthy();
+        assert!(!recorded(&machine));
+        machine.variables.insert(VARIABLE, "/home/me/session.jsonl");
+        assert!(recorded(&machine));
+        assert_eq!(machine.complaints(), [], "they wanted it");
+    }
+
+    #[test]
     fn a_healthy_machine_has_nothing_to_complain_about() {
         assert_eq!(Fake::healthy().complaints(), []);
         assert!(examine(&Fake::healthy()).iter().any(|it| it.text.contains("1.100.1")), "it says what it saw");
@@ -413,18 +588,62 @@ mod tests {
             let machine = Fake::healthy().but("rustc -vV", &format!("rustc {version}\nrelease: {version}\n"));
             Fake { flags, ..machine }
         };
-        for (bad, why) in [("1.94.0", "158206"), ("1.95.0", "158206"), ("1.96.0", "158206"), ("1.99.0", "165528")] {
+        let newest = format!("1.{NEWEST_RUST}.9");
+        for (bad, why) in [
+            ("1.94.0", "158206"),
+            ("1.95.0", "158206"),
+            ("1.96.0", "158206"),
+            ("1.99.0", "165528"),
+            (&newest, "165528"),
+        ] {
             let (level, text) = with(bad, "").complaint();
             assert_eq!(level, Level::Problem);
             assert!(text.contains(bad) && text.contains(why), "{text}");
         }
-        for good in ["1.78.0", "1.93.1", "1.96.1", "1.98.1", "1.100.2"] {
+        for good in ["1.78.0", "1.93.1", "1.96.1", "1.98.1"] {
             assert_eq!(with(good, "").complaints(), [], "{good}");
         }
         // Whoever does what it says has nothing to read any more, if it is about their version.
         let advice = with("1.100.1", "").complaint().1.leak();
         assert_eq!(with("1.100.1", advice).complaints(), []);
         assert_eq!(with("1.96.0", advice).complaint().0, Level::Problem);
+    }
+
+    #[test]
+    fn an_option_that_forgets_what_macros_read() {
+        let with = |flags: &str| {
+            let flags = format!("{} {flags}", Fake::healthy().flags).leak();
+            Fake { flags, ..Fake::healthy() }
+        };
+        for bad in [
+            "-Zcache-proc-macros",
+            "-Z cache-proc-macros -g",
+            "-Zcache_proc_macros=yes",
+            "-Zcache-proc-macros=no -Zcache-proc-macros",
+        ] {
+            let (level, text) = with(bad).complaint();
+            assert_eq!(level, Level::Problem, "{bad}");
+            assert!(text.contains("-Zcache-proc-macros") && text.contains("Take that option out"), "{text}");
+        }
+        for good in [
+            "-Zcache-proc-macros=no",
+            "-Z cache-proc-macros=off",
+            "-Zcache-proc-macros=n",
+            "-Zcache-proc-macros=false",
+            "-Zcache-proc-macros -Zcache-proc-macros=no",
+            "--cfg cache-proc-macros",
+            "-Zthreads=8",
+        ] {
+            assert_eq!(with(good).complaints(), [], "{good}");
+        }
+    }
+
+    #[test]
+    fn a_program_that_was_compiled_without_our_options() {
+        let (level, text) = Fake { left_out: "-Cllvm-args=-one", ..Fake::healthy() }.complaint();
+        assert!(level == Level::Problem && text.contains("put -Cllvm-args=-one among"), "{text}");
+        // Who runs the tests with `rustflags` of their own finds out here.
+        assert_eq!(env!("CHISPA_LEFT_OUT"), "");
     }
 
     /// What we hand out is optimised too.
@@ -438,15 +657,18 @@ mod tests {
 
     #[test]
     fn versions_that_we_do_not_know() {
+        let rustc = |minor: u32| format!("release: 1.{minor}.0-nightly\n");
+        let cargo = |minor: u32| format!("cargo 1.{minor}.0 (aaaa 2027-01-14)\n");
+        let [alone, starts] = ["every worktree compiles everything", "`quick` starts it for every answer"];
         for (command, says, is, so) in [
-            ("rustc -vV", "release: 1.77.2\n", "older than 1.78", "every worktree compiles everything"),
-            ("rustc -vV", "release: 1.101.0-nightly\n", "newer than 1.100", "every worktree compiles everything"),
-            ("cargo -V", "cargo 1.99.0 (aaaa 2026-10-22)\n", "older than 1.100", "`quick` starts it for every answer"),
-            ("cargo -V", "cargo 1.101.0 (aaaa 2027-01-14)\n", "newer than 1.100", "`quick` starts it for every answer"),
-            ("rustup --version", "rustup 1.30.0 (aaaa)\ninfo: more\n", "newer than 1.29", "every command asks it"),
+            ("rustc -vV", rustc(OLDEST_RUST - 1), format!("older than 1.{OLDEST_RUST}"), alone),
+            ("rustc -vV", rustc(NEWEST_RUST + 1), format!("newer than 1.{NEWEST_RUST}"), alone),
+            ("cargo -V", cargo(OLDEST_CARGO - 1), format!("older than 1.{OLDEST_CARGO}"), starts),
+            ("cargo -V", cargo(NEWEST_CARGO + 1), format!("newer than 1.{NEWEST_CARGO}"), starts),
+            ("rustup --version", "rustup 1.30.0 (aaaa)\n".into(), "newer than 1.29".into(), "every command asks it"),
         ] {
-            let (level, text) = Fake::healthy().but(command, says).complaint();
-            assert!(level == Level::Warning && text.contains(is) && text.contains(so), "{text}");
+            let (level, text) = Fake::healthy().but(command, &says).complaint();
+            assert!(level == Level::Warning && text.contains(&is) && text.contains(so), "{text}");
         }
         assert_eq!(Fake::healthy().without("rustup --version").complaints(), []);
     }
@@ -496,6 +718,23 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_that_nobody_understands() {
+        for name in [CACHE_LIMIT_VARIABLE, room::LIMIT_VARIABLE] {
+            let (level, text) = Fake::healthy().with(name, "500MB").complaint();
+            assert!(level == Level::Warning && text.contains(&format!("`{name}=500MB`")), "{text}");
+            assert_eq!(Fake::healthy().with(name, "10 GB").complaints(), []);
+        }
+        let both = Fake::healthy().with(CACHE_LIMIT_VARIABLE, "5.5").with(room::LIMIT_VARIABLE, "a lot");
+        assert!(both.complaint().1.contains("`CHISPA_CACHE_LIMIT=5.5` and `CHISPA_BUILDS_LIMIT=a lot`"));
+    }
+
+    #[test]
+    fn a_guard_that_another_version_wrote() {
+        let (level, text) = Fake { has_another_guard: true, ..Fake::healthy() }.complaint();
+        assert!(level == Level::Warning && text.contains("`chispa guard install`"), "{text}");
+    }
+
+    #[test]
     fn a_second_cache() {
         let (level, text) = Fake::healthy().wrapped("/opt/homebrew/bin/sccache").complaint();
         assert!(level == Level::Warning && text.contains("sccache"), "{text}");
@@ -511,7 +750,7 @@ mod tests {
 
     #[test]
     fn this_machine_can_be_asked() {
-        let here = Here { dir: Path::new("/"), wrapper: None, wrong: Vec::new() };
+        let here = Here { dir: Path::new("/"), wrapper: None, wrong: Vec::new(), unshared: None, unusable: None };
         assert!(here.ask("rustc", &["-vV"]).unwrap().contains("host: "));
         assert_eq!(here.ask("there-is-no-such-program", &["-v"]), None);
         assert_eq!(here.ask("sh", &["-c", "echo $RUSTUP_AUTO_INSTALL"]).unwrap(), "0\n", "it only looks");

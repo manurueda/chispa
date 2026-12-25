@@ -12,10 +12,14 @@
 //! folder has the package shared again. A version of ours that keeps its results in another way does not look at it.
 
 use std::ffi::OsStr;
-use std::fs;
+use std::fs::{self, DirBuilder};
 use std::io::{self, ErrorKind};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
+use chispa_process::files::if_there;
+
+use crate::apart;
 use crate::inputs::Environment;
 use crate::key::Key;
 
@@ -24,8 +28,8 @@ const WRONG: &str = "wrong";
 /// The name of the report in the folder of a package.
 pub(crate) const REPORT: &str = "report.txt";
 
-/// Where the wrong results of a package would be. `directory` is the one of the package, by the name that it has in every
-/// worktree.
+/// Where the wrong results of a package would be. `directory` is the one of the package, by the name that it has in
+/// every worktree.
 pub(crate) fn place(cache: &Path, environment: &Environment, directory: &str) -> PathBuf {
     let about = |it: &str| environment.get(it).map(String::as_str).unwrap_or("unknown");
     let (name, version) = (about("CARGO_PKG_NAME"), about("CARGO_PKG_VERSION"));
@@ -41,12 +45,17 @@ pub(crate) fn place(cache: &Path, environment: &Environment, directory: &str) ->
 
 /// Puts a folder with both results and the report in the place of its package.
 pub(crate) fn keep(folder: &Path, place: &Path) -> io::Result<()> {
-    fs::create_dir_all(place.parent().unwrap_or(place))?;
+    make(place.parent().unwrap_or(place))?;
     match fs::rename(folder, place) {
         // Somebody else has found it at the same time.
         Err(_) if place.exists() => Ok(()),
         done => done,
     }
+}
+
+/// Makes a folder that nobody else can open, and those above it. It has code of somebody.
+pub(crate) fn make(folder: &Path) -> io::Result<()> {
+    DirBuilder::new().recursive(true).mode(0o700).create(folder)
 }
 
 /// A package about which the cache was wrong.
@@ -60,12 +69,13 @@ pub struct Wrong {
     pub report: PathBuf,
 }
 
-/// All of them in the cache that is in a directory, in alphabetical order.
-pub fn wrong(cache: &Path) -> Vec<Wrong> {
+/// All of them in the cache that is in a directory, in alphabetical order. If we cannot look now, that does not mean
+/// that there is nothing.
+pub fn wrong(cache: &Path) -> io::Result<Vec<Wrong>> {
     let text = |it: &OsStr| it.to_string_lossy().into_owned();
     let mut all = Vec::new();
-    for package in inside(&cache.join(WRONG)) {
-        for folder in inside(&package) {
+    for package in inside(&cache.join(WRONG))? {
+        for folder in inside(&package)? {
             let name = text(folder.file_name().unwrap_or_default());
             let version = name.rsplit_once('-').map_or(&*name, |it| it.0).to_owned();
             let package = text(package.file_name().unwrap_or_default());
@@ -73,51 +83,58 @@ pub fn wrong(cache: &Path) -> Vec<Wrong> {
         }
     }
     all.sort_unstable();
-    all
+    Ok(all)
 }
 
-/// Makes Cargo build those packages again in a target directory, because what it has there may have come from the cache.
-/// Once for each of them is enough, since nobody takes them from it any more.
+/// Makes Cargo build those packages again in a target directory, because what it has there may have come from the
+/// cache. Once for each of them is enough, since nobody takes them from it any more.
 pub fn forget_wrong(cache: &Path, target: &Path) -> io::Result<()> {
     let mut name = Key::new("target");
     name.add("directory", &target.to_string_lossy());
     let name = name.digest().to_string();
-    for it in wrong(cache) {
+    for it in wrong(cache)? {
         let done = it.report.with_file_name("forgotten").join(&name);
         if !done.is_dir() {
             forget(target, &it.package)?;
-            fs::create_dir_all(done)?;
+            make(&done)?;
         }
     }
     Ok(())
 }
 
-/// Takes away what Cargo goes by to know that it has built a package. Only the files, because somebody else may be building
-/// it now, and needs the folders.
+/// Takes away what Cargo goes by to know that it has built a package. Only the files, because somebody else may be
+/// building it now, and needs the folders.
 fn forget(target: &Path, package: &str) -> io::Result<()> {
-    let below = inside(target);
+    let mut profiles = inside(target)?;
     // For another machine than this one, the profiles are one level below.
-    for profile in below.iter().cloned().chain(below.iter().flat_map(|it| inside(it))) {
-        let of_newer_cargos = inside(&profile.join("build").join(package)).into_iter().map(|it| it.join("fingerprint"));
+    for at in 0..profiles.len() {
+        profiles.extend(inside(&profiles[at])?);
+    }
+    for profile in profiles {
+        let of_newer_cargos =
+            inside(&profile.join("build").join(package))?.into_iter().map(|it| it.join("fingerprint"));
         let is_its = |it: &PathBuf| {
             let hash =
                 it.file_name().and_then(OsStr::to_str).and_then(|it| it.strip_prefix(package)?.strip_prefix('-'));
             hash.is_some_and(|it| !it.contains('-'))
         };
-        let of_older_ones = inside(&profile.join(".fingerprint")).into_iter().filter(is_its);
-        for file in of_newer_cargos.chain(of_older_ones).flat_map(|it| inside(&it)) {
-            match fs::remove_file(file) {
-                Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-                _ => {}
+        let of_older_ones = inside(&profile.join(".fingerprint"))?.into_iter().filter(is_its);
+        for folder in of_newer_cargos.chain(of_older_ones) {
+            for file in inside(&folder)? {
+                apart::tell_others(&file)?;
+                if_there(fs::remove_file(file))?;
             }
         }
     }
     Ok(())
 }
 
-/// What there is in a folder, which may not be one.
-fn inside(folder: &Path) -> Vec<PathBuf> {
-    fs::read_dir(folder).into_iter().flatten().flatten().map(|it| it.path()).collect()
+/// What there is in a folder, which may not be one, or not be there.
+fn inside(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    match fs::read_dir(folder) {
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(Vec::new()),
+        found => found?.map(|it| Ok(it?.path())).collect(),
+    }
 }
 
 #[cfg(test)]
@@ -151,14 +168,39 @@ mod tests {
     }
 
     #[test]
+    fn nobody_else_can_look_at_what_was_wrong() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        be_wrong(dir.path(), "one");
+        forget_wrong(dir.path(), &dir.path().join("target")).unwrap();
+        for folder in ["", "/leaf", "/leaf/1.0.0-rc.1-0123456789abcdef/forgotten"] {
+            let about = fs::metadata(dir.path().join(format!("{WRONG}{folder}"))).unwrap();
+            assert_eq!(about.permissions().mode() & 0o777, 0o700, "{folder}");
+        }
+    }
+
+    #[test]
     fn whoever_comes_second_finds_it_done() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(wrong(dir.path()), []);
+        assert_eq!(wrong(dir.path()).unwrap(), []);
         let place = be_wrong(dir.path(), "one");
         be_wrong(dir.path(), "two");
         let expected = Wrong { package: "leaf".into(), version: "1.0.0-rc.1".into(), report: place.join(REPORT) };
-        assert_eq!(wrong(dir.path()), [expected]);
+        assert_eq!(wrong(dir.path()).unwrap(), [expected]);
         assert_eq!(fs::read_to_string(place.join(REPORT)).unwrap(), "one");
+    }
+
+    /// Nobody can look in a folder with this name, whoever they are.
+    #[test]
+    fn if_we_cannot_look_something_may_be_wrong() {
+        let (dir, nowhere) = (tempfile::tempdir().unwrap(), Path::new("no\0where"));
+        assert!(wrong(nowhere).is_err());
+        assert!(forget_wrong(nowhere, dir.path()).is_err());
+        be_wrong(dir.path(), "one");
+        assert!(forget_wrong(dir.path(), nowhere).is_err());
+        let done = dir.path().join("wrong/leaf/1.0.0-rc.1-0123456789abcdef/forgotten");
+        assert!(!done.exists(), "it has to be done the next time");
     }
 
     #[test]
@@ -196,6 +238,12 @@ mod tests {
         write();
         forget_wrong(dir.path(), &target).unwrap();
         assert_eq!(left(), all, "what is there now did not come from the cache");
-        forget_wrong(dir.path(), &dir.path().join("another")).unwrap();
+        // Another target directory has not been cleaned yet.
+        let another = dir.path().join("another");
+        fs::rename(&target, &another).unwrap();
+        forget_wrong(dir.path(), &another).unwrap();
+        forget_wrong(dir.path(), &dir.path().join("none")).unwrap();
+        fs::rename(&another, &target).unwrap();
+        assert_eq!(left(), others);
     }
 }

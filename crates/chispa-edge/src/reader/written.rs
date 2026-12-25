@@ -21,6 +21,8 @@ impl Reader<'_> {
         module.pieces.push(piece);
         if let Item::Macro(it) = item {
             module.modules.extend(places::in_macro(it.mac.tokens.clone()));
+            let name = it.mac.path.segments.last().filter(|_| it.mac.tokens.is_empty());
+            module.calls.extend(name.map(|it| Name::call(&it.ident.to_string())));
             let macros = definitions(it.mac.tokens.clone()).unwrap_or_default();
             module.pieces.extend(macros.iter().map(|(_, rules)| self.received(rules)));
         }

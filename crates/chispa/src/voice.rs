@@ -29,7 +29,7 @@ impl<T: Serialize> Serialize for List<'_, T> {
 
 /// Prints the answer to what was asked. Returns whether somebody may have read it.
 pub fn print(answer: impl Display) -> Result<bool, String> {
-    match writeln!(io::stdout(), "{answer}") {
+    match io::stdout().write_all(&whole(answer)) {
         Err(error) if error.kind() == ErrorKind::BrokenPipe => Ok(false),
         done => done.map(|()| true).map_err(|error| error.to_string()),
     }
@@ -42,5 +42,15 @@ pub fn show(answer: &(impl Display + Serialize), json: bool) -> Result<bool, Str
 
 /// Says something about what is going on, to whoever wants to know.
 pub fn say(line: impl Display) {
-    _ = writeln!(io::stderr(), "{line}");
+    _ = io::stderr().write_all(&whole(line));
+}
+
+/// What an error says, for whoever only passes it on.
+pub fn text(error: impl Display) -> String {
+    error.to_string()
+}
+
+/// A line with its end. If that went on its own, somebody else who writes to the same place could get in between.
+fn whole(line: impl Display) -> Vec<u8> {
+    format!("{line}\n").into_bytes()
 }

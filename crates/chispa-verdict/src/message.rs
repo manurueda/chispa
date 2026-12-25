@@ -7,24 +7,27 @@
 //! not know as one that is not confirmed. `schema` changes only when something that exists changes its meaning.
 
 use chispa_engine::{Answer, CompileError, TestResult};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
+use crate::command::Command;
 use crate::compare::{TestName, that_ran};
 use crate::time::Time;
-use crate::verdict::{Command, Digest, Verdict, Word};
+use crate::verdict::{Digest, Verdict, Word};
 
-/// The version of the meaning of these fields.
-pub const SCHEMA: u32 = 1;
+/// What [`Message::schema`] says today.
+const SCHEMA: u32 = 1;
 
 /// A verdict for programs.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Message {
-    /// [`SCHEMA`].
+    /// The version of the meaning of these fields.
     pub schema: u32,
     /// How it went and how sure that is, in one word.
     pub verdict: Word,
     /// Whether this is enough to commit the source as it is now: stock Rust had the last word about it, and it passes.
-    /// That can also be so after a contradiction, if only the engine failed.
+    /// That can also be so after a contradiction, if only the engine failed. It is never so where a commit has
+    /// something else than the worktree, because Git was told not to look at all of it: at some files, or at who can
+    /// execute them.
     pub may_commit: bool,
     /// What to do now.
     pub next: String,
@@ -33,9 +36,11 @@ pub struct Message {
     /// The reason, when there is something to explain.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// The version of the source.
+    /// The version of the source, by the beginning of its name.
+    #[serde(serialize_with = "briefly")]
     pub snapshot: Digest,
-    /// The tools and settings around it.
+    /// The tools and settings around it, in the same way.
+    #[serde(serialize_with = "briefly")]
     pub environment: Digest,
     /// What was asked.
     pub command: Command,
@@ -56,6 +61,12 @@ pub struct Message {
     /// When stock Rust had the last word, or a newer source took its place.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settled_at: Option<Time>,
+}
+
+/// Enough of a name to see whether two messages are about the same. When all is well, the whole ones were a quarter of
+/// what an agent had to read.
+fn briefly<S: Serializer>(name: &Digest, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str(&name.to_string()[..16])
 }
 
 /// Who said something.
@@ -83,23 +94,25 @@ pub struct Tests {
     /// The ones that change their mind on the same source. They did not count, unless they are in `failed` too: stock
     /// Rust never passed those.
     pub unstable: Vec<TestName>,
-    /// Those of `failed` that passed where somebody asked. Stock Rust has only seen them fail in its copy of the source,
-    /// which has another path, and nothing that Git ignores.
+    /// Those of `failed` that passed where somebody asked. Stock Rust has only seen them fail in its copy of the
+    /// source, which has another path, and of what Git ignores only what is not too large.
     pub failed_only_in_copy: Vec<TestName>,
 }
 
 impl Message {
     /// Says a verdict to somebody whose source is `current`, with the alarms that they have not heard yet. About any
-    /// other source it says that it is superseded, whatever it was.
-    pub fn new(verdict: &Verdict, current: &Digest, alarms: &[Verdict]) -> Self {
+    /// other source it says that it is superseded, whatever it was. If theirs `lacks_files` that a commit has, nothing
+    /// that is known about it is enough for one.
+    pub fn new(verdict: &Verdict, current: &Digest, lacks_files: bool, alarms: &[Verdict]) -> Self {
         let is_current = verdict.subject().snapshot == *current;
-        let this = Self::with(verdict, if is_current { verdict.word() } else { Word::Superseded }, current);
+        let with = |it: &Verdict, word| Self::with(it, word, current, lacks_files);
+        let this = with(verdict, if is_current { verdict.word() } else { Word::Superseded });
         if alarms.is_empty() {
             return this;
         }
         // Whatever each one says, what this worktree believed was wrong.
         let next = Word::Contradicted.advice();
-        let alarms = alarms.iter().map(|it| Self { next: next.into(), ..Self::with(it, it.word(), current) });
+        let alarms = alarms.iter().map(|it| Self { next: next.into(), ..with(it, it.word()) });
         Self {
             next: format!("Stop: an earlier answer was wrong. Look at `alarms` first. About this one: {}", this.next),
             alarms: alarms.collect(),
@@ -107,12 +120,26 @@ impl Message {
         }
     }
 
-    fn with(verdict: &Verdict, word: Word, current: &Digest) -> Self {
+    fn with(verdict: &Verdict, word: Word, current: &Digest, lacks_files: bool) -> Self {
         let subject = verdict.subject().clone();
-        let (may_commit, tests) = (verdict.allows_commit(current), Tests::of(verdict));
+        let (is_enough, tests) = (verdict.allows_commit(current), Tests::of(verdict));
+        let may_commit = is_enough && !lacks_files;
         let next = match word {
             Word::Contradicted if may_commit => {
                 "Stop: the first answer was wrong, and there is nothing to fix. You can commit this."
+            }
+            Word::Contradicted if is_enough => {
+                "Stop: the first answer was wrong, and there is nothing to fix. A commit may have something else than \
+                 what is here, because Git was told not to look at all of it. Before you make one, stage it and ask \
+                 `chispa guard`."
+            }
+            Word::ConfirmedPass if lacks_files => {
+                "This is right about what is here. A commit may have something else, because Git was told not to look \
+                 at all of it. Before you make one, stage it and ask `chispa guard`."
+            }
+            Word::ConfirmedPass if verdict.is_unasked() => {
+                "This is right, but nobody has asked for it since the last edit, and it leaves out the other packages. \
+                 Before you commit, ask for all of them with `--workspace`, or for these again."
             }
             Word::ConfirmedPass if !may_commit => "This is right. Before you commit, every test has to pass too.",
             Word::ConfirmedFail if verdict.only_fails_in_copy() => {
@@ -172,10 +199,13 @@ impl Tests {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use serde_json::{Value, json};
 
     use super::*;
     use crate::examples::{about, at, says, settle};
+    use crate::trial::{ROUNDS, Rerun, Ruling, judge};
     use crate::verdict::{STOCK, Stock};
 
     fn verdict(engine: &str) -> Verdict {
@@ -187,7 +217,7 @@ mod tests {
     }
 
     fn said(verdict: &Verdict) -> Value {
-        serde_json::to_value(Message::new(verdict, &about("test").snapshot, &[])).unwrap()
+        serde_json::to_value(Message::new(verdict, &about("test").snapshot, false, &[])).unwrap()
     }
 
     #[test]
@@ -197,8 +227,8 @@ mod tests {
             "verdict": "provisional_fail",
             "may_commit": false,
             "next": "Look at what fails. Stock Rust has not confirmed it yet.",
-            "snapshot": about("test").snapshot,
-            "environment": about("test").environment,
+            "snapshot": about("test").snapshot.to_string()[..16],
+            "environment": about("test").environment.to_string()[..16],
             "command": {"dir": "", "args": ["test"]},
             "engine": {"name": "fast", "version": "1.0", "cpu_ms": 1000},
             "tests": {
@@ -215,7 +245,7 @@ mod tests {
 
     #[test]
     fn the_word_comes_first() {
-        let text = serde_json::to_string(&Message::new(&verdict("a+"), &about("test").snapshot, &[])).unwrap();
+        let text = serde_json::to_string(&Message::new(&verdict("a+"), &about("test").snapshot, false, &[])).unwrap();
         assert!(text.starts_with(r#"{"schema":1,"verdict":"provisional_pass","may_commit":false,"next":"#), "{text}");
         assert!(text.find("alarms") < text.find("snapshot"), "some read only the beginning: {text}");
     }
@@ -262,11 +292,65 @@ mod tests {
         assert!(said["next"].as_str().unwrap().contains("every test has to pass too"), "{said}");
     }
 
+    /// Nothing that anybody asks there is about all that a commit has.
+    #[test]
+    fn where_files_are_missing_only_the_guard_can_say_yes() {
+        let (engine_was_wrong, compiles) = (settle(&verdict("E0308@lib.rs:3"), "a+"), confirmed("a+").unasked());
+        for (verdict, word) in [
+            (confirmed("a+"), Word::ConfirmedPass),
+            (compiles, Word::ConfirmedPass),
+            (engine_was_wrong.clone(), Word::Contradicted),
+        ] {
+            let message = Message::new(&verdict, &about("test").snapshot, true, &[]);
+            assert_eq!((message.verdict, message.may_commit), (word, false));
+            assert!(message.next.ends_with("stage it and ask `chispa guard`."), "{}", message.next);
+        }
+        let failed = Message::new(&confirmed("a-"), &about("test").snapshot, true, &[engine_was_wrong]);
+        assert!(failed.next.ends_with(Word::ConfirmedFail.advice()) && !failed.alarms[0].may_commit);
+    }
+
+    #[test]
+    fn whoever_has_not_asked_hears_what_is_missing_for_a_commit() {
+        let said = said(&confirmed("a+").unasked());
+        assert_eq!((&said["verdict"], &said["may_commit"]), (&json!("confirmed_pass"), &json!(false)));
+        let next = said["next"].as_str().unwrap();
+        assert!(next.contains("nobody has asked") && next.contains("`--workspace`"), "{next}");
+    }
+
+    #[test]
+    fn what_to_do_about_a_failure_depends_on_where_it_fails() {
+        let next = |verdict: &Verdict| said(verdict)["next"].as_str().unwrap().to_owned();
+        assert_eq!(next(&confirmed("a-")), Word::ConfirmedFail.advice());
+        let only_in_copy = |engine: &str, stock: &str, again: &str| {
+            let (subject, stock) = (about("test"), says(STOCK, stock));
+            let stock = Stock::new(subject.clone(), stock, "1.0").unwrap();
+            let again = Rerun { engine: says("fast", again), stock: stock.clone(), where_asked: None };
+            let verdict = Verdict::answered(subject, says("fast", engine), at(1));
+            match judge(&verdict, &stock, &vec![again; ROUNDS], &BTreeSet::new(), at(2)).unwrap() {
+                Ruling::Settled { verdict, .. } => verdict,
+                other => panic!("{other:?}"),
+            }
+        };
+        let alone = only_in_copy("a+ b+", "a+ b-", "a+ b-");
+        assert!(next(&alone).starts_with("It passes where somebody asked"), "{}", next(&alone));
+        let with_another = only_in_copy("a- b+", "a- b-", "a- b-");
+        assert_eq!(with_another.word(), Word::ConfirmedFail);
+        assert_eq!(next(&with_another), Word::ConfirmedFail.advice(), "the other one fails everywhere");
+    }
+
+    #[test]
+    fn whoever_has_no_answer_hears_whether_to_ask_again() {
+        assert_eq!(said(&verdict("?killed"))["next"], Word::Unanswered.advice());
+        let refused = Answer { exit_code: Some(101), ..says("fast", "?no-such-option") };
+        let verdict = Verdict::answered(about("test"), refused, at(1));
+        assert!(said(&verdict)["next"].as_str().unwrap().starts_with("Look at the command"));
+    }
+
     #[test]
     fn a_verdict_about_another_source_is_never_current() {
         let current = about("test").environment;
         for verdict in [confirmed("a+"), confirmed("a-"), verdict("a+"), verdict("?killed")] {
-            let message = Message::new(&verdict, &current, &[]);
+            let message = Message::new(&verdict, &current, false, &[]);
             assert_eq!(message.verdict, Word::Superseded);
             assert!(!message.may_commit);
             assert_eq!(message.next, Word::Superseded.advice());
@@ -277,20 +361,20 @@ mod tests {
     fn alarms_travel_with_any_answer_and_keep_their_own_word() {
         let old = Verdict::by_stock(Stock::new(about("check"), says(STOCK, "E0502@lib.rs:9"), "1.0").unwrap(), at(2));
         let current = about("test").snapshot;
-        let message = serde_json::to_value(Message::new(&verdict("a+"), &current, &[old])).unwrap();
+        let message = serde_json::to_value(Message::new(&verdict("a+"), &current, false, &[old])).unwrap();
         assert_eq!(message["verdict"], "provisional_pass");
         assert!(message["next"].as_str().unwrap().starts_with("Stop: an earlier answer was wrong. Look at `alarms`"));
         assert_eq!(message["alarms"][0]["verdict"], "confirmed_fail");
         assert_eq!(message["alarms"][0]["errors"][0]["code"], "E0502");
         assert_eq!(message["alarms"][0]["command"]["args"], json!(["check"]));
 
-        let message = Message::new(&verdict("a+"), &about("test").environment, &[confirmed("a+")]);
+        let message = Message::new(&verdict("a+"), &about("test").environment, false, &[confirmed("a+")]);
         assert_eq!(message.alarms[0].verdict, Word::ConfirmedPass, "they had been told that it fails");
         assert_eq!(message.alarms[0].next, Word::Contradicted.advice(), "and not that they can commit an old source");
 
         let wrong = settle(&verdict("E0308@lib.rs:3"), "a+");
         for (current, may_commit) in [(current, true), (about("test").environment, false)] {
-            let message = Message::new(&verdict("a+"), &current, std::slice::from_ref(&wrong));
+            let message = Message::new(&verdict("a+"), &current, false, std::slice::from_ref(&wrong));
             assert_eq!(message.alarms[0].verdict, Word::Contradicted);
             assert_eq!(message.alarms[0].may_commit, may_commit, "it says what can be done with the source of now");
         }

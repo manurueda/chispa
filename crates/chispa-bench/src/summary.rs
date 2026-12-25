@@ -57,8 +57,6 @@ pub enum Counts {
     Swapped,
     /// It did not end well.
     Failed,
-    /// Nobody waited for it.
-    Superseded,
     /// It did something else than a clean build.
     Wrong,
 }
@@ -137,13 +135,17 @@ fn cases_of<'a>(run: &'a Run, place: &str) -> Vec<Case<'a>> {
         run.samples.iter().filter(|it| it.correct == Some(false)).map(|it| it.setup.as_str()).collect();
     let swapped: BTreeSet<usize> =
         run.samples.iter().filter(|it| it.swap_delta_bytes > Some(0)).map(|it| it.block).collect();
+    let step_of = |sample: &Sample| run.header.steps.iter().position(|it| sample.step.as_ref() == Some(&it.name));
     let mut found: BTreeMap<_, Counted> = BTreeMap::new();
     for sample in &run.samples {
         let counts = Counts::of(sample, swapped.contains(&sample.block));
-        found.entry((sample.clients, edit_of(sample))).or_default().push((sample, counts));
+        let step = step_of(sample);
+        // Those who build at once in a step have different edits, and are compared together too.
+        let edit = edit_of(sample).filter(|_| step.is_none() || sample.clients == 1);
+        found.entry((step, sample.clients, edit)).or_default().push((sample, counts));
     }
     let mut cases = Vec::new();
-    for ((clients, edit), samples) in found {
+    for ((step, clients, edit), samples) in found {
         let of = |setup: &str| samples.iter().filter(|(it, _)| it.setup == setup).copied().collect::<Counted>();
         let baseline = of(&run.header.baseline);
         let mut setups: Vec<Row> = run.header.setups.iter().map(|setup| Row::new(setup, of(&setup.name))).collect();
@@ -153,7 +155,8 @@ fn cases_of<'a>(run: &'a Run, place: &str) -> Vec<Case<'a>> {
         }
         let edit = edit.map(|edit| run.header.edits[edit].name.as_str());
         let crowd = samples.iter().any(|(it, _)| it.arrival.is_some()).then(|| several(clients, "client"));
-        let name = crowd.or(edit.map(str::to_owned)).unwrap_or_else(|| run.header.mode.to_string()) + place;
+        let step = step.map(|step| run.header.steps[step].name.clone());
+        let name = step.or(crowd).or(edit.map(str::to_owned)).unwrap_or_else(|| run.header.mode.to_string()) + place;
         cases.push(Case { name, run, edit, clients, setups });
     }
     cases
@@ -167,8 +170,6 @@ impl Counts {
             Self::Wrong
         } else if sample.warmup {
             Self::Warmup
-        } else if sample.ended == Ended::Superseded {
-            Self::Superseded
         } else if !good {
             Self::Failed
         } else if swapped {
@@ -226,11 +227,17 @@ impl Against {
             blocks.entry(sample.block).or_default().1.push(sample.latency_s);
         }
         let blocks: Vec<_> = blocks.into_values().collect();
-        let ratio = stats::ratio_of_medians(&blocks, &mut Random::new(seed));
+        let is_noisy = samples.iter().chain(baseline).any(|(sample, _)| sample.noisy);
+        Self::of(&blocks, trusted, is_noisy, seed)
+    }
+
+    /// Compares what both have in each block, whatever that is.
+    pub(crate) fn of(blocks: &[(Vec<f64>, Vec<f64>)], trusted: bool, is_noisy: bool, seed: u64) -> Self {
+        let ratio = stats::ratio_of_medians(blocks, &mut Random::new(seed));
         let verdict = match ratio {
             _ if !trusted => Verdict::Wrong,
             None => Verdict::NothingToCompare,
-            Some(_) if samples.iter().chain(baseline).any(|(sample, _)| sample.noisy) => Verdict::Noisy,
+            Some(_) if is_noisy => Verdict::Noisy,
             Some(ratio) if ratio.blocks < BLOCKS_TO_COMPARE => Verdict::TooFewBlocks,
             Some(ratio) if !ratio.is_difference() => Verdict::NoDifference,
             Some(ratio) if ratio.value < 1.0 => Verdict::Faster,
@@ -278,7 +285,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::results::tests::{header, sample};
     use crate::results::{EditUsed, Header};
-    use crate::scenario::{Arrival, Mode};
+    use crate::scenario::{Arrival, Mode, Step};
 
     /// Two setups in some blocks, where the second takes this many times as long as the first.
     pub(crate) fn run(blocks: usize, ratio: f64) -> Run {
@@ -321,6 +328,26 @@ pub(crate) mod tests {
         let mut dead = run(12, 0.5);
         dead.samples.iter_mut().filter(|it| it.setup == "S1").for_each(|it| (it.exit, it.correct) = (Some(101), None));
         assert_eq!(verdict(&dead), Verdict::NothingToCompare);
+    }
+
+    #[test]
+    fn the_steps_of_a_life_are_cases_in_their_order_whatever_was_edited() {
+        let mut run = run(12, 0.5);
+        let step = |name: &str| Step { name: name.into(), worktrees: vec!["a".into()], edits: Vec::new() };
+        run.header.steps = vec![step("to begin with"), step("after that")];
+        run.header.mode = Mode::Life;
+        let first = run.samples.clone().into_iter();
+        let first = first.map(|it| Sample { step: Some("to begin with".into()), edit: None, ..it });
+        let after = run.samples.iter().cloned().enumerate().map(|(number, it)| {
+            // Two at once, each with its own edit.
+            let edit = Some(if number % 4 < 2 { "E1" } else { "E2" }.to_owned());
+            Sample { step: Some("after that".into()), edit, clients: 2, ..it }
+        });
+        run.samples = after.chain(first).collect();
+        let runs = [run];
+        let cases = cases(&runs);
+        assert_eq!(cases.iter().map(|it| it.name.as_str()).collect::<Vec<_>>(), ["to begin with", "after that"]);
+        assert!(cases.iter().all(|it| it.setups.iter().all(|row| row.samples.len() == 12)));
     }
 
     #[test]
@@ -367,7 +394,6 @@ pub(crate) mod tests {
             spoilt(|it| it.warmup = true),
             spoilt(|it| (it.exit, it.correct) = (Some(1), None)),
             spoilt(|it| (it.ended, it.exit, it.correct) = (Ended::TimedOut, None, None)),
-            spoilt(|it| (it.ended, it.exit, it.correct) = (Ended::Superseded, None, None)),
             spoilt(|it| (it.block, it.swap_delta_bytes) = (13, Some(4096))),
         ]);
         // The memory was moved during this block, so nothing of it counts.
@@ -376,8 +402,8 @@ pub(crate) mod tests {
         let [s0, s1] = &cases[0].setups[..] else { panic!() };
         assert!(s1.latency.unwrap().median < 1.1 && s0.latency.unwrap().median < 2.1);
         let why: Vec<Counts> = s1.samples[12..].iter().map(|(_, counts)| *counts).collect();
-        use Counts::{Failed, Superseded, Swapped, Warmup};
-        assert_eq!(why, [Warmup, Failed, Failed, Superseded, Swapped]);
+        use Counts::{Failed, Swapped, Warmup};
+        assert_eq!(why, [Warmup, Failed, Failed, Swapped]);
         assert_eq!(s0.samples[12].1, Swapped);
         assert_eq!(s1.against.unwrap().ratio.unwrap().blocks, 12);
     }

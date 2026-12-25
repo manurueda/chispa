@@ -7,20 +7,31 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 use toml::Table;
 
-use crate::machine::{Ask, Conditions, Vitals};
+use crate::machine::{Ask, Conditions, Disk, Vitals};
 
 /// What a field says when nobody could tell.
 pub const UNREADABLE: &str = "cannot be read";
 
-/// Describes the machine, the system and its tools. `work` is the directory where things will be built.
-pub fn read(vitals: &Vitals, conditions: &Conditions, work: &Path, ask: Ask) -> Map<String, Value> {
+/// Describes the machine, the system and its tools. `busy` is how many processors others use, and `work` the directory
+/// where things will be built.
+pub fn read(busy: Option<f64>, vitals: &Vitals, conditions: &Conditions, work: &Path, ask: Ask) -> Map<String, Value> {
     let text = |command: &[&str]| ask(command).filter(|said| !said.is_empty());
     let number = |command: &[&str]| ask(command)?.parse::<u64>().ok();
-    let work = work.to_string_lossy();
+    // Linux says it in files.
+    let in_file = |file: &str, label: &str| {
+        let said = ask(&["cat", file])?;
+        let line = said.lines().find_map(|line| line.strip_prefix(label))?;
+        Some(line.trim_start_matches([':', ' ', '\t']).to_owned())
+    };
+    let memory =
+        || Some(in_file("/proc/meminfo", "MemTotal")?.strip_suffix("kB")?.trim_end().parse::<u64>().ok()? * 1024);
+    let chip = text(&["sysctl", "-n", "machdep.cpu.brand_string"]).or_else(|| in_file("/proc/cpuinfo", "model name"));
     let fields = [
-        ("chip", text(&["sysctl", "-n", "machdep.cpu.brand_string"]).map(Value::from)),
-        ("cores", cores(ask)),
-        ("memory_bytes", number(&["sysctl", "-n", "hw.memsize"]).map(Value::from)),
+        ("chip", chip.map(Value::from)),
+        ("cores", cores(ask).or_else(|| Some(json!({ "alike": number(&["nproc"])? })))),
+        ("memory_bytes", number(&["sysctl", "-n", "hw.memsize"]).or_else(memory).map(Value::from)),
+        ("virtual_machine", is_virtual(ask).map(Value::from)),
+        ("system", text(&["uname", "-srm"]).map(Value::from)),
         ("macos", version(ask(&["sw_vers"]), "ProductVersion:", "BuildVersion:")),
         ("xcode", version(ask(&["xcodebuild", "-version"]), "Xcode", "Build version")),
         ("sdk", text(&["xcrun", "--show-sdk-version"]).map(Value::from)),
@@ -29,8 +40,10 @@ pub fn read(vitals: &Vitals, conditions: &Conditions, work: &Path, ask: Ask) -> 
         ("low_power_mode", conditions.low_power.map(Value::from)),
         ("priority", conditions.low_priority.map(|low| if low { "low" } else { "normal" }.into())),
         ("load", vitals.load.map(Value::from)),
+        // The processor time of the whole machine has this in it.
+        ("processors_at_work_when_idle", busy.map(|it| ((it * 1000.0).round() / 1000.0).into())),
         ("thermal_state", vitals.thermal.map(|it| json!(it))),
-        ("free_disk_bytes", ask(&["df", "-Pk", &work]).and_then(|said| free_disk(&said)).map(Value::from)),
+        ("free_disk_bytes", Disk::of(work, ask).map(|it| it.free.into())),
         ("harness_commit", Some(env!("CHISPA_BENCH_COMMIT").into())),
         // macOS keeps it where only its owner may look.
         ("developer_tools_exemption", None),
@@ -40,6 +53,15 @@ pub fn read(vitals: &Vitals, conditions: &Conditions, work: &Path, ask: Ask) -> 
     let lid = conditions.lid_open.map_or("none or cannot be read", |open| if open { "open" } else { "closed" });
     fields.insert("lid".into(), lid.into());
     fields
+}
+
+/// Whether other machines may be using the same processors, and nobody would notice.
+fn is_virtual(ask: Ask) -> Option<bool> {
+    let on_a_mac = ask(&["sysctl", "-n", "kern.hv_vmm_present"]).map(|it| it == "1");
+    // It ends badly on a real machine, but it says so.
+    on_a_mac.or_else(|| {
+        ask(&["sh", "-c", "systemd-detect-virt || true"]).filter(|it| !it.is_empty()).map(|it| it != "none")
+    })
 }
 
 fn cores(ask: Ask) -> Option<Value> {
@@ -62,11 +84,6 @@ fn version(said: Option<String>, version: &str, build: &str) -> Option<Value> {
 
 fn word_after(said: &str, label: &str) -> Option<Value> {
     Some(said.split_once(label)?.1.split_whitespace().next()?.into())
-}
-
-/// Reads the table of `df -Pk`, whose fourth column is what is free, in units of 1024 bytes.
-fn free_disk(table: &str) -> Option<u64> {
-    Some(table.lines().nth(1)?.split_whitespace().nth(3)?.parse::<u64>().ok()? * 1024)
 }
 
 /// The keys of Cargo configuration files outside the workload that change how it is built. Only the keys:
@@ -109,6 +126,8 @@ mod tests {
             ["sysctl", "-n", "hw.perflevel0.name", "hw.perflevel0.logicalcpu"] => "Performance\n12",
             ["sysctl", "-n", "hw.perflevel1.name", "hw.perflevel1.logicalcpu"] => "Efficiency\n4",
             ["sysctl", "-n", "hw.memsize"] => "51539607552",
+            ["sysctl", "-n", "kern.hv_vmm_present"] => "0",
+            ["uname", "-srm"] => "Darwin 27.0.0 arm64",
             ["sw_vers"] => "ProductName:\t\tmacOS\nProductVersion:\t\t27.0\nBuildVersion:\t\t26A428",
             ["xcodebuild", "-version"] => "Xcode 27.1\nBuild version 27A9275",
             ["xcrun", "--show-sdk-version"] => "27.0",
@@ -133,11 +152,13 @@ mod tests {
             lid_open: Some(true),
             low_priority: Some(false),
         };
-        let header = read(&vitals, &conditions, Path::new("/work"), &this_mac);
+        let header = read(Some(0.123_456), &vitals, &conditions, Path::new("/work"), &this_mac);
         for (name, value) in [
             ("chip", json!("Apple M3 Max")),
             ("cores", json!({"Performance": 12, "Efficiency": 4})),
             ("memory_bytes", json!(51539607552_u64)),
+            ("virtual_machine", json!(false)),
+            ("system", json!("Darwin 27.0.0 arm64")),
             ("macos", json!("27.0 (26A428)")),
             ("xcode", json!("27.1 (27A9275)")),
             ("sdk", json!("27.0")),
@@ -148,6 +169,7 @@ mod tests {
             ("priority", json!("normal")),
             ("thermal_state", json!("nominal")),
             ("load", json!(1.5)),
+            ("processors_at_work_when_idle", json!(0.123)),
             ("free_disk_bytes", json!(2097152)),
         ] {
             assert_eq!(header[name], value, "{name}");
@@ -157,12 +179,42 @@ mod tests {
     }
 
     #[test]
+    fn a_server_with_linux_says_what_it_is_too() {
+        let server = |command: &[&str]| {
+            let said = match command {
+                ["cat", "/proc/cpuinfo"] => {
+                    "processor\t: 0\nmodel name\t: AMD EPYC 7763 64-Core Processor\nflags\t: fpu"
+                }
+                ["cat", "/proc/meminfo"] => "MemTotal:       16378156 kB\nMemFree:          224380 kB",
+                ["nproc"] => "4",
+                ["uname", "-srm"] => "Linux 6.11.0-1018-azure x86_64",
+                ["sh", "-c", script] if script.contains("systemd-detect-virt") => "microsoft",
+                _ => return None,
+            };
+            Some(said.to_owned())
+        };
+        let header = read(None, &Vitals::default(), &Conditions::default(), Path::new("/work"), &server);
+        for (name, value) in [
+            ("chip", json!("AMD EPYC 7763 64-Core Processor")),
+            ("cores", json!({"alike": 4})),
+            ("memory_bytes", json!(16378156_u64 * 1024)),
+            ("system", json!("Linux 6.11.0-1018-azure x86_64")),
+            ("virtual_machine", json!(true)),
+            ("macos", json!(UNREADABLE)),
+        ] {
+            assert_eq!(header[name], value, "{name}");
+        }
+    }
+
+    #[test]
     fn a_field_that_cannot_be_read_says_so() {
-        let header = read(&Vitals::default(), &Conditions::default(), Path::new("/work"), &|_| None);
+        let header = read(None, &Vitals::default(), &Conditions::default(), Path::new("/work"), &|_| None);
         for name in [
             "chip",
             "cores",
             "memory_bytes",
+            "virtual_machine",
+            "system",
             "macos",
             "xcode",
             "sdk",
@@ -172,6 +224,7 @@ mod tests {
             "priority",
             "thermal_state",
             "load",
+            "processors_at_work_when_idle",
             "free_disk_bytes",
         ] {
             assert_eq!(header[name], UNREADABLE, "{name}");
@@ -210,7 +263,8 @@ mod tests {
     fn nothing_that_identifies_this_machine_or_its_owner_gets_in() {
         use crate::machine::{Machine, ThisMachine, ask};
         let work = std::env::temp_dir();
-        let header = said(&Value::Object(read(&ThisMachine.vitals(), &ThisMachine.conditions(), &work, &ask)));
+        let (vitals, conditions) = (ThisMachine.vitals(), ThisMachine.conditions());
+        let header = said(&Value::Object(read(Some(0.1), &vitals, &conditions, &work, &ask)));
         assert!(header.contains(env!("CHISPA_BENCH_COMMIT")), "this test must look at the values");
         let identity = ask(&["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"]).unwrap_or_default();
         let quoted = |key: &str| {

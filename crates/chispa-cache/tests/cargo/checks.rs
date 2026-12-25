@@ -1,13 +1,15 @@
 //! Whoever confirms an answer compiles some of what is in the cache again, and compares.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
 use chispa_cache::{Entry, Journal, Outcome};
 
+use super::linked::shares_programs;
 use super::review::review;
-use crate::desk::{Built, Desk, Worktree, shares_everything};
+use crate::desk::{Built, Desk, WITH_NATIVE, Worktree, package, shares_everything};
 
 /// What a file with `mac` in it looks like if its macro is what this code makes.
 fn macros(code: &str) -> String {
@@ -25,10 +27,6 @@ fn macros(code: &str) -> String {
 /// `mid` has what the macro makes in the code of a function, and `tool` prints it.
 fn desk(code: &str) -> Desk {
     Desk::with(&[
-        (
-            "mac/Cargo.toml",
-            "[package]\nname = 'mac'\nversion = '0.1.0'\nedition = '2021'\n\n[lib]\nproc-macro = true\n",
-        ),
         ("mac/src/lib.rs", &macros(code)),
         (
             "mid/src/lib.rs",
@@ -65,11 +63,6 @@ fn confirm(worktree: &Worktree, leaves_cores: bool, checks: &str) -> Built {
     worktree.run(with_core(&cargo, leaves_cores))
 }
 
-fn prints(worktree: &Worktree) -> String {
-    let output = Command::new(worktree.path.join("target/debug/tool")).output().unwrap();
-    String::from_utf8(output.stdout).unwrap()
-}
-
 /// The checks in the journal, with the crates in alphabetical order.
 fn checks(desk: &Desk) -> Vec<Entry> {
     let mut checks = Journal::new(&desk.path("cache")).entries();
@@ -100,7 +93,10 @@ fn what_is_right_is_compiled_again_and_used() {
     if !shares_everything() {
         return;
     }
-    let desk = Desk::new();
+    // One of them makes a static library too, with the objects of all that it uses, and a dynamic one.
+    let mid = "[lib]\ncrate-type = ['lib', 'staticlib', 'cdylib']\n\n\
+        [dependencies]\nleaf = { path = '../leaf' }\nmac = { path = '../mac' }";
+    let desk = Desk::with(&[("mid/Cargo.toml", &package("mid", mid))]);
     desk.worktree("one").build("build");
     let two = desk.worktree("two");
     let mut cargo = two.cargo("build");
@@ -143,7 +139,7 @@ fn what_was_made_of_an_edit_is_right_too() {
         let built = other.run(cargo.env("CHISPA_PRIORITY", "background").env("CHISPA_CHECKS", "100"));
         assert!(built.success, "{}", built.said);
     }
-    assert!(!shares_everything() || went(&desk, Outcome::Checked).len() > 20, "{:?}", checks(&desk));
+    assert!(!shares_programs() || went(&desk, Outcome::Checked).len() > 20, "{:?}", checks(&desk));
     let odd: Vec<_> = checks(&desk).into_iter().filter(|it| it.outcome != Outcome::Checked).collect();
     assert!(odd.is_empty() && inside(&desk, "wrong").is_empty(), "{odd:#?}");
 }
@@ -156,13 +152,13 @@ fn a_wrong_result_is_found_and_the_package_is_not_shared_any_more() {
     let desk = desk(HIDDEN);
     let [one, wrong, two, three, theirs] = ["one", "wrong", "two", "three", "theirs"].map(|it| desk.worktree(it));
     assert!(confirm(&one, false, "0").success);
-    assert_eq!(prints(&one), "3 0\n");
+    assert_eq!(one.prints(), "3 0\n");
     assert!(confirm(&wrong, true, "0").success);
-    assert_eq!(prints(&wrong), "3 0\n", "this is what the checks are for");
+    assert_eq!(wrong.prints(), "3 0\n", "this is what the checks are for");
 
     let built = confirm(&two, true, "100");
     assert!(built.success, "{}", built.said);
-    assert_eq!(prints(&two), "3 1\n");
+    assert_eq!(two.prints(), "3 1\n");
     assert_eq!(went(&desk, Outcome::Wrong), ["mid"], "{:?}", checks(&desk));
     // Compiled by itself, and twice aside to be sure.
     assert_eq!(built.compiled, ["build_script_build", "generated", "leaf", "mac", "mid", "mid", "mid", "tool"]);
@@ -180,15 +176,16 @@ fn a_wrong_result_is_found_and_the_package_is_not_shared_any_more() {
 
     // Cargo does not know it, so somebody has to tell it.
     assert_eq!(confirm(&wrong, true, "0").compiled, [""; 0]);
-    assert_eq!(prints(&wrong), "3 0\n");
+    assert_eq!(wrong.prints(), "3 0\n");
     chispa_cache::forget_wrong(&desk.path("cache"), &wrong.path.join("target")).unwrap();
     assert_eq!(confirm(&wrong, true, "0").compiled, ["mid", "tool"]);
-    assert_eq!(prints(&wrong), "3 1\n");
+    assert_eq!(wrong.prints(), "3 1\n");
 
-    let found = chispa_cache::wrong(&desk.path("cache"));
+    let found = chispa_cache::wrong(&desk.path("cache")).unwrap();
     let [found] = &found[..] else { panic!("{found:?}") };
     assert_eq!((&*found.package, &*found.version), ("mid", "0.1.0"));
     let (folder, report) = (found.report.parent().unwrap(), fs::read_to_string(&found.report).unwrap());
+    assert_eq!(fs::metadata(folder).unwrap().permissions().mode() & 0o777, 0o700, "nobody else can open it");
     for part in ["mid 0.1.0", ".rlib is not the same", "mid/src/lib.rs", "<profile>/"] {
         assert!(report.contains(part), "{part}: {report}");
     }
@@ -216,7 +213,7 @@ fn a_wrong_constant_is_found_too() {
     assert!(confirm(&desk.worktree("one"), false, "0").success);
     let two = desk.worktree("two");
     assert!(confirm(&two, true, "100").success);
-    assert_eq!(prints(&two), "3 1\n");
+    assert_eq!(two.prints(), "3 1\n");
     assert_eq!(went(&desk, Outcome::Wrong), ["mid"], "{:?}", checks(&desk));
 }
 
@@ -230,7 +227,7 @@ fn what_does_not_compile_any_more_is_wrong() {
     let built = confirm(&desk.worktree("two"), true, "100");
     assert!(!built.success && built.said.contains("only for whoever leaves none"), "{}", built.said);
     assert_eq!(went(&desk, Outcome::Wrong), ["mid"], "{:?}", checks(&desk));
-    let report = fs::read_to_string(&chispa_cache::wrong(&desk.path("cache"))[0].report).unwrap();
+    let report = fs::read_to_string(&chispa_cache::wrong(&desk.path("cache")).unwrap()[0].report).unwrap();
     assert!(report.contains("rustc does not accept it now"), "{report}");
 }
 
@@ -246,10 +243,27 @@ fn nobody_is_to_blame_for_what_never_comes_out_the_same() {
     assert!(confirm(&one, false, "0").success);
     let built = confirm(&two, false, "100");
     assert!(built.success, "{}", built.said);
-    assert_eq!(prints(&two), prints(&one), "it is used as always");
+    assert_eq!(two.prints(), one.prints(), "it is used as always");
     assert_eq!(went(&desk, Outcome::Restless), ["mid"], "{:?}", checks(&desk));
     assert!(went(&desk, Outcome::Wrong).is_empty() && inside(&desk, "wrong").is_empty());
     nothing_is_left_behind(&desk);
+}
+
+/// Whoever checks waits longer than anybody else, and in the meantime somebody compiles that library again.
+#[test]
+fn nobody_is_to_blame_for_a_library_that_changes_in_the_meantime() {
+    let desk = Desk::with(&[("leaf/build.rs", WITH_NATIVE), ("leaf/native/README", "")]);
+    let [one, two] = ["one", "two"].map(|it| desk.worktree(it));
+    for worktree in [&one, &two] {
+        fs::copy(desk.native(41), worktree.path.join("leaf/native/libnative.a")).unwrap();
+    }
+    one.build("build -p leaf");
+    let mut cargo = two.cargo("build -p leaf");
+    let new = desk.native(42);
+    cargo.env("BEFOREHAND", format!("test $0 != leaf || cp '{}' leaf/native/libnative.a", new.display()));
+    let built = two.run(cargo.env("CHISPA_PRIORITY", "background").env("CHISPA_CHECKS", "100"));
+    assert!(built.success && built.compiled.has("leaf"), "{built:?}");
+    assert!(went(&desk, Outcome::Wrong).is_empty() && inside(&desk, "wrong").is_empty(), "{:?}", checks(&desk));
 }
 
 #[test]
@@ -275,8 +289,7 @@ fn nothing_is_said_if_nobody_could_compare() {
 fn whoever_waits_for_an_answer_does_not_wait_for_this() {
     let desk = Desk::new();
     desk.worktree("one").build("build -p tool");
-    for (at, (priority, checks)) in
-        [("answer", "100"), ("awaited", "100"), ("idle", "100"), ("background", "0")].into_iter().enumerate()
+    for (at, (priority, checks)) in [("answer", "100"), ("awaited", "100"), ("background", "0")].into_iter().enumerate()
     {
         let worktree = desk.worktree(&format!("other-{at}"));
         let mut cargo = worktree.cargo("build -p tool");

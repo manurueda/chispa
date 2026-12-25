@@ -19,6 +19,8 @@ pub struct Answer {
     pub exit_code: Option<i32>,
     /// How many things the compiler warned about, as far as it says.
     pub warnings: usize,
+    /// Why this one took more work than others, in a sentence without its full stop.
+    pub note: Option<String>,
 }
 
 /// The conclusion of an [`Answer`].
@@ -71,8 +73,8 @@ impl Answer {
             (None, Some(done)) => conclude(done, &tests, &errors),
         };
         let (cpu_seconds, exit_code) = done.as_ref().map_or((0.0, None), |it| (it.cpu_seconds, it.exit_code));
-        let warnings = done.map_or(0, |it| it.warnings);
-        Self { engine, outcome, tests, errors, cpu_seconds, exit_code, warnings }
+        let (warnings, note) = done.map_or((0, None), |it| (it.warnings, it.note));
+        Self { engine, outcome, tests, errors, cpu_seconds, exit_code, warnings, note }
     }
 }
 
@@ -161,6 +163,7 @@ mod tests {
     #[test]
     fn passed_with_something_failing_makes_no_sense() {
         assert!(doubt(&[DESCRIBE, FAILED, &done("passed", 1)]).contains("contradicts itself"));
+        assert!(doubt(&[DESCRIBE, PASSED, FAILED, &done("passed", 2)]).contains("contradicts itself"));
         assert!(doubt(&[DESCRIBE, ERROR, &done("passed", 0)]).contains("contradicts itself"));
     }
 

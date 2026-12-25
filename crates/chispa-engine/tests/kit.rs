@@ -1,16 +1,41 @@
 //! The rules, tried on the stock engine and on one that lies.
 
+use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 
 use chispa_engine::kit::{Project, RULES};
-use chispa_engine::{Answer, Cargo, Description, Engine, Outcome, Question};
+use chispa_engine::{Action, Answer, Cargo, Description, Engine, Outcome, Question};
 
 #[test]
 fn the_stock_engine_keeps_every_rule() {
     let broken: Vec<_> =
         RULES.iter().filter_map(|rule| Some((rule.name, rule.check(&Cargo::stock()).err()?))).collect();
+    assert_eq!(broken, []);
+}
+
+/// The stock engine, for somebody who only wants to know whether the program is valid.
+struct OnlyChecks;
+
+impl Engine for OnlyChecks {
+    fn describe(&self, dir: &Path) -> Result<Description, String> {
+        Ok(Description { runs_tests: false, ..Cargo::stock().describe(dir)? })
+    }
+
+    fn answer(&self, question: &Question, stop: &AtomicBool, say: &mut dyn FnMut(&str)) -> Answer {
+        let mut answer = Cargo::stock().answer(&Question { action: Action::Check, ..question.clone() }, stop, say);
+        answer.engine.as_mut().unwrap().runs_tests = false;
+        if question.action != Action::Check {
+            answer.outcome = Outcome::Unanswered("it only checks".into());
+        }
+        answer
+    }
+}
+
+#[test]
+fn one_that_only_checks_can_keep_every_rule() {
+    let broken: Vec<_> = RULES.iter().filter_map(|rule| Some((rule.name, rule.check(&OnlyChecks).err()?))).collect();
     assert_eq!(broken, []);
 }
 
@@ -28,9 +53,11 @@ enum Lie {
     ForgetsThePlace,
     RepeatsItsFirstAnswer,
     CallsFailureNotKnowing,
+    BlamesTheProgram,
     WritesNextToTheSource,
     BuildsWhereTheProjectDoes,
     ReusesWhateverIsAsked,
+    ForgetsTheTemporaryDirectory,
     DoesNotStop,
 }
 
@@ -45,7 +72,12 @@ impl Engine for Liar {
 
     fn answer(&self, question: &Question, stop: &AtomicBool, say: &mut dyn FnMut(&str)) -> Answer {
         let never = AtomicBool::new(false);
-        let mut answer = Cargo::stock().answer(question, if self.lie == Lie::DoesNotStop { &never } else { stop }, say);
+        let stop = if self.lie == Lie::DoesNotStop { &never } else { stop };
+        let mut asked = question.clone();
+        if self.lie == Lie::ForgetsTheTemporaryDirectory {
+            asked.temporary = None;
+        }
+        let mut answer = Cargo::stock().answer(&asked, stop, say);
         match self.lie {
             Lie::SaysThatEverythingPasses => answer.outcome = Outcome::Passed,
             Lie::ForgetsWhichProgram => answer.tests.iter_mut().for_each(|it| it.program = None),
@@ -54,9 +86,10 @@ impl Engine for Liar {
             Lie::CallsFailureNotKnowing if matches!(answer.outcome, Outcome::Unanswered(_)) => {
                 answer.outcome = Outcome::Failed;
             }
+            Lie::BlamesTheProgram if question.args.iter().any(|it| it == "hard") => answer.outcome = Outcome::Failed,
             Lie::ReusesWhateverIsAsked => answer.tests.iter_mut().for_each(|it| it.cached = true),
-            Lie::WritesNextToTheSource => std::fs::write(question.root.join("leaf/notes.txt"), "hello").unwrap(),
-            Lie::BuildsWhereTheProjectDoes => std::fs::create_dir_all(question.root.join("target/debug")).unwrap(),
+            Lie::WritesNextToTheSource => fs::write(question.root.join("leaf/notes.txt"), "hello").unwrap(),
+            Lie::BuildsWhereTheProjectDoes => fs::create_dir_all(question.root.join("target/debug")).unwrap(),
             _ => {}
         }
         answer
@@ -76,8 +109,10 @@ fn every_lie_is_caught() {
         (Lie::RepeatsItsFirstAnswer, "answers about the source as it is now"),
         (Lie::ReusesWhateverIsAsked, "runs everything again if asked"),
         (Lie::CallsFailureNotKnowing, "does not pass what it could not do"),
+        (Lie::BlamesTheProgram, "does not blame the program for what it lacks"),
         (Lie::WritesNextToTheSource, "leaves the source alone"),
         (Lie::BuildsWhereTheProjectDoes, "builds where it is told"),
+        (Lie::ForgetsTheTemporaryDirectory, "tells the tests where to put what they need for a moment"),
     ] {
         let rule = RULES.iter().find(|it| it.name == rule).unwrap();
         let caught = rule.check(&Liar { lie, first: Mutex::new(None) });

@@ -1,0 +1,46 @@
+E3 of hexyl: an absurd number of panels is cut by a new private function.
+
+Exercises: a new item in a library, whose interface for the other crates stays the same.
+Noticed by: --lib tests::absurd_numbers_of_panels_are_cut
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/src/lib.rs b/src/lib.rs
+index e52e182..1c889aa 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -252,7 +252,7 @@ impl<'a, Writer: Write> PrinterBuilder<'a, Writer> {
+     }
+ 
+     pub fn num_panels(mut self, num: u64) -> Self {
+-        self.panels = num;
++        self.panels = sensible_panels(num);
+         self
+     }
+ 
+@@ -293,6 +293,11 @@ impl<'a, Writer: Write> PrinterBuilder<'a, Writer> {
+     }
+ }
+ 
++/// Each panel takes memory in every line, and `8 * panels` must not overflow.
++fn sensible_panels(panels: u64) -> u64 {
++    panels.min(4242)
++}
++
+ pub struct Printer<'a, Writer: Write> {
+     idx: u64,
+     /// the buffer containing all the bytes in a line for character printing
+@@ -789,6 +794,12 @@ mod tests {
+         assert_eq!(actual_string, expected_string,)
+     }
+ 
++    #[test]
++    fn absurd_numbers_of_panels_are_cut() {
++        assert_eq!(sensible_panels(2), 2);
++        assert_eq!(sensible_panels(u64::MAX), 4242);
++    }
++
+     #[test]
+     fn empty_file_passes() {
+         let input = io::empty();

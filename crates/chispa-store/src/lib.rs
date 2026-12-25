@@ -13,9 +13,10 @@
 //! An unfinished file is in the folder of the blob or key that it is about, and its name says that it
 //! is one. If its process dies, [`Store::trim`] deletes it.
 //!
-//! The modification date of a blob, or of the records of a key, says when it was used last. A folder of
-//! blobs or records is locked for as long as it takes to change one of its files, and readers only need
-//! that lock when they have to remember a use.
+//! The modification date of a blob, or of the records of a key, says when it was used last, give or take a
+//! minute. A folder of blobs or records is locked for as long as it takes to change one of its files. Whoever
+//! reads needs that lock only to remember that a key was used. If somebody is stopped with one of them, the others do
+//! not wait for long: whoever reads goes on without it, and what somebody wanted to keep is not kept.
 #![deny(unsafe_code)]
 
 mod blobs;
@@ -27,6 +28,7 @@ mod flight;
 mod lock;
 mod records;
 mod shelf;
+mod size;
 mod sys;
 mod temp;
 mod trim;
@@ -46,7 +48,7 @@ pub use flight::Flight;
 use lock::lock;
 use records::{Entry, Records};
 use shelf::{Shelf, create_folder};
-pub use sys::own_size;
+pub use size::{Size, size_of};
 use trim::{IN_USE, Plan};
 
 /// How the files are laid out. A program that lays them out differently uses another number.
@@ -71,6 +73,12 @@ pub struct Trimmed {
 }
 
 impl Store {
+    /// Whether there is a store in a directory, in this format or in another one. If not, what is there is of somebody
+    /// else.
+    pub fn is_in(root: &Path) -> bool {
+        fs::read_link(root.join("format")).is_ok()
+    }
+
     /// Opens the store in a directory, and creates it if it is not there.
     pub fn open(root: &Path) -> io::Result<Self> {
         let blobs = Blobs::new(Shelf::at(root.join("blobs")));
@@ -100,6 +108,7 @@ impl Store {
     /// too, and in another one.
     fn create(&self) -> io::Result<PathBuf> {
         create_folder(&self.root)?;
+        self.check_that_nothing_else_is_there()?;
         self.check_that_it_is_private()?;
         self.create_folders()?;
         // The last thing, so that whoever finds a format finds all the rest. It is the target of a link,
@@ -109,6 +118,21 @@ impl Store {
             Err(error) if error.kind() != ErrorKind::AlreadyExists => Err(error),
             _ => fs::read_link(&format),
         }
+    }
+
+    /// Whoever clears a cache deletes a store with all that it has. So none begins in a folder of somebody who had it
+    /// before us, whatever its name is.
+    fn check_that_nothing_else_is_there(&self) -> io::Result<()> {
+        // Somebody else can be creating it too. And what begins with a dot is of the system, like what Finder leaves.
+        const OURS: [&str; 4] = ["blobs", "records", "flights", "format"];
+        for entry in fs::read_dir(&self.root)? {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            if !name.starts_with('.') && !OURS.contains(&&*name) {
+                let message = format!("{} has something that is not ours: {name}", self.root.display());
+                return Err(io::Error::new(ErrorKind::DirectoryNotEmpty, message));
+            }
+        }
+        Ok(())
     }
 
     /// Whoever can write here can leave a program for us to run.
@@ -207,8 +231,10 @@ mod tests {
         let desk = Desk::new();
         let digest = desk.put(b"rlib");
         assert!(desk.reopened().restore(&digest, &desk.path("out")).unwrap());
+        assert!(Store::is_in(&desk.root()) && !Store::is_in(desk.dir.path()));
         fs::remove_file(desk.root().join("format")).unwrap();
         std::os::unix::fs::symlink("99", desk.root().join("format")).unwrap();
+        assert!(Store::is_in(&desk.root()));
         let refused = Store::open(&desk.root()).expect_err("a newer program wrote it");
         assert_eq!(refused.kind(), io::ErrorKind::Unsupported);
         assert!(refused.to_string().contains("99"), "{refused}");
@@ -265,6 +291,21 @@ mod tests {
             let opened: Vec<_> = (0..16).map(|_| scope.spawn(|| Store::open(&root).map(drop))).collect();
             opened.into_iter().for_each(|it| it.join().unwrap().unwrap());
         });
+    }
+
+    #[test]
+    fn none_begins_where_somebody_has_something_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("store");
+        fs::create_dir(&root).unwrap();
+        fs::set_permissions(&root, Permissions::from_mode(0o700)).unwrap();
+        fs::write(root.join(".DS_Store"), "of Finder").unwrap();
+        fs::write(root.join("shop.ts"), "theirs").unwrap();
+        let refused = Store::open(&root).expect_err("theirs would go with it some day");
+        assert!(refused.to_string().contains("shop.ts") && !Store::is_in(&root), "{refused}");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 2, "and nothing of ours stays there");
+        fs::remove_file(root.join("shop.ts")).unwrap();
+        Store::open(&root).unwrap();
     }
 
     #[test]

@@ -7,8 +7,8 @@
 use core::ffi::{CStr, c_void};
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use crate::libraries::{self, is_ours};
-use crate::shared::call::{Call, entrance, place_of};
+use crate::libraries::{self, brought};
+use crate::shared::call::{Call, place_of};
 use crate::shared::images::{Change, Image};
 use crate::shared::line::Event;
 use crate::shared::log;
@@ -44,25 +44,22 @@ pub extern "C" fn loaded(header: *const c_void, slide: isize) {
     if ITS_OWN.load(Ordering::Acquire) > 0 {
         return libraries::loaded(header, slide);
     }
-    // SAFETY: that is what the system gives us.
-    let image = unsafe { Image::new(header, slide) };
-    if !image.is_of_the_system() && !is_ours(image) {
+    if let Some(image) = brought(header, slide) {
         image.change_calls(&changes());
     }
 }
 
 fn changes() -> [Change; 6] {
     macro_rules! change {
-        ($name:ident) => {{
-            let from = system::$name as *const c_void as usize;
-            Change { name: stringify!($name), from, to: entrance(const { place_of(by_a_compiler!($name)) }, from) }
-        }};
+        ($name:ident) => {
+            Change::new(stringify!($name), system::$name as *const c_void, const { place_of(by_a_compiler!($name)) })
+        };
     }
     [change!(open), change!(posix_spawn), change!(posix_spawnp), change!(execv), change!(execve), change!(execvp)]
 }
 
-/// Whether the compiler has a library that is called like this one. If a macro wants it too, the system gives it the same
-/// one, and what that does for the macro looks as if the compiler did it.
+/// Whether the compiler has a library that is called like this one. If a macro wants it too, the system gives it the
+/// same one, and what that does for the macro looks as if the compiler did it.
 pub fn has(library: &[u8]) -> bool {
     (0..ITS_OWN.load(Ordering::Acquire)).any(|place| {
         // SAFETY: it gives a text of C, or null if there are not so many.
@@ -77,13 +74,20 @@ fn last(path: &[u8]) -> &[u8] {
     path.rsplit(|it| *it == b'/').next().unwrap_or(path)
 }
 
-/// It opens many files, and only the libraries say something.
+/// It opens many files, and only the libraries say something. To make another library it only needs their metadata.
 pub fn after_open(call: &mut Call) {
-    const ENDINGS: [&[u8]; 3] = [b".dylib", b".rlib", b".so"];
+    const ENDINGS: [&[u8]; 4] = [b".dylib", b".rlib", b".rmeta", b".so"];
     let path = call.text(0);
-    if !call.failed() && ENDINGS.iter().any(|it| path.to_bytes().ends_with(it)) {
+    let is_library = ENDINGS.iter().any(|it| path.to_bytes().ends_with(it));
+    if !call.failed() && is_library && !is_draft(path.to_bytes()) {
         Asked::new(HERE, path).note(Event::CompilerOpens, 0, call.since);
     }
+}
+
+/// Whether these are metadata that the compiler itself is making. It reads them back, and until they are in their place
+/// there is no crate in their name: `full.rmeta`, or `lib.rmeta` in the older versions.
+fn is_draft(path: &[u8]) -> bool {
+    last(path).strip_suffix(b".rmeta").is_some_and(|it| it == b"lib" || !it.starts_with(b"lib"))
 }
 
 pub fn before_spawn(call: &mut Call) {

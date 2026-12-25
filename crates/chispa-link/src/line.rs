@@ -43,7 +43,7 @@ impl Word {
             Word::Native(name) => vec![format!("-l{name}")],
             Word::Framework(name) => vec!["-framework".into(), name.clone()],
             Word::Folder(it) => vec!["-L".into(), path(it)],
-            Word::RunPath(it) => vec![format!("-Wl,-rpath,{it}")],
+            Word::RunPath(it) => vec![format!("{RUN_PATH}{it}")],
             Word::Same(words) => words.clone(),
         }
     }
@@ -52,6 +52,9 @@ impl Word {
 /// Has the linker leave out what is only for debuggers: "Do not put debug information (STABS or DWARF) in the output
 /// file", says `man ld`.
 pub const WITHOUT_DEBUG_INFO: &str = "-Wl,-S";
+
+/// How the word starts that says where the program looks for libraries.
+const RUN_PATH: &str = "-Wl,-rpath,";
 
 /// What rustc always asks for, and we take for granted.
 const ALWAYS: [&str; 3] = ["-arch", "-nodefaultlibs", "-Wl,-dead_strip"];
@@ -76,13 +79,17 @@ impl Line {
                     other => return Err(format!("the program is for {other}")),
                 },
                 "-framework" => Word::Framework(value()?),
-                "-L" => Word::Folder(path(&value()?)?),
+                "-L" => match value()? {
+                    // With an SDK, not all versions of the linker look for this one in the same place.
+                    it if it.starts_with("//") => return Err(format!("we do not know where {it} is")),
+                    it => Word::Folder(path(&it)?),
+                },
                 "-nodefaultlibs" | "-Wl,-dead_strip" | WITHOUT_DEBUG_INFO => Word::Same(vec![word.clone()]),
                 it if it.starts_with("-mmacosx-version-min=") => Word::Same(vec![word.clone()]),
                 it if it.starts_with("-l") => Word::Native(it[2..].into()),
                 it if !it.starts_with('-') && it.ends_with(".o") => Word::Object(path(it)?),
                 it if !it.starts_with('-') && it.ends_with(".rlib") => Word::Library(path(it)?),
-                it => match it.strip_prefix("-Wl,-rpath,") {
+                it => match it.strip_prefix(RUN_PATH) {
                     Some(path) if !path.contains(',') => Word::RunPath(path.into()),
                     _ => return Err(format!("we do not know what {it} asks for")),
                 },
@@ -229,6 +236,12 @@ mod tests {
             "/t/libnative.a",
             "/t/libstd.dylib",
             "-fsanitize=address",
+            // Another SDK, and other folders for the frameworks.
+            "-isysroot",
+            "--sysroot=/x.sdk",
+            "-Wl,-syslibroot,/x.sdk",
+            "-F",
+            "-F/x",
             "-odd.o",
         ] {
             let refused = Line::parse(&args(&format!("{TEST} {word}"))).unwrap_err();
@@ -268,6 +281,7 @@ mod tests {
         ];
         assert!(expected.iter().all(|it| line.words.contains(it)), "{line:?}");
         assert!(Line::parse(&["-L".into(), "".into()]).unwrap_err().contains("path"));
+        assert!(Line::parse(&["-L".into(), "//usr/lib".into()]).unwrap_err().contains("//usr/lib"));
     }
 
     #[test]

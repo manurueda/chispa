@@ -68,8 +68,8 @@ fn the_tests_of_a_package() {
     fs::write(package.join("src/lib.rs"), "/// ```\n/// ```\n#[test]\nfn one() {}").unwrap();
     fs::create_dir(&own).unwrap();
 
-    // The other programs of its toolchain are next to it. In the `PATH` there may be scripts that choose one, as with the
-    // rustup of Homebrew, and `/bin/bash` is protected.
+    // The other programs of its toolchain are next to it. In the `PATH` there may be scripts that choose one, as with
+    // the rustup of Homebrew, and `/bin/bash` is protected.
     let cargo = Path::new(env!("CARGO"));
     let path = format!("{}:{}", cargo.parent().unwrap().display(), std::env::var("PATH").unwrap());
     let mut cargo = Command::new(cargo);

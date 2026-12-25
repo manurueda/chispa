@@ -9,18 +9,21 @@ use crate::report::Report;
 
 /// Each table is inside the last segment.
 ///
-/// Source: [`Image::validStructureLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/Image.cpp#L479).
+/// Source:
+/// [`Image::validStructureLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/Image.cpp#L479).
 pub const BOUNDS: Rule = "linkedit/bounds";
 
 /// No two tables share a byte.
 ///
-/// Source: [`Image::validStructureLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/Image.cpp#L476).
+/// Source:
+/// [`Image::validStructureLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/Image.cpp#L476).
 pub const OVERLAP: Rule = "linkedit/overlap";
 
 /// Each table starts where the loader can read it at once: at a multiple of 8 bytes, or of 4 the indirect
 /// symbols. Strings start anywhere.
 ///
-/// Source: [`Image::validStructureLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/Image.cpp#L482).
+/// Source:
+/// [`Image::validStructureLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/Image.cpp#L482).
 pub const ALIGNMENT: Rule = "linkedit/alignment";
 
 struct Table {

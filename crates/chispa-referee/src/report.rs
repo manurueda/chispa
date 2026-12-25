@@ -5,7 +5,6 @@ use std::fmt::{self, Display};
 use serde::{Deserialize, Serialize};
 
 use crate::facts::{BYTES, is_about_an_end};
-use crate::history::History;
 use crate::hunt::Found;
 use crate::layout::Layout;
 use crate::replay::Bytes;
@@ -20,9 +19,10 @@ pub enum Subject {
     Specimen {
         /// The knobs that were left alone.
         without: Vec<Knob>,
+        /// The other toolchain, if there was one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        other_rust: Option<String>,
     },
-    /// Some commits of a repository.
-    Git(History),
 }
 
 /// One mistake.
@@ -72,16 +72,19 @@ impl<E: Display> Display for Report<E> {
         if found.differences.iter().any(|difference| is_about_an_end(&difference.what)) {
             writeln!(f, "\nThe last thing that {name} said:\n  {}", found.said.join("\n  "))?;
         }
-        writeln!(
-            f,
-            "\nIt went wrong again {} of {} times. {}",
-            found.again,
-            found.repeated,
-            match found.stock_is_right {
-                true => "Cargo alone does the same steps well.",
-                false => "Cargo alone is wrong too, so this may not be the system's fault.",
-            }
-        )?;
+        let again = match found.repeated {
+            0 => "Nobody has repeated it yet.".into(),
+            times => format!("It went wrong again {} of {times} times.", found.again),
+        };
+        let stock = match found.stock_is_right {
+            Some(true) => "Cargo alone does the same steps well.",
+            Some(false) => "Cargo alone is wrong too, so this may not be the system's fault.",
+            None => "Nobody has asked Cargo alone yet.",
+        };
+        writeln!(f, "\n{again} {stock}")?;
+        if found.may_be_shorter {
+            writeln!(f, "There may be a shorter way to it: there was no time to try them all.")?;
+        }
         if !self.system.known.is_empty() {
             writeln!(f, "What is known already does not count: {}.", self.system.known.join(", "))?;
         }
@@ -101,7 +104,7 @@ mod tests {
             system: System::stock(),
             version: "mine 1.2".into(),
             rustc: "rustc 1.100.1".into(),
-            subject: Subject::Specimen { without: vec![Knob::QuietFile] },
+            subject: Subject::Specimen { without: vec![Knob::QuietFile], other_rust: None },
             layout: Layout::Far,
             seed: 5,
             bytes: Bytes::Stock,
@@ -112,7 +115,8 @@ mod tests {
                 said: vec!["Finished".into()],
                 repeated: 3,
                 again: 2,
-                stock_is_right: true,
+                stock_is_right: Some(true),
+                may_be_shorter: false,
             },
         }
     }
@@ -122,10 +126,22 @@ mod tests {
         let text = serde_json::to_string_pretty(&report()).unwrap();
         assert_eq!(serde_json::from_str::<Report<u32>>(&text).unwrap(), report());
         assert!(text.contains(r#""without": ["#), "{text}");
-        // Those from before there were layouts say nothing of them.
-        let old = text.replace(r#"  "layout": "far","#, "");
-        assert_ne!(old, text);
+        // The older ones say nothing of what came later.
+        let old = text.replace(r#"  "layout": "far","#, "").replace(",\n  \"may_be_shorter\": false", "");
+        assert!(["layout", "may_be_shorter"].iter().all(|it| text.contains(it) && !old.contains(it)), "{old}");
         assert_eq!(serde_json::from_str::<Report<u32>>(&old).unwrap(), Report { layout: Layout::Plain, ..report() });
+    }
+
+    #[test]
+    fn what_we_know_of_others_can_be_read() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("known");
+        let files: Vec<_> = std::fs::read_dir(folder).unwrap().map(|it| it.unwrap().path()).collect();
+        for file in &files {
+            let text = std::fs::read_to_string(file).unwrap();
+            let read = serde_json::from_str::<Report<<crate::Specimen as crate::Project>::Edit>>(&text);
+            assert_eq!(read.unwrap_or_else(|error| panic!("{file:?}: {error}")).found.steps.len(), 1, "{file:?}");
+        }
+        assert!(!files.is_empty());
     }
 
     #[test]
@@ -149,9 +165,19 @@ mine 1.2, rustc 1.100.1
     }
 
     #[test]
+    fn it_says_what_nobody_knows_yet() {
+        let mut report = report();
+        (report.found.repeated, report.found.again, report.found.stock_is_right) = (0, 0, None);
+        report.found.may_be_shorter = true;
+        let expected = "\nNobody has repeated it yet. Nobody has asked Cargo alone yet.\n\
+                        There may be a shorter way to it: there was no time to try them all.\n";
+        assert!(report.to_string().contains(expected), "{report}");
+    }
+
+    #[test]
     fn it_does_not_accuse_when_cargo_does_the_same() {
         let mut report = report();
-        report.found.stock_is_right = false;
+        report.found.stock_is_right = Some(false);
         assert!(report.to_string().contains("Cargo alone is wrong too, so this may not be the system's fault."));
         report.found.steps.clear();
         assert!(report.to_string().starts_with("stock is wrong from the first build."));

@@ -1,7 +1,7 @@
 //! What the directories above a worktree say about builds in it.
 //!
-//! Cargo and rustup look for their files in every directory above the one where they start. Those that are not
-//! above a copy too have to come along, or the copy would be built in another way.
+//! Cargo and rustup look for their files in every directory above the one where they start, and so do Clippy and some
+//! tests. Those that are not above a copy too have to come along, or the copy would be built in another way.
 
 use std::fs;
 use std::io;
@@ -11,22 +11,39 @@ use toml::Table;
 
 use crate::configurations::first;
 use crate::content::Oid;
+use crate::error::{there, there_or_far};
 use crate::needs::{Needs, Says};
-use crate::snapshot::Kind;
+use crate::read::whole;
 use crate::{Error, Snapshot};
 
-/// The files that Cargo and rustup look for in every directory above. If there are both of a pair, the first
-/// one counts.
-pub(crate) const NAMES: [&str; 4] = [CONFIGS[0], CONFIGS[1], TOOLCHAINS[0], TOOLCHAINS[1]];
+/// The files that somebody looks for in every directory above. If there are both of a pair, the first one counts.
+pub(crate) const NAMES: [&str; 7] =
+    [CONFIGS[0], CONFIGS[1], TOOLCHAINS[0], TOOLCHAINS[1], OTHERS[0][0], OTHERS[0][1], OTHERS[1][0]];
 const CONFIGS: [&str; 2] = [".cargo/config", ".cargo/config.toml"];
 const TOOLCHAINS: [&str; 2] = ["rust-toolchain", "rust-toolchain.toml"];
+/// What Clippy goes by, and the variables of whoever asks a library like `dotenvy` for them, as tests do.
+const OTHERS: [&[&str]; 2] = [&[".clippy.toml", "clippy.toml"], &[".env"]];
 
-/// A file that has to be in the directory of a copy, above the source.
-type Along = (&'static str, Vec<u8>);
+/// A file that is above the source, by the name that it has there and with what it says.
+pub(crate) type Along = (&'static str, Vec<u8>);
 
 /// What has to come along for a copy in this directory. It fails if it would mean something else there.
 pub(crate) fn above(to: &Snapshot, copy: &Path) -> Result<Vec<Along>, Error> {
-    Ok(config(to, copy)?.into_iter().chain(toolchain(to, copy)?).collect())
+    let others = nearest(&only_above(to, copy).collect::<Vec<_>>())?.into_iter().map(|it| it.1);
+    Ok(config(to, copy)?.into_iter().chain(toolchain(to, copy)?).chain(others).collect())
+}
+
+/// What Clippy and the tests find when they go up through these directories, and in which one. Of each kind they only
+/// take the nearest, and what is no file they pass by: some have a folder called `.env`.
+pub(crate) fn nearest<'a>(dirs: &[&'a Path]) -> Result<Vec<(&'a Path, Along)>, Error> {
+    let places =
+        |names: &'static [&'static str]| dirs.iter().flat_map(move |dir| names.iter().map(move |name| (*dir, *name)));
+    let read = |(dir, name): (&'a Path, &'static str)| {
+        let place = dir.join(name);
+        let text = there_or_far(&place, whole(&place));
+        text.map(|it| it.map(|text| (dir, (name, text)))).transpose()
+    };
+    OTHERS.into_iter().filter_map(|names| places(names).find_map(read)).collect()
 }
 
 /// The directories above the worktree and not above the copy, the nearest first.
@@ -55,7 +72,8 @@ fn config(to: &Snapshot, copy: &Path) -> Result<Option<Along>, Error> {
 /// somebody chose with rustup comes before its file.
 fn toolchain(to: &Snapshot, copy: &Path) -> Result<Option<Along>, Error> {
     let settings = to.worktree.shell().home("RUSTUP_HOME", ".rustup").unwrap_or_default().join("settings.toml");
-    let chosen = fs::read_to_string(&settings).ok().and_then(|it| it.parse::<Table>().ok()).unwrap_or_default();
+    let chosen = there(&settings, fs::read_to_string(&settings))?;
+    let chosen = chosen.and_then(|it| it.parse::<Table>().ok()).unwrap_or_default();
     let chosen = chosen.get("overrides").and_then(|it| it.as_table());
     let chosen = |dir: &Path| {
         let name = chosen?.get(dir.to_str()?)?.as_str()?;
@@ -81,7 +99,7 @@ fn toolchain(to: &Snapshot, copy: &Path) -> Result<Option<Along>, Error> {
 fn content(of: &Snapshot, path: &str) -> Option<Oid> {
     let (path, any_case) = (path.as_bytes(), of.worktree.habits.any_case);
     let is_it = |it: &[u8]| it == path || any_case && it.eq_ignore_ascii_case(path);
-    of.files.iter().find(|(it, file)| is_it(it) && file.kind != Kind::Absent).map(|it| it.1.content)
+    of.files.iter().find(|(it, file)| is_it(it) && file.kind.is_there()).map(|it| it.1.content)
 }
 
 /// Writes what comes along, and removes what does not any more.

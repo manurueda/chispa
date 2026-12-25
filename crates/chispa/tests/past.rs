@@ -45,7 +45,8 @@ impl Worktrees {
         ran
     }
 
-    /// An edit that no test hears of. Without one, whoever asks gets the answer that somebody had about the same source.
+    /// An edit that no test hears of. Without one, whoever asks gets the answer that somebody had about the same
+    /// source.
     fn touch(&self, worktree: &Path) {
         fs::write(worktree.join("README.md"), worktree.as_os_str().as_encoded_bytes()).unwrap();
     }
@@ -66,6 +67,60 @@ fn what_somebody_has_tested_does_not_run_in_another_worktree() {
 
     fs::write(it.two.join("leaf/src/lib.rs"), LEAF.replace("a + b", "b + a")).unwrap();
     assert_eq!(it.ran(&it.two), ["doc leaf", "src/lib.rs", "tests/outside.rs"], "only what has that function");
+}
+
+/// Two functions, each one with its tests, and one that takes long. Nobody looks at what tests reach if that takes more
+/// than a third of the time of all of them, and a Chispa that is not optimized is slow at it.
+const TWO: &str = r#"pub fn one() -> u8 {
+    1
+}
+
+pub fn two() -> u8 {
+    2
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn long() {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
+
+    #[test]
+    fn ones() {
+        assert_eq!(super::one(), 1);
+    }
+
+    #[test]
+    fn twos() {
+        assert_eq!(super::two(), 2);
+    }
+}
+"#;
+
+#[test]
+fn after_an_edit_only_the_tests_that_reach_it_run() {
+    let it = Worktrees::new("");
+    let ask = |library: &str| {
+        it.desk.project.write("leaf/src/lib.rs", library);
+        it.desk.chispa(&["test", "--engine", "quick", "-p", "leaf", "--lib"])
+    };
+    let ran = |said: &Said| {
+        let name = |line: &str| Some(line.strip_prefix("test tests::")?.split(' ').next()?.to_owned());
+        let mut ran: Vec<_> = said.err.lines().chain(said.out.lines()).filter_map(name).collect();
+        ran.sort();
+        ran.join(" ")
+    };
+    let said = ask(TWO);
+    assert_eq!((said.code, &*ran(&said)), (Some(0), "long ones twos"), "{}{}", said.err, said.out);
+
+    let said = ask(&TWO.replace("    2\n", "    \"ab\".len() as u8\n"));
+    assert_eq!((said.code, &*ran(&said)), (Some(0), "twos"), "{}{}", said.err, said.out);
+    assert!(said.err.contains("Reused 2 results from 1 test program that only ran"), "{}", said.err);
+
+    // The other function is as it was at first. And if one fails, all of them run as Cargo runs them.
+    let said = ask(&TWO.replace("    1\n", "    3\n"));
+    assert_eq!((said.code, &*ran(&said)), (Some(101), "long ones ones twos"), "{}{}", said.err, said.out);
 }
 
 /// Whoever follows links finds nothing in either worktree, and this one does not follow them.

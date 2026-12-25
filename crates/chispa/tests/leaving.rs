@@ -11,8 +11,8 @@ use common::Desk;
 
 /// The steps of the README. Whoever changes them there has to do the same in [`Person::leaves`].
 const GUIDE: [&str; 4] = [
-    "chispa guard remove ",
-    "\nchispa review end ",
+    "`chispa guard remove`",
+    "`chispa review end`",
     "\ncargo uninstall chispa\n",
     "\nrm -rf ~/Library/Caches/chispa ~/Library/\"Application Support\"/chispa\n",
 ];
@@ -154,9 +154,7 @@ fn nobody_who_is_still_behind_brings_it_back() {
     person.runs("chispa", &["test"]);
     person.desk.until("stock is running the tests", || person.desk.is_at_the_gate());
     person.leaves();
-    let name = "a1".repeat(32);
-    let wrong = format!(r#"{{"snapshot":"{name}","environment":"{name}","command":{{"dir":"","args":["test"]}}}}"#);
-    for late in [&["_confirm", root][..], &["_ahead", "plain", "name", "", "test"], &["_reduce", root, &wrong]] {
+    for late in [&["_confirm", root][..], &["_ahead", "plain", "name", "", "test"]] {
         let said = person.command(env!("CARGO_BIN_EXE_chispa")).args(late).output().unwrap();
         assert!(String::from_utf8_lossy(&said.stderr).contains("is gone"), "{said:?}");
     }

@@ -113,15 +113,35 @@ fn a_toolchain_chosen_with_rustup_for_a_directory_comes_along() {
     assert_eq!(apart.update().is_err(), is_found);
 }
 
+/// Somebody has a worktree inside of another one, where Git ignores what they have for their tests.
+#[test]
+fn what_clippy_and_the_tests_find_above_comes_along() {
+    let apart = Apart::new();
+    let repo = &apart.repo;
+    repo.write("../.env", "LEVEL=1\n");
+    assert_eq!(apart.update(), Ok(file(".env", "LEVEL=1\n")));
+    repo.write("../clippy.toml", "msrv = '1.78'\n");
+    repo.write("../.clippy.toml", "msrv = '1.80'\n");
+    // Clippy says that it does not look at the other one.
+    let both = [file(".clippy.toml", "msrv = '1.80'\n"), file(".env", "LEVEL=1\n")].concat();
+    assert_eq!(apart.update(), Ok(both));
+    ["../.clippy.toml", "../.env"].iter().for_each(|it| repo.remove(it));
+    // Some have programs in a folder with that name, and whoever wants variables passes it by.
+    fs::create_dir(repo.beside(".env")).unwrap();
+    assert_eq!(apart.update(), Ok(file("clippy.toml", "msrv = '1.78'\n")));
+}
+
 #[test]
 fn what_is_above_both_is_there_already() {
     let repo = Repo::new();
     repo.write("Cargo.toml", "[workspace]\n");
     repo.write("../.cargo/config.toml", "paths = [\"vendor\"]\n");
     repo.write("../rust-toolchain", "nightly\n");
+    repo.write("../.env", "LEVEL=1\n");
     let mut copy = Shadow::open(&repo.beside("copies"), &repo.worktree()).unwrap();
     copy.update(&repo.snapshot()).unwrap();
-    assert!(!copy.root().parent().unwrap().join(".cargo").exists());
+    let next_to_it = |name: &str| copy.root().parent().unwrap().join(name);
+    assert_eq!([".cargo", ".env"].map(|it| next_to_it(it).exists()), [false; 2]);
 }
 
 #[test]

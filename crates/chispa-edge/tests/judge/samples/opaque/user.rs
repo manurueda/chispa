@@ -1,4 +1,4 @@
-use lib::{Bytes, Report, Source, adder, evens, quiet, wait};
+use lib::{Bytes, Report, Source, adder, evens, odds, quiet, wait};
 use std::future::Future;
 use std::mem::size_of_val;
 use std::pin::pin;
@@ -22,6 +22,7 @@ fn finish<T>(future: impl Future<Output = T>) -> Option<T> {
 pub fn run() {
     let evens = evens(9);
     println!("{} {:?}", size_of_val(&evens), evens.clone().collect::<Vec<_>>());
+    println!("{:?}", odds(4).collect::<Vec<_>>());
     println!("{:?} {}", finish(wait(4)), size_of_val(&wait(4)));
     println!("{}", adder(1)(2));
     let report = Report::new(&["One.", "two", "one"]);

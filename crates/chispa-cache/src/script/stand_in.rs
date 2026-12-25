@@ -30,14 +30,14 @@ pub(crate) fn take_place(compile: &Compile, here: &Path, environment: &Environme
 }
 
 /// Whether that is the program of a build script. Any other that happens to have a name like that has the variable too.
-fn is_script(compile: &Compile, environment: &Environment) -> bool {
+pub(crate) fn is_script(compile: &Compile, environment: &Environment) -> bool {
     compile.makes == Product::Program
         && compile.crate_name.starts_with("build_script_")
         && !environment.contains_key("CARGO_BIN_NAME")
 }
 
-/// If Cargo is gone, the next one may be doing the same here. So whatever we put next to the stand-in is a copy that nobody
-/// else touches, and we have seen that it is not a stand-in: one that starts itself never ends.
+/// If Cargo is gone, the next one may be doing the same here. So whatever we put next to the stand-in is a copy that
+/// nobody else touches, and we have seen that it is not a stand-in: one that starts itself never ends.
 fn put_in_place(program: &Path, is_worth_it: impl FnOnce(Digest) -> bool) -> io::Result<()> {
     let ours = |what: &str| program.with_extension(format!("{what}-{}", process::id()));
     let (script, stand_in) = (ours("script"), ours("stand-in"));

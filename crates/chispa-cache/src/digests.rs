@@ -5,36 +5,54 @@
 //! library is worth nothing once the library changes, and the stamp tells. For those that rustc makes, it is enough to
 //! look at the content. Others can be a copy with the date of the original, which can be the date of another one too.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::hash::BuildHasher;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use chispa_store::Digest;
+use memchr::{memchr, memchr_iter};
 
 use crate::beside;
+use crate::key::Key;
 use crate::roots::{Roots, profile};
-use crate::stamp::Stamp;
-use crate::{mach, rlib};
+use crate::stamp::{Moment, Stamp};
+use crate::{libraries, mach, rlib};
 
 /// The name of the file. Raise the number when the lines mean something else.
-const NAME: &str = ".chispa-digests-2";
+const NAME: &str = ".chispa-digests-3";
 
 /// It starts again when it is larger than this. Then some libraries are read once more.
 const LIMIT: u64 = 4 << 20;
 
+/// How an archive starts that GNU or LLVM made with `ar T`. Meson makes them on Linux.
+const NAMES_ONLY: &[u8] = b"!<thin>\n";
+
 /// What is known about the libraries of the profiles that somebody asked for.
 #[derive(Default)]
-pub(crate) struct Digests(RefCell<HashMap<PathBuf, Known>>);
+pub(crate) struct Digests(Mutex<HashMap<PathBuf, Known>>);
 
-/// By the path inside the profile.
-type Known = HashMap<String, ([i64; 4], Digest)>;
+/// How a file was, and its digest then.
+type Said = ([i64; 4], Digest);
+
+/// What is written about the libraries of a profile. After some days of work there are thousands of lines, and a
+/// compile asks for a few of them, so nobody makes sense of a line until somebody asks for it.
+struct Known {
+    text: Vec<u8>,
+    /// How long the file is if nobody else has written there since we read it.
+    length: u64,
+    /// Where the last line about each name begins, by the hash of the name.
+    lines: HashMap<u64, usize>,
+    /// What this process has found out since it read that, by the path inside the profile.
+    new: HashMap<String, Said>,
+}
 
 impl Digests {
     /// The digest of a file, from what is written about it, or from reading it.
     pub fn of(&self, file: &Path) -> io::Result<Digest> {
-        self.or_read(file, place(file), "", || Digest::of_file(file))
+        self.or_read(file, place(file), "", || read(file))
     }
 
     /// The same for what counts of a program when it runs, whatever the directories are called.
@@ -49,9 +67,19 @@ impl Digests {
         self.or_read(program, place, &format!("runs in {}: ", &roots.digest().to_string()[..16]), read)
     }
 
-    /// The same for what a library shows to whoever compiles with it, and not its code.
+    /// The same for what a library shows to whoever compiles with it, and not its code. It can have only a stub of
+    /// that, and then the rest is in the file next to it. We do not have to know: if there is one, both count.
     pub fn of_what_shows(&self, library: &Path) -> io::Result<Digest> {
-        self.or_read(library, place(library), "shows: ", || rlib::metadata(library).map(|it| Digest::of(&it)))
+        let inside =
+            self.or_read(library, place(library), "shows: ", || rlib::metadata(library).map(|it| Digest::of(&it)))?;
+        let apart = libraries::metadata(library);
+        if apart == library {
+            return Ok(inside);
+        }
+        let mut key = Key::new("what a library shows");
+        key.add("inside", &inside.to_string());
+        key.add("apart", &self.of(&apart)?.to_string());
+        Ok(key.digest())
     }
 
     /// What is written about something of a file, or what comes from reading it.
@@ -64,40 +92,135 @@ impl Digests {
     ) -> io::Result<Digest> {
         let Some((profile, name)) = place else { return read() };
         let (name, stamp) = (format!("{what}{name}"), Stamp::of(file)?);
-        let mut all = self.0.borrow_mut();
-        let known = all.entry(profile.into()).or_insert_with(|| parse(profile));
-        if let Some(digest) = look_up(known, &name, stamp) {
+        if let Some(digest) = self.look_up(profile, &name, stamp) {
             return Ok(digest);
         }
-        let (digest, stamp) = (read()?, stamp.into());
-        // The stamp is from before reading, so a change in the meantime makes this worthless.
-        let _ = append(profile, &line(&name, stamp, digest));
-        known.insert(name, (stamp, digest));
+        let now = Moment::now();
+        let digest = read()?;
+        // The stamp is from before reading, so a change in the meantime makes this worthless. One that is as new as
+        // this can change again and not show it: some disks only write whole seconds.
+        if stamp.is_older_than(now) {
+            let _ = self.add(profile, vec![(name, (stamp.into(), digest))]);
+        }
         Ok(digest)
+    }
+
+    /// What is written about something, if it is as it was then.
+    fn look_up(&self, profile: &Path, name: &str, stamp: Stamp) -> Option<Digest> {
+        let mut all = self.all();
+        let known = all.entry(profile.into()).or_insert_with(|| Known::read(profile));
+        let found = known.look_up(name, stamp);
+        if found.is_some() || !known.is_behind(profile) {
+            return found;
+        }
+        // Somebody has written there in the meantime, and it may be about this one. What we have found out is there
+        // too.
+        *known = Known::read(profile);
+        known.look_up(name, stamp)
+    }
+
+    /// Writes down what somebody has found out about some files of a profile.
+    fn add(&self, profile: &Path, all: Vec<(String, Said)>) -> io::Result<()> {
+        let lines: String = all.iter().map(|(name, (stamp, digest))| line(name, *stamp, *digest)).collect();
+        let is_written = append(profile, &lines);
+        // What is not read yet will be read with these lines in it.
+        if let Some(known) = self.all().get_mut(profile) {
+            known.length += lines.len() as u64;
+            known.new.extend(all);
+        }
+        is_written
+    }
+
+    /// Nobody keeps this while a library is read, because others want to know about theirs.
+    fn all(&self) -> MutexGuard<'_, HashMap<PathBuf, Known>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The digest of a file, if somebody wrote it down when it was at `before`, which can be where it still is.
     pub fn known(&self, file: &Path, before: &Path) -> Option<Digest> {
         let (profile, name) = place(before)?;
-        let stamp = Stamp::of(file).ok()?;
-        look_up(self.0.borrow_mut().entry(profile.into()).or_insert_with(|| parse(profile)), name, stamp)
+        self.look_up(profile, name, Stamp::of(file).ok()?)
+    }
+
+    /// What was last at the place of an output, as far as we know. It can be gone.
+    pub fn last(&self, output: &Path) -> Option<Digest> {
+        let (profile, name) = place(output)?;
+        let mut all = self.all();
+        let known = all.entry(profile.into()).or_insert_with(|| Known::read(profile));
+        if known.is_behind(profile) {
+            *known = Known::read(profile);
+        }
+        known.last(name).map(|(_, digest)| digest)
     }
 
     /// Writes down the digests of some outputs that are ready, all of the same profile.
     pub fn learn(&self, files: &[(PathBuf, Digest)]) -> io::Result<()> {
-        let (mut lines, mut place_of_all) = (String::new(), None);
-        let mut read = self.0.borrow_mut();
+        let (mut all, mut place_of_all) = (Vec::new(), None);
         for (file, digest) in files {
             let Some((profile, name)) = place(file) else { continue };
-            let stamp = Stamp::of(file)?.of_output();
-            lines += &line(name, stamp, *digest);
-            // What is not read yet will be read with these lines in it.
-            if let Some(known) = read.get_mut(profile) {
-                known.insert(name.into(), (stamp, *digest));
-            }
+            all.push((name.to_owned(), (Stamp::of(file)?.of_output(), *digest)));
             place_of_all = Some(profile);
         }
-        place_of_all.map_or(Ok(()), |profile| append(profile, &lines))
+        place_of_all.map_or(Ok(()), |profile| self.add(profile, all))
+    }
+}
+
+/// The digest of what is in a file, unless that does not say what somebody gets from it: an archive can have only the
+/// names of its objects, and whoever uses it reads them where they are.
+pub(crate) fn read(file: &Path) -> io::Result<Digest> {
+    start_of(file)?;
+    Digest::of_file(file)
+}
+
+/// The first bytes of a library, which say what it is. It is an error if it only has the names of its objects.
+pub(crate) fn start_of(library: &Path) -> io::Result<Vec<u8>> {
+    let mut start = Vec::new();
+    File::open(library)?.take(64).read_to_end(&mut start)?;
+    if start.starts_with(NAMES_ONLY) {
+        return Err(io::Error::other(format!("{} only has the names of its objects", library.display())));
+    }
+    Ok(start)
+}
+
+impl Known {
+    fn read(profile: &Path) -> Self {
+        let text = fs::read(profile.join(NAME)).unwrap_or_default();
+        let (mut lines, mut start) = (HashMap::new(), 0);
+        for end in memchr_iter(b'\n', &text) {
+            if let Some(name) = name_in(&text[start..end]) {
+                lines.insert(lines.hasher().hash_one(name), start);
+            }
+            start = end + 1;
+        }
+        Self { length: text.len() as u64, text, lines, new: HashMap::new() }
+    }
+
+    /// Whether somebody else has written in the file since we read it.
+    fn is_behind(&self, profile: &Path) -> bool {
+        fs::metadata(profile.join(NAME)).map_or(0, |it| it.len()) != self.length
+    }
+
+    /// The digest of a file, if it is as it was when somebody read it or made it.
+    fn look_up(&self, name: &str, stamp: Stamp) -> Option<Digest> {
+        let (seen, digest) = self.last(name)?;
+        (seen == stamp.of_output() || seen == <[i64; 4]>::from(stamp)).then_some(digest)
+    }
+
+    /// What is known about a name, also if the file has changed since.
+    fn last(&self, name: &str) -> Option<Said> {
+        self.new.get(name).copied().or_else(|| self.written(name))
+    }
+
+    /// What the last line about a name says, if it can be understood.
+    fn written(&self, name: &str) -> Option<Said> {
+        let line = &self.text[*self.lines.get(&self.lines.hasher().hash_one(name.as_bytes()))?..];
+        let mut words = std::str::from_utf8(&line[..memchr(b'\n', line)?]).ok()?.splitn(WORDS, ' ');
+        let mut word = || words.next();
+        let digest = word()?.parse().ok()?;
+        let mut number = || word()?.parse().ok();
+        let stamp = [number()?, number()?, number()?, number()?];
+        // Two names can have the same hash.
+        (word()? == name).then_some((stamp, digest))
     }
 }
 
@@ -113,29 +236,16 @@ fn in_profile<'a>(file: &'a Path, profile: &'a Path) -> Option<(&'a Path, &'a st
     (!name.contains('\n')).then_some((profile, name))
 }
 
-/// The digest of a file, if it is as it was when somebody read it or made it.
-fn look_up(known: &Known, name: &str, stamp: Stamp) -> Option<Digest> {
-    let (seen, digest) = known.get(name)?;
-    (*seen == stamp.of_output() || *seen == <[i64; 4]>::from(stamp)).then_some(*digest)
-}
+/// How many words a line has. The last one is the name, and it can have spaces.
+const WORDS: usize = 6;
 
 fn line(name: &str, [size, inode, modified, changed]: [i64; 4], digest: Digest) -> String {
     format!("{digest} {size} {inode} {modified} {changed} {name}\n")
 }
 
-/// Reads what is written about a profile, as far as it can be understood. The last line about a file is
-/// the one that counts.
-fn parse(profile: &Path) -> Known {
-    let text = fs::read(profile.join(NAME)).unwrap_or_default();
-    let line = |line: &[u8]| {
-        let mut words = std::str::from_utf8(line).ok()?.splitn(6, ' ');
-        let mut word = || words.next();
-        let digest = word()?.parse().ok()?;
-        let mut number = || word()?.parse().ok();
-        let stamp = [number()?, number()?, number()?, number()?];
-        Some((word()?.to_owned(), (stamp, digest)))
-    };
-    text.split(|it| *it == b'\n').filter_map(line).collect()
+/// Which name a line is about.
+fn name_in(line: &[u8]) -> Option<&[u8]> {
+    memchr_iter(b' ', line).nth(WORDS - 2).map(|it| &line[it + 1..])
 }
 
 /// Many processes write at once. Each one adds its lines in one go, and the system keeps them together.
@@ -151,7 +261,7 @@ fn append(profile: &Path, lines: &str) -> io::Result<()> {
 mod tests {
     use std::fs::File;
     use std::thread::sleep;
-    use std::time::Duration;
+    use std::time::{Duration, SystemTime};
 
     use chispa_vandal::read_damaged;
     use tempfile::TempDir;
@@ -186,6 +296,73 @@ mod tests {
     }
 
     #[test]
+    fn what_others_write_after_somebody_has_read_it_counts_too() {
+        let (_dir, file) = library("code");
+        let digests = Digests::default();
+        assert_eq!(digests.of(&file).unwrap(), Digest::of(b"code"));
+        fs::write(&file, "new code").unwrap();
+        Digests::default().learn(&[(file.clone(), known())]).unwrap();
+        assert_eq!(digests.of(&file).unwrap(), known());
+    }
+
+    #[test]
+    fn the_last_line_about_a_library_counts_among_thousands_about_others() {
+        let (dir, file) = library("code");
+        let name = LEAF.strip_prefix("target/debug/").unwrap();
+        let ([size, inode, modified, changed], other) =
+            (Stamp::of(&file).unwrap().of_output(), Digest::of(b"something else"));
+        let lines = |digest: Digest, modified: i64| {
+            let names = [format!("{name}.rmeta"), format!("a {name}"), name.to_owned(), name[..name.len() - 1].into()];
+            names.map(|it| line(&it, [size, inode, modified, changed], digest)).concat()
+        };
+        let old = lines(other, modified - 1).repeat(5000);
+        for (last, found) in [(lines(known(), modified), known()), (lines(other, modified + 1), Digest::of(b"code"))] {
+            fs::write(dir.path().join("target/debug").join(NAME), old.clone() + &last).unwrap();
+            assert_eq!(Digests::default().of(&file).unwrap(), found);
+        }
+    }
+
+    /// rustc can leave only a stub in the library, which has the hash of the crate and nothing of what others see.
+    #[test]
+    fn what_a_library_shows_can_be_in_the_file_next_to_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(LEAF);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let shows = || Digests::default().of_what_shows(&file).unwrap();
+        fs::write(&file, rlib::testing::library("stub", "code")).unwrap();
+        let alone = shows();
+        fs::write(file.with_extension("rmeta"), "one").unwrap();
+        let one = shows();
+        fs::write(file.with_extension("rmeta"), "another").unwrap();
+        assert!(one != alone && shows() != one);
+        let another = shows();
+        fs::write(&file, rlib::testing::library("stub", "other code")).unwrap();
+        assert_eq!(shows(), another);
+    }
+
+    #[test]
+    fn a_name_with_the_hash_of_another_one_is_not_known() {
+        let (dir, file) = library("code");
+        Digests::default().learn(&[(file.clone(), known())]).unwrap();
+        let mut notes = Known::read(&dir.path().join("target/debug"));
+        let stamp = Stamp::of(&file).unwrap();
+        assert_eq!(notes.look_up(LEAF.strip_prefix("target/debug/").unwrap(), stamp), Some(known()));
+        notes.lines.insert(notes.lines.hasher().hash_one(&b"another"[..]), 0);
+        assert_eq!(notes.look_up("another", stamp), None);
+    }
+
+    #[test]
+    fn nobody_reads_again_what_they_have_written_themselves() {
+        let (dir, file) = library("code");
+        let (digests, profile) = (Digests::default(), dir.path().join("target/debug"));
+        assert_eq!(digests.known(&file, &file), None);
+        digests.learn(&[(file.clone(), known())]).unwrap();
+        assert!(!digests.all()[&profile].is_behind(&profile));
+        Digests::default().learn(&[(file, known())]).unwrap();
+        assert!(digests.all()[&profile].is_behind(&profile));
+    }
+
+    #[test]
     fn what_was_read_is_written_down() {
         let (dir, file) = library("code");
         Digests::default().of(&file).unwrap();
@@ -193,6 +370,16 @@ mod tests {
         assert_eq!(text.lines().count(), 1);
         assert!(text.starts_with(&Digest::of(b"code").to_string()), "{text}");
         assert!(!text.contains(dir.path().to_str().unwrap()), "{text}");
+    }
+
+    /// A build script can write another one in the same second, and there are disks where both have the same date.
+    #[test]
+    fn a_library_as_new_as_this_is_read_every_time() {
+        let (dir, file) = library("code");
+        let later = SystemTime::now() + Duration::from_secs(60);
+        File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
+        assert_eq!(Digests::default().of(&file).unwrap(), Digest::of(b"code"));
+        assert!(!dir.path().join("target/debug").join(NAME).exists());
     }
 
     #[test]
@@ -295,6 +482,13 @@ mod tests {
             // Somebody has moved the worktree, with all that it has.
             assert_ne!(Digests::default().of_what_runs(program, &roots("/w/two")).unwrap(), digest);
         }
+    }
+
+    /// Its objects can change, and it stays the same.
+    #[test]
+    fn a_library_that_only_has_names_has_no_digest() {
+        let (_dir, file) = library("!<thin>\nleaf.o/");
+        assert!(read(&file).is_err() && Digests::default().of(&file).is_err());
     }
 
     #[test]

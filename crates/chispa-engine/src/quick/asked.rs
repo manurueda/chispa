@@ -1,77 +1,35 @@
 //! Which question somebody asks, to know it again when somebody asks the same.
 
+use std::env;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
-use std::{env, thread};
 
-use blake3::{Hash, Hasher};
+use blake3::Hasher;
 
 use super::files::Still;
 use super::launch::Variables;
+use super::many;
+use super::notes;
 use super::reason::Reason;
 use crate::Question;
-
-/// Arguments of `cargo test` that only choose what to build and what to run. With the same files, the same ones always
-/// mean the same.
-const KNOWN: [&str; 19] = [
-    "--all",
-    "--all-features",
-    "--all-targets",
-    "--benches",
-    "--bins",
-    "--doc",
-    "--examples",
-    "--frozen",
-    "--lib",
-    "--locked",
-    "--no-default-features",
-    "--no-fail-fast",
-    "--offline",
-    "--quiet",
-    "--release",
-    "--tests",
-    "--workspace",
-    "-q",
-    "-r",
-];
-
-/// The same, for those that have a value: `--test one`, `--test=one`. The short ones can be `-pleaf` too.
-const WITH_VALUE: [&str; 13] = [
-    "--bench",
-    "--bin",
-    "--example",
-    "--exclude",
-    "--features",
-    "--jobs",
-    "--package",
-    "--profile",
-    "--target",
-    "--test",
-    "-F",
-    "-j",
-    "-p",
-];
+use crate::options::{self, Word};
 
 /// Where the plans are, in the directory where Cargo builds. The number is that of their format.
-const PLANS: &str = "plans-4";
+const PLANS: &str = "plans-7";
 
 /// The file where what Cargo did for a question is remembered. It is another one with other tools, and nobody can find
-/// out from its name what is in any variable.
+/// out from its name what is in any variable. Whoever is mending something asks for one test and then for another, and
+/// what there is to build is the same, so the [`words`] for the tests are not in it.
 pub(super) fn file(question: &Question) -> Result<PathBuf, Reason> {
     let directory = question.target_dir.as_ref().ok_or(Reason::Unprepared)?;
     understand(&question.args)?;
     let ours = variables(question);
     let mut key = around(question, &ours)?;
     let places = [&question.root, &question.dir, directory].map(|it| it.as_os_str());
-    places.into_iter().chain(question.args.iter().map(OsString::as_os_str)).for_each(|it| add(&mut key, it));
+    places.into_iter().chain(for_cargo(&question.args)).for_each(|it| add(&mut key, it));
     talk(&ours).for_each(|it| add(&mut key, it));
-    Ok(directory.join(PLANS).join(&key.finalize().to_hex()[..16]))
-}
-
-/// Whether a file is called like one of those.
-pub(super) fn is_name(name: &OsStr) -> bool {
-    name.len() == 16 && name.as_bytes().iter().all(u8::is_ascii_hexdigit)
+    Ok(directory.join(PLANS).join(notes::hash(&key)))
 }
 
 /// A name for all that makes Cargo compile something in a way and not in another, if we leave out what it says when it
@@ -98,7 +56,7 @@ pub(super) fn world(question: &Question, settings: &Still) -> Result<String, Rea
 /// The variables that Cargo and whatever it compiles with start with.
 pub(super) fn variables(question: &Question) -> Variables {
     let ours = question.environment().map(|(name, value)| (name.to_owned(), value.to_owned()));
-    env::vars_os().chain(ours).collect()
+    chispa_process::variables().into_iter().chain(ours).collect()
 }
 
 /// The same for the tests, which do not see what is only for the compiler.
@@ -106,35 +64,44 @@ pub(super) fn variables_of_tests(question: &Question) -> Variables {
     variables(&Question { variables: Vec::new(), ..question.clone() })
 }
 
-/// A name for what the tests are told, which chooses those that run: what comes after `--`, and the words before it
-/// that Cargo gives them too.
-pub(super) fn told(args: &[OsString]) -> Hash {
-    let (mut args, mut key) = (args.iter(), Hasher::new());
-    while let Some(arg) = args.next().filter(|it| *it != "--") {
-        let is = |all: &[&str]| all.iter().any(|it| arg == it);
-        if is(&WITH_VALUE) {
-            args.next();
-        } else if !arg.as_bytes().starts_with(b"-") || is(&["-q", "--quiet"]) {
-            add(&mut key, arg);
-        }
-    }
-    args.for_each(|it| add(&mut key, it));
-    key.finalize()
+/// How the tests are told something, and not what: whether there is the name of one, whether anything comes after `--`,
+/// and whether they are to be quiet. What Cargo starts depends on that, and where it puts [those words](words).
+pub(super) fn manner(args: &[OsString]) -> String {
+    let ours = options::of_cargo(args);
+    let is_quiet = ours.iter().any(|it| it.has("--quiet"));
+    let all = [("name", ours.iter().any(Word::is_name)), ("more", !halves(args).1.is_empty()), ("quiet", is_quiet)];
+    all.into_iter().filter(|it| it.1).map(|it| format!("-{}", it.0)).collect()
+}
+
+/// What Cargo gives to the tests, in its order: the name of a test, and all that comes after `--`.
+pub(super) fn words(args: &[OsString]) -> Vec<&OsStr> {
+    let names = options::of_cargo(args).into_iter().filter(Word::is_name).map(|it| it.text);
+    names.chain(halves(args).1.iter().map(OsString::as_os_str)).collect()
+}
+
+/// What is left for Cargo without those words. If there is the name of a test it leaves out the examples, whatever the
+/// name is. And if there are any words, what we keep says where they go.
+fn for_cargo(args: &[OsString]) -> Vec<&OsStr> {
+    let (ours, theirs) = halves(args);
+    let names: Vec<_> = options::of_cargo(args).into_iter().filter(Word::is_name).map(|it| it.at).collect();
+    let ours =
+        ours.iter().enumerate().map(|(at, it)| if names.contains(&at) { OsStr::new("") } else { it.as_os_str() });
+    ours.chain((!theirs.is_empty()).then_some(OsStr::new("--"))).collect()
+}
+
+/// What comes before `--`, and what comes after it.
+fn halves(args: &[OsString]) -> (&[OsString], &[OsString]) {
+    let mut halves = args.splitn(2, |it| it == "--");
+    (halves.next().unwrap_or_default(), halves.next().unwrap_or_default())
 }
 
 /// How many things to compile at the same time, as far as the question says it.
 pub(super) fn jobs(question: &Question) -> usize {
-    let mut args = question.args.iter().filter_map(|it| it.to_str()).take_while(|it| *it != "--");
-    let mut jobs = variables(question).get(OsStr::new("CARGO_BUILD_JOBS")).and_then(|it| it.to_str()?.parse().ok());
-    while let Some(arg) = args.next() {
-        let value = match arg {
-            "-j" | "--jobs" => args.next(),
-            _ => arg.strip_prefix("--jobs=").or_else(|| arg.strip_prefix("-j")),
-        };
-        jobs = value.map_or(jobs, |it| it.parse().ok());
-    }
-    let processors = || thread::available_parallelism().map_or(1, usize::from);
-    jobs.filter(|it| *it > 0).unwrap_or_else(processors)
+    let number = |it: &OsStr| it.to_str()?.parse().ok();
+    let asked = options::of_cargo(&question.args).into_iter().rfind(|it| it.has("--jobs"));
+    let chosen = || variables(question).get(OsStr::new("CARGO_BUILD_JOBS")).and_then(|it| number(it));
+    let jobs = asked.map_or_else(chosen, |it| it.value.and_then(number));
+    jobs.filter(|it| *it > 0).unwrap_or_else(many::processors)
 }
 
 /// A hash that depends on the tools and on what somebody has given with the question. What can matter of all the
@@ -172,23 +139,13 @@ fn add(key: &mut Hasher, it: &OsStr) {
     key.update(&(it.len() as u64).to_le_bytes()).update(it.as_bytes());
 }
 
-/// It is an error if there is something that we do not know.
+/// It is an error if there is an option that we do not know, or that is not [for us](options::Known::is_for_quick), or
+/// more than one in a word. Cargo refuses what is not text, wherever it is.
 fn understand(args: &[OsString]) -> Result<(), Reason> {
-    let mut args = args.iter().map(|it| it.to_string_lossy()).take_while(|it| it != "--");
-    while let Some(arg) = args.next() {
-        let is_known = |it: &str| WITH_VALUE.contains(&it);
-        let (short, long) = (arg.get(..2).unwrap_or_default(), arg.split_once('=').map(|it| it.0));
-        if is_known(&arg) {
-            args.next();
-        } else if arg.starts_with('-')
-            && !KNOWN.contains(&&*arg)
-            && !long.is_some_and(|it| it.starts_with("--") && is_known(it))
-            && !is_known(short)
-        {
-            return Err(Reason::Argument(arg.into()));
-        }
-    }
-    Ok(())
+    let is_one_for_us = |it: &Word| it.is_known && matches!(it.options[..], [one] if one.is_for_quick);
+    let other = options::of_cargo(args).into_iter().find(|it| !it.is_name() && !is_one_for_us(it)).map(|it| it.text);
+    let other = other.or_else(|| args.iter().find(|it| it.to_str().is_none()).map(OsString::as_os_str));
+    other.map_or(Ok(()), |it| Err(Reason::Argument(it.to_string_lossy().into())))
 }
 
 #[cfg(test)]
@@ -200,18 +157,12 @@ mod tests {
 
     fn question(args: &str) -> Question {
         Question {
-            root: "/work".into(),
             dir: "/work/leaf".into(),
-            action: Action::Test,
-            args: args.split_whitespace().map(Into::into).collect(),
             target_dir: Some("/work/target".into()),
-            again: false,
-            doubtful: Vec::new(),
-            color: false,
-            rustc_wrapper: None,
             temporary: Some("/tmp/one".into()),
             variables: vec![("ONE".into(), "1".into())],
             around: Some(around(7)),
+            ..Question::new("/work", Action::Test, args.split_whitespace())
         }
     }
 
@@ -226,7 +177,7 @@ mod tests {
     #[test]
     fn the_same_question_has_the_same_file_and_no_other_one_has() {
         let known = file(&question("-p leaf")).unwrap();
-        assert!(known.starts_with("/work/target/plans-4"));
+        assert!(known.starts_with("/work/target/plans-7"));
         let mut same = question("-p leaf");
         same.variables.push(("CHISPA_CACHE_DIR".into(), "/x".into()));
         assert_eq!(file(&same).unwrap(), known, "this one means nothing");
@@ -234,17 +185,57 @@ mod tests {
         assert_eq!(file(&same).unwrap(), known, "some terminals have another one");
         for other in [
             question("-p leaf --lib"),
+            question("--exclude leaf"),
             question("-p"),
             question("-p leaf ONE 1"),
             Question { dir: Path::new("/work").into(), ..question("-p leaf") },
             Question { root: Path::new("/work/leaf").into(), ..question("-p leaf") },
             Question { variables: vec![("ONE".into(), "2".into())], ..question("-p leaf") },
+            Question { variables: vec![("ONE".into(), "1".into()), ("TWO".into(), "2".into())], ..question("-p leaf") },
             Question { around: Some(around(8)), ..question("-p leaf") },
         ] {
             assert_ne!(file(&other).unwrap(), known, "{other:?}");
         }
         assert_eq!(file(&Question { around: None, ..question("") }), Err(Reason::Unprepared));
         assert_eq!(file(&Question { target_dir: None, ..question("") }), Err(Reason::Unprepared));
+    }
+
+    #[test]
+    fn whoever_asks_for_another_test_asks_for_the_same_build() {
+        let name = |args: &str| file(&question(args)).unwrap();
+        assert_eq!(name("-p leaf adds"), name("-p leaf subtracts"));
+        assert_eq!(name("-p leaf -- adds --exact"), name("-p leaf -- --skip one --skip two"));
+        assert_eq!(name("-p leaf adds -- --exact"), name("-p leaf subtracts -- adds"));
+        assert_eq!(name("-p leaf --"), name("-p leaf"), "that is nothing");
+        // Cargo chooses by whether there is one, and says that two are too many. What it gives to rustdoc comes in the
+        // middle of the rest, so without any words nobody knows where they go.
+        let others = ["-p leaf", "-p leaf adds", "-p leaf adds adds", "-p leaf -- adds", "-p leaf adds -- adds"];
+        let others = others.into_iter().chain(["-p adds", "-p leaf --lib adds", "-p leaf -q adds", "adds"]);
+        let mut names: Vec<_> = others.map(name).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 9);
+    }
+
+    #[test]
+    fn the_tests_are_told_what_cargo_would_tell_them() {
+        for (args, expected) in [
+            ("-p leaf --lib", ""),
+            ("-p leaf adds -j 4 -- --exact", "adds --exact"),
+            ("-p leaf -- --skip adds -- -p leaf", "--skip adds -- -p leaf"),
+        ] {
+            let args = question(args).args;
+            assert_eq!(words(&args), expected.split_whitespace().collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn what_is_not_text_is_for_cargo_to_refuse() {
+        let odd = OsStr::from_bytes(b"a\xff");
+        for args in [vec![odd], vec![OsStr::new("--"), odd], vec![OsStr::new("-p"), odd]] {
+            let question = Question { args: args.into_iter().map(Into::into).collect(), ..question("") };
+            assert_eq!(file(&question), Err(Reason::Argument("a\u{fffd}".into())), "{:?}", question.args);
+        }
     }
 
     #[test]
@@ -303,7 +294,7 @@ mod tests {
 
     #[test]
     fn whoever_asks_can_say_how_much_to_do_at_once() {
-        let processors = thread::available_parallelism().unwrap().get();
+        let processors = many::processors();
         for (args, expected) in [
             ("-j3", 3),
             ("--lib -j 4 --jobs=5", 5),
@@ -319,14 +310,18 @@ mod tests {
     }
 
     #[test]
-    fn what_there_is_to_build_is_not_for_the_tests() {
-        let told = |args: &str| super::told(&question(args).args);
-        for same in ["-p leaf --lib", "--features one -j4 --workspace --no-fail-fast", "--test outside --"] {
-            assert_eq!(told(same), told(""), "{same}");
-        }
-        assert_eq!(told("adds -p leaf -- --exact"), told("--lib -- adds --exact"));
-        for other in ["adds", "-- --ignored", "-- -p leaf", "-q"] {
-            assert_ne!(told(other), told(""), "{other}");
+    fn what_there_is_to_build_and_which_tests_run_is_not_the_manner() {
+        for (args, expected) in [
+            ("-p leaf --lib", ""),
+            ("--features one -j4 --workspace --no-fail-fast", ""),
+            ("--test outside --", ""),
+            ("adds -p leaf", "-name"),
+            ("-- --ignored", "-more"),
+            ("-- -p leaf -q", "-more"),
+            ("-q", "-quiet"),
+            ("--quiet subtracts -- --exact", "-name-more-quiet"),
+        ] {
+            assert_eq!(manner(&question(args).args), expected, "{args}");
         }
     }
 
@@ -348,6 +343,9 @@ mod tests {
             ("--no-run", "--no-run"),
             ("-Zunstable", "-Zunstable"),
             ("--libs=x", "--libs=x"),
+            ("--new", "--new"),
+            ("-qr", "-qr"),
+            ("-vpleaf", "-vpleaf"),
         ] {
             assert_eq!(file(&question(args)), Err(Reason::Argument(unknown.into())), "{args}");
         }

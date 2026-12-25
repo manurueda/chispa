@@ -2,7 +2,7 @@
 
 use object::macho;
 
-use crate::arm64::{Operation, decode};
+use crate::arm64::Operation;
 use crate::image::Image;
 
 /// Where one of those jumps goes.
@@ -18,13 +18,8 @@ pub(crate) enum Jump {
 impl Jump {
     /// The one at an address, if there is one.
     pub fn read(image: &Image, address: u64) -> Option<Self> {
-        let word = |place: u64| {
-            let address = address.checked_add(place * 4)?;
-            let bytes = image.content(address, 4)?;
-            Some(decode(u32::from_le_bytes(bytes.try_into().ok()?), address))
-        };
-        let last = word(2)?;
-        let (register, jump) = match (word(0)?, word(1)?) {
+        let at = |place: u64| image.instruction(address.checked_add(place * 4)?);
+        let (register, jump) = match (at(0)?, at(1)?) {
             (Operation::Page { register: base, address }, Operation::Load { register, from, offset })
                 if base == from =>
             {
@@ -39,7 +34,7 @@ impl Jump {
             }
             _ => return None,
         };
-        (last == Operation::JumpToRegister { register }).then_some(jump)
+        (at(2)? == Operation::JumpToRegister { register }).then_some(jump)
     }
 }
 

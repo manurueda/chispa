@@ -171,8 +171,8 @@ impl Line {
     }
 
     /// From waiting to held. Only with the gate shut.
-    pub(crate) fn start(&mut self, threads: u32) -> io::Result<()> {
-        self.claim.state = State::Held { threads };
+    pub(crate) fn start(&mut self, threads: Option<u32>) -> io::Result<()> {
+        self.claim.start(threads);
         self.write(&to_text(&self.claim))?;
         self.step_out()
     }
@@ -292,7 +292,7 @@ mod tests {
         let mut line = place.add(claim("serde derive"));
         assert_eq!(place.open().claims().unwrap(), [claim("serde derive")]);
         assert!(line.table.claims().unwrap().is_empty(), "our own is not one of the others");
-        line.start(6).unwrap();
+        line.start(Some(6)).unwrap();
         assert_eq!(
             place.open().claims().unwrap(),
             [Claim { state: State::Held { threads: 6 }, ..claim("serde derive") }]
@@ -313,7 +313,7 @@ mod tests {
             for me in &claims {
                 let machine = Capacity { cores: 4, bytes: 8 << 30 };
                 let (others, room) = policy::rivals(me, claims.clone(), machine, |it| it % 2 == 0);
-                for pressure in [Pressure::Normal, Pressure::Warning, Pressure::Critical] {
+                for pressure in [Pressure::Normal, Pressure::Eased(me.turn()), Pressure::Warning, Pressure::Critical] {
                     policy::may_start(me, &others, room, pressure, me.turn());
                 }
                 _ = (policy::before(me, &others), policy::threads(me, &others, room));
@@ -407,7 +407,7 @@ mod tests {
         thread::scope(|scope| {
             scope.spawn(|| {
                 thread::sleep(soon);
-                line.start(1).unwrap();
+                line.start(None).unwrap();
             });
             table.wait_for(0, late).unwrap();
         });

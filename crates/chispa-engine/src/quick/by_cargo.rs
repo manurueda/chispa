@@ -2,7 +2,8 @@
 //!
 //! Cargo lets us choose who starts test programs and who tests the documentation. We name a [`helper`] for
 //! both, which only says what it was asked to start. So it is Cargo that says which programs there
-//! are, with which arguments, in which directory and with which variables, and we guess nothing.
+//! are, with which arguments, in which directory and with which variables, and we guess nothing. If it runs some of
+//! them without us, we [cannot answer](unseen) for the others alone.
 //!
 //! Whoever wants to do the same [again](super::again) without Cargo gets all that it [did](Did). If the program that
 //! Cargo runs in the place of rustc is a [`helper`] too, that includes how it had each thing compiled.
@@ -24,8 +25,9 @@ use toml::{Table, Value};
 use super::build::{Build, Ready, Start};
 use super::files::Still;
 use super::launch::{COMPILE, Launch, TESTS};
+use super::reason::Reason;
 use crate::cargo::{self, Artifact, Heard, Script, Target, Transcript};
-use crate::{Event, Question};
+use crate::{Event, Question, options};
 
 /// Only when it is set does the helper do anything.
 const HELPS: &str = "CHISPA_HELPS";
@@ -42,10 +44,16 @@ pub(super) struct Did {
     pub artifacts: Vec<(Artifact, Still)>,
     /// The same for the build scripts, with the file where Cargo keeps what they said.
     pub scripts: Vec<(Script, Still)>,
-    /// How it had things of the person compiled. Those that were there already are not here.
+    /// How it had things compiled. Those that were there already are not here.
     pub compiles: Vec<Launch>,
+    /// Why nobody can do the same without it, if it has run some tests by itself.
+    pub unseen: Option<Reason>,
     pub words: Words,
 }
+
+/// How the line starts with which every test program ends, unless it has a harness of its own. Those that go through us
+/// have not run yet.
+const RESULT: &str = "test result: ";
 
 /// How the last thing starts that Cargo says of a build.
 pub(super) const FINISHED: &str = "    Finished ";
@@ -72,11 +80,12 @@ pub(super) fn build(
     stop: &AtomicBool,
     hear: &mut dyn FnMut(Heard),
 ) -> io::Result<(Build, Did)> {
-    if let Some(why) = somebody_elses_runner(&question.dir) {
+    if let Some(why) = somebody_elses_runner(question) {
         return Ok((Build::Over(vec![cargo::cannot_tell(why)]), Did::default()));
     }
     let places = Places::new(helper)?;
     let (mut titles, mut launches, mut did) = (Vec::new(), Vec::new(), Did::default());
+    let mut has_result = false;
     let prepare = |cargo: &mut Command| {
         places.take(cargo);
         cargo::put_wrapper(cargo, question);
@@ -91,6 +100,7 @@ pub(super) fn build(
                 // If it is lost, only Cargo can do it the next time.
                 did.compiles.extend(launch.ok().map(|it| places.compile_without_us(it)));
             } else {
+                has_result |= line.starts_with(RESULT);
                 did.words.hear(line);
                 hear(heard);
             }
@@ -99,13 +109,18 @@ pub(super) fn build(
             did.words.is_after = true;
             hear(heard);
         }
-        Heard::Built(_) => hear(heard),
+        Heard::Built(_) | Heard::Programs(_) | Heard::Order(_) | Heard::Nothing => hear(heard),
         Heard::Artifact(it) => did.artifacts.push((it.clone(), Still::built(it.filenames.iter().cloned()))),
         Heard::Script(it) => did.scripts.push((it.clone(), Still::built([it.out_dir.with_file_name("run/stdout")]))),
     });
     let ended = ended?;
     let launches = launches.into_iter().collect::<io::Result<Vec<_>>>()?;
-    if launches.is_empty() || !ended.status.success() {
+    // If somebody has stopped it, it had not got to all of them, and that means nothing.
+    did.unseen = ended.status.code().and_then(|_| unseen(&launches, &transcript, has_result));
+    if let Some(reason) = &did.unseen {
+        return Ok((Build::Over(vec![cargo::cannot_tell(reason.to_string())]), did));
+    }
+    if launches.is_empty() || !ended.status.success() || transcript.is_denied() {
         let mut events = transcript.finish(ended.status, ended.cpu_seconds());
         // Those that the helper only named look as if they had passed.
         events.retain(|it| launches.is_empty() || !matches!(it, Event::Test(_)));
@@ -113,7 +128,8 @@ pub(super) fn build(
     }
     let launches = launches.into_iter().map(|it| places.tests_without_us(it, &question.variables)).collect();
     let (warnings, cpu_seconds) = (transcript.warnings(), ended.cpu_seconds());
-    Ok((Build::Ready(Ready { starts: starts(launches, titles, &transcript), warnings, cpu_seconds }), did))
+    let starts = starts(launches, titles, &transcript, &did.artifacts);
+    Ok((Build::Ready(Ready { starts, warnings, cpu_seconds }), did))
 }
 
 impl Words {
@@ -147,17 +163,49 @@ impl Words {
     }
 }
 
+/// The tests that Cargo has run without us, if it has left us others. For another target it has another runner, or
+/// none, and somebody can choose one where we do not look, as in a `cargo` of their own. `has_result` is whether some
+/// tests have already said how they went.
+fn unseen(launches: &[Launch], transcript: &Transcript, has_result: bool) -> Option<Reason> {
+    if launches.is_empty() {
+        // Then its answer is whole.
+        return None;
+    }
+    let seen: HashSet<_> = launches.iter().map(|it| it.program.as_path()).collect();
+    let others = transcript.programs().filter(|(program, _)| !seen.contains(program));
+    let sources = others.map(|(_, target)| target.src_path.display().to_string());
+    // The documentation has no program of its own.
+    sources.min().or_else(|| has_result.then(|| "the documentation".into())).map(Reason::Unseen)
+}
+
 /// The launches with how to call them. A launch has no title if whoever asked wants to read little.
-fn starts(launches: Vec<Launch>, titles: Vec<String>, transcript: &Transcript) -> Vec<Start> {
+fn starts(
+    launches: Vec<Launch>,
+    titles: Vec<String>,
+    transcript: &Transcript,
+    artifacts: &[(Artifact, Still)],
+) -> Vec<Start> {
     let mut titles = Some(titles).filter(|it| it.len() == launches.len()).unwrap_or_default().into_iter();
     let start = |launch: Launch| {
         let target = transcript.target_of(&launch.program);
         let name = target.map_or_else(|| doc_tests(&launch), |it| it.src_path.display().to_string());
         let title = titles.next().unwrap_or_else(|| format!("     Running {name}"));
-        let rerun = rerun(&launch, target);
-        Start { launch, name, title, rerun }
+        let (rerun, untold) = (rerun(&launch, target), untold(&launch, artifacts));
+        Start { launch, name, title, rerun, untold }
     };
     launches.into_iter().map(start).collect()
+}
+
+/// The programs of its package that a test can run and that its variables do not name. Before 1.94 Cargo only says to
+/// whoever compiles the test where they are, and does not make it again when one of them is another one.
+fn untold(launch: &Launch, artifacts: &[(Artifact, Still)]) -> Vec<PathBuf> {
+    let of_kind = |it: &Artifact, kinds: &[&str]| it.target.kind.iter().any(|it| kinds.contains(&it.as_str()));
+    let all = || artifacts.iter().map(|it| &it.0);
+    let is_test = |it: &&Artifact| of_kind(it, &["test", "bench"]) && it.filenames.contains(&launch.program);
+    let Some(test) = all().find(is_test) else { return Vec::new() };
+    let is_theirs = |it: &&Artifact| it.package_id == test.package_id && of_kind(it, &["bin"]) && !it.profile.test;
+    let is_told = |it: &Path| launch.programs().any(|told| Path::new(told.1) == it);
+    all().filter(is_theirs).flat_map(|it| &it.filenames).filter(|it| !is_told(it)).cloned().collect()
 }
 
 /// The programs that Cargo starts in the place of others. They are gone when this is.
@@ -246,34 +294,27 @@ pub fn helper() {
     process::exit(if done.is_ok() { 0 } else { 127 });
 }
 
-/// Says how Cargo wants to have something of the person compiled.
+/// Says how Cargo wants to have something compiled.
 fn tell_compile(me: PathBuf, args: Vec<OsString>) {
     let Ok(launch) = Launch::here(me, args) else { return };
     let name = launch.after("--crate-name").next();
-    // It also asks rustc who it is, and about what it can do. And nobody edits what it does not want warnings about,
-    // which is what it downloads.
+    // It also asks rustc who it is, and about what it can do.
     let is_compile = name.is_some() && name == launch.variable("CARGO_CRATE_NAME");
-    if is_compile && !launch.args.iter().any(|it| it == "--cap-lints") {
+    // Nobody edits what is downloaded, but it can be made with something that people do edit. And if one is made with
+    // nothing, as most build scripts, that is worth knowing too.
+    if is_compile {
         // If nobody hears it, only Cargo can do it the next time.
         _ = launch.say(COMPILE);
     }
 }
 
-/// The `rustdoc` that Cargo would start. If rustup is who has that name in the `PATH`, that is the one of the toolchain:
-/// rustup would find the same one, and take its time each time.
+/// The `rustdoc` that Cargo would start. If rustup is who has that name in the `PATH`, that is the one of the
+/// toolchain: rustup would find the same one, and take its time each time.
 fn usual_rustdoc(variable: impl Fn(&str) -> Option<OsString>) -> OsString {
     const NAME: &str = "rustdoc";
     let path = variable("PATH").unwrap_or_default();
-    let size = |name: &str| env::split_paths(&path).find_map(|it| fs::metadata(it.join(name)).ok()).map(|it| it.len());
-    let behind = || {
-        // All the names of rustup are the same file.
-        size(NAME).filter(|it| Some(*it) == size("rustup"))?;
-        let rustup = variable("RUSTUP_HOME").map(PathBuf::from).or_else(|| Some(env::home_dir()?.join(".rustup")))?;
-        // It can also be a path, and then it is not in there.
-        let toolchain = variable("RUSTUP_TOOLCHAIN").filter(|it| !it.as_bytes().contains(&b'/'))?;
-        Some(rustup.join("toolchains").join(toolchain).join("bin").join(NAME)).filter(|it| it.exists())
-    };
-    behind().map_or_else(|| NAME.into(), PathBuf::into)
+    let first = env::split_paths(&path).map(|it| it.join(NAME)).find(|it| it.is_file());
+    first.and_then(|it| chispa_toolchain::rustup::behind(&it, variable)).map_or_else(|| NAME.into(), PathBuf::into)
 }
 
 /// Whether it says what Cargo is doing: `   Compiling leaf v0.1.0`.
@@ -307,15 +348,21 @@ fn runner_variables() -> impl Iterator<Item = String> {
     systems.iter().map(|it| format!("CARGO_TARGET_{}_{it}_RUNNER", env::consts::ARCH.to_uppercase()))
 }
 
-/// Whether the project or the person has already chosen who starts the tests. We would be in the middle.
-fn somebody_elses_runner(dir: &Path) -> Option<String> {
+/// Whether the question, the project or the person has already chosen who starts the tests. We would be in the middle.
+fn somebody_elses_runner(question: &Question) -> Option<String> {
     if let Some(name) = runner_variables().find(|it| env::var_os(it).is_some()) {
         return Some(format!("{name} already says who starts the tests"));
     }
-    let near = dir.ancestors().map(|it| it.join(".cargo"));
+    // Each one is a file, or what a line of a file says. An old Cargo would do what we say and not what this says.
+    let text = |it: &OsStr| fs::read_to_string(question.dir.join(it)).unwrap_or_else(|_| it.to_string_lossy().into());
+    let words = options::of_cargo(&question.args);
+    let mut given = words.iter().filter(|it| it.has("--config")).filter_map(|it| it.value);
+    let here = given.any(|it| chooses(&text(it))).then(|| "`--config`".to_owned());
+    let near = question.dir.ancestors().map(|it| it.join(".cargo"));
     let mut files = near.chain(cargo::home()).flat_map(|it| [it.join("config.toml"), it.join("config")]);
-    let file = files.find(|it| it.is_file() && fs::read_to_string(it).is_ok_and(|text| chooses(&text)))?;
-    Some(format!("{} already says who starts the tests, or includes what may say it", file.display()))
+    let is_one = |it: &PathBuf| it.is_file() && fs::read_to_string(it).is_ok_and(|text| chooses(&text));
+    let who = here.or_else(|| files.find(is_one).map(|it| it.display().to_string()))?;
+    Some(format!("{who} already says who starts the tests, or includes what may say it"))
 }
 
 /// Whether a file that configures Cargo says who starts the tests on this machine, or who tests the documentation. What
@@ -355,21 +402,46 @@ fn is_elsewhere(part: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::part::testing::Place;
     use super::*;
+
+    #[test]
+    fn a_test_can_run_the_programs_of_its_package_although_nobody_says_so() {
+        let place = Place::new();
+        let one = |kind, is_test, file| place.artifact(kind, "it", is_test, &[file]);
+        let all = [
+            one("bin", false, "app"),
+            one("bin", false, "tool"),
+            one("bin", true, "app-1"),
+            one("example", false, "example"),
+            one("test", true, "cli-1"),
+            Artifact { package_id: "another".into(), ..one("bin", false, "another") },
+        ];
+        let all = all.map(|it| (it, Still::default()));
+        let untold = |program: &str, told: &[&str]| {
+            let told = told.iter().map(|it| (format!("CARGO_BIN_EXE_{it}").into(), place.path(it).into()));
+            let (program, variables) = (place.path(program), told.collect());
+            untold(&Launch { program, args: Vec::new(), dir: "/".into(), variables }, &all)
+        };
+        assert_eq!(untold("cli-1", &[]), ["app", "tool"].map(|it| place.path(it)));
+        assert_eq!(untold("cli-1", &["app"]), [place.path("tool")]);
+        assert_eq!(untold("cli-1", &["app", "tool"]), [""; 0].map(PathBuf::from));
+        assert_eq!(untold("app-1", &[]), [""; 0].map(PathBuf::from), "Cargo tells it nothing, whoever compiles it");
+    }
 
     #[test]
     fn nobody_asks_rustup_twice() {
         let dir = tempfile::tempdir().unwrap();
-        let toolchain = dir.path().join("rustup/toolchains/stable/bin/rustdoc");
+        let toolchain = dir.path().join("rustup/toolchains/mine/bin/rustdoc");
         for (file, text) in [
             (dir.path().join("cargo/rustup"), "rustup"),
-            (dir.path().join("cargo/rustdoc"), "rustup"),
             (dir.path().join("other/rustdoc"), "another rustdoc"),
             (toolchain.clone(), "the real one"),
         ] {
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(file, text).unwrap();
         }
+        symlink("rustup", dir.path().join("cargo/rustdoc")).unwrap();
         let usual = |folders: &[&str], toolchain: Option<&str>| {
             usual_rustdoc(|it| match it {
                 "PATH" => env::join_paths(folders.iter().map(|it| dir.path().join(it))).ok(),
@@ -378,13 +450,13 @@ mod tests {
                 _ => None,
             })
         };
-        assert_eq!(usual(&["none", "cargo", "other"], Some("stable")), toolchain);
+        assert_eq!(usual(&["none", "cargo", "other"], Some("mine")), toolchain);
         for (folders, toolchain) in [
-            (&["other", "cargo"][..], Some("stable")),
-            (&["other"], Some("stable")),
+            (&["other", "cargo"][..], Some("mine")),
+            (&["other"], Some("mine")),
             (&["cargo"], None),
             (&["cargo"], Some("missing")),
-            (&["cargo"], Some("/a/path/to/stable")),
+            (&["none"], Some("mine")),
         ] {
             assert_eq!(usual(folders, toolchain), "rustdoc", "{folders:?} {toolchain:?}");
         }
@@ -399,6 +471,8 @@ mod tests {
             assert!(is_in_the_way(target), "{target}");
         }
         assert!(is_in_the_way("'cfg(not(target_arch = \"wasm32\"))'"));
+        let exactly = format!("'cfg(all(target_os = \"{}\", target_arch=\"{}\"))'", env::consts::OS, env::consts::ARCH);
+        assert!(is_in_the_way(&exactly), "{exactly}");
         for target in ["wasm32-unknown-unknown", "'cfg(target_arch = \"wasm32\")'", "'cfg(windows)'"] {
             assert!(!is_in_the_way(target), "{target}");
         }

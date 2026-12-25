@@ -1,7 +1,7 @@
 //! The lines of the sources that rustc shows in its messages.
 //!
-//! While all its code is in the same place, what rustc says of a crate is the same. But it shows whole lines, with their
-//! comments. Whoever repeats a message for another version has to know that the lines are the same too.
+//! While all its code is in the same place, what rustc says of a crate is the same. But it shows whole lines, with
+//! their comments. Whoever repeats a message for another version has to know that the lines are the same too.
 
 use std::collections::BTreeMap;
 
@@ -116,7 +116,8 @@ mod tests {
         assert!(Quotes::of(&[], &roots).unwrap().hold(&roots));
     }
 
-    /// A macro can print what looks like a message, with any name in it. Whoever opens a pipe waits until somebody writes.
+    /// A macro can print what looks like a message, with any name in it. Whoever opens a pipe waits until somebody
+    /// writes.
     #[test]
     fn what_is_not_a_file_shows_nothing() {
         let dir = tempfile::tempdir().unwrap();

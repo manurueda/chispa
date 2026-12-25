@@ -2,6 +2,8 @@
 //!
 //! This is all that there is between the two. Who runs the tests does not know who has built.
 
+use std::path::PathBuf;
+
 use super::launch::Launch;
 use crate::Event;
 
@@ -31,4 +33,6 @@ pub(super) struct Start {
     pub title: String,
     /// What to give Cargo so that it runs only this one.
     pub rerun: String,
+    /// The programs that it can run without anybody telling it now where they are.
+    pub untold: Vec<PathBuf>,
 }

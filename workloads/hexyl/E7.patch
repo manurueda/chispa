@@ -1,0 +1,52 @@
+E7 of hexyl: the builder has one field more, with the most panels that a line can have.
+
+Exercises: the layout of a public struct that the program and an example move by value.
+Noticed by: --lib tests::absurd_numbers_of_panels_are_cut
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/src/lib.rs b/src/lib.rs
+index e52e182..35d6445 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -203,6 +203,8 @@ pub struct PrinterBuilder<'a, Writer: Write> {
+     border_style: BorderStyle,
+     use_squeeze: bool,
+     panels: u64,
++    /// Each panel takes memory in every line.
++    most_panels: u64,
+     group_size: u8,
+     base: Base,
+     endianness: Endianness,
+@@ -219,6 +221,7 @@ impl<'a, Writer: Write> PrinterBuilder<'a, Writer> {
+             border_style: BorderStyle::Unicode,
+             use_squeeze: true,
+             panels: 2,
++            most_panels: 4242,
+             group_size: 1,
+             base: Base::Hexadecimal,
+             endianness: Endianness::Big,
+@@ -284,7 +287,7 @@ impl<'a, Writer: Write> PrinterBuilder<'a, Writer> {
+             self.show_position_panel,
+             self.border_style,
+             self.use_squeeze,
+-            self.panels,
++            self.panels.min(self.most_panels),
+             self.group_size,
+             self.base,
+             self.endianness,
+@@ -789,6 +792,13 @@ mod tests {
+         assert_eq!(actual_string, expected_string,)
+     }
+ 
++    #[test]
++    fn absurd_numbers_of_panels_are_cut() {
++        let mut output = vec![];
++        let printer = PrinterBuilder::new(&mut output).num_panels(u64::MAX).build();
++        assert_eq!(printer.panels, 4242);
++    }
++
+     #[test]
+     fn empty_file_passes() {
+         let input = io::empty();

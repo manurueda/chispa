@@ -86,6 +86,8 @@ fn we_only_know_the_types_of_the_same_module() {
             "struct A; impl<A> T for A { fn f(a: [u8; 1]) {} }",
             "trait A {} impl T for <u8 as A>::B { fn f(a: [u8; 1]) {} }",
             "pub struct A; mod m { struct A; impl ::A { pub fn f(a: [u8; 1]) {} } }",
+            "mod m { struct A; impl ::A { pub fn f(a: [u8; 1]) {} } }",
+            "#[cfg(unix)] struct A; #[cfg(not(unix))] use dep::A; impl T for A { fn f(a: [u8; 1]) {} }",
             "#[cfg(unix)] struct A; #[cfg(not(unix))] type A = u8; impl T for A { fn f(a: [u8; 1]) {} }",
         ],
     );
@@ -93,7 +95,13 @@ fn we_only_know_the_types_of_the_same_module() {
 
 #[test]
 fn something_loud_in_a_private_type_counts() {
-    check(Same::Nothing, &["struct S; impl S { #[no_mangle] pub extern \"C\" fn f(a: [u8; 1]) {} }"]);
+    check(
+        Same::Nothing,
+        &[
+            "struct S; impl S { #[no_mangle] pub extern \"C\" fn f(a: [u8; 1]) {} }",
+            "pub struct S; #[make] impl S { fn f(a: [u8; 1]) {} }",
+        ],
+    );
 }
 
 #[test]
@@ -134,7 +142,12 @@ fn the_numbers_of_what_macros_write_are_too() {
 fn a_derive_that_we_do_not_know_counts() {
     check(
         Same::Nothing,
-        &["#[derive(Serialize)] struct S { a: [u8; 1] }", "#[derive(serde::Clone)] struct S { a: [u8; 1] }"],
+        &[
+            "#[derive(Serialize)] struct S { a: [u8; 1] }",
+            "#[derive(serde::Clone)] struct S { a: [u8; 1] }",
+            "use dep::{Other, Debug}; #[derive(Debug)] struct S { a: [u8; 1] }",
+            "use dep::Other; use dep::Debug; #[derive(Debug)] struct S { a: [u8; 1] }",
+        ],
     );
     check(Same::Interface, &["#[derive(Clone, Debug)] struct S { a: [u8; 1] }"]);
 }

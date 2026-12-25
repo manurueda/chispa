@@ -8,7 +8,7 @@ use std::process::{Child, Command};
 use std::thread;
 use std::time::Duration;
 
-use chispa_cache::{PRIORITY_VARIABLE, peaks, permits};
+use chispa_cache::{PRIORITY_VARIABLE, permits};
 use chispa_permits::{Capacity, Permit, Priority, Request, Turn};
 
 use crate::desk::{Desk, wait_for};
@@ -28,8 +28,6 @@ fn take_all_but(cores: u32, desk: &Desk) -> Permit {
 fn library(desk: &Desk, name: &str) -> Command {
     let (cache, out_dir) = (desk.path("cache"), desk.path("repository/target/debug/deps"));
     [&cache, &out_dir].into_iter().for_each(|it| fs::create_dir_all(it).unwrap());
-    // As if it had been seen before, so that only the cores count.
-    peaks(&cache).record(name, 1).unwrap();
     desk.rustc(&format!(
         "--crate-name {name} --edition=2021 leaf/src/lib.rs --error-format=json --json=artifacts --crate-type lib \
          --emit=dep-info,metadata,link -C metadata=1 --out-dir {}",
@@ -42,6 +40,33 @@ fn unshared(desk: &Desk, name: &str) -> Command {
     let mut command = library(desk, name);
     command.arg("--emit=obj");
     command
+}
+
+/// A program that is not the same in any two worktrees, because each one has its own edits.
+fn program(desk: &Desk, worktree: &str) -> Command {
+    let out_dir = desk.path("repository/target").join(worktree).join("deps");
+    fs::create_dir_all(&out_dir).unwrap();
+    desk.write("tool.rs", "fn main() {}\n");
+    desk.rustc(&format!(
+        "--crate-name tool --edition=2021 tool.rs --error-format=json --json=artifacts --crate-type bin \
+         --emit=dep-info,link -C metadata=1 --cfg {worktree} --out-dir {}",
+        out_dir.display()
+    ))
+}
+
+fn unshared_program(desk: &Desk, worktree: &str) -> Command {
+    let mut command = program(desk, worktree);
+    command.arg("--emit=obj");
+    command
+}
+
+/// A shell in the place of Cargo, which starts a command line as `script` says.
+fn build(desk: &Desk, script: &str, command: &Command) -> Command {
+    let mut build = Command::new("/bin/sh");
+    build.args(["-c", script, "build"]).arg(command.get_program()).args(command.get_args());
+    build.envs(command.get_envs().filter_map(|(name, value)| Some((name, value?))));
+    build.current_dir(desk.path("repository"));
+    build
 }
 
 /// Something that does not end by itself. When this goes, so does all that it started.
@@ -113,6 +138,43 @@ fn nobody_waits_for_ever_for_one_that_is_killed() {
     }
 }
 
+/// Nobody knows how much memory it takes, so all of them at once could be far too much.
+#[test]
+fn many_worktrees_wait_until_one_of_them_has_linked_a_new_program() {
+    for program in [program, unshared_program] {
+        let desk = Desk::new();
+        let mut first = Endless::start(&desk, program(&desk, "first"));
+        // One ends, and those that come after it do not.
+        let one_ends = "if grep -q - \"$CHISPA_COMPILED\"; then sleep 100; else echo - >> \"$CHISPA_COMPILED\"; fi";
+        let _others = ["second", "third", "fourth"].map(|worktree| {
+            let mut command = program(&desk, worktree);
+            Endless(command.env("MEANWHILE", one_ends).process_group(0).spawn().unwrap())
+        });
+        thread::sleep(Duration::from_millis(500));
+        assert_eq!(compiled(&desk), ["tool"], "the others wait for the first");
+        first.0.kill().unwrap();
+        // Another one is the first now. When it ends the others know what it takes, and nobody waits for anybody.
+        wait_for(|| compiled(&desk).len() == 5);
+        assert_eq!(compiled(&desk), ["tool", "tool", "-", "tool", "tool"]);
+    }
+}
+
+/// In one build, all the build scripts are called the same.
+#[test]
+fn programs_of_two_packages_with_the_same_name_do_not_wait_for_each_other() {
+    for program in [program, unshared_program] {
+        let desk = Desk::new();
+        let of = |package: &str| {
+            let mut command = program(&desk, package);
+            command.env("CARGO_PKG_NAME", package);
+            command
+        };
+        let _first = Endless::start(&desk, of("first"));
+        let mut second = of("second").spawn().unwrap();
+        wait_for(|| second.try_wait().unwrap().is_some_and(|it| it.success()));
+    }
+}
+
 #[test]
 fn what_compiles_nothing_waits_for_nobody() {
     let desk = Desk::new();
@@ -147,17 +209,30 @@ fn what_is_urgent_does_not_wait_for_what_is_not() {
 fn what_nobody_waits_for_any_more_is_not_compiled() {
     let desk = Desk::new();
     let _others = take_all_but(0, &desk);
-    let library = library(&desk, "part");
-    // A build with two compiles, and room for one.
-    let mut build = Command::new("/bin/sh");
-    build.args(["-c", "\"$@\" -Cextra-filename=1 & \"$@\" -Cextra-filename=2 & wait", "build"]);
-    build.arg(library.get_program()).args(library.get_args()).current_dir(desk.path("repository"));
-    build.envs(library.get_envs().filter_map(|(name, value)| Some((name, value?))));
-    let mut build = Endless::start(&desk, build);
+    // Two compiles, and room for one.
+    let two = "\"$@\" -Cextra-filename=1 & \"$@\" -Cextra-filename=2 & wait";
+    let mut build = Endless::start(&desk, build(&desk, two, &library(&desk, "part")));
     wait_for(|| waiting(&desk) == 1);
     build.0.kill().unwrap();
     wait_for(|| waiting(&desk) == 0);
     assert_eq!(compiled(&desk), ["part"]);
+}
+
+/// It writes in the target directory, where the next build does.
+#[test]
+fn what_links_or_is_not_shared_ends_with_the_cargo_that_wanted_it() {
+    for command in [program, unshared, unshared_program] {
+        let desk = Desk::new();
+        let mut build = Endless::start(&desk, build(&desk, "\"$@\" & wait", &command(&desk, "part")));
+        build.0.kill().unwrap();
+        build.0.wait().unwrap();
+        // All that it has started is in its group.
+        let group = format!("-{}", build.0.id());
+        let is_there = || Command::new("kill").args(["-0", "--", &group]).output().unwrap().status.success();
+        wait_for(|| !is_there());
+        // macOS stops finding a process a moment before it takes its locks away.
+        wait_for(|| permits(&desk.path("cache")).unwrap().claims().unwrap().is_empty());
+    }
 }
 
 #[test]

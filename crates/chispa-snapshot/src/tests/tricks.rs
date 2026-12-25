@@ -66,6 +66,29 @@ fn nobody_waits_for_what_a_link_that_git_ignores_leads_to() {
     }
 }
 
+/// It may be of another user, or of a program that runs as one.
+#[test]
+fn a_directory_that_we_may_not_read_is_an_error_only_if_it_counts() {
+    let repo = Repo::new();
+    repo.write(".gitignore", "/ignored\n");
+    for name in ["tracked", "new", "ignored"] {
+        repo.write(&format!("{name}/file"), "text\n");
+    }
+    repo.git(["add", ".gitignore", "tracked"]);
+    let closed = |name: &str| {
+        repo.mode(name, 0);
+        let said = repo.worktree().snapshot().and_then(|it| {
+            let has_new = it.names().any(|it| it.0 == Path::new("new/file"));
+            Ok((has_new, it.look_at_left_out()?.has("ignored/file")))
+        });
+        repo.mode(name, 0o755);
+        said.map_err(|error| error.to_string())
+    };
+    assert_eq!(closed("new"), Ok((false, true)));
+    assert_eq!(closed("ignored"), Ok((true, false)));
+    assert!(closed("tracked").unwrap_err().contains("tracked/: Permission denied"));
+}
+
 #[test]
 fn a_configuration_of_cargo_that_never_ends_is_an_error() {
     let repo = Repo::new();

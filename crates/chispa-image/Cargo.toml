@@ -14,11 +14,11 @@ publish.workspace = true
 gimli = { version = "0.34.1", default-features = false, features = ["read"] }
 # Knows the structures of a Mach-O file and never reads outside of them. The standard library knows no
 # file format. `unaligned`, because a damaged file may have a table at any address.
-object = { version = "0.41.1", default-features = false, features = ["archive", "macho", "names", "read_core", "std", "unaligned"] }
+object = { workspace = true, features = ["names"] }
 serde.workspace = true
 serde_json.workspace = true
 # The hash that Apple chose for signatures. The standard library has no cryptographic hash.
-sha2 = { version = "0.11.3", default-features = false }
+sha2.workspace = true
 
 [dev-dependencies]
 chispa-vandal.workspace = true

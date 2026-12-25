@@ -3,6 +3,8 @@
 #[macro_use]
 mod gates;
 
+parts!();
+
 when! {
     use std::fmt;
 

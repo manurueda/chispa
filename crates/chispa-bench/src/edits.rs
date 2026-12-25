@@ -6,6 +6,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+use chispa_process::files::if_there;
+
 use crate::source::git;
 
 /// A patch, ready to be applied many times without starting any program.
@@ -33,13 +35,16 @@ impl Change {
         let text = |error: io::Error| error.to_string();
         // Git runs in the worktree, and the path may be relative to where we are.
         let patch = patch.canonicalize().map_err(text)?;
+        // Other patches may be there already, and this is only about what comes on top.
+        let start = String::from_utf8_lossy(&git(worktree, &["write-tree"])?).trim().to_owned();
         git(worktree, &[OsStr::new("apply"), OsStr::new("--index"), patch.as_os_str()])?;
-        let names = git(worktree, &["diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD"])?;
+        let names = git(worktree, &["diff-index", "--cached", "--name-only", "--no-renames", "-z", &start])?;
         let names = names.split(|byte| *byte == 0).filter(|name| !name.is_empty());
         let paths: Vec<PathBuf> = names.map(|name| PathBuf::from(OsStr::from_bytes(name))).collect();
-        let contents = || paths.iter().map(|path| content(&worktree.join(path))).collect::<io::Result<Vec<_>>>();
+        let contents =
+            || paths.iter().map(|path| if_there(fs::read(worktree.join(path)))).collect::<io::Result<Vec<_>>>();
         let after = contents().map_err(text)?;
-        git(worktree, &["reset", "--quiet", "--hard"])?;
+        git(worktree, &["read-tree", "--reset", "-u", &start])?;
         let before = contents().map_err(text)?;
         if let Some(vary) = vary {
             let has = |contents: &[Option<Vec<u8>>]| contents.iter().flatten().any(|it| find(it, vary).is_some());
@@ -61,6 +66,12 @@ impl Change {
             (Some(text), Some(vary)) => save(&source.join(&file.path), Some(&varied(text, vary, number))),
             (text, _) => save(&source.join(&file.path), text.as_deref()),
         })
+    }
+
+    /// Makes the change where nobody builds, so that the next patch that is read there comes on top of it.
+    pub fn leave(&self, worktree: &Path) -> Result<(), String> {
+        self.make(worktree, 0).map_err(|error| error.to_string())?;
+        git(worktree, &["add", "--all"]).map(drop)
     }
 
     /// Goes back to how it was before.
@@ -96,13 +107,6 @@ fn find(text: &[u8], word: &str) -> Option<usize> {
     text.windows(word.len()).position(|window| window == word.as_bytes())
 }
 
-fn content(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    match fs::read(path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        read => read.map(Some),
-    }
-}
-
 fn save(path: &Path, content: Option<&[u8]>) -> io::Result<()> {
     let Some(content) = content else { return fs::remove_file(path) };
     if let Some(directory) = path.parent() {
@@ -121,7 +125,7 @@ mod tests {
     use crate::source::Repository;
     use crate::testing::{PATCH, Tiny};
 
-    fn change(patch: &str, vary: Option<&str>) -> (Result<Change, String>, TempDir, PathBuf) {
+    fn change(patch: &str, vary: Option<&str>) -> (Result<Change, String>, (Tiny, TempDir), PathBuf) {
         let tiny = Tiny::new();
         let ours = tempfile::tempdir().unwrap();
         let repository = Repository::clone_from(tiny.path(), &tiny.commit, ours.path().join("clone")).unwrap();
@@ -129,8 +133,8 @@ mod tests {
         repository.check_out(&tree).unwrap();
         let (_kept, patch) = tiny.patch(patch);
         let change = Change::read(&patch, vary, &tree);
-        // The clone borrows its objects from the original, and nobody needs them any more.
-        (change, ours, tree)
+        // The clone borrows its objects from the original, so both have to stay.
+        (change, (tiny, ours), tree)
     }
 
     fn read(tree: &Path) -> [Option<String>; 4] {
@@ -186,6 +190,29 @@ mod tests {
         }
         assert_eq!(read(&tree), BEFORE.map(|it| it.map(str::to_owned)));
         assert_eq!((variations("4242"), variations("1")), (9000, 9));
+    }
+
+    /// Real commits follow each other, and the second one often touches what the first one did.
+    #[test]
+    fn a_patch_can_come_on_top_of_another() {
+        let (first, _kept, tree) = change(PATCH, None);
+        first.unwrap().leave(&tree).unwrap();
+        let more =
+            PATCH.split_once("diff --git a/src/one.txt").unwrap().1.replace("4242", "5").replace("= 7", "= 4242");
+        let more = format!("diff --git a/src/one.txt{more}");
+        let patch = tree.with_file_name("more.patch");
+        fs::write(&patch, more).unwrap();
+        let after = |limit: &str| {
+            let one = format!("one\nlimit = {limit}\nend\n");
+            [Some(one), Some("two\n".into()), None, Some("three\n".into())]
+        };
+        let second = Change::read(&patch, None, &tree).unwrap();
+        assert_eq!(read(&tree), after("4242"), "reading it changes nothing");
+        assert_eq!(second.files.len(), 1, "the first one is not part of it");
+        second.make(&tree, 0).unwrap();
+        assert_eq!(read(&tree), after("5"));
+        second.undo(&tree).unwrap();
+        assert_eq!(read(&tree), after("4242"));
     }
 
     #[test]

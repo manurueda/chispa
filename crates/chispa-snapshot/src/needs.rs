@@ -23,7 +23,7 @@ impl Says {
     /// Whether a file says where others are, and how.
     pub fn of(path: &[u8], kind: Kind) -> Option<Self> {
         match kind {
-            Kind::Absent => None,
+            Kind::Submodule | Kind::Absent => None,
             Kind::Link => Some(Self::Link),
             _ => Self::by_name(path),
         }
@@ -65,6 +65,9 @@ pub(crate) enum Role {
     Tool,
     /// Another configuration, which counts as if it was written in this one.
     Included,
+    /// A crate that a configuration puts in the place of another one. Each time, Cargo looks whether its files have
+    /// changed.
+    Crate,
     Other,
 }
 
@@ -74,12 +77,10 @@ impl Needs {
         let dir = from.parent().unwrap_or(from);
         let (paths, crates, no_crates) = Default::default();
         let mut needs = Self { from: from.into(), says, paths, has_workspace: false, crates, no_crates };
-        // With a file that makes no sense Cargo stops, here and in a copy. So it needs nothing.
-        let table = || std::str::from_utf8(text).ok().and_then(|it| it.parse().ok()).unwrap_or_default();
         match says {
             Says::Link => needs.add(dir, OsStr::from_bytes(text), Role::Other),
-            Says::Manifest => needs.add_manifest(dir, &table()),
-            Says::Configuration => needs.add_config(dir, &table()),
+            Says::Manifest => needs.add_manifest(dir, &table(text)),
+            Says::Configuration => needs.add_config(dir, &table(text)),
         }
         needs
     }
@@ -120,7 +121,8 @@ impl Needs {
             let is_include = key == "include";
             each_text(key, value, &mut |key, written| match key {
                 _ if is_include => self.add(dir, written, Role::Included),
-                "paths" | "path" | "directory" | "local-registry" => self.add(base, written, Role::Other),
+                "paths" | "path" => self.add(base, written, Role::Crate),
+                "directory" | "local-registry" => self.add(base, written, Role::Other),
                 // What is built goes there. Nobody reads it from there.
                 "target-dir" | "build-dir" => {}
                 // Without a slash it is a name, and somebody finds it in `PATH`. A whole path belongs to the machine.
@@ -156,6 +158,21 @@ fn each_text<'a>(key: &'a str, value: &'a Value, found: &mut impl FnMut(&'a str,
         }
         _ => {}
     }
+}
+
+/// The build scripts of the package with this manifest, for whoever is in its directory. If it names none, Cargo looks
+/// for one with the usual name, which may not be there.
+pub(crate) fn build_scripts(manifest: &[u8]) -> Vec<String> {
+    let manifest = table(manifest);
+    // Old packages may still say `project`.
+    let builds = ["package", "project"].iter().filter_map(|it| manifest.get(*it)?.get("build"));
+    let named: Vec<_> = builds.flat_map(texts).map(Into::into).collect();
+    if named.is_empty() { vec!["build.rs".into()] } else { named }
+}
+
+/// What a file says. With one that makes no sense Cargo stops, here and in a copy. So it needs nothing.
+fn table(text: &[u8]) -> Table {
+    std::str::from_utf8(text).ok().and_then(|it| it.parse().ok()).unwrap_or_default()
 }
 
 /// A text or a list of them.

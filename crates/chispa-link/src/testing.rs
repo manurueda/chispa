@@ -1,12 +1,14 @@
 //! Small programs and libraries of C, for the tests of the modules.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::LazyLock;
+use std::{env, fs};
 
 use object::macho::{self, FileType};
 
 use crate::linker::{CC, Environment, Linker};
+use crate::{Shelf, Stable};
 
 /// Runs a tool of the system in a directory, where it has to work.
 pub(crate) fn run(directory: &Path, tool: &str, args: &[&str]) {
@@ -59,6 +61,14 @@ pub(crate) fn starts(kind: FileType, size: u64, count: u32) -> Vec<u8> {
     let flags = numbers(&[macho::S_MOD_INIT_FUNC_POINTERS.0.into(), 0, 0, 0]);
     let section = [name("__mod_init_func"), name("__DATA"), place, flags].concat();
     [header, command.concat(), section.repeat(count as usize)].concat()
+}
+
+/// What somebody knows who has the variables of these tests, and nothing else to do while they link.
+pub(crate) fn stable() -> Stable<'static> {
+    static ENVIRONMENT: LazyLock<Environment> = LazyLock::new(|| env::vars().collect());
+    static SHELF: LazyLock<Shelf> = LazyLock::new(Shelf::default);
+    let (shared, identity) = (Path::new("/nowhere"), &|_: &Path| None);
+    Stable { shared, identity, environment: &ENVIRONMENT, shelf: &SHELF, run: &|mut it| it.output() }
 }
 
 /// The linker of this machine, as rustc runs it.

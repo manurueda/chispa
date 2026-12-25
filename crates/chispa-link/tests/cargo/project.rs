@@ -7,9 +7,6 @@ use std::process::{Command, ExitStatus};
 
 use tempfile::TempDir;
 
-/// Whether this machine is one of those whose linker we know.
-pub const KNOWN: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
-
 /// Whose linker a build has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Linker {
@@ -49,6 +46,12 @@ impl Linked {
         &self.0[program].1
     }
 
+    /// The shared part of a program.
+    #[track_caller]
+    pub fn library(&self, program: &str) -> PathBuf {
+        self.how(program).strip_prefix("shared ").unwrap().into()
+    }
+
     /// Where the linker left a program.
     #[track_caller]
     pub fn path(&self, program: &str) -> PathBuf {
@@ -60,7 +63,8 @@ impl Linked {
     pub fn assert_shared(&self, programs: &[&str]) {
         let shared = self.0.iter().filter(|(_, (_, how))| how.starts_with("shared "));
         let shared: BTreeSet<_> = shared.map(|(name, _)| name.as_str()).collect();
-        let expected: BTreeSet<_> = programs.iter().copied().filter(|_| KNOWN).collect();
+        let can_be = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let expected: BTreeSet<_> = programs.iter().copied().filter(|_| can_be).collect();
         assert_eq!(shared, expected, "{self:#?}");
     }
 }
@@ -159,6 +163,13 @@ impl Project {
             ("CHISPA_LINK_CHANGING", self.changing.clone().into()),
             ("CHISPA_LINK_LOG", self.path("log")),
         ]
+    }
+
+    /// What tells the content of a library from any other, as our linker says it. Nothing for those that people edit.
+    pub fn identity(&self, library: &Path) -> Option<String> {
+        let name = library.file_stem()?.to_str()?.strip_prefix("lib")?.rsplit_once('-')?.0;
+        let file = fs::metadata(library).ok().filter(|_| !self.changing.split(',').any(|it| it == name))?;
+        Some(format!("{} {} {:?}", library.display(), file.len(), file.modified().ok()?))
     }
 
     /// The folder of the programs. Its name has the same letters in both, because some messages are cut in lines.

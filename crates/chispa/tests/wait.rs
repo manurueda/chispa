@@ -2,13 +2,18 @@
 
 mod common;
 
-use std::fs::{self, File};
+use std::fs;
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use common::Desk;
 use serde_json::Value;
+
+/// The version of the source that a message is about.
+fn name(message: &Value) -> &str {
+    message["snapshot"].as_str().unwrap()
+}
 
 /// Somebody who is confirming in front, and has been for a moment.
 fn wait(desk: &Desk) -> Child {
@@ -136,12 +141,24 @@ fn a_source_that_comes_back_is_confirmed_at_the_first_try() {
     let first = desk.json(&["test"]);
     desk.project.write("leaf/notes.txt", "for a moment");
     let second = desk.json(&["test"]);
-    let started = format!("{{\"started\":{{\"snapshot\":{}", second["snapshot"]);
+    let started = format!("{{\"started\":{{\"snapshot\":\"{}", name(&second));
     desk.until("the first one is left behind", || desk.diary().contains(&started));
     std::fs::remove_file(desk.project.root().join("leaf/notes.txt")).unwrap();
     desk.open_gate();
     let back = desk.json(&["wait"]);
     assert_eq!((&back["snapshot"], &back["verdict"]), (&first["snapshot"], &"confirmed_pass".into()), "{back}");
+}
+
+#[test]
+fn what_is_stopped_does_not_say_how_much_memory_it_takes() {
+    let desk = Desk::new();
+    desk.close_gate();
+    for text in ["the first one", "a newer one"] {
+        desk.project.write("leaf/notes.txt", text);
+        let started = format!("{{\"started\":{{\"snapshot\":\"{}", name(&desk.json(&["test"])));
+        desk.until("it starts behind", || desk.diary().contains(&started));
+    }
+    assert!(!desk.home.path().join("chispa/state/confirmations/peaks").exists());
 }
 
 /// Whoever waits does it in front, because what runs behind is slow, unless that is nearly done. How long it takes can
@@ -155,7 +172,7 @@ fn a_short_command_does_not_make_a_long_one_nearly_done() {
     let longer_than_that = start.elapsed();
 
     desk.close_gate();
-    let started = format!("{{\"started\":{{\"snapshot\":{}", desk.json(&["test"])["snapshot"]);
+    let started = format!("{{\"started\":{{\"snapshot\":\"{}", name(&desk.json(&["test"])));
     desk.until("it starts behind", || desk.diary().contains(&started));
     thread::sleep(longer_than_that);
     let mut waiting = wait(&desk);
@@ -166,11 +183,7 @@ fn a_short_command_does_not_make_a_long_one_nearly_done() {
 #[test]
 fn what_only_fails_in_the_copy_does_not_fail() {
     let desk = Desk::new();
-    desk.project.write(".gitignore", "/target\n/huge\n");
-    File::create(desk.project.root().join("huge")).unwrap().set_len(1 << 40).unwrap();
-    let needs_it = common::LEAF
-        .replace("assert_eq!(super::add(1, 2), 3);", "assert!(std::path::Path::new(\"../huge\").exists());");
-    desk.project.write("leaf/src/lib.rs", &needs_it);
+    desk.needs_something_huge();
     assert_eq!(desk.json(&["test"])["verdict"], "provisional_pass");
     let said = desk.chispa(&["wait"]);
     assert_eq!(said.code, Some(2), "{}{}", said.out, said.err);
@@ -180,11 +193,13 @@ fn what_only_fails_in_the_copy_does_not_fail() {
 
 const PLACE: [&str; 5] = ["test", "-p", "leaf", "--test", "place"];
 
-/// Writes a test that knows whether it is in the copy. In both places it is the same program.
+/// Writes a test that knows whether it is in the copy. In both places it is the same program. If it fails, it shows
+/// what a Cargo has said that has nothing to do with this project.
 fn with_a_test_that_passes_if(desk: &Desk, is_right: &str) {
     let test = format!(
         "#[test]
         fn somewhere() {{
+            println!(\"error: test failed, to rerun pass `--lib`\\n   Doc-tests twig\");
             let is_copy = std::env::current_dir().unwrap().to_str().unwrap().contains(\"/copies/\");
             assert!({is_right}, \"in the copy: {{is_copy}}\");
         }}"
@@ -292,6 +307,24 @@ fn what_only_fails_after_another_test_fails() {
     }
 }
 
+/// `cargo test` stops at the first program with a test that fails. So the first time stock Rust says nothing about the
+/// one that always fails, and what fails that time passes in all the others.
+#[test]
+fn a_test_that_changes_its_mind_does_not_hide_one_that_always_fails() {
+    let desk = Desk::new();
+    let once = desk.home.path().join("once");
+    with_a_test_that_passes_if(&desk, &format!("!is_copy || std::fs::create_dir({once:?}).is_err()"));
+    desk.project.write("leaf/tests/then.rs", "#[test]\nfn never() {\n    panic!(\"it never passes\");\n}\n");
+    let first = desk.json(&[&PLACE[..], &["--test", "then"]].concat());
+    assert_eq!((&first["verdict"], once.exists()), (&"provisional_fail".into(), false), "{first}");
+
+    let (said, _) = wait_twice(&desk, 101);
+    assert!(once.exists(), "stock Rust has not seen it fail, so this shows nothing: {said}");
+    assert_eq!((&said["verdict"], &said["may_commit"]), (&"confirmed_fail".into(), &false.into()), "{said}");
+    let [failed, unstable] = ["failed", "unstable"].map(|it| said["tests"][it][0]["name"].as_str());
+    assert_eq!((failed, unstable), (Some("never"), Some("somewhere")), "{said}");
+}
+
 /// Some tests ask Git about the repository where they are. The copy has to answer the same as where somebody works.
 #[test]
 fn what_a_test_asks_git_has_the_same_answer_in_the_copy() {
@@ -318,11 +351,7 @@ fn what_a_test_asks_git_has_the_same_answer_in_the_copy() {
 #[test]
 fn what_nobody_can_tell_does_not_stop_the_rest() {
     let desk = Desk::new();
-    desk.project.write(".gitignore", "/target\n/huge\n");
-    File::create(desk.project.root().join("huge")).unwrap().set_len(1 << 40).unwrap();
-    let needs_it = common::LEAF
-        .replace("assert_eq!(super::add(1, 2), 3);", "assert!(std::path::Path::new(\"../huge\").exists());");
-    desk.project.write("leaf/src/lib.rs", &needs_it);
+    desk.needs_something_huge();
     desk.close_gate();
     // We do not want to depend on the order.
     let others = [&["test", "-p", "plain"][..], &["test", "-p", "leaf", "panics"], &["test", "-p", "leaf", "slow"]];

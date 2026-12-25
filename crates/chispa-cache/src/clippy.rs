@@ -1,8 +1,8 @@
 //! Clippy, which is rustc with an opinion, and what its opinion depends on.
 //!
-//! Cargo asks it for the crates of the workspace, as `clippy-driver rustc …`, and `cargo clippy` leaves the words that a
-//! person had for it in a variable. Besides what rustc reads, it looks at this, and it does not say so of everything
-//! (`src/driver.rs`, `clippy_config/src/conf.rs` and `clippy_utils/src/diagnostics.rs` of 1.78, 1.96 and 1.100):
+//! Cargo asks it for the crates of the workspace, as `clippy-driver rustc …`, and `cargo clippy` leaves the words that
+//! a person had for it in a variable. Besides what rustc reads, it looks at this, and it does not say so of everything
+//! (`src/driver.rs`, `clippy_config/src/conf.rs` and `clippy_utils/src/diagnostics.rs` of 1.78, 1.96, 1.100 and 1.101):
 //!
 //! - some variables;
 //! - the first `.clippy.toml` or `clippy.toml` in the directory of the package or above it, up to the root of the disk;
@@ -142,6 +142,12 @@ mod tests {
         for (at, one) in all.iter().enumerate() {
             assert!(!all[..at].contains(one), "number {at} is like another one");
         }
+    }
+
+    #[test]
+    fn a_person_can_say_where_the_configuration_is() {
+        let with = |text: &str| opinion(&worktree(&[("work/conf/clippy.toml", text)]), &[(PLACE, "conf")]);
+        assert!(with("a = 1") == with("a = 1") && with("a = 1") != with("a = 2"));
     }
 
     #[test]

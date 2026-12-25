@@ -14,9 +14,6 @@ pub(crate) type Time = (i64, u32);
 /// shorter than this. On a Mac it always moves.
 const STEP: Duration = if cfg!(target_os = "linux") { Duration::from_millis(1) } else { Duration::ZERO };
 
-/// The same for file systems that only keep whole seconds, or pairs of them.
-const LONG_STEP: Duration = Duration::from_secs(2);
-
 /// No tick is longer than this. Since 6.13, Linux gives the exact time to what changes after somebody has asked about
 /// it, and [`clock`] only gets there with the next tick.
 const TICK: Duration = Duration::from_millis(10);
@@ -34,7 +31,25 @@ fn clock() -> SystemTime {
     SystemTime::now()
 }
 
-/// Waits until any other change of these files would have another time.
+/// The next time that the same disk can write. Some round what they write: exFAT to hundredths of a second, Mac OS
+/// Extended to whole seconds, and FAT to every other one. A time does not say where it comes from, but it is as exact
+/// as its last digit that is not a zero.
+fn next((seconds, rest): Time) -> Time {
+    if rest == 0 {
+        return (seconds.saturating_add(2), 0);
+    }
+    let mut step = 1;
+    while rest % (10 * step) == 0 {
+        step *= 10;
+    }
+    if rest + step == 1_000_000_000 { (seconds.saturating_add(1), 0) } else { (seconds, rest + step) }
+}
+
+pub(crate) fn moment((seconds, rest): Time) -> SystemTime {
+    UNIX_EPOCH + Duration::new(seconds.max(0) as u64, rest)
+}
+
+/// Waits until any other change of these files would have another time. All of them are on the same disk.
 pub(crate) fn settle(files: impl Iterator<Item = Stat>) {
     if let Some(last) = files.max_by_key(|it| it.changed) {
         last.settle();
@@ -64,8 +79,26 @@ impl Stat {
         }
     }
 
+    /// Whether it came to its place after somebody had written it, as `mv` and `rsync` leave it. For a directory, that
+    /// is after somebody had put the last thing in it.
+    pub fn came_later(&self) -> bool {
+        self.modified < self.changed
+    }
+
     pub fn kind(&self) -> FileType {
         FileType::from_raw_mode(self.mode as _)
+    }
+
+    /// Who may do what with it.
+    pub fn permissions(&self) -> u32 {
+        self.mode & 0o777
+    }
+
+    /// The same for a file, if it is not what Git gives. All that Git knows is whether somebody may execute the file,
+    /// and a program may want that nobody else can read its key.
+    pub fn unusual(&self) -> Option<u32> {
+        let is_usual = matches!(self.permissions(), 0o644 | 0o664 | 0o755 | 0o775);
+        (self.kind() == FileType::RegularFile && !is_usual).then(|| self.permissions())
     }
 
     /// Waits until any other change would have another time.
@@ -82,14 +115,19 @@ impl Stat {
 
     /// How long to wait at least, if the clock says this.
     fn unsettled(&self, now: SystemTime) -> Duration {
-        let changed = UNIX_EPOCH + Duration::new(self.changed.0.max(0) as u64, self.changed.1);
-        let step = if self.changed.1 == 0 { LONG_STEP } else { STEP };
-        match now.duration_since(changed) {
-            Ok(age) => step.saturating_sub(age),
-            Err(ahead) if ahead.duration() < TICK => ahead.duration() + step,
-            // It is from another clock, and the next change will have another time.
-            Err(_) => Duration::ZERO,
+        let changed = moment(self.changed);
+        // It is from another clock, and the next change will have another time.
+        if changed >= now + TICK {
+            return Duration::ZERO;
         }
+        let settled = moment(next(self.changed)).max(changed + STEP);
+        settled.duration_since(now).unwrap_or_default()
+    }
+
+    /// Whether nobody has changed it since something else was written that has this time. That can be on another disk,
+    /// which does not round its times as this one does.
+    pub fn is_older_than(&self, time: Time) -> bool {
+        next(self.changed) <= time && next(self.modified) <= time
     }
 }
 
@@ -131,15 +169,37 @@ mod tests {
 
     #[test]
     fn a_change_that_would_not_show_yet_is_waited_for() {
-        let stat = |changed| Stat { mode: 0, size: 0, inode: 0, modified: (0, 0), changed };
-        let now = UNIX_EPOCH + Duration::new(100, 5_000_000);
-        assert_eq!(stat((100, 0)).unsettled(now), Duration::from_millis(1995));
-        assert_eq!(stat((90, 0)).unsettled(now), Duration::ZERO);
-        assert_eq!(stat((100, 1)).unsettled(now), Duration::ZERO);
+        let now = (100, 995_000_001);
+        let wait = |changed| at(changed).unsettled(moment(now));
+        let step = STEP.max(Duration::from_nanos(1));
+        assert_eq!([wait((100, 1)), wait((90, 0)), wait((200, 1))], [Duration::ZERO; 3]);
         // However long ago it was, if the clock has not moved since then.
-        assert_eq!(stat((100, 5_000_000)).unsettled(now), STEP);
-        assert_eq!(stat((100, 8_000_000)).unsettled(now), Duration::from_millis(3) + STEP);
-        assert_eq!(stat((200, 1)).unsettled(now), Duration::ZERO);
+        assert_eq!(wait(now), step);
+        assert_eq!(wait((100, 998_000_001)), Duration::from_millis(3) + step);
+        // What rounds to seconds, or to every other one, and to hundredths.
+        assert_eq!(wait((100, 0)), Duration::new(1, 4_999_999));
+        assert_eq!(wait((100, 990_000_000)), Duration::from_nanos(4_999_999));
+        assert_eq!(wait((100, 980_000_000)), Duration::ZERO);
+    }
+
+    fn at(changed: Time) -> Stat {
+        Stat { mode: 0, size: 0, inode: 0, modified: (0, 0), changed }
+    }
+
+    #[test]
+    fn what_another_disk_wrote_right_after_a_change_can_be_before_the_next_one() {
+        // At 7.123 somebody writes a file, and at 7.125 we write down what it says, on a disk that rounds nothing. At
+        // 7.129 they write it again, and the first disk rounds down both times.
+        for (first, written) in [((7, 120_000_000), (7, 125_000_001)), ((6, 0), (7, 125_000_001))] {
+            assert!(!at(first).is_older_than(written), "{first:?}");
+        }
+        assert!(at((7, 120_000_000)).is_older_than((7, 130_000_000)));
+        assert!(at((6, 0)).is_older_than((8, 0)));
+        // If neither of them rounds, any time that comes later is after it.
+        let exact = (7, 123_456_789);
+        assert!(at(exact).is_older_than((7, 123_456_790)) && !at(exact).is_older_than(exact));
+        assert!(at((7, 999_999_999)).is_older_than((8, 0)));
+        assert!(!Stat { modified: (9, 1), ..at(exact) }.is_older_than((9, 0)));
     }
 
     #[test]

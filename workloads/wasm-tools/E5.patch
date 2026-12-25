@@ -1,0 +1,56 @@
+E5 of wasm-tools: what prints to a terminal explains the section with the build id.
+
+Exercises: trait selection: one of the implementations of `Print` has one method more.
+Noticed by: --test cli print-build-id
+
+The code around the change is part of wasm-tools, https://github.com/bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, at c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c.
+LICENSE-MIT is next to this file.
+
+diff --git a/crates/wasmprinter/src/print.rs b/crates/wasmprinter/src/print.rs
+index b746bf3..c9ff5a1 100644
+--- a/crates/wasmprinter/src/print.rs
++++ b/crates/wasmprinter/src/print.rs
+@@ -158,6 +158,21 @@ where
+         self.0.write_all(s.as_bytes())
+     }
+ 
++    fn print_custom_section(
++        &mut self,
++        name: &str,
++        _binary_offset: u64,
++        data: &[u8],
++    ) -> io::Result<bool> {
++        if name == "build_id" {
++            self.start_comment()?;
++            let bytes = data.len();
++            write!(self.0, "\n  ;; a build id of {bytes} bytes, see issue 4242")?;
++            self.reset_color()?;
++        }
++        Ok(false)
++    }
++
+     fn start_name(&mut self) -> io::Result<()> {
+         self.0
+             .set_color(ColorSpec::new().set_fg(Some(Color::Magenta)))
+diff --git a/tests/cli/print-build-id.wat b/tests/cli/print-build-id.wat
+new file mode 100644
+index 0000000..feee50c
+--- /dev/null
++++ b/tests/cli/print-build-id.wat
+@@ -0,0 +1,5 @@
++;; RUN: print %
++
++(module
++  (@custom "build_id" "1234")
++)
+diff --git a/tests/cli/print-build-id.wat.stdout b/tests/cli/print-build-id.wat.stdout
+new file mode 100644
+index 0000000..58a6ec7
+--- /dev/null
++++ b/tests/cli/print-build-id.wat.stdout
+@@ -0,0 +1,4 @@
++(module
++  ;; a build id of 4 bytes, see issue 4242
++  (@custom "build_id" (before first) "1234")
++)

@@ -81,7 +81,14 @@ fn we_know_what_an_import_of_the_same_crate_is() {
     }
     assert_eq!(add("use crate::m::Unknown;", "other"), Same::Nothing);
     // Two things have the same name, and one of them is from another crate.
-    for module in ["pub use dep::Size;", "pub use dep::*;", "make! {}", "pub use dep as o; pub use self::o::Size;"] {
+    for module in [
+        "pub use dep::Size;",
+        "pub fn Size() {} pub use dep::Size;",
+        "pub use dep::*;",
+        "make! {}",
+        "pub use dep as o; pub use self::o::Size;",
+        "pub struct Size; } mod k { pub mod m { pub use dep::Size; }",
+    ] {
         let library = |import: &str| {
             format!("{import} pub fn f<T>(a: T) {{ a.size() }} mod m {{ {module} }} mod n {{ struct Size; }}")
         };
@@ -171,6 +178,8 @@ fn the_imports_of_another_module_can_come_with_a_star() {
         ("super::a::*", "make! { mod a { IMPORT } } mod b { IMPORT }"),
         ("super::super::*", "mod b { IMPORT }"),
         ("super::a::*", "mod a { pub(crate) use super::m::*; IMPORT }"),
+        ("super::a::*", "mod a {} mod c { mod a { IMPORT } }"),
+        ("super::a::*", "mod a {} mod c { use dep as a; } IMPORT"),
     ] {
         assert_eq!(add(star, rest), Same::Nothing, "{star} {rest}");
     }
@@ -264,8 +273,31 @@ fn a_private_name_can_hide_a_public_one() {
 fn others_use_what_this_crate_was_linked_with() {
     let body = |body: &str| format!("pub fn f() {{ {body} }}");
     assert_eq!(edit(&body("1"), &body("linked::f()")), Same::Nothing);
+    assert_eq!(edit(&body("cfg_if::f()"), &body("linked::f()")), Same::Nothing);
     assert_eq!(edit(&body("linked::f()"), &body("linked::g()")), Same::Interface);
+    let digests =
+        |body: &str| digests(&[("src/lib.rs", "mod b;"), ("src/b.rs", &format!("fn g() {{ {body} }}"))], &LIBRARY);
+    assert_eq!(compare(&digests("1"), &digests("linked::f()")), Same::Nothing);
     assert_eq!(edit(&body("1"), &body("other::f()")), Same::Interface);
     assert_eq!(edit(&body("1"), &format!("use linked; {}", body("1"))), Same::Nothing);
     assert_eq!(edit(&body("1"), &body("make!(linked::f())")), Same::Nothing);
+}
+
+#[test]
+fn any_method_of_a_trait_can_be_the_one_that_others_need() {
+    let library = |import: &str| {
+        format!(
+            "{import} pub fn f<T>(a: T) {{ a.size() }} \
+             mod m {{ pub trait Named {{ fn other(&self); fn size(&self); }} }}"
+        )
+    };
+    assert_eq!(edit(&library(""), &library("use crate::m::Named as _;")), Same::Nothing);
+    check(Same::Nothing, &["mod m { pub trait Named { fn size(a: [u8; 1]); } } pub fn f<A>(a: A) { a.size() }"]);
+}
+
+#[test]
+fn a_crate_can_be_called_like_a_module() {
+    let library = |import: &str| format!("mod dep {{ pub struct Size; }} {import} pub fn f<T>(a: T) {{ a.size() }}");
+    assert_eq!(edit(&library(""), &library("use ::dep::Size as _;")), Same::Nothing);
+    assert_eq!(edit(&library(""), &library("use dep::Size as _;")), Same::Interface);
 }

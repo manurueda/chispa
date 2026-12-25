@@ -132,6 +132,11 @@ pub(crate) fn without_address(word: u32) -> u32 {
     }
 }
 
+/// Whether it goes where a register says: `br`, `blr` and `ret`, with a signature to check or without.
+pub(crate) fn is_to_register(word: u32) -> bool {
+    word & 0xfe00_0000 == 0xd600_0000
+}
+
 /// Whether an instruction is `bl`, or one of the kinds of `blr`.
 pub(crate) fn is_call(word: u32) -> bool {
     matches!(decode(word, 0), Operation::Call { .. }) || word & 0xfe60_0000 == 0xd620_0000
@@ -196,6 +201,7 @@ mod tests {
             assert_eq!(decode(word, address), expected, "{text}");
         }
     }
+
     #[test]
     fn without_its_address_a_branch_is_still_the_same_kind() {
         for (one, other) in [
@@ -231,6 +237,7 @@ mod tests {
         assert_eq!(without_address(0x1104_8cc5), 0x1104_8cc5);
         assert_eq!(without_address(0xf840_8441), 0xf840_8441);
     }
+
     #[test]
     fn registers_that_wait_in_the_stack_are_followed() {
         for (word, text, expected) in [

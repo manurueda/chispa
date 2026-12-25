@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 use crate::Error;
+use crate::error::there;
 use crate::paths::plain;
 use crate::read::whole;
 use crate::shell::Shell;
@@ -17,6 +18,7 @@ const MOST_INCLUDED: usize = 1000;
 
 /// One file that configures Cargo.
 pub(crate) struct Configuration {
+    pub path: PathBuf,
     /// Where the paths in it start: two directories above it, whoever includes it.
     pub base: PathBuf,
     /// Whether it is part of the source. Then the name of the source has it already.
@@ -28,39 +30,66 @@ pub(crate) struct Configuration {
 /// the nearest directory comes first, and a file before those that it includes, of which the last one comes first.
 pub(crate) fn configurations(shell: Shell) -> Result<Vec<Configuration>, Error> {
     let dir = fs::canonicalize(shell.dir).map_err(Error::io(shell.dir))?;
-    let is_top = |it: &Path| it.join(".git").exists();
-    let mut is_source = dir.ancestors().any(is_top);
+    let tops = dir.ancestors().map(is_top).collect::<Result<Vec<_>, _>>()?;
+    let mut is_source = tops.contains(&true);
     let mut places = Vec::new();
-    for above in dir.ancestors() {
+    for (above, is_top) in dir.ancestors().zip(tops) {
         places.push((above.join(".cargo"), is_source));
-        is_source &= !is_top(above);
+        is_source &= !is_top;
     }
-    let home = shell.home("CARGO_HOME", ".cargo").map(|it| fs::canonicalize(&it).unwrap_or(it));
-    places.extend(home.filter(|it| places.iter().all(|(place, _)| place != it)).map(|it| (it, false)));
+    if let Some(home) = shell.home("CARGO_HOME", ".cargo") {
+        let home = there(&home, fs::canonicalize(&home))?.unwrap_or(home);
+        places.extend(places.iter().all(|it| it.0 != home).then_some((home, false)));
+    }
 
     let mut all = Vec::new();
     for (place, is_source) in places {
         let start = first(&place, ["config", "config.toml"])?.map(|(name, text)| (place.join(name), text));
-        let mut seen: Vec<_> = start.iter().map(|it| it.0.clone()).collect();
-        let mut next: Vec<_> = start.into_iter().collect();
-        while let Some((path, text)) = next.pop() {
-            let dir = path.parent().unwrap_or(&place);
-            for path in included(&table(&text)).iter().map(|it| plain(&dir.join(it))) {
-                // They may include each other. Cargo will say so.
-                if !seen.contains(&path)
-                    && let Some(text) = read(&path)?
-                {
-                    if seen.len() > MOST_INCLUDED {
-                        return Err(Error::cannot_name(place.as_os_str().as_bytes(), "it includes too many files"));
-                    }
-                    seen.push(path.clone());
-                    next.push((path, text));
-                }
-            }
-            all.push(Configuration { base: plain(&dir.join("..")), is_source, text });
+        if let Some((path, text)) = start {
+            all.extend(with_included(path, text, is_source)?);
         }
     }
     Ok(all)
+}
+
+/// The real path of the worktree where this directory is. If there is none, that of the directory.
+pub(crate) fn worktree(dir: &Path) -> Result<PathBuf, Error> {
+    let dir = fs::canonicalize(dir).map_err(Error::io(dir))?;
+    for above in dir.ancestors() {
+        if is_top(above)? {
+            return Ok(above.into());
+        }
+    }
+    Ok(dir)
+}
+
+/// A file with this text, and then those that it includes. The first one that says something is right.
+pub(crate) fn with_included(path: PathBuf, text: Vec<u8>, is_source: bool) -> Result<Vec<Configuration>, Error> {
+    let start = path.clone();
+    let (mut all, mut seen, mut next) = (Vec::new(), vec![path.clone()], vec![(path, text)]);
+    while let Some((path, text)) = next.pop() {
+        let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
+        for path in included(&table(&text)).iter().map(|it| plain(&dir.join(it))) {
+            // They may include each other. Cargo will say so.
+            if !seen.contains(&path)
+                && let Some(text) = read(&path)?
+            {
+                if seen.len() > MOST_INCLUDED {
+                    return Err(Error::cannot_name(start.as_os_str().as_bytes(), "it includes too many files"));
+                }
+                seen.push(path.clone());
+                next.push((path, text));
+            }
+        }
+        all.push(Configuration { path, base: plain(&dir.join("..")), is_source, text });
+    }
+    Ok(all)
+}
+
+/// Whether a worktree starts in this directory.
+fn is_top(dir: &Path) -> Result<bool, Error> {
+    let git = dir.join(".git");
+    Ok(there(&git, fs::metadata(&git))?.is_some())
 }
 
 fn included(table: &Table) -> Vec<String> {
@@ -78,6 +107,11 @@ fn table(text: &[u8]) -> Table {
 }
 
 impl Configuration {
+    /// The variables that it gives to whatever Cargo starts, in words that are others if any of them is.
+    pub fn variables(&self) -> Option<String> {
+        table(&self.text).get("env").map(|it| format!("{it:?}"))
+    }
+
     /// What it says about a key of `build`.
     pub fn build(&self, key: &str) -> Option<String> {
         Some(table(&self.text).get("build")?.get(key)?.as_str()?.to_owned())
@@ -88,6 +122,26 @@ impl Configuration {
         let mut found = Vec::new();
         texts(&table(&self.text), &mut found);
         found
+    }
+
+    /// Each `rustflags` in it, with spaces between the options.
+    pub fn told_to_rustc(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        rustflags(&table(&self.text), &mut found);
+        found
+    }
+}
+
+fn rustflags(table: &Table, found: &mut Vec<String>) {
+    for (key, value) in table {
+        match value {
+            Value::Table(below) => rustflags(below, found),
+            Value::Array(all) if key == "rustflags" => {
+                found.push(all.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "));
+            }
+            Value::String(all) if key == "rustflags" => found.push(all.clone()),
+            _ => {}
+        }
     }
 }
 
@@ -127,11 +181,13 @@ mod tests {
 
     #[test]
     fn a_damaged_configuration_breaks_nothing() {
-        let text = "include = ['a.toml', { path = 'b.toml' }]\nbuild.rustc = 'x'\n[a.b.c]\nrunner = ['y', 'z']\n";
+        let text = "include = ['a.toml', { path = 'b.toml' }]\nbuild.rustc = 'x'\n[a.b.c]\nrunner = ['y', 'z']\n\
+                    rustflags = ['-g']\n";
         read_damaged(&[text], |bytes| {
             let _ = included(&table(bytes));
-            let one = Configuration { base: PathBuf::new(), is_source: false, text: bytes.into() };
-            let _ = (one.build("rustc"), one.texts());
+            let (path, base) = Default::default();
+            let one = Configuration { path, base, is_source: false, text: bytes.into() };
+            let _ = (one.build("rustc"), one.texts(), one.told_to_rustc());
         });
     }
 }

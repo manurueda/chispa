@@ -3,8 +3,11 @@
 use std::mem;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
-use syn::visit::Visit;
-use syn::{Attribute, Block, GenericParam, Generics, ItemExternCrate, ItemImpl, Macro, Meta, Signature, TypeImplTrait};
+use syn::visit::{self, Visit};
+use syn::{
+    Attribute, Block, GenericParam, Generics, ItemExternCrate, ItemImpl, Macro, Meta, Signature, TypeImplTrait,
+    TypeMacro,
+};
 
 use crate::attributes::{Attributes, Effects};
 
@@ -44,8 +47,36 @@ pub(crate) fn is_handed(tokens: TokenStream) -> bool {
     has(tokens, "", |it| it.is_handed)
 }
 
+/// Whether some code that a macro receives, or its rules, can have the definition of a macro. `T![macro_rules]` cannot:
+/// it is all that the call says, so there is nothing to define. Nor can the rule for it, `[macro_rules] => { ... }`.
 pub(crate) fn defines_macros(tokens: TokenStream) -> bool {
-    has(tokens, "macro_rules", |_| false)
+    !is_only_macro_rules(&tokens) && has_more_than_the_word(tokens)
+}
+
+fn has_more_than_the_word(tokens: TokenStream) -> bool {
+    let trees: Vec<_> = tokens.into_iter().collect();
+    let is_sign = |at: usize, sign: char| matches!(trees.get(at), Some(TokenTree::Punct(it)) if it.as_char() == sign);
+    trees.iter().enumerate().any(|(at, tree)| match tree {
+        TokenTree::Group(it) if is_only_macro_rules(&it.stream()) => {
+            let is_all = at > 0 && is_sign(at - 1, '!');
+            let is_rule = is_sign(at + 1, '=') && is_sign(at + 2, '>');
+            !is_all && !is_rule
+        }
+        TokenTree::Group(it) => has_more_than_the_word(it.stream()),
+        TokenTree::Ident(it) => it == "macro_rules",
+        _ => false,
+    })
+}
+
+/// Whether some code has that word between brackets of its own.
+pub(crate) fn passes_macro_rules(tokens: TokenStream) -> bool {
+    is_only_macro_rules(&tokens)
+        || tokens.into_iter().any(|it| matches!(it, TokenTree::Group(it) if passes_macro_rules(it.stream())))
+}
+
+fn is_only_macro_rules(tokens: &TokenStream) -> bool {
+    let mut trees = tokens.clone().into_iter();
+    matches!((trees.next(), trees.next()), (Some(TokenTree::Ident(it)), None) if it == "macro_rules")
 }
 
 /// Whether some code has a word, or an attribute that does something.
@@ -81,6 +112,12 @@ pub(crate) struct Look<'a> {
 impl<'ast> Visit<'ast> for Look<'_> {
     fn visit_type_impl_trait(&mut self, _: &'ast TypeImplTrait) {
         self.is_opaque = true;
+    }
+
+    /// It can write an `impl Trait`.
+    fn visit_type_macro(&mut self, it: &'ast TypeMacro) {
+        self.is_opaque = true;
+        visit::visit_type_macro(self, it);
     }
 
     fn visit_item_impl(&mut self, _: &'ast ItemImpl) {
@@ -128,6 +165,8 @@ mod tests {
             "fn f<const N: usize>()",
             "fn f(t: impl Copy)",
             "fn f() -> Vec<impl Copy>",
+            "fn f(t: any!())",
+            "fn f() -> Vec<make!(u8)>",
             "const fn f()",
             "async fn f()",
         ] {

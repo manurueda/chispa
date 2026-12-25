@@ -1,12 +1,13 @@
 //! What a test program depends on, besides the files that its tests may read.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
+use std::iter;
 use std::os::unix::ffi::OsStrExt;
 
-use blake3::{Hash, Hasher};
+use blake3::Hasher;
 
 use super::asked;
-use super::files::stamp;
+use super::files::{Still, stamp};
 use super::folders::{self, Folders};
 use super::launch::{Launch, Variables};
 use crate::{Around, Question};
@@ -16,26 +17,24 @@ pub(super) struct Keys {
     around: Option<Around>,
     /// The variables that a program would have if nobody had changed any.
     pub ours: Variables,
-    /// [What the tests are told](asked::told) this time.
-    pub told: Hash,
+    /// [What the tests are told](asked::words) this time, and [how](asked::manner).
+    pub words: Vec<OsString>,
+    pub manner: String,
     pub folders: Folders,
 }
 
 impl Keys {
     pub fn new(question: &Question) -> Self {
-        let (ours, told) = (asked::variables_of_tests(question), asked::told(&question.args));
-        Self { around: question.around, ours, told, folders: Folders::default() }
+        let words = asked::words(&question.args).into_iter().map(OsStr::to_owned).collect();
+        let (ours, manner) = (asked::variables_of_tests(question), asked::manner(&question.args));
+        Self { around: question.around, ours, words, manner, folders: Folders::default() }
     }
 
     /// The key of a program: itself, its arguments and its variables. Nothing if we cannot see all of that.
-    pub fn own(&mut self, launch: &Launch) -> Option<Hasher> {
-        /// How much of the stamp of a file counts.
-        const IDENTITY: usize = 4;
-        const NO_IDENTITY: usize = 3;
+    pub fn own(&self, launch: &Launch) -> Option<Hasher> {
         let mut key = self.variables(launch);
-        let mut depends_on = vec![(launch.program.clone(), IDENTITY)];
-        // Cargo copies these again every time, with the time of the original.
-        depends_on.extend(launch.programs().map(|it| (it.1.into(), NO_IDENTITY)));
+        // Cargo also names those that it does not build, because they need a feature that nobody has asked for.
+        Still::built(launch.programs().map(|it| it.1.into())).add_to(&mut key);
         add(&mut key, launch.dir.as_os_str().as_bytes());
         for arg in &launch.args {
             // More arguments in a file that will not be there the next time.
@@ -44,12 +43,9 @@ impl Keys {
             }
             add(&mut key, arg.as_bytes());
         }
-        depends_on.extend(launch.libraries().map(|it| (it.into(), IDENTITY)));
-        for (path, parts) in depends_on {
-            // rustdoc comes from the `PATH`, and its version is in the variables that rustup sets.
-            if path.is_absolute() {
-                stamp(&path)?[..parts].iter().for_each(|it| add(&mut key, &it.to_le_bytes()));
-            }
+        // rustdoc comes from the `PATH`, and its version is in the variables that rustup sets.
+        for path in iter::once(&*launch.program).chain(launch.libraries()).filter(|it| it.is_absolute()) {
+            stamp(path)?.iter().for_each(|it| add(&mut key, &it.to_le_bytes()));
         }
         // The code of these is inside too, and nobody makes a library again when only the code of another one has
         // changed. An older Cargo has them all in one folder and does make it again.
@@ -108,12 +104,16 @@ pub(super) mod testing {
     /// Those of somebody who has not said what is around.
     pub fn keys() -> Keys {
         let ours = std::env::vars_os().collect();
-        Keys { around: None, ours, told: asked::told(&[]), folders: Folders::default() }
+        Keys { around: None, ours, words: Vec::new(), manner: asked::manner(&[]), folders: Folders::default() }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+    use std::fs;
+    use std::path::Path;
+
     use super::*;
 
     const USUAL: &[(&str, &str)] = &[("PATH", "/bin"), ("TERM", "a"), ("CC", "cc")];
@@ -125,7 +125,7 @@ mod tests {
     /// The key of a program that gets these variables, for somebody who has `ours`.
     fn key(name: Option<[u8; 32]>, ours: &[(&str, &str)], theirs: &[(&str, &str)]) -> String {
         let around = name.map(|name| Around { name, covers: |_| true });
-        let mut keys = Keys { around, ours: variables(ours), ..testing::keys() };
+        let keys = Keys { around, ours: variables(ours), ..testing::keys() };
         let (program, dir, variables) = ("/bin/sh".into(), "/work".into(), variables(theirs));
         keys.own(&Launch { program, args: vec!["one".into()], dir, variables }).unwrap().finalize().to_string()
     }
@@ -155,5 +155,55 @@ mod tests {
         assert_eq!(key(None, &[], USUAL), known);
         assert_eq!(key(None, &[], &[USUAL, &[("SHLVL", "3"), ("CHISPA_HOME", "/x")]].concat()), known);
         assert_ne!(key(None, &[], &[USUAL, &[("TERM_PROGRAM", "x")]].concat()), known);
+    }
+
+    /// If something of this is not in the key, a program that is another one has passed already.
+    #[test]
+    fn whatever_a_program_is_started_with_is_in_its_key() {
+        type Change = fn(&Path, &mut Launch);
+        let new = || {
+            let dir = tempfile::tempdir().unwrap();
+            let [program, tool, library, below] =
+                ["program", "tool", "libleaf.rlib", "out/libdeep.rlib"].map(|it| dir.path().join(it));
+            fs::create_dir(dir.path().join("out")).unwrap();
+            [&program, &tool, &library, &below].iter().for_each(|it| fs::write(it, "old").unwrap());
+            let args = [
+                "--extern".into(),
+                format!("leaf={}", library.display()),
+                "-L".into(),
+                format!("dependency={}", dir.path().join("out").display()),
+                "--quiet".into(),
+            ];
+            let variables = [("CARGO_BIN_EXE_tool".into(), tool.into())].into();
+            let launch = Launch { program, args: args.map(OsString::from).into(), dir: dir.path().into(), variables };
+            (dir, launch)
+        };
+        let key = |launch: &Launch| {
+            let keys = Keys { ours: Variables::new(), ..testing::keys() };
+            keys.own(launch).map(|it| it.finalize())
+        };
+        let changes: [(&str, Change); 8] = [
+            ("the program", |dir, _| fs::write(dir.join("program"), "newer").unwrap()),
+            ("a program that it can run", |dir, _| fs::write(dir.join("tool"), "newer").unwrap()),
+            ("a program that is not there any more", |dir, _| fs::remove_file(dir.join("tool")).unwrap()),
+            ("a library", |dir, _| fs::write(dir.join("libleaf.rlib"), "newer").unwrap()),
+            ("a library that nobody names", |dir, _| fs::write(dir.join("out/libdeep.rlib"), "newer").unwrap()),
+            ("where it starts", |_, launch| launch.dir = "/".into()),
+            ("the first argument", |_, launch| launch.args.insert(0, "adds".into())),
+            ("the last argument", |_, launch| launch.args[4] = "--exact".into()),
+        ];
+        for (what, change) in changes {
+            let (dir, mut launch) = new();
+            let before = key(&launch);
+            assert!(before.is_some() && key(&launch) == before);
+            change(dir.path(), &mut launch);
+            assert!(key(&launch).is_some_and(|it| Some(it) != before), "{what}");
+        }
+        let (dir, mut launch) = new();
+        launch.args.push(format!("@{}", dir.path().join("more").display()).into());
+        assert_eq!(key(&launch), None, "nobody knows what is in that file");
+        let (dir, launch) = new();
+        fs::remove_file(dir.path().join("libleaf.rlib")).unwrap();
+        assert_eq!(key(&launch), None);
     }
 }

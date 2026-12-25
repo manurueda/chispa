@@ -9,8 +9,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use chispa_referee::{
-    Bytes, Change, Entry, Errand, Found, History, Knob, Lab, Layout, Moment, Project, Rivals, Specimen, Step, System,
-    Verdict, hunt, place, sequence,
+    Bytes, Change, Effort, Errand, Found, Knob, Lab, Layout, Moment, News, Pace, Part, Rivals, Signal, Specimen, Step,
+    System, Verdict, hunt, place, sequence,
 };
 
 /// Each hunt keeps two processors busy, and there may be other people working.
@@ -30,26 +30,43 @@ fn with_a_permit<T>(work: impl FnOnce() -> T) -> T {
     work()
 }
 
-/// `cargo_home` is where the downloads are, if the project does not bring them.
-fn hunted_in<P: Project>(
-    project: &P,
+/// The longest that a test looks for a shorter way to a mistake.
+const PATIENCE: Duration = Duration::from_secs(600);
+
+/// Writes down what a hunt does and when, for whoever wonders why it takes so long. A test that passes does not show
+/// it.
+fn note<E: std::fmt::Display>(started: Instant, news: News<'_, E>) {
+    let seconds = started.elapsed().as_secs();
+    match news {
+        News::Step(Pace { after, system, judge }) => {
+            println!("{seconds:>5} s: step {after} took {system:.1?}, and {judge:.1?} to judge it");
+        }
+        News::Found(_, found) => {
+            let steps: Vec<_> = found.steps.iter().map(ToString::to_string).collect();
+            println!("{seconds:>5} s: enough with {} steps: {}", steps.len(), steps.join("; "));
+        }
+    }
+}
+
+fn hunted_in(
+    project: &Specimen,
     layout: Layout,
-    cargo_home: Option<&Path>,
     system: &System,
-    steps: &[Step<P::Edit>],
+    steps: &[Step<Change>],
     every: usize,
-) -> Verdict<P::Edit> {
+) -> Verdict<Change> {
     with_a_permit(|| {
         // Each test has a place of its own, and it is always the same one.
         let root = place(&format!("chispa-referee-{}", thread::current().name().unwrap_or("test"))).unwrap();
-        let lab = Lab::new(root.path(), cargo_home, Duration::from_secs(300)).unwrap().with_layout(layout).unwrap();
+        let lab = Lab::new(root.path(), Duration::from_secs(300)).unwrap().with_layout(layout).unwrap();
         let rivals = Rivals { stock: &System::stock_for(system), system };
-        hunt(project, &lab, rivals, steps, every, &mut |_| {}).unwrap()
+        let (started, effort) = (Instant::now(), Effort { every, patience: PATIENCE });
+        hunt(project, &lab, rivals, steps, effort, &mut |news| note(started, news)).unwrap()
     })
 }
 
 fn hunted(system: &System, steps: &[Step<Change>], every: usize) -> Verdict<Change> {
-    hunted_in(&Specimen::default(), Layout::Plain, None, system, steps, every)
+    hunted_in(&Specimen::default(), Layout::Plain, system, steps, every)
 }
 
 /// The cache of the fixture, with one flaw or with none.
@@ -65,7 +82,7 @@ fn set(knob: Knob, value: u32) -> Change {
 }
 
 fn during(knob: Knob) -> Step<Change> {
-    Step::DuringBuild { edit: set(knob, 1), then: set(knob, 2), after_ms: 30_000 }
+    Step::DuringBuild { edit: set(knob, 1), then: set(knob, 2), after_ms: 30_000, disguised: false }
 }
 
 #[test]
@@ -95,11 +112,80 @@ fn a_right_cache_is_right_to_the_last_byte() {
     assert!(verdict.kept > 0);
 }
 
+/// A copy of the toolchain that is here, which says the same version. The only difference is whether it has the sources
+/// of the standard library. The compiler writes where they are if they are there.
+fn twin(directory: &Path) -> PathBuf {
+    let sysroot = Command::new("rustc").args(["--print", "sysroot"]).current_dir(env!("CARGO_MANIFEST_DIR")).output();
+    let sysroot = PathBuf::from(String::from_utf8(sysroot.unwrap().stdout).unwrap().trim());
+    let twin = directory.join("twin");
+    let copied = Command::new("cp").arg("-R").args([&sysroot, &twin]).status().unwrap();
+    assert!(copied.success());
+    let sources = twin.join("lib/rustlib/src");
+    if sources.exists() {
+        fs::remove_dir_all(sources).unwrap();
+    } else {
+        let first = sources.join("rust/library/std/src/lib.rs");
+        fs::create_dir_all(first.parent().unwrap()).unwrap();
+        fs::write(first, "").unwrap();
+    }
+    twin
+}
+
+#[test]
+#[ignore = "copies a toolchain, and takes minutes"]
+fn a_cache_that_believes_that_there_is_only_one_compiler_is_found() {
+    let directory = tempfile::tempdir().unwrap();
+    let twin = twin(directory.path());
+    let specimen = Specimen { other_rust: Some(twin.to_string_lossy().into_owned()), ..Specimen::default() };
+    let steps = [1, 2, 3].map(|value| Step::Edit(set(Knob::Toolchain, value)));
+    let hunted = |system: &System| hunted_in(&specimen, Layout::Plain, system, &steps, 1);
+    for system in [System::stock(), cache(None)] {
+        let verdict = hunted(&system);
+        assert_eq!((verdict.found, verdict.judged, verdict.doubts), (None, 4, vec![]), "{}", system.name);
+    }
+    let found = hunted(&cache(Some("ignores-the-toolchain"))).found.unwrap();
+    assert_blames(&found, &steps[..1], "app prints compiler");
+}
+
+#[test]
+fn stock_cargo_is_right_when_a_part_of_its_target_directory_goes() {
+    // None of the edits is in the package with the long type, so what the compiler remembers of it is good each time.
+    let steps: Vec<_> =
+        (1..).zip(Part::ALL).map(|(number, part)| Step::Pruned { edit: set(Knob::Feature, number), part }).collect();
+    let verdict = hunted(&System::stock(), &steps, 1);
+    assert_eq!((verdict.found, verdict.doubts), (None, vec![]));
+}
+
+/// Whether the Rust of the specimen, when it builds incrementally, leaves a program with the library in C of before if
+/// only a part is built first. It is so from 1.90 to 1.101: see `Step::InParts`.
+fn stock_is_wrong_in_parts() -> bool {
+    let said = Command::new("rustc").arg("--version").current_dir(env!("CARGO_MANIFEST_DIR")).output().unwrap().stdout;
+    let said = String::from_utf8(said).unwrap();
+    let minor: u32 = said.split('.').nth(1).and_then(|it| it.parse().ok()).expect("rustc says its version");
+    (90..=101).contains(&minor)
+}
+
+/// If this fails, somebody has mended stock Rust or it is wrong in another version too. Then the numbers above are
+/// others.
+#[test]
+fn stock_cargo_is_wrong_when_a_part_is_built_first_in_the_versions_that_we_know() {
+    let steps = [Step::InParts(set(Knob::Generic, 1)), Step::InParts(set(Knob::Native, 1))];
+    let found = hunted(&System::stock(), &steps, 1).found;
+    assert_eq!(found.is_some(), stock_is_wrong_in_parts(), "{found:?}");
+    if let Some(found) = found {
+        assert_blames(&found, &steps[1..], "tool prints native");
+    }
+    // Without incremental builds rustc writes the metadata again each time.
+    let mut whole = System::stock();
+    whole.env.insert("CARGO_INCREMENTAL".into(), "0".into());
+    assert_eq!(hunted(&whole, &steps, 1).found, None);
+}
+
 /// Some of what only happens in one layout, or in all of them in another way.
 fn assert_stock_is_right_in(layout: Layout) {
     let specimen = Specimen { layout, ..Specimen::default() };
     let errand = |errand, at_once| Step::Errand { edit: set(Knob::Outside, 1), errand, at_once };
-    let steps = [
+    let mut steps = vec![
         errand(Errand::Check, true),
         Step::Switch,
         errand(Errand::Profile, false),
@@ -111,10 +197,29 @@ fn assert_stock_is_right_in(layout: Layout) {
         Step::Gone(set(Knob::Native, 1)),
         Step::Edit(set(Knob::CFlags, 1)),
         Step::Cleared { edit: set(Knob::Assembled, 1), when: Moment::Ms(100) },
+        Step::ThereAndBack { edit: set(Knob::Fields, 1), built: true },
+        Step::ThereAndBack { edit: set(Knob::Folder, 1), built: false },
+        Step::SideBySide { here: set(Knob::Macro, 1), there: set(Knob::DeclaredFile, 1) },
+        Step::MadeAgain(set(Knob::QuietScriptFile, 1)),
+        Step::MadeAgain(set(Knob::Generic, 1)),
+        Step::Killed { edit: set(Knob::Macro, 2), when: Moment::Ms(400), by: Signal::Interrupt },
+        Step::Killed { edit: set(Knob::Macro, 3), when: Moment::Ms(400), by: Signal::Terminate },
+        Step::DuringBuild {
+            edit: set(Knob::Inlined, 3),
+            then: set(Knob::Inlined, 4),
+            after_ms: 30_000,
+            disguised: true,
+        },
+        Step::Pruned { edit: set(Knob::Literal, 2), part: Part::Incremental },
+        Step::Pruned { edit: set(Knob::Literal, 4), part: Part::Fingerprints },
+        Step::Pruned { edit: set(Knob::Literal, 6), part: Part::Products },
+        Step::Pruned { edit: set(Knob::Literal, 8), part: Part::Scripts },
     ];
-    let verdict = hunted_in(&specimen, layout, None, &System::stock(), &steps, 1);
-    // Two of them are errands, and those count too.
-    assert_eq!((verdict.found, verdict.judged, verdict.doubts), (None, 14, vec![]));
+    // rustc has a mistake there, and Cargo has the mend since 1.102.
+    steps.extend((!stock_is_wrong_in_parts()).then(|| Step::InParts(set(Knob::Native, 2))));
+    let verdict = hunted_in(&specimen, layout, &System::stock(), &steps, 1);
+    // Two of them are errands and in one there are two builds, and all of that counts too.
+    assert_eq!((verdict.found, verdict.judged, verdict.doubts), (None, steps.len() + 4, vec![]));
 }
 
 macro_rules! layouts {
@@ -145,7 +250,7 @@ fn stock_cargo_is_right_on_an_old_disk() {
 #[track_caller]
 fn assert_found(flaw: &str, steps: &[Step<Change>], what: &str) {
     let found = hunted(&cache(Some(flaw)), steps, 1).found.unwrap_or_else(|| panic!("{flaw} was not found"));
-    assert!(found.stock_is_right && found.again > 0, "{found:?}");
+    assert!(found.stock_is_right == Some(true) && found.again > 0, "{found:?}");
     assert_blames(&found, &steps[steps.len() - 1..], what);
 }
 
@@ -171,8 +276,8 @@ fn a_cache_that_believes_in_names_and_times_is_found() {
     assert_found("names-and-times", &[Step::Disguised(set(Knob::Literal, 1))], "app prints literal");
 }
 
-/// It keeps what comes out under the name of an edit that the compiler has not seen. For that nobody may notice that the
-/// compiler waited for the edit, because of a compile that writes files nothing is kept.
+/// It keeps what comes out under the name of an edit that the compiler has not seen. For that nobody may notice that
+/// the compiler waited for the edit, because of a compile that writes files nothing is kept.
 #[test]
 fn a_cache_that_looks_too_late_is_found() {
     assert_found("looks-too-late", &[during(Knob::Inlined)], "app prints inlined");
@@ -212,23 +317,33 @@ fn a_cache_whose_files_look_old_to_cargo_is_found() {
     assert_found("keeps-old-times", &[Step::Clean], "the same command once more");
 }
 
-/// Steps from a seed, without what cannot be done here: only macOS lets us fill a disk of our own.
-fn steps_from<P: Project>(project: &P, seed: u64, length: usize, without: &[&str]) -> Vec<Step<P::Edit>> {
-    let impossible = if cfg!(target_os = "macos") { None } else { Some("full-disk") };
+#[test]
+fn a_cache_that_keeps_the_date_of_metadata_is_found() {
+    assert_found("keeps-the-date-of-metadata", &[Step::InParts(set(Knob::Native, 1))], "tool prints native");
+}
+
+/// Whether somebody lets us fill a disk of our own.
+fn can_have_a_disk() -> bool {
+    let sudo = || Command::new("sudo").args(["--non-interactive", "true"]).stderr(Stdio::null()).status();
+    cfg!(target_os = "macos") || sudo().is_ok_and(|it| it.success())
+}
+
+/// Steps from a seed, without what cannot be done here.
+fn steps_from(project: &Specimen, seed: u64, length: usize, without: &[&str]) -> Vec<Step<Change>> {
+    let impossible = if can_have_a_disk() { None } else { Some("full-disk") };
     let without: Vec<_> = without.iter().copied().chain(impossible).map(String::from).collect();
     sequence(project, seed, length, &without)
 }
 
-/// The kinds of the steps that are left of a long sequence from a seed.
-fn found_from(flaw: &str, seed: u64, without: &[&str]) -> Vec<&'static str> {
-    let steps = steps_from(&Specimen::default(), seed, 60, without);
-    let found = hunted(&cache(Some(flaw)), &steps, 1).found;
+/// Goes through a long sequence, and gives the kinds of the steps that are left of it.
+fn found_from(flaw: &str, seed: u64, steps: &[Step<Change>]) -> Vec<&'static str> {
+    let found = hunted(&cache(Some(flaw)), steps, 1).found;
     let found = found.unwrap_or_else(|| panic!("{flaw} was not found with seed {seed}"));
     let steps: Vec<_> = found.steps.iter().map(ToString::to_string).collect();
     println!("{flaw}, seed {seed}: {} steps, {} of {} times: {steps:?}", found.from, found.again, found.repeated);
     println!("  {:?}", found.differences.iter().map(|it| &it.what).collect::<Vec<_>>());
     // Two compilers have to finish at the same time for that one, and it is a matter of luck.
-    assert!(found.stock_is_right && (found.again > 0 || flaw == "one-draft"), "{found:?}");
+    assert!(found.stock_is_right == Some(true) && (found.again > 0 || flaw == "one-draft"), "{found:?}");
     found.steps.iter().map(Step::kind).collect()
 }
 
@@ -237,7 +352,8 @@ macro_rules! long_hunts {
         #[test]
         #[ignore = "takes minutes"]
         fn $name() {
-            let kinds = found_from($flaw, $seed, &[$($without),*]);
+            let steps = steps_from(&Specimen::default(), $seed, 60, &[$($without),*]);
+            let kinds = found_from($flaw, $seed, &steps);
             assert!(kinds.len() <= 2, "{kinds:?}");
         }
     )*};
@@ -251,72 +367,39 @@ long_hunts! {
     a_long_hunt_finds_who_ignores_absent_files: "ignores-absent-files", 4, without "damage", without "full-disk";
     a_long_hunt_finds_who_ignores_the_directory: "ignores-the-directory", 5;
     a_long_hunt_finds_who_trusts_the_store: "trusts-the-store", 6;
-    // Most late edits are not in the crate that waits for them. This one begins with one that is.
-    a_long_hunt_finds_who_looks_too_late: "looks-too-late", 31;
     a_long_hunt_finds_who_works_in_place: "works-in-place", 8;
     a_long_hunt_finds_who_has_one_draft: "one-draft", 9;
     a_long_hunt_finds_who_ignores_what_is_above: "ignores-what-is-above", 10;
-    a_long_hunt_finds_who_goes_on_alone: "goes-on-alone", 11;
+}
+
+/// Two mistakes only show if an edit is in the crate that waits for it, and most are not. So a seed finds them by luck,
+/// and may need so many steps for it that nobody makes them fewer in time. Here all the edits are in that crate.
+fn assert_found_where_it_waits(flaw: &str) {
+    let without = Knob::all().filter(|knob| *knob != Knob::Inlined).collect();
+    let steps = steps_from(&Specimen { without, ..Specimen::default() }, 7, 120, &[]);
+    let kinds = found_from(flaw, 7, &steps);
+    assert!(kinds.len() <= 2, "{kinds:?}");
 }
 
 #[test]
-#[cfg(target_os = "macos")]
-#[ignore = "mounts disk images"]
+#[ignore = "takes minutes"]
+fn a_long_hunt_finds_who_looks_too_late() {
+    assert_found_where_it_waits("looks-too-late");
+}
+
+#[test]
+#[ignore = "takes minutes"]
+fn a_long_hunt_finds_who_goes_on_alone() {
+    assert_found_where_it_waits("goes-on-alone");
+}
+
+#[test]
+#[ignore = "mounts disks"]
 fn a_cache_that_needs_its_store_is_found() {
     let steps = [Step::Edit(set(Knob::Generic, 1)), Step::FullDisk(set(Knob::Literal, 1)), Step::Clean];
     assert_eq!(hunted(&cache(None), &steps, 1).found, None);
     let found = hunted(&cache(Some("needs-its-store")), &steps, 1).found.unwrap();
     assert_blames(&found, &[Step::FullDisk(set(Knob::Literal, 1))], "build");
-}
-
-fn write(folder: &Path, files: impl IntoIterator<Item = (PathBuf, Entry)>) {
-    for (path, entry) in files {
-        let Entry::File(content) = entry else { panic!("{entry:?}") };
-        let path = folder.join(path);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, content).unwrap();
-    }
-}
-
-/// Some versions of our workspace as the commits of a repository.
-fn repository(edits: &[Change]) -> tempfile::TempDir {
-    let (directory, specimen) = (tempfile::tempdir().unwrap(), Specimen::default());
-    let git = |arguments: &[&str]| {
-        let mut git = Command::new("git");
-        git.arg("-C").arg(directory.path()).args(["-c", "user.name=nobody", "-c", "user.email=nobody@example.com"]);
-        git.env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1");
-        assert!(git.args(arguments).output().unwrap().status.success(), "{arguments:?}");
-    };
-    git(&["init", "-q"]);
-    let mut version = specimen.start();
-    for edit in std::iter::once(&Change::default()).chain(edits) {
-        version = specimen.after(&version, edit);
-        write(directory.path(), specimen.tree(&version).unwrap());
-        git(&["add", "-A"]);
-        git(&["commit", "-q", "-m", "one more"]);
-    }
-    directory
-}
-
-#[test]
-#[ignore = "takes minutes"]
-fn the_history_of_a_repository_finds_mistakes_too() {
-    let edits = [set(Knob::Literal, 1), set(Knob::DeclaredFile, 1), set(Knob::Generic, 1), set(Knob::IncludedText, 1)];
-    let repository = repository(&edits);
-    let history = History::open(repository.path(), 10).unwrap();
-    // Nobody but the specimen brings its downloads, so here they are where `--cargo-home` says. This is the name that the
-    // home has in its settings.
-    let home = tempfile::tempdir().unwrap();
-    let home = &home.path().join("cargo");
-    write(home, Specimen::default().downloads());
-    let steps = steps_from(&history, 3, 12, &[]);
-    let verdict = hunted_in(&history, Layout::Far, Some(home), &cache(None), &steps, 2);
-    assert_eq!((verdict.found, verdict.bytes), (None, Bytes::Stock));
-    let ignores = cache(Some("ignores-dep-info"));
-    let found = hunted_in(&history, Layout::Far, Some(home), &ignores, &steps, 2).found.unwrap();
-    let steps: Vec<_> = found.steps.iter().map(ToString::to_string).collect();
-    println!("after {}: {steps:?}, {:?}", found.from, found.differences);
-    assert!(found.steps.len() <= 2 && found.stock_is_right, "{steps:?}");
 }
 
 fn referee(directory: &Path, arguments: &[&str]) -> (Option<i32>, String) {
@@ -330,6 +413,20 @@ fn the_command_does_not_judge_what_it_does_not_understand() {
     let (code, said) = referee(Path::new("/"), &["run", "--system", "/no/such/file"]);
     assert_eq!(code, Some(2));
     assert!(said.contains("/no/such/file"), "{said}");
+}
+
+#[test]
+fn it_goes_on_with_other_seeds_while_there_is_time() {
+    let directory = tempfile::tempdir().unwrap();
+    // With no steps, each of them is one build and one to compare it with.
+    let arguments = |minutes| ["run", "--system", "stock", "--seed", "70", "--steps", "0", "--minutes", minutes];
+    let seeds = |minutes| {
+        let (code, said) = with_a_permit(|| referee(directory.path(), &arguments(minutes)));
+        assert_eq!(code, Some(0), "{said}");
+        said.matches("nothing differs after 0 steps with seed").count()
+    };
+    assert_eq!(seeds("0"), 1);
+    assert!(seeds("0.5") >= 2);
 }
 
 #[test]
@@ -378,6 +475,12 @@ fn a_report_repeats_a_mistake_until_somebody_mends_it() {
     let result: serde_json::Value = serde_json::from_str(&said).unwrap();
     assert_eq!((code, &result["differs"]), (Some(1), &true.into()), "{said}");
 
+    // The same steps with another program, which does nothing but call the compiler.
+    chispa_process::write_script(&file("nothing"), "#!/bin/sh\nexec \"$@\"\n").unwrap();
+    let replay = ["replay", "referee-mine-1.json", "--wrapper", "nothing"];
+    let (code, said) = with_a_permit(|| referee(directory.path(), &replay));
+    assert_eq!((code, said.as_str()), (Some(0), "mine: nothing differs any more after the same 1 steps.\n"));
+
     let mended = fs::read_to_string(file("referee-mine-1.json")).unwrap().replace("ignores-dep-info", "");
     fs::write(file("mended.json"), mended).unwrap();
     let (code, said) = with_a_permit(|| referee(directory.path(), &["replay", "mended.json"]));
@@ -388,7 +491,10 @@ fn a_report_repeats_a_mistake_until_somebody_mends_it() {
 #[ignore = "takes minutes"]
 fn a_long_hunt_finds_nothing_in_what_is_right() {
     for (system, seed) in [(System::stock(), 11), (cache(None), 12), (System::stock(), 13), (cache(None), 14)] {
-        let verdict = hunted(&system, &steps_from(&Specimen::default(), seed, 60, &[]), 1);
+        // rustc has a mistake there when it builds incrementally, and Cargo has the mend since 1.102.
+        let is_wrong = system.is_incremental() && stock_is_wrong_in_parts();
+        let without: &[&str] = if is_wrong { &["in-parts"] } else { &[] };
+        let verdict = hunted(&system, &steps_from(&Specimen::default(), seed, 60, without), 1);
         assert_eq!(verdict.found, None, "{} with seed {seed}", system.name);
         println!("{}, seed {seed}: {} comparisons, bytes: {:?}", system.name, verdict.judged, verdict.bytes);
         assert!(verdict.judged > 60 && verdict.doubts.is_empty());

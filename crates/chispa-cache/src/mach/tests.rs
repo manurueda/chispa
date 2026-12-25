@@ -65,12 +65,66 @@ fn a_program_can_have_its_objects_somewhere_else() {
             fs::copy(&app, &copy).unwrap();
             let file = open(&copy);
             let program = Program::read(&file).unwrap().unwrap();
-            assert!(program.rename(|name| Some(format!("{to}{}", name.strip_prefix(from)?))).unwrap());
+            assert!(program.rename(|name| Some(format!("{to}{}", name.strip_prefix(from)?)), |_| None).unwrap());
             fs::rename(&copy, &app).unwrap();
             assert_eq!(objects(&app), [format!("{to}/app.main.rcgu.o"), format!("{to}/libdep.a(dep.o)")]);
             assert!(is_sound(&app), "{from} to {to}");
         }
     }
+}
+
+/// Whoever is linked with it takes from it the path where it will look for it.
+#[test]
+fn a_library_can_say_that_it_is_somewhere_else() {
+    let (dir, app) = linked(&[]);
+    let (root, one) = (dir.path().canonicalize().unwrap(), app.parent().unwrap());
+    let cc = |args: &[&str]| assert!(Command::new("cc").args(args).current_dir(one).status().unwrap().success());
+    // Makes one, and then says that it is called something else.
+    let named = |place: &Path, name: &str| {
+        let made = one.join("libmade.dylib");
+        let options = ["-g", "-dynamiclib", "-Wl,-adhoc_codesign", "-Wl,-headerpad,0x400"];
+        cc(&[&options[..], &["dep.o", "-o", made.to_str().unwrap()]].concat());
+        fs::create_dir_all(place.parent().unwrap()).unwrap();
+        fs::rename(made, place).unwrap();
+        let object = |it: &str| Some(it.replace("dep.o", "a longer name.o"));
+        let is_done = Program::read(&open(place)).unwrap().unwrap().rename(object, |_| Some(name.into())).unwrap();
+        (is_done, own_name(place).unwrap().unwrap())
+    };
+    // The first one is shorter than where it was made.
+    for folder in ["b", "one/a/folder/with/a/rather/long/name", &"many/".repeat(40)] {
+        let place = root.join(folder).join("libf.dylib");
+        assert_eq!(named(&place, place.to_str().unwrap()), (true, place.display().to_string()));
+        assert!(objects(&place)[0].ends_with("a longer name.o"));
+        let verified = Command::new("/usr/bin/codesign").args(["--verify", "--strict"]).arg(&place).status().unwrap();
+        assert!(verified.success(), "{folder}");
+        cc(&["app.main.rcgu.o", place.to_str().unwrap(), "-o", "user"]);
+        let code = || Command::new(one.join("user")).output().unwrap().status.code();
+        assert_eq!(code(), Some(7), "{folder}");
+        fs::remove_file(&place).unwrap();
+        assert_eq!(code(), None, "it looks for it only there: {folder}");
+    }
+
+    // The linker leaves less than a page more than it has to.
+    let place = one.join("libg.dylib");
+    let (is_done, name) = named(&place, &"/a".repeat(PAGE_SIZE as usize));
+    assert!(!is_done && name.ends_with("libmade.dylib"), "{name}");
+    assert_eq!(objects(&place), [one.join("dep.o").display().to_string()], "it is as it was");
+}
+
+#[test]
+fn the_compiler_can_only_use_a_library_with_metadata() {
+    let (_dir, app) = linked(&[]);
+    let one = app.parent().unwrap();
+    let made = Command::new("cc").args(["-dynamiclib", "dep.o", "-o", "libf.dylib"]).current_dir(one).status().unwrap();
+    assert!(made.success() && !has_metadata(&one.join("libf.dylib")).unwrap());
+    let libraries = Command::new("rustc").args(["--print", "target-libdir"]).output().unwrap().stdout;
+    let libraries = fs::read_dir(String::from_utf8(libraries).unwrap().trim()).unwrap().map(|it| it.unwrap().path());
+    // There are others for the sanitizers, which no crate uses, and they are for several processors at once.
+    let is_standard = |it: &PathBuf| it.file_name().is_some_and(|it| it.to_string_lossy().starts_with("libstd-"));
+    let standard = libraries.filter(|it| is_standard(it) && it.extension().is_some_and(|it| it == "dylib"));
+    let standard: Vec<_> = standard.collect();
+    assert!(!standard.is_empty() && standard.iter().all(|it| has_metadata(it).unwrap()), "{standard:?}");
+    assert!(has_metadata(&one.join("dep.c")).is_err(), "nobody knows");
 }
 
 #[test]
@@ -86,7 +140,7 @@ fn only_a_program_that_we_understand_lacks_debug_information() {
 fn a_program_with_other_names_is_not_touched() {
     let (_dir, app) = linked(&["-Wl,-adhoc_codesign"]);
     let before = fs::read(&app).unwrap();
-    assert!(Program::read(&open(&app)).unwrap().unwrap().rename(|_| None).unwrap());
+    assert!(Program::read(&open(&app)).unwrap().unwrap().rename(|_| None, |_| None).unwrap());
     assert_eq!(fs::read(&app).unwrap(), before);
 }
 
@@ -96,14 +150,14 @@ fn what_somebody_signed_is_not_ours_to_change() {
     let signed = Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(&app).output().unwrap();
     assert!(signed.status.success());
     let before = fs::read(&app).unwrap();
-    assert!(!Program::read(&open(&app)).unwrap().unwrap().rename(|it| Some(format!("/x{it}"))).unwrap());
+    assert!(!Program::read(&open(&app)).unwrap().unwrap().rename(|it| Some(format!("/x{it}")), |_| None).unwrap());
     assert_eq!(fs::read(&app).unwrap(), before);
 }
 
 #[test]
 fn a_program_without_signature_can_move_too() {
     let (_dir, app) = linked(&["-Wl,-no_adhoc_codesign"]);
-    assert!(Program::read(&open(&app)).unwrap().unwrap().rename(|it| Some(format!("/x{it}"))).unwrap());
+    assert!(Program::read(&open(&app)).unwrap().unwrap().rename(|it| Some(format!("/x{it}")), |_| None).unwrap());
     assert!(objects(&app).iter().all(|it| it.starts_with("/x/")));
 }
 
@@ -137,11 +191,8 @@ fn the_paths_of_the_linker_are_told_apart_from_those_of_the_program() {
     assert!(is_in_parts(&one.join("own")), "and its own data are its own");
 }
 
-/// What is in the parts of a file that count when it runs.
 fn what_runs(path: &Path) -> Vec<u8> {
-    let bytes = fs::read(path).unwrap();
-    let parts = parts_that_run(&open(path)).unwrap();
-    parts.into_iter().flat_map(|it| &bytes[it.start as usize..it.end as usize]).copied().collect()
+    super::small::what_runs(&open(path))
 }
 
 #[test]
@@ -311,28 +362,53 @@ fn use_program(path: &Path, bytes: &[u8]) {
         let _ = program.objects();
         let _ = program.imports();
         let _ = program.calls_the_kernel();
-        let _ = program.rename(|name| Some(format!("/somewhere/else{name}")));
+        let elsewhere = |name: &str| Some(format!("/somewhere/else{name}"));
+        let _ = program.rename(elsewhere, elsewhere);
     }
+}
+
+/// A small crate of macros.
+const SOURCE: &str = "extern crate proc_macro;\nuse proc_macro::TokenStream;\n\n\
+    #[proc_macro]\npub fn same(it: TokenStream) -> TokenStream {\n    it\n}\n";
+
+/// A library that rustc makes in a folder.
+fn library(folder: &Path, kind: &str, code: &str, options: &[&str]) -> PathBuf {
+    let (source, library) = (folder.join("it.rs"), folder.join(format!("lib{kind}.dylib")));
+    fs::write(&source, code).unwrap();
+    let mut rustc = Command::new("rustc");
+    rustc.args(["--edition=2024", "--crate-type", kind, "-o"]).args([&library, &source]).args(options);
+    assert!(rustc.status().unwrap().success(), "{kind} {options:?}");
+    library
 }
 
 #[test]
 fn a_crate_of_macros_is_told_from_a_library_that_a_program_uses() {
     let dir = tempfile::tempdir().unwrap();
-    let make = |kind: &str, code: &str, options: &[&str]| {
-        let (source, library) = (dir.path().join("it.rs"), dir.path().join(format!("lib{kind}.dylib")));
-        fs::write(&source, code).unwrap();
-        let mut rustc = Command::new("rustc");
-        rustc.args(["--edition=2024", "--crate-type", kind, "-o"]).args([&library, &source]).args(options);
-        assert!(rustc.status().unwrap().success(), "{kind} {options:?}");
-        library
-    };
-    let macros = "extern crate proc_macro;\nuse proc_macro::TokenStream;\n\n\
-        #[proc_macro]\npub fn same(it: TokenStream) -> TokenStream {\n    it\n}\n";
+    let make = |kind: &str, code: &str, options: &[&str]| library(dir.path(), kind, code, options);
     for options in [&[][..], &["-g"], &["-Cstrip=symbols"]] {
-        assert!(has_macros(&make("proc-macro", macros, options)).unwrap(), "{options:?}");
+        assert!(has_macros(&make("proc-macro", SOURCE, options)).unwrap(), "{options:?}");
     }
     // It says the name and does not have the table, as rustc itself.
     let speaks = "pub static NAME: &str = \"___rustc_proc_macro_decls_1__\";\n";
     assert!(!has_macros(&make("dylib", speaks, &["-Cprefer-dynamic"])).unwrap());
     assert!(!has_macros(&dir.path().join("it.rs")).unwrap(), "it is not even a library");
+}
+
+/// If this fails, a check does not notice that macros do something else, and what a test said is taken for what another
+/// one would say.
+#[test]
+fn macros_with_one_other_byte_run_something_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let (library, copy) = (library(dir.path(), "proc-macro", SOURCE, &["-g"]), dir.path().join("copy"));
+    let (whole, same) = (fs::read(&library).unwrap(), what_runs(&library));
+    // The code and the data are between the commands and the last segment, as the linker says it.
+    let linkedit = Program::read(&open(&library)).unwrap().unwrap().layout.linkedit;
+    let start = HEADER_SIZE + u32_at(&whole, 20).unwrap() as usize;
+    let end = u64_at(&whole, linkedit + 40).unwrap() as usize;
+    for at in (start..end).step_by((end - start) / 100) {
+        let mut other = whole.clone();
+        other[at] ^= 1;
+        fs::write(&copy, other).unwrap();
+        assert!(what_runs(&copy) != same, "the byte {at} of {}", whole.len());
+    }
 }

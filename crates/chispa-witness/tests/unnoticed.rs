@@ -14,10 +14,11 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Barrier;
 use std::{env, mem, ptr, thread};
 
 use chispa_witness::{Blind, Seen};
-use watched::{Step, Trial, inside, set, step};
+use watched::{Step, Trial, compile, inside, set, step};
 
 /// What a program says, which has to be the same with us and without us.
 fn says_the_same(steps: &[Step]) -> String {
@@ -235,6 +236,34 @@ fn a_function_that_it_looks_for_by_its_name() {
     assert_eq!(seen, Seen { files: set(["file"]), ..Seen::default() });
 }
 
+/// Nobody calls any of these here, because they take several numbers at once.
+#[test]
+fn several_threads_that_look_for_functions_at_once_get_what_each_one_wants() {
+    const KINDS: [&str; 2] = ["d2", "f4"];
+    const FUNCTIONS: &str = "acos acosh asin asinh atan atan2 atanh cbrt cos cosh cospi erf erfc exp exp10 exp2 \
+        expm1 fmod hypot lgamma log log10 log1p log2 nextafter pow remainder round sin sincos sinh sinpi tan tanh \
+        tanpi tgamma";
+    Trial::new(&[|_| {
+        let names = |kind| FUNCTIONS.split(' ').map(move |it| CString::new(format!("_simd_{it}_{kind}")).unwrap());
+        let names: Vec<_> = KINDS.into_iter().flat_map(names).collect();
+        let (each, rest) = names.as_chunks::<9>();
+        assert!(rest.is_empty(), "the others would wait for these");
+        let together = Barrier::new(each.len());
+        let look = |name: &CString| {
+            together.wait();
+            // SAFETY: the name is a text of C.
+            unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) as usize }
+        };
+        let found: BTreeSet<_> = thread::scope(|scope| {
+            let threads: Vec<_> = each.iter().map(|its| scope.spawn(move || its.each_ref().map(look))).collect();
+            threads.into_iter().flat_map(|it| it.join().unwrap()).collect()
+        });
+        assert!(!found.contains(&0), "one of them is not there");
+        assert_eq!(found.len(), names.len(), "two of them are the same");
+    }])
+    .run_well();
+}
+
 #[test]
 fn the_next_function_with_a_name_is_more_than_we_can_follow() {
     let blind = watched::blind(&[|_| {
@@ -254,14 +283,6 @@ fn a_function_that_it_calls_through_a_table_of_its_own() {
         assert_eq!(unsafe { TABLE[0].1(c(&here.join("file")).as_ptr(), libc::F_OK) }, 0);
     }]);
     assert_eq!(seen, Seen { present: set(["file"]), ..Seen::default() });
-}
-
-/// Compiles something in C.
-fn compile(source: &str, result: &Path, words: &[&str]) {
-    let file = result.with_extension("c");
-    fs::write(&file, source).unwrap();
-    let mut compiler = Command::new("/usr/bin/cc");
-    assert!(compiler.args(words).arg("-o").arg(result).arg(file).status().unwrap().success());
 }
 
 const LIBRARY: &str = r#"

@@ -8,7 +8,7 @@ use std::fmt::Display;
 
 use object::BigEndian;
 use object::macho::{self, CsHashType};
-use object::read::macho::{CodeDirectory, CodeSignatureBlob, LoadCommandVariant};
+use object::read::macho::{CodeDirectory, CodeSignature, CodeSignatureBlob, LoadCommandVariant};
 use sha2::{Digest, Sha256, Sha384};
 
 use crate::image::{ENDIAN, Image};
@@ -50,10 +50,11 @@ impl<'a> Signature<'a> {
         let Some(Ok(LoadCommandVariant::LinkeditData(command))) = command else {
             return Err(broken(PRESENT, "it is not signed, and Apple silicon runs nothing without a signature"));
         };
-        let signature = command.code_signature(ENDIAN, image.bytes).map_err(wrong)?;
-        if signature.header().length.get(BigEndian) > command.datasize.get(ENDIAN) {
-            return Err(wrong("it is longer than its place"));
-        }
+        // After what it says that it has, there is only room.
+        let place = command.data(ENDIAN, image.bytes).map_err(wrong)?;
+        let length = CodeSignature::parse(place).map_err(wrong)?.header().length.get(BigEndian) as usize;
+        let own = place.get(..length).ok_or_else(|| wrong("it is longer than its place"))?;
+        let signature = CodeSignature::parse(own).map_err(wrong)?;
         let mut hashes: Vec<(usize, CodeDirectory)> = Vec::new();
         let mut parts = HashMap::new();
         for part in signature.blobs() {

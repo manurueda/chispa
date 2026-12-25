@@ -10,13 +10,19 @@ both.
 
 ```sh
 chispa-referee run --system wrapper=target/release/chispa-rustc --seed 1 --steps 40
-chispa-referee run --system stock                 # the control: it should find nothing
-chispa-referee run --system mine.json --json      # for programs
+chispa-referee run --system stock
+chispa-referee run --system mine.json --json
 chispa-referee replay referee-mine-1.json
 ```
 
+`stock` is the control: it should find nothing. `--json` is for programs.
 It ends with 0 if nothing differs, 1 if something does, and 2 if it could not judge. `--help` has the
 other options.
+
+It says each step as it goes, and how long the system took and how long we took to judge it. As soon as something is
+wrong it writes the report, with all the steps until then, and it writes it again with each shorter way that it finds. So
+whoever stops it halfway has something to repeat. It looks for a shorter way for ten minutes at most (`--patience`), and
+the report says whether that was enough. `--minutes 40` goes on with the next seeds while nothing differs.
 
 ## What it does
 
@@ -30,22 +36,27 @@ seed is somewhere else.
 |---|---|---|
 | `edit` | One of the knobs below moves, or several go back to an earlier version at once | Those who do not look at something |
 | `disguised` | An edit that keeps the size and the time of the files | Those who believe in times |
-| `during-build` | Another edit arrives while the compiler works | Those who save a result under the name of what is there now |
-| `killed` | The build dies, by the clock or in the middle of saving something | Those who show results that are not complete |
+| `during-build` | Another edit arrives while the compiler works, and some keep the size and the time of the files | Those who save a result under the name of what is there now |
+| `killed` | The build dies, by the clock or in the middle of saving something: with Ctrl-C, told to end, or at once | Those who show results that are not complete |
 | `clean` | An empty target directory | Those whose store has something wrong |
 | `move` | The worktree gets another name | Those who forget where something was built |
 | `switch` | The work goes on in another worktree with the same store | The same, and those who mix both |
 | `together` | The same edit in both worktrees, which build at once | Those who prepare two results in one place |
 | `damage` | A bit changes in half of the files of the store, or in all of them | Those who do not check what they read |
-| `full-disk` | There is no space left for the store (only macOS lets us do it) | Those who need to save, or save half of it |
+| `full-disk` | There is no space left for the store (on Linux it needs `sudo` without a password) | Those who need to save, or save half of it |
 | `errand` | An edit with another command of Cargo before and after it. The build waits for the second one or not | Those whose key lacks something that no build changes |
 | `abandoned` | Cargo dies alone. Another edit is built, and only then its compilers go on | Those who write over what the next build made |
 | `cleared` | Somebody empties the store in the middle of a build | Those who believe that what they saved is still there |
 | `gone` | The target directory goes away right after a build, and has to stay away | Those who go on working in it when the build is over |
+| `there-and-back` | An edit, built or not, and back to what there was, as with `git stash` | Those who remember what they built and not what is there |
+| `side-by-side` | Another edit in each worktree, which build at once with what each of them had | Those who mix two builds |
+| `made-again` | The second worktree is removed and made again in the same place, and the work goes on there | Those who remember a worktree by its path |
+| `pruned` | An edit, and a part of the target directory is gone: `incremental`, `build`, what the compiler has made or what Cargo knows about each crate | Those who believe that what they put there is still there |
+| `in-parts` | An edit, `cargo build --package` with the libraries below, and then everything | Those whose files look old to a library above |
 
 The errands are what people type between two builds: `check`, with all the targets or not, `clippy`, `doc`, `run`,
-`--release`, another profile, `--target`, `--package`, `RUSTFLAGS`, `CARGO_INCREMENTAL` and `clean --package`. The
-answer of each one is compared too, with that of the same command from nothing. [`src/errand.rs`](src/errand.rs) has the
+`--release`, with `lto` or not, another profile, `--target`, `--package`, `RUSTFLAGS`, `CARGO_INCREMENTAL` and
+`clean --package`. The answer of each one is compared too, with that of the same command from nothing. [`src/errand.rs`](src/errand.rs) has the
 list.
 
 In `during-build` and `abandoned` the compiler has to wait in the middle of a crate. A macro of our workspace does that,
@@ -72,17 +83,27 @@ Our own workspace, in `specimen/`, has one knob for each thing that can be stale
 function, a macro, a feature, the version of a dependency, a package that is not in the workspace, a library in C, a
 file that only the assembler reads, files read with `include!`, by a build script or by a macro, a whole folder,
 variables, a file that hides a module, warnings, errors and the configuration of Clippy. Its macros do what those of
-others do, as looking for a file from their package upwards. One of its packages is where Cargo leaves what it
-downloads. Nobody edits that one, and what can be stale is what its build script did with the variables that it reads
-and a compiler of C.
+others do, as looking for a file from their package upwards. Three of its packages are where Cargo leaves what it
+downloads. Nobody edits those. In one, what can be stale is what its build script did with the variables that it reads
+and a compiler of C. The other two, `stone` and `wall`, have no script, `wall` uses `stone`, and they have a variable
+inside. They are in a `Cargo.lock` from the start, so a cache can have them ready before Cargo looks. Two of its own
+packages, `leaf` and `twig`, have code and nothing else, with no macro near. A cache can share those when it shares
+nothing that a macro may have read, as ours on Linux. And `between` is a library between the one with the library in C
+and `tool`, which knows nothing else of it.
+
+`--other-rust <toolchain>` adds another knob: some edits go to another version of Rust, and back. It can be the path of a
+copy of the toolchain that says the same version. `scripts/hunt.sh` makes one, and only one of the two has the sources of
+the standard library, whose path the compiler writes in what it makes.
 
 Its program `app` prints one line for each of them, so that a wrong answer has a name. It also says where it was built,
 so nobody else can have it. Another one, `tool`, does not, and a cache can give it to another worktree. Some knobs are
 `quiet`: nobody tells Cargo that they matter. Cargo cannot notice those, so they come with an empty target directory,
 and after every step Cargo itself is right.
 
-With `--git <repository>` the versions are the commits of a repository, which is only read. Its programs are not run,
-only its tests. It never downloads anything: `CARGO_HOME=<dir> cargo fetch` prepares a directory for `--cargo-home`.
+There is one exception. In `in-parts`, stock Cargo is wrong from Rust 1.90 to 1.101 if it builds incrementally: after an
+edit in a library in C, a program two crates above goes on with the old one
+([rustc](https://github.com/rust-lang/rust/issues/148948), [the mend in Cargo](https://github.com/rust-lang/cargo/pull/17732)).
+Our cache has to be right there all the same. For `--system stock` with one of those, add `--without in-parts`.
 
 A mistake that we already know hides the next one, because the hunt ends with the first. There are two ways
 to go past it. `--without quiet-file,damage` leaves out knobs or kinds of steps. And `--known "bytes /app"`, or `known`
@@ -106,8 +127,17 @@ chispa-referee run --system wrapper=target/release/chispa-rustc \
     --known "bytes libmacros,bytes /app,bytes /tool,bytes libwords,bytes /fetched/ build_script_build"
 ```
 
-[Every night](../../.github/workflows/referee.yml) it does that with other seeds, and with the incremental state that
-the cache hands from one worktree to another.
+[Every night](../../.github/workflows/referee.yml) five machines with Linux do that for 40 minutes, each with seeds of its
+own and with the newest Rust that we know. Two hunts go on at once in each of them: one without incremental builds, and
+one with the incremental state that the cache hands from one worktree to another. Before each version there is
+[a short one on a Mac](../../docs/releasing.md#what-only-a-mac-can-say), where more is shared. The same runs anywhere, for
+so many minutes and from a seed on. `repeat` repeats what a run on GitHub found, given its number, with the cache that is
+here:
+
+```sh
+scripts/hunt.sh 40 20261224
+scripts/hunt.sh repeat 51616732716
+```
 
 ## How it compares
 
@@ -188,8 +218,26 @@ other work (load averages of 12 to 83). The steps of a seed are the same on any 
 The one of the link was made as on a machine where nobody sees what macros read, and the one of `gone` in
 incremental builds.
 
-One of the ten it cannot find: two toolchains with the same version and other sources of the standard library. All its
-steps have the same compiler. The cache has a test for that one.
+Two toolchains with the same version and other sources of the standard library only show with `--other-rust`.
+
+Then we put four of them back on a machine of GitHub with Linux, 4 cores and Rust 1.100.1, and hunted each with two seeds
+at once, one of them incremental. No new seed began after four minutes. These are the seconds of the steps and of judging
+them, without those of making the steps fewer. It is one run of each, so they are
+indications too.
+
+| What we put back | Seconds, usual | Seconds, incremental |
+|---|---|---|
+| A warning sends people to a file that is not there | 9 | 3 |
+| A file that only the assembler reads | 13 | 53 |
+| A library in C with the size and the date of the last one | 232 | 63 |
+| The folder of another profile | 133 | 219 |
+
+The first time, nobody found the one of the profile in 291 seconds, and the incremental hunt ended early because of a
+fault of our own step `pruned`. So a hunt of four minutes that finds nothing says little.
+
+Two more do not show on Linux with the steps that should show them, so there is nothing to hunt. When compilers go on
+without Cargo, the step only takes 370 seconds more. And two toolchains with other sources give what they should also if
+our cache does not look at the sources. Nobody knows yet why, so on Linux only the tests of the cache look at those two.
 
 We also broke some things of our own:
 
@@ -225,18 +273,57 @@ because those had tested nothing before. The steps of the two tables above only 
 `damage`, and nothing once it was mended. Then a hunt of 40 steps of every kind in `far`, with incremental builds, found
 nothing either.
 
+### In what others have published
+
+Others had written about these two, or about where they come from, before this referee looked. It repeats each one with
+one step. If it did not, we would not believe it when it finds nothing.
+
+- **Cargo from Rust 1.90 to 1.101** leaves an old library in C inside of a program, in an incremental build where only a part
+  is built first. Where that comes from is [published](https://github.com/rust-lang/rust/issues/148948): rustc leaves the
+  old date of what comes out the same, and Cargo goes by dates. Others had met work for nothing because of it. We have not
+  found anybody who wrote about a program that is wrong. It is
+  [mended in 1.102](https://github.com/rust-lang/cargo/pull/17732).
+- **sccache 0.22.0** gives the result of before if a file comes that was not there. If it is a second file for one module, the
+  build goes on where rustc refuses it. If it is in a folder that a macro reads whole, the program goes on without it.
+  [Its documentation says both](https://github.com/mozilla/sccache/blob/v0.22.0/docs/Rust.md). A project
+  [met something like the second one](https://github.com/intent-hq/intentd/pull/3876) with 0.17: a file in such a folder got
+  another name, and the program went on with the old one.
+
+`replay` ends with 1 for each of these. We ran them on 25 December 2026 on Linux, with Rust 1.100.1:
+
+```sh
+scripts/hunt.sh build
+chispa-referee replay crates/chispa-referee/known/cargo-1.101.json
+chispa-referee replay crates/chispa-referee/known/sccache-0.22-module.json --wrapper ~/sccache-0.22.0/sccache
+chispa-referee replay crates/chispa-referee/known/sccache-0.22-folder.json --wrapper ~/sccache-0.22.0/sccache
+```
+
+The first one is about the Rust that the referee was compiled for. If ours is newer than 1.101, write
+`NEWEST_RUST=1.101.0` in front of the first line.
+
 ## What it does not see
 
-- Code that is different but does the same, when bytes mean nothing. There is no comparison symbol by
-  symbol.
+- Code that is different but does the same, when bytes mean nothing. There is no comparison symbol by symbol, and there
+  will be none: in an incremental build the code comes from rustc with its own state, every knob of our workspace shows in
+  what a program prints or in what the compiler says, and the other hunt of the same night, which is not incremental,
+  compares bytes.
+- What `chispa test` says, and the commits that go through the hook of its guard: the hunts only put our cache in front
+  of Cargo. Two other hunts ask the command in the same nights. [One](../../scripts/hunt_answers.py) reads from the disk
+  whether all should pass: it is quick, and finds the kinds of files that do not count and what the guard lets through.
+  [The other one](../../scripts/compare_answers.py) runs `cargo test` with the same words: it finds a wrong list of failures
+  or number of tests, whatever the options, and a program that is old because only a part was built first.
 - A mistake that the next edit repairs, with `--every` larger than one.
-- Another compiler. All the steps have the same one, with the components that it has when it starts.
+- Another compiler, without `--other-rust`.
+- On Linux, an edit during a build of something that our cache shares there. A compiler can only wait in a crate that has
+  a macro, and those are not shared.
 - Downloaded packages with macros of their own, or whose build scripts read files or start anything but `cc` and `ar`.
 - Processes that a system leaves running, unless they write where the target directory was. Nobody stops them.
 - The same bits of a store going bad on another computer, where the directory has another path.
 - More than two worktrees, or more than two commands at once.
-- Mistakes that need other code than ours, unless you give it a repository.
+- Mistakes that need other code than ours. Once a week
+  [another script](../../experiments/0017-projects-nobody-had-tried/README.md#every-week) tries our cache in a large
+  project of others.
 
-`tests/fixtures/broken-wrapper.rs` is a cache with fifteen flaws to choose from. The tests check that each
+`tests/fixtures/broken-wrapper.rs` is a cache with seventeen flaws to choose from. The tests check that each
 of them is found and explained in a few steps, and that the same cache without any flaw is right to the
 last byte. The long hunts take minutes: `cargo test -p chispa-referee -- --ignored`.

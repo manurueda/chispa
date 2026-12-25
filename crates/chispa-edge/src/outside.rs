@@ -17,11 +17,15 @@ use crate::tree::Room;
 pub(crate) fn digest(source: &Source<'_>, externs: &[&str]) -> Digest {
     let externs: Vec<_> = externs.iter().map(|it| Name::word(it)).collect();
     let mut search = Search::new(source, &externs);
+    let loud = source.loud();
+    // We do not see what those macros write, and it can mention anything.
+    search.anywhere.extend((!loud.is_empty()).then(Name::everything));
     while search.step() {}
     let mut parts = vec![format!("{} crate", source.tree.rooms[0].address)];
     parts.extend(search.found());
     let written = source.written.iter().map(|it| &source.files[*it]);
     parts.extend(written.map(|it| format!("{} {}", it.summary.written, it.name)));
+    parts.extend(loud.iter().map(|(name, all)| format!("{all} {name} whole")));
     parts.extend(source.tree.missing.iter().map(|it| format!("{it} missing")));
     // The program is linked with the crates that this one used when its `.rmeta` was written.
     let used = externs.iter().filter(|it| source.rust.iter().any(|rust| rust.heads.contains(it)));
@@ -82,7 +86,7 @@ impl<'a> Search<'a> {
             rooms: rooms.collect(),
             paths: Paths::new(&source.tree.rooms, externs),
             anywhere,
-            macros: source.rust.iter().flat_map(|it| &it.macros).map(|it| it.name).collect(),
+            macros: source.macros.iter().map(|it| it.name).collect(),
         }
     }
 

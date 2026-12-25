@@ -2,12 +2,15 @@
 //!
 //! The debug information stays in the objects, and the program names each one, with its whole path, in an
 //! `N_OSO` symbol. A debugger and the backtrace of a panic read those files. So a program that goes to
-//! another worktree has to name the objects of that one.
+//! another worktree has to name the objects of that one. A dynamic library also says where it is itself, and whoever is
+//! linked with it looks for it there.
 //!
 //! Adapted from mr boxington: see the README and the LICENSE next to this file.
 
 mod bound;
 mod signature;
+#[cfg(test)]
+pub(crate) mod small;
 #[cfg(test)]
 mod tests;
 
@@ -18,6 +21,7 @@ use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::{io, iter};
 
+use memchr::memmem;
 use signature::Signature;
 
 const MAGIC_64: u32 = 0xfeed_facf;
@@ -28,6 +32,8 @@ const LC_ID_DYLIB: u32 = 0xd;
 const LC_SEGMENT_64: u32 = 0x19;
 const LC_UUID: u32 = 0x1b;
 const LC_CODE_SIGNATURE: u32 = 0x1d;
+/// Where the name is in the command that says what a library is called.
+const OWN_NAME: usize = 24;
 const NLIST_SIZE: usize = 16;
 const N_OSO: u8 = 0x66;
 /// `N_SECT | N_EXT`: something of the program that others can use.
@@ -55,7 +61,8 @@ struct Layout {
     linkedit: usize,
     /// Where the `LC_CODE_SIGNATURE` command is, and where the signature starts.
     signature: Option<(usize, usize)>,
-    /// The command with the path where a library was linked, which nobody reads when it is loaded by path.
+    /// The command with the path where a library was linked. Whoever is linked with it looks for it there later, and
+    /// nobody reads it when it is loaded by path.
     own_name: Option<Range<usize>>,
     /// What says nothing about what the program does: its symbols, its signature and what it is called, and the
     /// numbers that say how long those are.
@@ -68,8 +75,8 @@ pub(crate) fn parts(file: &File) -> io::Result<Vec<Range<u64>>> {
     Ok(Program::read(file)?.map_or_else(|| iter::once(whole).collect(), |program| program.parts()))
 }
 
-/// The parts of any file that count when it runs. Two links of the same code are never the same file: the linker gives a
-/// name to each one, and writes down for debuggers where the objects were and when they were made.
+/// The parts of any file that count when it runs. Two links of the same code are never the same file: the linker gives
+/// a name to each one, and writes down for debuggers where the objects were and when they were made.
 pub(crate) fn parts_that_run(file: &File) -> io::Result<Vec<Range<u64>>> {
     let length = file.metadata()?.len();
     let mut aside = Program::read(file)?.map(|it| it.layout.aside).unwrap_or_default();
@@ -91,6 +98,67 @@ pub(crate) fn has_macros(library: &Path) -> io::Result<bool> {
     let Some(program) = Program::read(&file)? else { return Ok(false) };
     let given = program.named(&bytes(&file, &program.layout.symbols)?, GIVEN)?;
     Ok(given.iter().any(|(_, name)| name.trim_start_matches('_').starts_with(MACROS)))
+}
+
+/// Whether a library has the metadata of a crate, without which the compiler cannot use it. One that is only for
+/// programs in other languages has none.
+pub(crate) fn has_metadata(library: &Path) -> io::Result<bool> {
+    let file = File::open(library)?;
+    let program = Program::read(&file)?.ok_or(io::ErrorKind::InvalidData)?;
+    Ok(program.sections().any(|it| memmem::find(&it[..16], b"rustc").is_some()))
+}
+
+/// The libraries that a program loads, by the paths that it says. Nothing if it is no program of macOS. One for several
+/// kinds of processors has one after another, and this has what any of them loads.
+pub(crate) fn loads(file: &File) -> io::Result<Option<BTreeSet<String>>> {
+    let length = file.metadata()?.len() as usize;
+    let piece = |start: usize, size: usize| {
+        let end = start.checked_add(size).filter(|it| *it <= length).ok_or(io::ErrorKind::InvalidData)?;
+        bytes(file, &(start..end))
+    };
+    let mut loaded = BTreeSet::new();
+    for start in slices(&piece(0, length.min(SLICES))?) {
+        if length < HEADER_SIZE {
+            return Ok(None);
+        }
+        let header = piece(start, HEADER_SIZE)?;
+        if u32_at(&header, 0) != Some(MAGIC_64) {
+            return Ok(None);
+        }
+        let all = piece(start + HEADER_SIZE, u32_at(&header, 20).unwrap_or(u32::MAX) as usize)?;
+        for (_, command) in commands(&all).filter(|it| bound::LOADS.contains(&it.0)) {
+            let name = u32_at(command, 8).and_then(|it| text_at(command, it as usize));
+            loaded.insert(name.ok_or(io::ErrorKind::InvalidData)?);
+        }
+    }
+    Ok(Some(loaded))
+}
+
+/// How much of a file can say where the program is for each kind of processor. Nobody has more than a few.
+const SLICES: usize = 4096;
+
+/// Where the programs for each kind of processor start, given the beginning of a file. These numbers are the other way
+/// round.
+fn slices(beginning: &[u8]) -> Vec<usize> {
+    const MAGIC_FOR_SEVERAL: [u8; 4] = [0xca, 0xfe, 0xba, 0xbe];
+    let number = |at: usize| Some(u32::from_be_bytes(*beginning.get(at..)?.first_chunk()?) as usize);
+    if !beginning.starts_with(&MAGIC_FOR_SEVERAL) {
+        return vec![0];
+    }
+    // One that we cannot read is where there is nothing.
+    (0..number(4).unwrap_or(1).clamp(1, SLICES / 20))
+        .map(|it| number(8 + 20 * it + 8).unwrap_or(usize::MAX / 2))
+        .collect()
+}
+
+/// The load commands, each one with its kind.
+fn commands(mut rest: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
+    iter::from_fn(move || {
+        let (kind, size) = (u32_at(rest, 0)?, u32_at(rest, 4)? as usize);
+        let command = rest.get(..size).filter(|it| it.len() >= 8)?;
+        rest = &rest[size..];
+        Some((kind, command))
+    })
 }
 
 impl<'a> Program<'a> {
@@ -119,7 +187,7 @@ impl<'a> Program<'a> {
             .into()
     }
 
-    fn own_name(&self) -> Option<String> {
+    pub fn own_name(&self) -> Option<String> {
         let command = &self.commands[self.layout.own_name.clone()?];
         text_at(command, u32_at(command, 8)? as usize)
     }
@@ -129,14 +197,22 @@ impl<'a> Program<'a> {
         Ok(self.named(&bytes(self.file, &self.layout.symbols)?, N_OSO)?.into_iter().map(|(_, name)| name).collect())
     }
 
-    /// Gives other names to some objects. False if the program has something that we cannot write again,
-    /// and then it is as it was.
-    pub fn rename(mut self, name: impl Fn(&str) -> Option<String>) -> io::Result<bool> {
+    /// Gives other names to some objects, and to the library itself. False if the program has something that we cannot
+    /// write again, and then it is as it was.
+    pub fn rename(
+        mut self,
+        name: impl Fn(&str) -> Option<String>,
+        own: impl Fn(&str) -> Option<String>,
+    ) -> io::Result<bool> {
+        let own = self.own_name().and_then(|it| own(&it));
+        if own.as_ref().is_some_and(|it| !self.call_it(it)) {
+            return Ok(false);
+        }
         let Layout { length, strings, symtab, linkedit, .. } = &self.layout;
         let mut symbols = bytes(self.file, &self.layout.symbols)?;
         let named = self.named(&symbols, N_OSO)?.into_iter();
         let renamed: Vec<_> = named.filter_map(|(at, old)| Some((at, name(&old)?))).collect();
-        if renamed.is_empty() {
+        if renamed.is_empty() && own.is_none() {
             return Ok(true);
         }
         // The new names go after the others, so nothing can follow them except the signature.
@@ -192,12 +268,62 @@ impl<'a> Program<'a> {
         Ok(true)
     }
 
-    /// The names of all the symbols of a kind, with the place of each one.
+    /// Gives the library another name of its own, not in the file yet. A longer one takes some of the room that the
+    /// linker leaves after the commands. False if there is not enough.
+    fn call_it(&mut self, name: &str) -> bool {
+        let Some(command) = self.layout.own_name.clone() else { return false };
+        // The name comes after its place and three other numbers.
+        let old = command.start + OWN_NAME..command.end;
+        let mut new = name.as_bytes().to_vec();
+        new.resize((name.len() + 1).next_multiple_of(8).max(old.len()), 0);
+        let size = (OWN_NAME + new.len()) as u32;
+        if u32_at(&self.commands, command.start + 8) != Some(OWN_NAME as u32) || !self.has_room(new.len() - old.len()) {
+            return false;
+        }
+        self.commands.splice(old, new);
+        put(&mut self.commands, command.start + 4, size);
+        let all = self.commands.len() - HEADER_SIZE;
+        put(&mut self.commands, 20, all as u32);
+        // What comes after it is somewhere else now.
+        let layout = Layout::read(&self.commands, self.layout.length);
+        layout.map(|it| self.layout = it).is_some()
+    }
+
+    /// Whether there are so many bytes with nothing in them between the commands and the first section.
+    fn has_room(&self, more: usize) -> bool {
+        let after = self.commands.len()..self.commands.len() + more;
+        // What only has zeros is nowhere in the file.
+        let mut starts = self.sections().filter_map(|it| u32_at(it, 48)).filter(|it| *it != 0);
+        starts.all(|it| after.end <= it as usize)
+            && bytes(self.file, &after).is_ok_and(|it| it.iter().all(|it| *it == 0))
+    }
+
+    /// The commands of some kinds.
+    fn commands_of(&self, kinds: &[u32]) -> impl Iterator<Item = &[u8]> {
+        let all = commands(&self.commands[HEADER_SIZE..]);
+        all.filter(|it| kinds.contains(&it.0)).map(|it| it.1)
+    }
+
+    /// The descriptions of the sections. Each one starts with its name.
+    fn sections(&self) -> impl Iterator<Item = &[u8; 80]> {
+        /// Where they start in the command of their segment.
+        const SECTIONS: usize = 72;
+        self.commands_of(&[LC_SEGMENT_64]).flat_map(|it| it.get(SECTIONS..).unwrap_or_default().as_chunks().0)
+    }
+
+    /// The names of all the symbols of a kind, with the place of each one. It is an error if all of them together are
+    /// longer than the file. A long name takes no room for each symbol that has it, so somebody who wants us to run out
+    /// of memory can have thousands of them.
     fn named(&self, symbols: &[u8], kind: u8) -> io::Result<Vec<(usize, String)>> {
         let strings = bytes(self.file, &self.layout.strings)?;
-        let name = |symbol: &[u8]| text_at(&strings, u32_at(symbol, 0)? as usize);
-        let of_the_kind = symbols.as_chunks::<NLIST_SIZE>().0.iter().enumerate().filter(|(_, it)| it[4] == kind);
-        Ok(of_the_kind.filter_map(|(at, symbol)| Some((at * NLIST_SIZE, name(symbol)?))).collect())
+        let (mut named, mut left) = (Vec::new(), self.layout.length);
+        let all = symbols.as_chunks::<NLIST_SIZE>().0.iter().enumerate();
+        for (at, symbol) in all.filter(|(_, it)| it[4] == kind) {
+            let name = u32_at(symbol, 0).and_then(|it| text_at(&strings, it as usize));
+            left = left.checked_sub(name.as_ref().map_or(0, String::len)).ok_or(io::ErrorKind::InvalidData)?;
+            named.extend(name.map(|it| (at * NLIST_SIZE, it)));
+        }
+        Ok(named)
     }
 }
 
@@ -212,14 +338,15 @@ impl Layout {
             let next = at.checked_add(size).filter(|next| size >= 8 && *next <= commands.len())?;
             match u32_at(commands, at)? {
                 LC_SYMTAB if size >= 24 => symtab = Some(at),
-                LC_ID_DYLIB => own_name = Some(at..next),
+                LC_ID_DYLIB if size >= OWN_NAME => own_name = Some(at..next),
                 LC_SEGMENT_64 if size >= 72 && commands[at + 8..].starts_with(b"__LINKEDIT\0") => linkedit = Some(at),
                 LC_CODE_SIGNATURE if size >= 16 => signature = Some((at, u32_at(commands, at + 8)? as usize)),
                 LC_UUID => aside.push(at + 8..next),
                 // It says which symbols are which, and the system goes by other tables.
                 LC_DYSYMTAB if size >= 64 => {
                     let (start, count) = (u32_at(commands, at + 56)? as usize, u32_at(commands, at + 60)? as usize);
-                    aside.extend([at + 8..next, start..start.checked_add(count.checked_mul(4)?)?]);
+                    let end = start.checked_add(count.checked_mul(4)?).filter(|it| *it <= length)?;
+                    aside.extend([at + 8..next, start..end]);
                 }
                 _ => {}
             }

@@ -2,7 +2,8 @@
 
 mod common;
 
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use common::{Desk, LEAF};
@@ -69,6 +70,7 @@ fn an_engine_that_is_wrong_there_is_not_wrong_here() {
     assert!(is_out(&theirs) && !is_out(desk.project.root()));
 
     // How much this machine can do at once is about all of them.
+    desk.until("nothing is running", || desk.processes().is_empty());
     for folder in ["state", "cache"].map(|it| desk.home.path().join("chispa").join(it).join("review")) {
         let own = fs::read_dir(folder).unwrap().map(|it| it.unwrap().path()).next().unwrap();
         let names: Vec<_> = fs::read_dir(own).unwrap().map(|it| it.unwrap().file_name()).collect();
@@ -86,6 +88,25 @@ fn it_is_over_when_somebody_says_so() {
     assert!(desk.chispa_in(&theirs, &["review", "end"]).out.contains("was not"));
     assert_eq!(desk.chispa_in(&theirs, &["test", "--engine", "stock"]).code, Some(0));
     assert_eq!(seen_from(&desk, desk.project.root()).1, "confirmed_pass");
+}
+
+/// With too many files open, nobody can read what is not there either. Whoever took that for a yes would write it down,
+/// and the worktree would be apart from then on, without anything that was known about it.
+#[test]
+fn what_we_cannot_read_now_puts_nothing_under_review() {
+    let desk = Desk::new();
+    let mark = desk.project.root().join(".git/chispa-review");
+    fs::write(&mark, "").unwrap();
+    fs::set_permissions(&mark, Permissions::from_mode(0o200)).unwrap();
+    if fs::read(&mark).is_ok() {
+        // The administrator can read everything, so there is nothing to try.
+        return;
+    }
+    let said = desk.chispa(&["status"]);
+    assert!(said.code == Some(2) && said.err.contains("is under review"), "{:?} {}", said.code, said.err);
+    assert_eq!(fs::metadata(&mark).unwrap().len(), 0, "somebody has written in it");
+    fs::remove_file(&mark).unwrap();
+    assert!(!desk.chispa(&["status"]).out.contains("under review"));
 }
 
 /// Git moves its folder too. And whoever clones the repository of somebody else has only one worktree.

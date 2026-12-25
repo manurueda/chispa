@@ -1,6 +1,7 @@
 //! Source that needs something from outside of the worktree, or something that does not count.
 
 use super::*;
+use crate::{Key, chosen, given_variables};
 
 /// A workspace with one crate, and another crate next to the repository.
 fn with_neighbour() -> Repo {
@@ -360,7 +361,7 @@ fn a_crate_that_git_ignores_cannot_be_named() {
     let repo = with_neighbour();
     repo.write(".gitignore", "/generated\n");
     repo.write("generated/api/Cargo.toml", "[package]\nname = \"api\"\n");
-    assert_eq!(repo.snapshot().absent(), paths(&[]));
+    repo.snapshot();
     repo.write("crates/one/Cargo.toml", "[dependencies]\napi = { path = \"../../generated/api\" }\n");
     let (path, reason) = cannot_name(repo.worktree().snapshot());
     assert_eq!(path, "generated/api");
@@ -405,7 +406,8 @@ fn a_manifest_that_git_does_not_have_cannot_be_named() {
     let nowhere = "100644,0123456789012345678901234567890123456789,crates/one/Cargo.toml";
     repo.git(["update-index", "--cacheinfo", nowhere]);
     let (path, reason) = cannot_name(repo.worktree().staged());
-    assert_eq!((&*path, &*reason), ("crates/one/Cargo.toml", "Git does not have what is staged"));
+    let expected = "it is in the commit, and Git does not have what it says, as in a partial clone";
+    assert_eq!((&*path, &*reason), ("crates/one/Cargo.toml", expected));
     // What is on disk is another version, and that one is known.
     repo.snapshot();
 }
@@ -426,6 +428,9 @@ fn a_command_means_the_same_in_a_copy() {
         ("", "--config crates/one/near.toml --config build.jobs=2 --config=paths=[\"crates/one\"]"),
         ("", "--manifest-path nowhere/Cargo.toml"),
         ("", "--manifest-path"),
+        ("crates/one", "-m ../../Cargo.toml --lib -- -m /other"),
+        ("", "-vm=crates/one/Cargo.toml -m"),
+        ("", &*format!("-pm {top}/nowhere -Fm={top}/nowhere -p path+file://{top}/crates/one -- one{top} /")),
     ] {
         assert_eq!(said(dir, args), args);
     }
@@ -434,6 +439,10 @@ fn a_command_means_the_same_in_a_copy() {
         ("crates/one", format!("--manifest-path={top}/Cargo.toml -v"), "--manifest-path=../../Cargo.toml -v"),
         ("crates", "--manifest-path ../../work/Cargo.toml".into(), "--manifest-path ../Cargo.toml"),
         ("crates", format!("--config {top}/crates/one/near.toml"), "--config ../crates/one/near.toml"),
+        ("", format!("-m {top}/crates/one/Cargo.toml"), "-m crates/one/Cargo.toml"),
+        ("crates/one", format!("-vm {top}/Cargo.toml -v"), "-vm ../../Cargo.toml -v"),
+        ("", format!("-m{top}/Cargo.toml"), "-mCargo.toml"),
+        ("", format!("-qrm={top}/Cargo.toml"), "-qrm=Cargo.toml"),
     ] {
         assert_eq!(said(dir, &args), expected);
     }
@@ -457,10 +466,60 @@ fn a_command_that_needs_something_else_says_so() {
             assert_eq!(needs(&["-p", "one", option, file]), (option.into(), file.into()));
             assert_eq!(needs(&[&format!("{option}={file}"), "--", "x"]), (option.into(), file.into()));
         }
+        let of_manifest = ("--manifest-path".to_owned(), file.to_owned());
+        assert_eq!(needs(&["-vm", file]), of_manifest);
+        assert_eq!(needs(&[&format!("-m{file}")]), of_manifest);
     }
     let of_config = |it: &str| ("--config".to_owned(), it.to_owned());
     assert_eq!(needs(&["--config", "crates/one/far.toml"]), of_config("../../other"));
     assert_eq!(needs(&["--config", "patch.crates-io.other.path='../other'"]), of_config("../other"));
     let original = one.display().to_string();
     assert_eq!(needs(&["--config", &format!("paths = ['{original}']")]), of_config(&original), "a copy has its own");
+    // For an option that we do not know, or for a program of somebody's own.
+    for words in [["--target", &original], ["--", &original], ["-v", &format!("--new={original}")]] {
+        let said = repo.worktree().arguments(&repo.dir, &words.map(OsString::from));
+        assert!(matches!(said, Err(Error::CannotName { .. })), "{words:?}: {said:?}");
+    }
+}
+
+/// What whoever runs this has in their home counts too, so nothing here says that there are none.
+#[test]
+fn cargo_gives_what_the_directory_and_the_command_say() {
+    let repo = with_neighbour();
+    let key = Key::open(&repo.beside("state")).unwrap();
+    let given = |dir: &str, args: &str| {
+        let args: Vec<_> = args.split_whitespace().map(Into::into).collect();
+        given_variables(&repo.dir.join(dir), &args, &key).unwrap()
+    };
+    let write = |text: &str| repo.write("crates/.cargo/config.toml", text);
+    let before = given("", "");
+    write("env.LEVEL = '1'\n");
+    let one = given("crates/one", "");
+    assert_ne!(one, before);
+    assert_eq!(given("", ""), before, "only those below hear it");
+    write("env.LEVEL = '1'\nbuild.jobs = 2\n");
+    assert_eq!(given("crates/one", ""), one);
+    write("env.LEVEL = '2'\n");
+    assert_ne!(given("crates/one", ""), one);
+
+    let typed = given("", "-p one --config env.LEVEL='1'");
+    assert!(typed != before && typed != given("", "-p one --config=env.LEVEL='2'"));
+    assert_eq!(given("", "-- --config env.LEVEL='1'"), before, "that is for the tests");
+}
+
+/// The same for a key that nobody has in their home.
+#[test]
+fn what_somebody_has_chosen_is_in_the_command_or_in_the_nearest_file() {
+    let repo = with_neighbour();
+    let chosen = |dir: &str, args: &str| {
+        let args: Vec<_> = args.split_whitespace().map(Into::into).collect();
+        chosen(&repo.dir.join(dir), &args, "flavour").unwrap()
+    };
+    assert_eq!(chosen("crates/one", ""), None);
+    repo.write(".cargo/config.toml", "build.flavour = 'top'\n");
+    repo.write("crates/.cargo/config.toml", "build.flavour = 'near'\n");
+    assert_eq!(chosen("crates/one", "").as_deref(), Some("near"));
+    assert_eq!(chosen("", "").as_deref(), Some("top"));
+    assert_eq!(chosen("crates/one", "-p one --config build.flavour='typed'").as_deref(), Some("typed"));
+    assert_eq!(chosen("", "-- --config build.flavour='typed'").as_deref(), Some("top"), "that is for the tests");
 }

@@ -1,9 +1,8 @@
 name: rust
 
-# On the standard machines for public repositories, which cost nothing. 20 jobs run at the same time for a whole account,
-# and those with Linux start in seconds. Only 5 of the 20 can have macOS, and they can wait for a quarter of an hour. So all
-# the tests run on Linux first, and a Mac is only asked for when they have passed. What is only for macOS is linted on
-# Linux too. https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+# On the standard machines for public repositories, which cost nothing. Those with Linux start in seconds, so this is all on
+# them, and what is only for macOS is linted there too. What only a Mac can say comes
+# before each version, from the Mac of whoever makes it: scripts/check_mac.sh.
 on:
   pull_request:
   push:
@@ -57,60 +56,7 @@ jobs:
           --target ${{ matrix.target }}
 
   linux:
-    name: ${{ matrix.part }} (Linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix: &parts
-        include:
-          # With an older version its tests run once more. 1.96 has the old layout of the target directory, and
-          # docs/architecture/sharing.md says what the others lack.
-          - part: cache
-            of: -p chispa-cache -p chispa-link
-            older: 1.96.0
-          - part: cache with Rust 1.93
-            of: -p chispa-cache --test older
-            older: 1.93.1
-          - part: cache with Rust 1.78
-            of: -p chispa-cache --test older
-            older: 1.78.0
-          - part: referee
-            of: -p chispa-referee
-          # Whatever the others leave, so that a new crate is in one of them without anybody thinking of it.
-          - part: the rest
-            of: --workspace --exclude chispa-cache --exclude chispa-link --exclude chispa-referee
-    steps: &tests
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Versions
-        run: rustup show active-toolchain || rustup toolchain install; rustc -vV; cargo -V; git --version; df -h .
-      - name: An older version of Rust
-        if: matrix.older
-        run: |
-          rustup toolchain install ${{ matrix.older }} --profile minimal --component clippy
-          echo "CHISPA_OLDER_RUST=${{ matrix.older }}" >> "$GITHUB_ENV"
-      - name: Compile
-        run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-run
-      - name: Tests
-        run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-fail-fast
-      - name: Room that is left
-        if: always()
-        run: df -h .; du -sh target
-
-  # Chispa is for Macs, so these have the last word.
-  mac:
-    name: ${{ matrix.part }} (macOS)
-    needs: [lints, linux]
-    runs-on: macos-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      # One stays free for the other repositories of the account.
-      max-parallel: 4
-      matrix: *parts
-    steps: *tests
+    uses: ./.github/workflows/tests.yml
 
   dependencies:
     runs-on: ubuntu-latest

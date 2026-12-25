@@ -3,7 +3,9 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::fs::{self, File};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,15 +14,18 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use std::{mem, thread};
 
-use chispa_engine::kit::{Project, RULES};
+use chispa::links::Ourselves;
+use chispa_engine::kit::{Project, RULES, ask, tests};
 use chispa_engine::{Action, Answer, Around, Cargo, Description, Engine, Outcome, Question, Quick, Reason};
-use common::{Desk, LEAF};
+use chispa_process::write_script;
+use chispa_vandal::Dice;
+use common::{Desk, LEAF, Said};
 
 /// What there is in the workspace besides the usual project: all the kinds of things that Cargo builds, one above
 /// another.
 ///
-/// The script that writes a source waits a little. On Linux the clock that dates files stands still for some milliseconds,
-/// and one that is as new as the start of rustc counts as an edit.
+/// The script that writes a source waits a little. On Linux the clock that dates files stands still for some
+/// milliseconds, and one that is as new as the start of rustc counts as an edit.
 const FILES: &[(&str, &str)] = &[
     ("Cargo.toml", "[workspace]\nmembers = [\"leaf\", \"plain\", \"crates/*\"]\nresolver = \"3\"\n"),
     ("shared.rs", "pub fn shared() -> u64 {\n    5\n}\n"),
@@ -156,19 +161,27 @@ const AROUND: Around = Around { name: [7; 32], covers: |it| it != TERMINAL };
 /// A workspace where somebody asks the quick engine, and hears why Cargo has to build.
 struct Place {
     project: Project,
+    /// Who is in the place of rustc.
+    ours: PathBuf,
     quick: Quick,
     reasons: Arc<Mutex<Vec<Reason>>>,
 }
 
 impl Place {
     fn new() -> Self {
+        Self::with(env!("CARGO_BIN_EXE_chispa").into())
+    }
+
+    /// The same with somebody else in the place of rustc, who has to do what we do.
+    fn with(ours: PathBuf) -> Self {
         let reasons = Arc::new(Mutex::new(Vec::new()));
         let hear = reasons.clone();
         let quick = Quick::new(Cargo::stock(), env!("CARGO_BIN_EXE_chispa").into());
+        let quick = quick.linking(Arc::new(Ourselves::new(ours.clone())));
         let quick = quick.observed(move |it| hear.lock().unwrap().push(it.clone()));
         let project = Project::new().unwrap();
         FILES.iter().for_each(|(path, text)| project.write(path, text));
-        Self { project, quick, reasons }
+        Self { project, ours, quick, reasons }
     }
 
     /// The same, when somebody has already asked, and the next one can do without Cargo.
@@ -211,12 +224,13 @@ impl Place {
 
     /// As the command asks: with somebody in the place of rustc who remembers what it has compiled.
     fn question(&self, args: &[&str]) -> Question {
-        let place = |name: &str, path: &str| (name.into(), self.path(path).into());
+        // Without a home of its own, it would write in the one of whoever runs the tests.
+        let ours = [("CHISPA_HOME", "target"), ("CHISPA_RELINK", "target/chispa/relink")];
         Question {
             target_dir: Some(self.path("target/chispa")),
             around: Some(AROUND),
-            rustc_wrapper: Some(env!("CARGO_BIN_EXE_chispa").into()),
-            variables: vec![place("CHISPA_CACHE_DIR", "target/cache"), place("CHISPA_RELINK", "target/chispa/relink")],
+            rustc_wrapper: Some(self.ours.clone()),
+            variables: ours.map(|(name, path)| (name.into(), self.path(path).into())).into(),
             ..self.project.question(Action::Test, args)
         }
     }
@@ -226,6 +240,7 @@ impl Place {
         let (answer, said) = ask(&self.quick, question);
         let mut reasons = mem::take(&mut *self.reasons.lock().unwrap());
         assert!(reasons.len() <= 1, "{reasons:?}");
+        assert_eq!(answer.note.is_some(), !reasons.is_empty(), "whoever reads the answer knows it too: {reasons:?}");
         (answer, said, reasons.pop())
     }
 
@@ -254,38 +269,22 @@ impl Place {
     }
 }
 
-fn ask(engine: &dyn Engine, question: &Question) -> (Answer, String) {
-    let mut said = String::new();
-    let answer = engine.answer(question, &AtomicBool::new(false), &mut |line| {
-        said += line;
-        said += "\n";
-    });
-    (answer, said)
-}
-
-/// `program name result`, sorted, with `*` for a whole program.
-fn tests(answer: &Answer) -> Vec<String> {
-    let show = |it: &chispa_engine::Test| {
-        format!("{} {} {:?}", it.program.as_deref().unwrap_or("?"), it.name.as_deref().unwrap_or("*"), it.result)
-    };
-    let mut tests: Vec<_> = answer.tests.iter().map(show).collect();
-    tests.sort();
-    tests
-}
-
 /// Everything but the documentation, which takes as long as the rest.
 const ALL_TESTS: &[&str] = &["--tests"];
 
+/// Whether this is a machine where we link programs again without the compiler.
+const WE_LINK: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+
 /// Where the engine keeps what it knows. The first one has a file for each question, and the others are in the home of
 /// each thing that is built.
-const PLANS: &str = "target/chispa/plans-4";
+const PLANS: &str = "target/chispa/plans-7";
 const UNIT: &str = "unit-3.chispa";
 const RECIPE: &str = "recipe-2.chispa";
 
 const NEW: usize = 2;
 const SETTING: usize = 3;
 /// How many reasons there are.
-const ALL: usize = 15;
+const ALL: usize = 16;
 
 /// A number for each reason. Whoever adds one has to say here how somebody gets to it, in the test below.
 fn number(reason: &Reason) -> usize {
@@ -305,6 +304,7 @@ fn number(reason: &Reason) -> usize {
         Reason::Script(_) => 12,
         Reason::Failed(_) => 13,
         Reason::Aside => 14,
+        Reason::Unseen(_) => 15,
     }
 }
 
@@ -411,7 +411,7 @@ fn a_cargo_that_nobody_here_knows_is_always_asked() {
     let (root, log) = (desk.project.root().display(), desk.home.path().join("log"));
     let cargo = std::env::var("CARGO").unwrap();
     let program = format!(
-        "#!/bin/sh\necho \"$1 $(pwd -P)\" >> {}\n[ \"$1\" = -vV ] || exec {cargo:?} \"$@\"\necho cargo 1.999.0\n",
+        "#!/bin/sh\necho \"$1 $(pwd -P)\" >> {}\n[ \"$1\" = -V ] || exec {cargo:?} \"$@\"\necho cargo 1.999.0\n",
         log.display()
     );
     desk.add_program("cargo", &program);
@@ -422,6 +422,37 @@ fn a_cargo_that_nobody_here_knows_is_always_asked() {
     }
     let started = fs::read_to_string(&log).unwrap();
     assert_eq!(started.lines().filter(|it| **it == format!("test {root}")).count(), 3, "{started}");
+}
+
+/// Where Cargo hears who starts the test programs.
+const RUNNERS: &str = "CARGO_TARGET_[A-Z0-9_]*_RUNNER";
+
+/// A `cargo` that forgets the variables with a name like this. What they are for it does by itself then, as the real
+/// one does with the test programs of another target.
+fn forgetful(variables: &str) -> String {
+    let cargo = std::env::var("CARGO").unwrap();
+    let names = format!("env | sed -n 's/^\\({variables}\\)=.*/\\1/p'");
+    format!("#!/bin/sh\nunset $({names})\nexec {cargo:?} \"$@\"\n")
+}
+
+/// Whoever only starts those that it has heard of says after an edit that all is well, and nobody has run the others.
+#[test]
+fn tests_that_cargo_runs_without_us_are_not_left_out() {
+    let program = (RUNNERS, "leaf/src/lib.rs", "super::add(1, 2), 3");
+    let documentation = ("RUSTDOC", "the documentation", "leaf::add(1, 2), 3");
+    for (variables, what, right) in [program, documentation] {
+        let desk = Desk::new();
+        desk.add_program("cargo", &forgetful(variables));
+        let edits = [LEAF, &LEAF.replace("a + b", "b + a"), &LEAF.replace(right, &right.replace('3', "4"))];
+        let said = edits.map(|library| {
+            desk.project.write("leaf/src/lib.rs", library);
+            desk.chispa(&["test", "--engine", "quick"])
+        });
+        let codes = said.each_ref().map(|it| it.code);
+        assert_eq!(codes, [Some(0), Some(0), Some(101)], "{variables}\n{}", said[2].err);
+        let why = format!("quick cannot tell: Cargo ran the tests of {what} without us");
+        said[..2].iter().for_each(|Said { err, .. }| assert!(err.contains(&why), "{err}"));
+    }
 }
 
 #[test]
@@ -538,6 +569,65 @@ fn it_is_right_whatever_was_asked() {
     questions.iter().for_each(|args| it.is_known(args));
 }
 
+/// Whoever is mending something asks for one test, then for another one, and in the end for all of a module.
+#[test]
+fn another_name_for_the_tests_does_not_need_cargo() {
+    let it = Place::asked(&["adds"]);
+    it.is_known(&["it_is"]);
+    it.replace("leaf/src/lib.rs", "a + b", "a");
+    ["adds", "all", "nobody is called like this", "it_doubles"].iter().for_each(|name| it.is_known(&[*name]));
+    it.replace("leaf/src/lib.rs", "    a\n", "    a + b\n");
+    for [first, others @ ..] in [
+        [&["--", "adds"][..], &["--", "--skip", "adds"], &["--", "it_is_all", "tests::adds", "--exact"]],
+        [&["--doc", "leaf"][..], &["--doc", "top"], &["--doc", "nobody"]],
+    ] {
+        assert_eq!(it.why(first), Some(Reason::New), "{first:?}");
+        others.iter().for_each(|args| it.is_known(args));
+    }
+    // If it has to say little, stock Rust does not say whose the tests are, so nobody can compare them.
+    for (name, reason) in [("leaf", Some(Reason::New)), ("top", None)] {
+        let (answer, said, why) = it.ask_this(&it.question(&["-q", "--doc", name]));
+        assert_eq!((tests(&answer), why), (vec![format!("doc-tests {name} * Passed")], reason), "{said}");
+    }
+}
+
+/// Also from a program that does what it wants with them, because it has no harness.
+#[test]
+fn people_read_the_same_with_another_name_for_the_tests() {
+    let it = Place::new();
+    let manifest = fs::read_to_string(it.path("plain/Cargo.toml")).unwrap();
+    it.write("plain/Cargo.toml", &format!("{manifest}\n[[test]]\nname = \"own\"\nharness = false\n"));
+    it.write(
+        "plain/tests/own.rs",
+        "fn main() {\n    println!(\"{:?}\", std::env::args().skip(1).collect::<Vec<_>>());\n}\n",
+    );
+    let asked = |args: &[&str]| {
+        let packages = ["--no-fail-fast", "-p", "leaf", "-p", "middle", "-p", "plain"];
+        Question { again: true, ..it.question(&[&packages, args].concat()) }
+    };
+    // The first time Cargo writes its lock file.
+    it.why_this(&asked(&[]));
+    for [first, others @ ..] in [
+        [&["adds"][..], &[""], &["it_doubles"], &["nobody"]],
+        [&["adds", "--", "--exact"], &["it", "--", "--skip", "all"], &["d", "--", "--nocapture"], &["", "--", "adds"]],
+        [&["-q", "adds"], &["-q", "it_doubles"], &["-q", "nobody"], &["-q", ""]],
+    ] {
+        assert_eq!(it.ask_this(&asked(first)).2, Some(Reason::New), "{first:?}");
+        for args in others {
+            let (ours, said, why) = it.ask_this(&asked(args));
+            let (theirs, expected, _) = it.ask_this(&Question { around: None, ..asked(args) });
+            assert_eq!((ours.outcome, timeless(&said), why), (theirs.outcome, timeless(&expected), None), "{args:?}");
+        }
+    }
+    // Cargo refuses these, and nobody learns anything from that.
+    let mut odd = asked(&["--"]);
+    odd.args.push(OsStr::from_bytes(b"a\xff").into());
+    for _ in 0..2 {
+        assert_eq!(it.ask_this(&asked(&["adds", "all"])).2, Some(Reason::New));
+        assert!(matches!(it.ask_this(&odd).2, Some(Reason::Argument(_))));
+    }
+}
+
 #[test]
 fn an_edit_does_not_need_cargo() {
     let it = Place::asked(&[]);
@@ -565,7 +655,7 @@ fn an_edit_does_not_need_cargo() {
         }),
     ];
     it.write("plain/src/unused.rs", "#[test]\nfn it_was_there() {}\n");
-    assert_eq!(it.why(&[]), Some(Reason::Names));
+    it.is_known(&[]);
     for (what, edit) in edits {
         edit();
         assert_eq!(it.why(&[]), None, "{what}");
@@ -573,6 +663,89 @@ fn an_edit_does_not_need_cargo() {
     // Cargo does not know what we have made, so it makes it again.
     assert_eq!(it.why(&["--doc"]), Some(Reason::New));
     it.is_known(&[]);
+}
+
+/// Whoever writes a new module says its name in a file that was there already.
+#[test]
+fn a_module_that_comes_or_goes_does_not_need_cargo() {
+    const MAIN: &str = "plain/src/main.rs";
+    let it = Place::asked(ALL_TESTS);
+    let test = |name: &str| format!("#[test]\nfn {name}() {{}}\n");
+    let edits: [(&str, &dyn Fn()); 9] = [
+        ("a file that nobody has named yet", &|| it.write("plain/src/one.rs", &test("one"))),
+        ("its name", &|| it.replace(MAIN, "fn main", "mod one;\n\nfn main")),
+        ("a name without its file", &|| it.replace(MAIN, "mod one;", "mod one;\nmod two;")),
+        ("a folder with that file, which wants another one", &|| it.write("plain/src/two/mod.rs", "mod three;\n")),
+        ("that one too", &|| it.write("plain/src/two/three.rs", &test("three"))),
+        ("one that another one takes in", &|| {
+            it.write("plain/src/four.rs", &test("four"));
+            it.replace(MAIN, "fn main", "include!(\"four.rs\");\n\nfn main");
+        }),
+        ("one less", &|| fs::remove_file(it.path("plain/src/two/three.rs")).unwrap()),
+        ("nor its name", &|| it.write("plain/src/two/mod.rs", "")),
+        ("one of a program is not another program", &|| it.write("plain/src/two/main.rs", "fn main() {}\n")),
+    ];
+    for (what, edit) in edits {
+        edit();
+        assert_eq!(it.why(ALL_TESTS), None, "{what}");
+    }
+
+    // rustc refuses a module with two files, and plain Cargo does not see that there is another one.
+    it.write("plain/src/one/mod.rs", "");
+    let (answer, said, reason) = it.ask_this(&it.question(ALL_TESTS));
+    assert_eq!(reason, Some(Reason::Names), "{:?}\n{said}", answer.outcome);
+    fs::remove_dir_all(it.path("plain/src/one")).unwrap();
+    it.why(ALL_TESTS);
+    it.is_known(ALL_TESTS);
+
+    // Cargo does not hear what a macro has looked at, and it does not make anything again for that.
+    it.replace(
+        "crates/macros/src/lib.rs",
+        "    \"42\".parse()",
+        "    let is_there = std::path::Path::new(\"crates/middle/src/deep/odd.rs\").exists();\n    \
+         if is_there { \"43\" } else { \"42\" }.parse()",
+    );
+    it.is_known(ALL_TESTS);
+    it.write("crates/middle/src/deep/odd.rs", "");
+    it.is_known(ALL_TESTS);
+    // When something else has it made again, it sees the file, and what plain Cargo has built elsewhere does not.
+    fs::remove_file(it.path("crates/middle/src/deep/odd.rs")).unwrap();
+
+    // This script names nothing, so it looks at all that is in its package. The other one names a folder.
+    it.write("crates/loose/src/deep/new.rs", "");
+    assert_eq!(it.why(ALL_TESTS), Some(Reason::Watched("loose".into())));
+    it.replace("crates/native/build.rs", "rerun-if-changed=input.txt", "rerun-if-changed=src");
+    assert!(matches!(it.why(ALL_TESTS), Some(Reason::Script(_))));
+    it.is_known(ALL_TESTS);
+    it.write("crates/native/src/deep/new.rs", "");
+    assert_eq!(it.why(ALL_TESTS), Some(Reason::Watched("native".into())));
+    it.is_known(ALL_TESTS);
+}
+
+/// Cargo starts whoever is in the place of rustc for each of them.
+#[test]
+fn programs_are_linked_without_starting_anybody() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ours, log) = (dir.path().join("ours"), dir.path().join("log"));
+    // It writes down what it is told. The next one says that its name is the one of this script.
+    let next = env!("CARGO_BIN_EXE_chispa");
+    write_script(&ours, &format!("#!/bin/bash\necho \"$*\" >> {log:?}\nexec -a \"$0\" {next:?} \"$@\"\n")).unwrap();
+    let (it, args) = (Place::with(ours), &["--tests", "-p", "top", "-p", "middle"]);
+    let reasons = [0, 1, 2].map(|_| it.why(args).as_ref().map(number));
+    assert_eq!(reasons, [Some(NEW), Some(SETTING), None]);
+    for (old, new) in [("a + b", "b + a"), ("b + a", "a"), ("    a\n", "    a + b + 0\n")] {
+        fs::write(&log, "").unwrap();
+        it.replace("leaf/src/lib.rs", old, new);
+        it.is_known(args);
+        let log = fs::read_to_string(&log).unwrap();
+        let name = |line: &str| Some(line.split_once("--crate-name ")?.1.split(' ').next()?.to_owned());
+        let started: Vec<_> = log.lines().filter_map(name).collect();
+        if WE_LINK {
+            assert_eq!(started, ["leaf"], "after {new}");
+        } else {
+            assert!(started.len() > 1, "{started:?}");
+        }
+    }
 }
 
 #[test]
@@ -723,6 +896,51 @@ fn an_edit_while_it_is_compiled_is_an_edit() {
     }
 }
 
+/// Such a test may run any program. If it started before all of them are there, it would have to start again.
+#[test]
+fn a_test_that_nobody_can_follow_starts_only_once() {
+    const ARGS: &[&str] = &["-p", "middle"];
+    const WAIT: &str = r#"
+/// Until the test runs, if it does.
+#[proc_macro]
+pub fn wait(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    let is_there = || std::path::Path::new("target/ran").exists();
+    (0..200).find(|_| is_there() || {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        false
+    });
+    "()".parse().unwrap()
+}
+"#;
+    const MARK: &str = r#"fn it_doubles() {
+    use std::io::Write;
+    let mut ran = std::fs::File::options().append(true).create(true).open("../../target/ran").unwrap();
+    ran.write_all(b"x").unwrap();
+"#;
+    let it = Place::asked(ARGS);
+    let macros = fs::read_to_string(it.path("crates/macros/src/lib.rs")).unwrap();
+    it.write("crates/macros/src/lib.rs", &(macros + WAIT));
+    it.replace("crates/middle/tests/tool.rs", "fn it_doubles() {\n", MARK);
+    let test = fs::read_to_string(it.path("crates/middle/tests/tool.rs")).unwrap();
+    // The example did not use that crate until now, and only Cargo knows what to say about that. Then we have it
+    // compiled, and in the end Cargo does.
+    for (time, reason) in [("first", Some(Reason::Aside)), ("second", None), ("third", Some(Reason::Names))] {
+        let example = format!("fn main() {{\n    macros::wait!();\n    println!(\"{time}\");\n}}\n");
+        it.write("crates/middle/examples/show.rs", &example);
+        it.write("crates/middle/tests/tool.rs", &format!("// The {time} time.\n{test}"));
+        if reason == Some(Reason::Names) {
+            // With a README, Cargo would start the tests with another variable, and then the first run is no good.
+            it.write("crates/middle/new/file", "");
+        }
+        let (answer, said, why) = it.ask_this(&it.question(ARGS));
+        assert_eq!((answer.outcome, &why), (Outcome::Passed, &reason), "{said}");
+        let ran = fs::read_to_string(it.path("target/ran")).unwrap();
+        // Whoever had to ask Cargo in the middle has started everything again.
+        assert!(ran == "x" || reason == Some(Reason::Aside), "{time}: {ran} {said}");
+        fs::remove_file(it.path("target/ran")).unwrap();
+    }
+}
+
 #[test]
 fn what_others_write_in_the_worktree_is_seen_too() {
     let it = Place::new();
@@ -759,6 +977,53 @@ fn what_others_write_in_the_worktree_is_seen_too() {
     assert!(matches!(it.why(ALL_TESTS), Some(Reason::Setting(_))));
 }
 
+/// With `[patch]`, something that Cargo has downloaded can be made with a crate of the workspace. rustc runs a macro of
+/// before without a word, so the answer would be another one.
+#[test]
+fn what_is_downloaded_and_made_with_ours_is_made_again() {
+    let it = Place::new();
+    it.write(
+        ".cargo/config.toml",
+        "[source.crates-io]\nreplace-with = \"here\"\n\n[source.here]\ndirectory = \"vendor\"\n",
+    );
+    let workspace = fs::read_to_string(it.path("Cargo.toml")).unwrap();
+    it.write("Cargo.toml", &format!("{workspace}\n[patch.crates-io]\nleaf = {{ path = \"leaf\" }}\n"));
+    let package = |name: &str, rest: &str, code: &str| {
+        let manifest = format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2024\"\n{rest}");
+        it.write(&format!("vendor/{name}/Cargo.toml"), &manifest);
+        it.write(&format!("vendor/{name}/.cargo-checksum.json"), "{\"files\":{}}");
+        it.write(&format!("vendor/{name}/src/lib.rs"), code);
+    };
+    let needs = "\n[dependencies]\nleaf = \"0.1\"\n";
+    package("over", needs, "pub fn twice(a: u64) -> u64 {\n    leaf::add(a, a)\n}\n");
+    package(
+        "asks",
+        &format!("\n[lib]\nproc-macro = true\n{needs}"),
+        "#[proc_macro]\npub fn three(_: proc_macro::TokenStream) -> proc_macro::TokenStream {\n    \
+         leaf::add(1, 2).to_string().parse().unwrap()\n}\n",
+    );
+    // Nothing of ours is in this one, so nobody has to make it again.
+    it.write("vendor/over/build.rs", "fn main() {\n    println!(\"cargo::rerun-if-changed=build.rs\");\n}\n");
+    let manifest = fs::read_to_string(it.path("plain/Cargo.toml")).unwrap();
+    it.write("plain/Cargo.toml", &format!("{manifest}\n[dependencies]\nover = \"1\"\nasks = \"1\"\n"));
+    it.write(
+        "plain/src/main.rs",
+        "fn main() {}\n\n#[test]\nfn by_a_library() {\n    assert_eq!(over::twice(2), 4);\n}\n\n\
+         #[test]\nfn by_a_macro() {\n    assert_eq!(asks::three!(), 3);\n}\n",
+    );
+    let args = &["--tests", "-p", "plain"];
+    let reasons = [0, 1, 2].map(|_| it.why(args));
+    assert_eq!(reasons.last(), Some(&None), "{reasons:?}");
+    for (what, old, new) in [
+        ("inside of a function", "a + b", "a + b + 1"),
+        ("undone", "a + b + 1", "a + b"),
+        ("what others see", "pub fn add", "pub fn more() {}\n\npub fn add"),
+    ] {
+        it.replace("leaf/src/lib.rs", old, new);
+        assert_eq!(it.why(args), None, "{what}");
+    }
+}
+
 /// Some build scripts have Cargo build something else, and read what it says. That Cargo runs us in the place of rustc
 /// too.
 #[test]
@@ -776,7 +1041,7 @@ fn main() {
     fs::write(place.join("src/lib.rs"), "").unwrap();
     let mut cargo = Command::new(env::var_os("CARGO").unwrap());
     let said = cargo.args(["build", "--offline", "--target-dir=target"]).current_dir(&place).output().unwrap();
-    assert!(said.status.success() && place.join("target/debug/libinner.rlib").exists());
+    assert!(said.status.success() && place.join("target/debug/build").exists());
     fs::write(place.with_file_name("said"), said.stdout).unwrap();
     fs::write(place.with_file_name("made.rs"), "pub const MADE: u64 = 3;\n").unwrap();
 }
@@ -788,7 +1053,8 @@ fn main() {
     assert_eq!(said, [""], "what we tell our own Cargo goes there");
 }
 
-/// Cargo would wait too. But then it would make again what the other one has just made, and their tests may be using it.
+/// Cargo would wait too. But then it would make again what the other one has just made, and their tests may be using
+/// it.
 #[test]
 fn whoever_asks_while_somebody_builds_waits_and_does_not_need_cargo() {
     let it = Place::asked(ALL_TESTS);
@@ -842,6 +1108,57 @@ fn several_can_ask_at_the_same_time() {
             }
         });
     }
+}
+
+/// As `mv` leaves it. What another Cargo is making of the file of before comes later than this one, and then nobody
+/// could tell.
+#[test]
+fn a_file_with_an_older_date_counts_although_somebody_is_building() {
+    const WAIT: &str = r#"
+/// For as long as somebody wants.
+#[proc_macro]
+pub fn wait(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    let began = std::time::Instant::now();
+    while std::path::Path::new("target/hold").exists() && began.elapsed().as_secs() < 60 {
+        std::fs::write("target/held", "").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    proc_macro::TokenStream::new()
+}
+"#;
+    let it = Place::new();
+    it.write("later.txt", "later\n");
+    let read = |path: &str| fs::read_to_string(it.path(path)).unwrap();
+    it.write("crates/macros/src/lib.rs", &(read("crates/macros/src/lib.rs") + WAIT));
+    // It comes last, and by then rustc has read the text.
+    let middle = read("crates/middle/src/lib.rs") + "\n#[cfg(test)]\nmacros::wait!();\n";
+    it.write("crates/middle/src/lib.rs", &middle);
+    let question = it.question(ALL_TESTS);
+    assert_eq!(it.ask_this(&question).0.outcome, Outcome::Passed);
+
+    it.write("target/hold", "");
+    it.replace("crates/middle/src/lib.rs", "let unused = 1", "let unused = 1 + 1");
+    // So both need Cargo.
+    fs::remove_dir_all(it.path(PLANS)).unwrap();
+    let (send, lines) = mpsc::channel();
+    let (waits, second) = thread::scope(|scope| {
+        let (it, question) = (&it, &question);
+        let first = scope.spawn(move || ask(&it.quick, question).0);
+        while !it.path("target/held").exists() {
+            assert!(!first.is_finished(), "nobody has compiled it");
+            thread::sleep(Duration::from_millis(10));
+        }
+        fs::rename(it.path("later.txt"), it.path("crates/middle/src/text.txt")).unwrap();
+        let second = scope.spawn(move || {
+            it.quick.answer(question, &AtomicBool::new(false), &mut |line| _ = send.send(line.to_owned()))
+        });
+        let waits = lines.iter().any(|it| it.contains("Blocking"));
+        // Whatever we have seen, it has to end.
+        fs::remove_file(it.path("target/hold")).unwrap();
+        first.join().unwrap();
+        (waits, second.join().unwrap())
+    });
+    assert!(waits && second.outcome == Outcome::Failed, "{waits}, {second:?}");
 }
 
 #[test]
@@ -983,11 +1300,150 @@ fn for_every_reason_cargo_builds_and_the_answer_is_right() {
     it.why(ALL_TESTS);
     see("nobody knows what rustc read", it.why(ALL_TESTS), Reason::Unread(String::new()));
 
+    let bin = tempfile::tempdir().unwrap();
+    write_script(&bin.path().join("cargo"), &forgetful(RUNNERS)).unwrap();
+    let path = format!("{}:{}", bin.path().display(), std::env::var("PATH").unwrap());
+    // With the documentation, which goes through us all the same. Some tests fail by now, and Cargo has to get to it.
+    let mut question = it.question(&["--no-fail-fast"]);
+    question.variables.push(("PATH".into(), path.into()));
+    it.ask_this(&question);
+    see("a cargo that runs some tests without us", it.ask_this(&question).2, Reason::Unseen(String::new()));
+
     assert_eq!(seen, (0..ALL).collect(), "somebody added a reason and not how to get to it");
 }
 
+/// Three crates more, one above another, for the edits without any order. The others use the first one in many ways.
+const MORE: &[(&str, &str)] = &[
+    ("crates/below/Cargo.toml", "[package]\nname = \"below\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"),
+    (
+        "crates/below/src/lib.rs",
+        r#"pub const WIDTH: usize = 3;
+
+pub static NAME: &str = "below";
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Point {
+    pub x: i32,
+    pub y: i32,
+}
+
+pub trait Shape {
+    fn area(&self) -> i32;
+
+    fn name(&self) -> String {
+        "shape".into()
+    }
+}
+
+impl Shape for Point {
+    fn area(&self) -> i32 {
+        self.x * self.y
+    }
+}
+
+impl Shape for u8 {
+    fn area(&self) -> i32 {
+        (*self).into()
+    }
+}
+
+pub fn largest<T: PartialOrd + Copy>(items: &[T]) -> Option<T> {
+    items.iter().copied().reduce(|a, b| if b > a { b } else { a })
+}
+
+#[inline]
+pub fn twice(a: i32) -> i32 {
+    2 * a
+}
+
+pub const fn cube(a: usize) -> usize {
+    a * a * a
+}
+
+#[macro_export]
+macro_rules! sum {
+    ($($it:expr),*) => { 0 $(+ $it)* };
+}
+
+pub fn next() -> impl Fn(i32) -> i32 {
+    |it| it + 1
+}
+
+fn private(a: i32) -> i32 {
+    a - 1
+}
+
+pub fn through(a: i32) -> i32 {
+    private(a)
+}
+"#,
+    ),
+    (
+        "crates/above/Cargo.toml",
+        "[package]\nname = \"above\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+         [dependencies]\nbelow.path = \"../below\"\n",
+    ),
+    (
+        "crates/above/src/lib.rs",
+        r#"use below::{Point, Shape};
+
+pub const COUNT: usize = below::WIDTH;
+
+pub fn boxed() -> Box<dyn Shape> {
+    Box::new(Point { x: 2, y: 5 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_has_constants() {
+        assert_eq!(([0; below::WIDTH].len() + below::cube(2), below::NAME), (3 + 8, "below"));
+    }
+
+    #[test]
+    fn it_derives() {
+        assert_eq!(format!("{:?}", Point::default()), "Point { x: 0, y: 0 }");
+        assert!(boxed().area() == 10 && Point { x: 1, y: 2 } == Point { x: 1, y: 2 }.clone());
+    }
+
+    #[test]
+    fn it_has_shapes() {
+        assert_eq!((boxed().name(), Point { x: 1, y: 2 }.area(), 3u8.area()), ("shape".into(), 2, 3));
+    }
+
+    #[test]
+    fn it_is_generic() {
+        assert_eq!(below::largest(&[1, 3, 2]), Some(3));
+    }
+
+    #[test]
+    fn it_is_inside() {
+        assert_eq!((below::twice(4), below::sum!(1, 2, 3)), (8, 6));
+    }
+
+    #[test]
+    fn it_calls() {
+        assert_eq!((below::next()(1), below::through(5)), (2, 4));
+    }
+}
+"#,
+    ),
+    (
+        "crates/further/Cargo.toml",
+        "[package]\nname = \"further\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+         [dependencies]\nabove.path = \"../above\"\nbelow.path = \"../below\"\n",
+    ),
+    (
+        "crates/further/src/lib.rs",
+        "#[test]\nfn it_is_further() {\n    use below::Shape;\n    \
+         assert_eq!((above::boxed().area(), above::COUNT), (10, 3));\n}\n",
+    ),
+];
+
 /// What somebody can do between two questions: a file, a text in it, and others that can be in its place. With no text
-/// it is about the whole file, and then nothing is that it is not there.
+/// it is about the whole file, and then nothing is that it is not there. The last ones are [for Cargo](FOR_CARGO).
 const HABITS: &[(&str, &str, &[Option<&str>])] = &[
     (
         "leaf/src/lib.rs",
@@ -1005,53 +1461,80 @@ const HABITS: &[(&str, &str, &[Option<&str>])] = &[
     ("crates/middle/tests/tool.rs", "6\\n", &[Some("8\\n")]),
     ("crates/middle/examples/show.rs", "double(4)", &[Some("double(5)")]),
     ("crates/macros/src/lib.rs", "\"42\"", &[Some("\"43\""), Some("\"compile_error!(\\\"no\\\")\"")]),
-    ("crates/native/input.txt", "", &[Some("3\n"), Some("4\n")]),
-    ("crates/native/build.rs", "pub const MADE", &[Some("pub  const MADE")]),
     ("crates/native/src/lib.rs", "MADE + shared::shared()", &[Some("shared::shared() + MADE"), Some("MADE")]),
-    ("crates/loose/data/loose.txt", "", &[Some("loose\n"), Some("tight\n")]),
     ("crates/top/src/lib.rs", "+ native", &[Some("- native"), Some("+ 0 + native")]),
     ("shared.rs", "    5\n", &[Some("    6\n"), Some("    2 + 3\n")]),
+    ("crates/below/src/lib.rs", "WIDTH: usize = 3", &[Some("WIDTH: usize = 4"), Some("WIDTH: usize = 2 + 1")]),
+    ("crates/below/src/lib.rs", "pub const WIDTH", &[Some("#[deprecated]\npub const WIDTH")]),
+    ("crates/below/src/lib.rs", "\"below\"", &[Some("\"above\"")]),
+    (
+        "crates/below/src/lib.rs",
+        "Debug, Clone, PartialEq, Default",
+        &[Some("Default, PartialEq, Clone, Debug"), Some("Debug, Clone, PartialEq")],
+    ),
+    (
+        "crates/below/src/lib.rs",
+        "    pub x: i32,\n    pub y: i32,\n",
+        &[Some("    pub y: i32,\n    pub x: i32,\n"), Some("    pub x: i32,\n    /// Up.\n    pub y: i32,\n")],
+    ),
+    ("crates/below/src/lib.rs", "self.x * self.y", &[Some("self.y * self.x"), Some("self.x * self.y + 1")]),
+    ("crates/below/src/lib.rs", "\"shape\"", &[Some("\"form\"")]),
+    ("crates/below/src/lib.rs", "(*self).into()", &[Some("7")]),
+    (
+        "crates/below/src/lib.rs",
+        "impl Shape for u8 {",
+        &[Some("impl Point {\n    pub fn area(&self) -> i32 {\n        11\n    }\n}\n\nimpl Shape for u8 {")],
+    ),
+    ("crates/below/src/lib.rs", "if b > a", &[Some("if b >= a"), Some("if b < a")]),
+    ("crates/below/src/lib.rs", "#[inline]\n", &[Some(""), Some("#[inline(never)]\n")]),
+    ("crates/below/src/lib.rs", "2 * a", &[Some("a + a"), Some("3 * a")]),
+    ("crates/below/src/lib.rs", "a * a * a", &[Some("a * (a * a)"), Some("a * a")]),
+    ("crates/below/src/lib.rs", "{ 0 $(+ $it)* }", &[Some("{ 0 $(+ ($it))* }"), Some("{ 1 $(+ $it)* }")]),
+    (
+        "crates/below/src/lib.rs",
+        "    |it| it + 1",
+        &[Some("    |it| 1 + it"), Some("    let two = Box::new(2);\n    move |it| it + *two")],
+    ),
+    ("crates/below/src/lib.rs", "a - 1", &[Some("a - 2 + 1"), Some("a - 2")]),
+    ("crates/below/src/lib.rs", "fn private", &[Some("/// Nobody sees it.\nfn private"), Some("pub fn private")]),
+    ("crates/above/src/lib.rs", "x: 2, y: 5", &[Some("x: 5, y: 2"), Some("x: 5, y: 3")]),
+    ("crates/above/src/lib.rs", "= below::WIDTH", &[Some("= below::WIDTH + 1")]),
+    ("crates/further/src/lib.rs", "(10, 3)", &[Some("(11, 3)")]),
+    ("crates/native/input.txt", "", &[Some("3\n"), Some("4\n")]),
+    ("crates/native/build.rs", "pub const MADE", &[Some("pub  const MADE")]),
+    ("crates/loose/data/loose.txt", "", &[Some("loose\n"), Some("tight\n")]),
     ("plain/src/main.rs", "fn main() {}", &[Some("mod more;\n\nfn main() {}")]),
-    ("plain/src/more.rs", "", &[None, Some("#[test]\nfn more() {}\n"), Some("#[test]\nfn other() {}\n")]),
-    ("plain/tests/new.rs", "", &[None, Some("#[test]\nfn new() {}\n")]),
+    ("plain/src/more.rs", "", &[Some("#[test]\nfn more() {}\n"), Some("#[test]\nfn other() {}\n")]),
+    ("plain/tests/new.rs", "", &[Some("#[test]\nfn new() {}\n")]),
     ("plain/Cargo.toml", "edition", &[Some("license = \"MIT\"\nedition")]),
-    (".cargo/config.toml", "", &[None, Some("[env]\nONE = \"1\"\n")]),
+    (".cargo/config.toml", "", &[Some("[env]\nONE = \"1\"\n")]),
 ];
 
-/// Numbers that nobody can foresee, and that are the same again if somebody wants to see what happened.
-struct Dice(u64);
+/// After nearly all of these only Cargo knows what to do, and some have it compile every crate again. So they are rare,
+/// or it would be Cargo that we try nearly every time.
+const FOR_CARGO: usize = 8;
 
-impl Dice {
-    /// One below `most`.
-    fn roll(&mut self, most: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % most as u64) as usize
-    }
-
-    /// The one that a variable says, or this one.
-    fn number(variable: &str, usual: u64) -> u64 {
-        std::env::var(variable).map_or(usual, |it| it.parse().unwrap())
-    }
-}
-
-/// Edits without any order, also of several things at a time, half of which come back later. To try others, choose
-/// `CHISPA_SEED` and how many `CHISPA_STEPS`.
+/// Edits without any order, also of several things at a time, most of which come back later, and after them a question
+/// about all the tests or some. To try others, choose `CHISPA_SEED`, and how many with `CHISPA_STEPS`.
 #[test]
 fn it_is_right_whatever_somebody_does() {
-    let (seed, steps) = (Dice::number("CHISPA_SEED", 7), Dice::number("CHISPA_STEPS", 12));
-    let (it, mut dice) = (Place::asked(ALL_TESTS), Dice(seed));
+    let steps = std::env::var("CHISPA_STEPS").map_or(12, |it| it.parse().unwrap());
+    let seed = chispa_vandal::seed(7);
+    let (it, mut dice) = (Place::new(), Dice(seed));
+    MORE.iter().for_each(|(path, text)| it.write(path, text));
     let read = |path: &str| fs::read_to_string(it.path(path)).ok();
     let usual: Vec<_> = HABITS.iter().map(|it| read(it.0)).collect();
-    let mut now = vec![0; HABITS.len()];
+    let (mut now, mut what) = (vec![0; HABITS.len()], ALL_TESTS);
     let (mut history, mut without_cargo) = (Vec::new(), 0);
     for step in 0..steps {
         for _ in 0..=dice.roll(3) {
-            let at = dice.roll(HABITS.len());
-            let (path, _, others) = HABITS[at];
-            now[at] = if dice.roll(2) == 0 { 0 } else { dice.roll(others.len() + 1) };
-            history.push(format!("{step}: {path} {}", now[at]));
+            let others: Vec<_> = (0..now.len()).filter(|it| now[*it] > 0).collect();
+            let comes_back = dice.roll(5) < 3 && !others.is_empty();
+            let some = HABITS.len() - if dice.roll(12) == 0 { 0 } else { FOR_CARGO };
+            let at = if comes_back { others[dice.roll(others.len())] } else { dice.roll(some) };
+            let path = HABITS[at].0;
+            now[at] = if comes_back { 0 } else { 1 + dice.roll(HABITS[at].2.len()) };
+            history.push(format!("{step}: {path}, {at} is {}", now[at]));
             // Each file as all the habits about it say now.
             let mut text = usual[at].clone();
             for ((_, old, others), now) in HABITS.iter().zip(&now).filter(|((it, ..), now)| *it == path && **now > 0) {
@@ -1065,8 +1548,14 @@ fn it_is_right_whatever_somebody_does() {
                 None => _ = fs::remove_file(it.path(path)),
             }
         }
-        let args = [ALL_TESTS, ALL_TESTS, &["--lib"], &["-p", "top"], &["-p", "middle"]][dice.roll(5)];
-        let mut question = it.question(args);
+        // People go on asking about the same for a while, and now and then only about some of its tests.
+        if dice.roll(6) == 0 {
+            let all: [&[&str]; 5] = [ALL_TESTS, &["--lib"], &["-p", "top"], &["-p", "middle"], &["-p", "further"]];
+            what = all[dice.roll(all.len())];
+        }
+        let which: [&[&str]; 5] = [&[], &[], &["add"], &["it"], &["--", "--skip", "it"]];
+        let args = [what, which[dice.roll(which.len())]].concat();
+        let mut question = it.question(&args);
         question.variables.push((TERMINAL.into(), dice.roll(2).to_string().into()));
         history.push(format!("{step}: {args:?}"));
         let (quick, said, reason) = it.ask_this(&question);
@@ -1079,7 +1568,9 @@ fn it_is_right_whatever_somebody_does() {
         without_cargo += usize::from(reason.is_none());
     }
     println!("{without_cargo} of {steps} without Cargo");
-    assert!(without_cargo > 0, "{history:#?}");
+    // With another seed it may never compile again after `Cargo.toml` has changed, and then only Cargo knows what to
+    // do.
+    assert!(without_cargo > 0 || !chispa_vandal::is_usual(), "{history:#?}");
 }
 
 /// Some projects share what they test with among packages, or among worktrees.

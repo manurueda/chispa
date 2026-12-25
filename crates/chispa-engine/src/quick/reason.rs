@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 /// always has to build.
 pub const OLDEST_CARGO: u32 = 100;
 
-/// The newest Cargo of which the [list](Reason) is whole: 100 is 1.100. A newer one may have one more reason to build,
-/// so whoever has it says nothing of what is [around the source](crate::Around).
-pub const NEWEST_CARGO: u32 = 100;
+/// The newest Cargo of which the [list](Reason) is whole: 101 is 1.101. A newer one may have one more reason to build,
+/// so whoever has it says nothing of what is [around the source](crate::Around). `docs/new-rust.md` says how to look.
+pub const NEWEST_CARGO: u32 = 101;
 
 /// Why a question cannot be answered without Cargo. This is the whole list: if none of these is true, Cargo would find
 /// what we find.
@@ -26,7 +26,8 @@ pub enum Reason {
     New,
     /// This file says what there is to build, or how, and it is not as it was. A link counts too.
     Setting(PathBuf),
-    /// There is one source more, or one less. Cargo finds tests, examples and programs by the names of files.
+    /// There is one source more, or one less, where Cargo [goes](super::names) by the names of files. It finds tests,
+    /// examples and programs like that.
     Names,
     /// Something changed that the build script of this package looks at.
     Watched(String),
@@ -41,6 +42,9 @@ pub enum Reason {
     Failed(String),
     /// rustc has said something new that only Cargo understands.
     Aside,
+    /// Cargo runs these tests without telling us how: they are for another target, or somebody else says who starts
+    /// them. Without Cargo nobody would run them.
+    Unseen(String),
     /// This is part of what is built, and it is not in the worktree, so we would not see its changes.
     Outside(PathBuf),
     /// We cannot find out what rustc read to make this.
@@ -66,6 +70,7 @@ impl fmt::Display for Reason {
             Self::Script(it) => write!(f, "{it} has to be made again, and then it has to run"),
             Self::Failed(it) => write!(f, "{it} could not be made"),
             Self::Aside => write!(f, "rustc has said something new that only Cargo understands"),
+            Self::Unseen(it) => write!(f, "Cargo ran the tests of {it} without us"),
             Self::Outside(it) => write!(f, "{} is outside the worktree", it.display()),
             Self::Unread(it) => write!(f, "nobody knows what rustc read for {it}"),
             Self::Restless(it) => write!(f, "nobody can tell when the build script of `{it}` has to run"),

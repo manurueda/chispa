@@ -1,14 +1,15 @@
-//! Target directories where a lot has happened. Before 1.100 Cargo keeps all the libraries of a profile in one folder and
-//! deletes none, so there are some that nobody uses any more, others of the same crate, and whatever people did there.
+//! Target directories where a lot has happened. Before 1.100 Cargo keeps all the libraries of a profile in one folder
+//! and deletes none, so there are some that nobody uses any more, others of the same crate, and whatever people did
+//! there.
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use std::thread;
 
-use crate::desk::{Compiled, Desk, WITH_C, Worktree, files};
+use crate::desk::{Compiled, Desk, WITH_C, Worktree, answering, files, package};
 
-/// `tool` prints what a C function in `leaf` answers. It only knows `mid`, whose metadata are the same whatever that is.
+/// `tool` prints what a C function in `leaf` answers. It only knows `mid`, whose metadata are the same whatever that
+/// is.
 fn desk() -> Desk {
     Desk::with(&[
         ("leaf/build.rs", WITH_C),
@@ -23,18 +24,10 @@ fn desk() -> Desk {
              pub fn answered() -> u64 {\n    unsafe { answer() + if cfg!(feature = \"hundred\") { 100 } else { 0 } }\n}\n",
         ),
         ("mid/src/lib.rs", "pub fn next(x: u64) -> u64 {\n    leaf::answered() * mac::one!() + x\n}\n"),
-        (
-            "tool/Cargo.toml",
-            "[package]\nname = 'tool'\nversion = '0.1.0'\nedition = '2021'\n\n\
-             [dependencies]\nmid = { path = '../mid' }\n",
-        ),
+        ("tool/Cargo.toml", &package("tool", "[dependencies]\nmid = { path = '../mid' }")),
         ("tool/src/main.rs", "fn main() {\n    println!(\"{}\", mid::next(0));\n}\n"),
         ("app/src/main.rs", "fn main() {}\n"),
     ])
-}
-
-fn answering(answer: u64) -> String {
-    format!("unsigned long long answer(void) {{ return {answer}; }}\n")
 }
 
 /// Has Cargo delete what it made of a package.
@@ -43,17 +36,42 @@ fn clean(worktree: &Worktree, package: &str) {
     assert!(cleaned.success, "{}", cleaned.said);
 }
 
-/// What `tool` prints as it is, whatever plain Cargo would make of the sources.
-fn printed(worktree: &Worktree) -> String {
-    let output = Command::new(worktree.path.join("target/debug/tool")).output().unwrap();
-    String::from_utf8(output.stdout).unwrap()
-}
-
 /// The library that Cargo has of a crate, with its code.
 fn library(worktree: &Worktree, name: &str) -> PathBuf {
     let (start, folder) = (format!("/lib{name}-"), worktree.path.join("target/debug"));
     let is_it = |it: &PathBuf| it.to_string_lossy().contains(&start) && it.extension().is_some_and(|it| it == "rlib");
     files(folder).into_iter().find(is_it).unwrap()
+}
+
+/// Builds twice in the same worktree, with another C function in between that is as long as the first one.
+fn check_that_an_edit_is_seen(worktree: &Worktree) {
+    for answer in [1, 2] {
+        worktree.write("leaf/native.c", &answering(answer));
+        worktree.build("build -p tool");
+        assert_eq!(worktree.output("tool"), format!("{answer}\n"));
+    }
+}
+
+/// Meson makes such archives on Linux for the libraries that it does not install. Apple's `ar` cannot.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_archive_can_be_the_same_with_other_objects() {
+    let desk = desk();
+    let worktree = desk.worktree("one");
+    worktree.write("leaf/build.rs", &WITH_C.replace("\"rcs\"", "\"rcsDT\""));
+    check_that_an_edit_is_seen(&worktree);
+}
+
+/// With `+verbatim` a library can have any name, and this one does not end like those of a folder that we count.
+#[test]
+fn a_source_can_name_a_library_whose_name_does_not_say_that_it_is_one() {
+    let desk = desk();
+    let worktree = desk.worktree("one");
+    let script = WITH_C.replace("libnative.a", "native.bin");
+    worktree.write("leaf/build.rs", &script.replace("cargo::rustc-link-lib=static=native", "the source names it"));
+    let link = "#[link(name = \"native.bin\", kind = \"static\", modifiers = \"+verbatim\")]\nextern \"C\" {";
+    worktree.edit("leaf/src/lib.rs", "extern \"C\" {", link);
+    check_that_an_edit_is_seen(&worktree);
 }
 
 #[test]
@@ -74,7 +92,7 @@ fn what_a_program_gets_through_another_crate_counts() {
         fs::write(&place, library).unwrap();
         clean(&three, "tool");
         assert_eq!(three.build("build -p tool"), compiled);
-        assert_eq!(printed(&three), expected);
+        assert_eq!(three.prints(), expected);
     }
 }
 
@@ -104,29 +122,22 @@ fn what_nobody_uses_any_more_does_not_count() {
 #[test]
 fn two_versions_of_a_crate_are_told_apart() {
     let members = "members = ['leaf', 'mid', 'mac', 'generated', 'here', 'app', 'tool']";
-    let package = |name: &str, version: &str, more: &str| {
-        format!("[package]\nname = '{name}'\nversion = '{version}'\nedition = '2021'\n\n{more}")
-    };
     let newer = |answer: u64| format!("unsigned long long newer(void) {{ return {answer}; }}\n");
     let desk = desk();
     for (file, text) in [
         ("Cargo.toml", format!("[workspace]\n{members}\nexclude = ['newer']\nresolver = '2'\n")),
-        ("newer/Cargo.toml", package("leaf", "2.0.0", "")),
+        ("newer/Cargo.toml", package("leaf", "")),
         ("newer/build.rs", WITH_C.into()),
         ("newer/native.c", newer(5)),
         (
             "newer/src/lib.rs",
             "extern \"C\" { fn newer() -> u64; }\n\npub fn answered() -> u64 {\n    unsafe { newer() }\n}\n".into(),
         ),
-        ("generated/Cargo.toml", package("generated", "0.1.0", "[dependencies]\nleaf = { path = '../newer' }\n")),
+        ("generated/Cargo.toml", package("generated", "[dependencies]\nleaf = { path = '../newer' }")),
         ("generated/src/lib.rs", "pub fn next() -> u64 {\n    leaf::answered()\n}\n".into()),
         (
             "tool/Cargo.toml",
-            package(
-                "tool",
-                "0.1.0",
-                "[dependencies]\nmid = { path = '../mid' }\ngenerated = { path = '../generated' }\n",
-            ),
+            package("tool", "[dependencies]\nmid = { path = '../mid' }\ngenerated = { path = '../generated' }"),
         ),
         ("tool/src/main.rs", "fn main() {\n    println!(\"{} {}\", mid::next(0), generated::next());\n}\n".into()),
     ] {
@@ -175,7 +186,7 @@ fn features_come_and_go() {
     let (one, two) = (desk.worktree("one"), desk.worktree("two"));
     let build = |worktree: &Worktree, features: &str| {
         let compiled = worktree.build(&format!("build -p tool {features}"));
-        (compiled, printed(worktree))
+        (compiled, worktree.prints())
     };
     let (with, without) = ("--features hundred", "");
     assert_eq!(build(&one, without).1, "1\n");
@@ -221,6 +232,14 @@ fn what_plain_cargo_had_compiled_is_used_as_it_is() {
     two.build("build -p tool");
     assert_eq!(two.output("tool"), "4\n");
     assert!(!desk.is_written_in("two/target/debug/tool", one.path.to_str().unwrap()));
+
+    // What is compiled on top of them is for nobody else either, until they are gone.
+    for worktree in [&one, &two] {
+        worktree.edit("mid/src/lib.rs", "+ x", "+ x + 1");
+        assert!(worktree.build("build -p mid").has("mid"));
+    }
+    fs::remove_dir_all(one.path.join("target")).unwrap();
+    assert_eq!(one.build("build -p mid"), [""; 0]);
 }
 
 /// As when a project has chosen a version and somebody asks for another one. In `older.rs` that one has another layout.

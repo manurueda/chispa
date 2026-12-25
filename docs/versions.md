@@ -23,7 +23,34 @@ In `0.2.5`:
 | **What is compiled**, in the cache and in target directories | Nothing. It can always be made again. | A version may not find what another one has left, and then the next build takes longer |
 | **Our crates** | Nothing. They are only for us, and not on crates.io. | |
 
-An older version leaves alone what a newer one has written. If it cannot do without that, it says so and becomes plain Cargo. There are [steps to go back](../README.md#going-back-to-an-older-version).
+An older version leaves alone what a newer one has written. If it cannot do without that, it says so and becomes plain Cargo. To go back to one, [follow these steps](#going-back-to-an-older-version).
+
+## Going back to an older version
+
+Nothing has been released yet, so an older version is an older commit. This is also the way to a newer one. First, `chispa guard remove` in each repository where you installed the guard. Then, in your copy of this one:
+
+```sh
+git checkout COMMIT
+cargo install --path crates/chispa --locked
+```
+
+Afterwards, `chispa guard install` where you want it again. If you have a release, set `CHISPA_UPDATE=off`, and instead of those two [install it](../README.md#try-it) from `releases/download/v0.1.0`, with the number that you want. Without that variable you have the newest one again a day later.
+
+You do not have to stop anything first. Whatever was working behind finishes or gives up, and nothing is confirmed by halves.
+
+If the older one says that a file is from another version, delete what the newer one has confirmed. Every engine loses the trust that it had earned.
+
+```sh
+rm -rf ~/Library/"Application Support"/chispa
+```
+
+If the [changelog](../CHANGELOG.md) says that the newer one gave wrong answers, delete that and also what it has compiled. Then run `cargo clean` in your projects.
+
+```sh
+rm -rf ~/Library/Caches/chispa
+```
+
+If `rm` says that a directory is not empty, whoever was working behind wrote something there at that moment: type it once more. Nothing of yours is in either of them. [On Linux](architecture/README.md#where-things-live) they have other names.
 
 ## Two versions at the same time
 
@@ -41,9 +68,10 @@ Whoever changes one of these raises its number in the same pull request:
 | What | Its number |
 |---|---|
 | The JSON of a verdict | `SCHEMA` in [`message.rs`](../crates/chispa-verdict/src/message.rs). The other commands have theirs, and all of them are 1. |
-| The book with the verdicts | `SCHEMA` in [`book.rs`](../crates/chispa-verdict/src/book.rs). |
+| The book with the verdicts | `SCHEMA` in [`book.rs`](../crates/chispa-verdict/src/book.rs). It is 2, and [what the first one wrote](../crates/chispa-verdict/src/first-book.txt) is not read, because nobody but us has had it: everybody asks again. From the first release on, a test has to read what that one wrote. |
 | What has a name in the cache, or what is stored under it | `SCHEMA` in [`key.rs`](../crates/chispa-cache/src/key.rs) |
 | How the store is laid out | `FORMAT` in [`chispa-store`](../crates/chispa-store/src/lib.rs) |
-| What `quick` leaves in target directories | In the names of the files: `plans-4`, `unit-3.chispa`, `recipe-2.chispa` |
+| What is next to a program that is linked in two parts, and the part that several share | `FORMAT` in [`record.rs`](../crates/chispa-link/src/record.rs), and in [`part.rs`](../crates/chispa-link/src/part.rs) |
+| What `quick` leaves in target directories | In the names of the files: `plans-7`, `unit-3.chispa`, `recipe-2.chispa` |
 
 The files where every line is a fact have none. There, something new gets [a new word](rfcs/0000-command-line.md#migration-and-exit).

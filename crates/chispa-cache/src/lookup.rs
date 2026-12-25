@@ -19,6 +19,7 @@ pub(crate) const RUSTC_READS: &[&str] = &[
     "RUSTC_BOOTSTRAP",
     "RUSTC_FORCE_RUSTC_VERSION",
     "RUSTC_LOG",
+    "RUSTC_OVERRIDE_VERSION_STRING",
     "RUST_TARGET_PATH",
     "TVOS_DEPLOYMENT_TARGET",
     "WATCHOS_DEPLOYMENT_TARGET",
@@ -69,6 +70,15 @@ pub(crate) fn key(compile: &Compile, compiler: &[Digest], opinion: Option<Digest
     key.digest()
 }
 
+/// The same for a compiler that starts a linker.
+pub(crate) fn with_linker(key: Digest, linker: Digest, here: &Here) -> Digest {
+    here.notes.add("the linker", linker);
+    let mut linked = Key::new("compile and link");
+    linked.add("compile", &key.to_string());
+    linked.add("linker", &linker.to_string());
+    linked.digest()
+}
+
 /// The libraries that it has for that, by what is in them.
 pub(crate) fn libraries(compile: &Compile, here: &Here) -> Result<Digest, Reason> {
     let neutral = |path: &Path| here.roots.neutral(&path.to_string_lossy());
@@ -79,7 +89,10 @@ pub(crate) fn libraries(compile: &Compile, here: &Here) -> Result<Digest, Reason
             let digest =
                 here.digests.of(file).map_err(|error| format!("{} cannot be read: {error}", file.display()))?;
             key.add(&neutral(file), &digest.to_string());
-            here.notes.add(&format!("the library {}", library.name), digest);
+            // Whoever is linked can get both files of a crate, and then each has its own name.
+            let is_second = library.is_metadata() && compile.gets_metadata_apart();
+            let what = if is_second { "what is seen of the library" } else { "the library" };
+            here.notes.add(&format!("{what} {}", library.name), digest);
         }
     }
     for folder in &compile.searched {
@@ -116,7 +129,8 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::arguments::{Request, parse};
+    use crate::arguments::{Extern, Product, Request, parse};
+    use crate::inputs::Environment;
     use crate::notes::Notes;
     use crate::roots::Roots;
     use crate::secret::Secret;
@@ -127,6 +141,7 @@ mod tests {
 
     struct Worktree {
         dir: TempDir,
+        source: &'static str,
         rest: &'static str,
         variables: Vec<(&'static str, String)>,
         compiler: Digest,
@@ -136,24 +151,25 @@ mod tests {
     impl Worktree {
         fn new() -> Self {
             let dir = tempfile::tempdir().unwrap();
-            for (file, text) in [(LEAF, "leaf"), (NATIVE, "native")] {
+            for (file, text) in [(LEAF, "leaf"), (NATIVE, "!<arch>\nnative")] {
                 let file = dir.path().join(file);
                 fs::create_dir_all(file.parent().unwrap()).unwrap();
                 fs::write(file, text).unwrap();
             }
             let home = dir.path().join("mid").display().to_string();
             let variables = vec![("CARGO_PKG_VERSION", "1.0.0".into()), ("CARGO_MANIFEST_DIR", home)];
-            Self { dir, rest: "", variables, compiler: Digest::of(b"1.100.1"), opinion: None }
+            let (source, compiler) = ("mid/src/lib.rs", Digest::of(b"1.100.1"));
+            Self { dir, source, rest: "", variables, compiler, opinion: None }
         }
 
         /// What it is told to do, and the libraries that it has.
         fn known(&self) -> [Digest; 2] {
             let at = self.dir.path().display();
             let line = format!(
-                "--crate-name mid mid/src/lib.rs --crate-type lib --emit=dep-info,metadata,link --error-format=json \
+                "--crate-name mid {} --crate-type lib --emit=dep-info,metadata,link --error-format=json \
                  --json=artifacts --out-dir {at}/target/debug/build/mid/09aa0a0ff339e565/out \
                  --extern leaf={at}/{LEAF} -L native={at}/target/debug/build/z/1bc67de9803cd479/out {}",
-                self.rest
+                self.source, self.rest
             );
             let args: Vec<_> = line.split_whitespace().map(str::to_owned).collect();
             let Ok(Request::Compile(compile)) = parse(&args) else { panic!("{line}") };
@@ -179,12 +195,15 @@ mod tests {
     #[test]
     fn everything_known_before_compiling_counts() {
         type Change = fn(&mut Worktree);
-        let orders: [(&str, Change); 8] = [
+        let orders: [(&str, Change); 10] = [
             ("the opinion of Clippy", |it| it.opinion = Some(Digest::of(b"pedantic"))),
             ("an option", |it| it.rest = "-Copt-level=3"),
+            // Whoever gives a crate another first file in its `Cargo.toml` changes nothing else here.
+            ("where the source is", |it| it.source = "mid/src/other.rs"),
             ("whether it is incremental", |it| it.rest = "-Cincremental=/w/target/debug/incremental"),
             ("the compiler", |it| it.compiler = Digest::of(b"1.100.2")),
             ("the version of the package", |it| it.variables[0].1 = "1.0.1".into()),
+            ("what a variable is called", |it| it.variables[0].0 = "CARGO_PKG_NAME"),
             ("where the package is", |it| it.variables[1].1 += "dle"),
             ("the version of macOS", |it| it.variables.push(("MACOSX_DEPLOYMENT_TARGET", "11.0".into()))),
             ("nightly features", |it| it.variables.push(("RUSTC_BOOTSTRAP", "1".into()))),
@@ -192,7 +211,7 @@ mod tests {
         let libraries: [(&str, Change); 3] = [
             ("another library", |it| it.rest = "--extern alloc"),
             ("what is in a library", |it| fs::write(it.dir.path().join(LEAF), "LEAF").unwrap()),
-            ("what is in a native library", |it| fs::write(it.dir.path().join(NATIVE), "NATIVE").unwrap()),
+            ("what is in a native library", |it| fs::write(it.dir.path().join(NATIVE), "!<arch>\nNATIVE").unwrap()),
         ];
         let usual = Worktree::new().known();
         for (at, changes) in [&orders[..], &libraries[..]].into_iter().enumerate() {
@@ -203,6 +222,106 @@ mod tests {
                 assert_ne!(known[at], usual[at], "{what}");
                 assert_eq!(known[1 - at], usual[1 - at], "{what} has nothing to do with it");
             }
+        }
+    }
+
+    /// A library that has only a stub of its metadata goes on saying the same when they change.
+    #[test]
+    fn a_program_that_gets_both_files_of_a_library_depends_on_each_of_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = ["libleaf.rlib", "libleaf.rmeta"].map(|it| dir.path().join(it));
+        files.iter().for_each(|it| fs::write(it, "before").unwrap());
+        let externs = files.iter().map(|it| Extern { name: "leaf".into(), file: Some(it.clone()) }).collect();
+        let out_dir = dir.path().join("target/debug/build/tool/09aa0a0ff339e565/out");
+        let compile = Compile { makes: Product::Program, out_dir, externs, ..Compile::default() };
+        let (roots, environment) = (Roots::of_member(dir.path()), Environment::default());
+        let (secret, notes) = (Secret::new(dir.path().join("secret")), dir.path().join("notes"));
+        // What it depends on, and what we would say that has changed since the last time.
+        let look = || {
+            let here = Here::new(&roots, &environment, &secret, Notes::new(notes.clone()));
+            let digest = libraries(&compile, &here).unwrap();
+            let changed = here.notes.difference();
+            here.notes.save().unwrap();
+            (digest, changed)
+        };
+        let mut before = look().0;
+        for (file, what) in files.iter().zip(["the library leaf", "what is seen of the library leaf"]) {
+            fs::write(file, "after").unwrap();
+            let (now, changed) = look();
+            assert_ne!(now, before, "{what}");
+            assert_eq!(changed.as_deref(), Some(what));
+            before = now;
+        }
+    }
+
+    /// The code of the libraries is for the linker.
+    #[test]
+    fn what_a_crate_is_made_from_counts_its_libraries_by_their_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let [code, faces, native] = ["libdeep.rlib", "libdeep.rmeta", "native/libz.a"].map(|it| dir.path().join(it));
+        fs::create_dir(dir.path().join("native")).unwrap();
+        [&code, &faces, &native].into_iter().for_each(|it| fs::write(it, "!<arch>\nbefore").unwrap());
+        let made_from = |name: &str, dependencies: &str| {
+            let compile = Compile {
+                out_dir: dir.path().join("target/debug/deps"),
+                externs: vec![Extern { name: name.into(), file: Some(code.clone()) }],
+                searched: vec![dir.path().join("native")],
+                dependencies: vec![dir.path().join(dependencies)],
+                ..Compile::default()
+            };
+            let (roots, environment) = (Roots::of_member(dir.path()), Environment::default());
+            let secret = Secret::new(dir.path().join("secret"));
+            metadata(&compile, &Here::new(&roots, &environment, &secret, Notes::default())).unwrap()
+        };
+        let usual = made_from("deep", "deps");
+        assert_ne!(made_from("other", "deps"), usual, "what the crate calls it");
+        assert_ne!(made_from("deep", "elsewhere"), usual, "where the compiler looks for what it uses");
+        fs::write(&code, "after").unwrap();
+        assert_eq!(made_from("deep", "deps"), usual, "nobody reads that");
+        fs::write(&faces, "after").unwrap();
+        let with_other_faces = made_from("deep", "deps");
+        assert_ne!(with_other_faces, usual);
+        fs::write(&native, "!<arch>\nafter").unwrap();
+        assert_ne!(made_from("deep", "deps"), with_other_faces);
+    }
+
+    /// rustc writes these two places in what it makes. Everything else has the same name wherever they are.
+    #[test]
+    fn where_a_package_outside_and_generated_code_are_counts() {
+        let key = |package: &str, profile: &str, variables: &[&str]| {
+            let out = |of: &str| format!("/w/target/{profile}/build/{of}/out");
+            let (source, out_dir) = (format!("{package}/src/lib.rs"), out("mid/09aa0a0ff339e565").into());
+            let compile = Compile { source, out_dir, ..Compile::default() };
+            let roots = Roots::new(Path::new(package), &compile, &Shared::default()).unwrap();
+            let generated = out("mid/1bc67de9803cd479");
+            let environment = variables.iter().map(|it| (it.to_string(), generated.clone())).collect();
+            let secret = Secret::new("/none".into());
+            super::key(&compile, &[], None, &Here::new(&roots, &environment, &secret, Notes::default()))
+        };
+        let usual = key("/libs/mid", "debug", &[]);
+        assert_eq!(key("/libs/mid", "release", &[]), usual);
+        assert_ne!(key("/old/mid", "debug", &[]), usual);
+        assert_ne!(key("/libs/mid", "release", &["OUT_DIR"]), key("/libs/mid", "debug", &["OUT_DIR"]));
+    }
+
+    /// The linker goes on to the next one for what is not in the first.
+    #[test]
+    fn every_folder_where_somebody_looks_for_libraries_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = ["one", "two"].map(|it| dir.path().join("target/debug").join(it));
+        folders.iter().for_each(|it| fs::create_dir_all(it).unwrap());
+        let compile = Compile { searched: folders.to_vec(), ..Compile::default() };
+        let (roots, environment) = (Roots::of_member(dir.path()), Environment::default());
+        let secret = Secret::new(dir.path().join("secret"));
+        let look = || {
+            let here = Here::new(&roots, &environment, &secret, Notes::default());
+            [libraries(&compile, &here).unwrap(), metadata(&compile, &here).unwrap()]
+        };
+        for folder in &folders {
+            let before = look();
+            fs::write(folder.join("libz.a"), "!<arch>\n").unwrap();
+            let now = look();
+            assert!(now[0] != before[0] && now[1] != before[1], "{}", folder.display());
         }
     }
 }

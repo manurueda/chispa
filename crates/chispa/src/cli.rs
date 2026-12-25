@@ -1,14 +1,13 @@
 //! What people and programs can ask for, as words on a command line.
 //!
 //! `check`, `clippy`, `build` and `test` take Cargo's own arguments and pass them on untouched. The few options of
-//! ours come before `--`, and none of them is also an option of Cargo.
+//! ours come before `--`, and Cargo never sees them.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use chispa_engine::Action;
-use chispa_verdict::verdict::Subject;
 
 /// What `chispa help` prints.
 pub const HELP: &str = "\
@@ -30,13 +29,16 @@ Fast Rust answers you can trust.
                                        cost to know that
   chispa engines try NAME              put an engine through the rules that all of them keep
   chispa engines trust NAME            use it again here, after it was wrong
-  chispa cache [clear]                 what the shared cache holds
+  chispa cache [clear | --no-names]    what the shared cache holds (without names, to send it)
+  chispa clean [--days N]              the target directories where nothing was compiled for 7 days,
+                                       or whose worktree is gone
+      --yes                            delete what is on that list
   chispa review [end]                  the code here is not yours: others get nothing of what it makes
   chispa reserve -- COMMAND            run something heavy when there is room for it
   chispa doctor                        look for problems in this Mac's setup
   chispa update                        get the newest version now (a signed one looks for it once a day)
 
-  --json works with all of them.
+  --json answers programs, and works with all of them but `reserve`.
 
 A PROVISIONAL answer comes from a fast engine: go on working, do not commit.
 A CONFIRMED one has the agreement of the Rust that your project pins.
@@ -74,6 +76,15 @@ pub enum Request {
     Cache {
         /// Whether to empty it.
         clear: bool,
+        /// Whether to say what things are called here.
+        names: bool,
+    },
+    /// List what Cargo has left in target directories that nobody needs any more, or delete it.
+    Clean {
+        /// For how many days nobody has to have built in one, if the person says it.
+        days: Option<u32>,
+        /// Whether to delete it.
+        yes: bool,
     },
     /// Keep what a worktree makes apart from the others, or stop doing it.
     Review {
@@ -92,10 +103,10 @@ pub enum Request {
     Version,
     /// Confirm behind, for one worktree. Only Chispa starts this one and the next two.
     Confirm(PathBuf),
-    /// Look for a smaller command that shows the same contradiction.
-    Reduce(PathBuf, Subject),
     /// Answer a question again after each edit, before anybody asks.
     Ahead(Ahead),
+    /// Take away what nobody needs any more.
+    Tidy,
 }
 
 /// A question, and how to answer it.
@@ -112,6 +123,9 @@ pub struct Ask {
     /// Whether to show the output only if something fails. Cargo must not know: with less output, we could
     /// not read the names of the tests.
     pub quiet: bool,
+    /// Whether they want colors, if the person chose. Cargo must not know this either, because they would hide the
+    /// lines that we have to recognise.
+    pub color: Option<bool>,
 }
 
 /// A question that somebody has asked, and will ask again when they have edited something.
@@ -146,11 +160,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<(Request, bool)
         Some("build") => words.ask(Action::Build)?,
         Some("test") => words.ask(Action::Test)?,
         Some("status") => Request::Status,
-        Some("wait") => {
-            // The only thing that there is to wait for. Saying it is allowed.
-            words.flag("--confirmed");
-            Request::Wait(words.value("--timeout")?.map(|it| seconds(&it)).transpose()?)
-        }
+        Some("wait") => Request::Wait(words.value("--timeout")?.map(|it| seconds(&it)).transpose()?),
         Some("guard") => match words.next().as_deref() {
             None => Request::Guard,
             Some("install") => Request::Hook { install: true },
@@ -166,10 +176,15 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<(Request, bool)
             Some(other) => return Err(format!("`chispa engines` can `try` or `trust` one, not `{other}`")),
         },
         Some("cache") => match words.next().as_deref() {
-            None => Request::Cache { clear: false },
-            Some("clear") => Request::Cache { clear: true },
+            None => Request::Cache { clear: false, names: true },
+            Some("--no-names") => Request::Cache { clear: false, names: false },
+            Some("clear") => Request::Cache { clear: true, names: true },
             Some(other) => return Err(format!("`chispa cache` can `clear`, not `{other}`")),
         },
+        Some("clean") => {
+            let days = words.value("--days")?.map(|it| days(&it)).transpose()?;
+            Request::Clean { days, yes: words.flag("--yes") }
+        }
         Some("review") => match words.next().as_deref() {
             None => Request::Review { begin: true },
             Some("end") => Request::Review { begin: false },
@@ -179,11 +194,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<(Request, bool)
         Some("update") => Request::Update,
         Some("_committed") => Request::Committed,
         Some("_confirm") => Request::Confirm(words.next().ok_or("which worktree?")?.into()),
-        Some("_reduce") => {
-            let (dir, subject) = (words.next().ok_or("which worktree?")?, words.next().ok_or("which verdict?")?);
-            let subject = serde_json::from_str(&subject).map_err(|error| format!("that is no verdict: {error}"))?;
-            Request::Reduce(dir.into(), subject)
-        }
+        Some(chispa_cache::TIDY) => Request::Tidy,
         // The rest is what the person wrote, as they wrote it.
         Some("_ahead") => {
             let mut word = || words.next().ok_or("which question?");
@@ -244,13 +255,19 @@ impl Words {
         let engine = self.value("--engine")?;
         let again = self.flag("--again");
         let quiet = self.flag("--quiet") | self.flag("-q");
+        let color = match self.value("--color")?.as_deref() {
+            None | Some("auto") => None,
+            Some("always") => Some(true),
+            Some("never") => Some(false),
+            Some(other) => return Err(format!("`--color` can be `auto`, `always` or `never`, not `{other}`")),
+        };
         for ours in ["--message-format", "--target-dir"] {
             if self.value(ours) != Ok(None) {
                 return Err(format!("chispa chooses `{ours}` itself, to be able to read and to compare the answers"));
             }
         }
         let args = self.ours.drain(..).chain(self.theirs.drain(..)).collect();
-        Ok(Request::Ask(Ask { action, args, engine, again, quiet }))
+        Ok(Request::Ask(Ask { action, args, engine, again, quiet, color }))
     }
 
     fn reserve(mut self) -> Result<Request, String> {
@@ -269,6 +286,10 @@ impl Words {
     }
 }
 
+fn days(text: &str) -> Result<u32, String> {
+    text.parse().map_err(|_| format!("`{text}` is not a number of days"))
+}
+
 fn seconds(text: &str) -> Result<Duration, String> {
     let number = text.parse().map_err(|_| format!("`{text}` is not a number of seconds"))?;
     Duration::try_from_secs_f64(number).map_err(|_| format!("nobody can wait `{text}` seconds"))
@@ -276,8 +297,6 @@ fn seconds(text: &str) -> Result<Duration, String> {
 
 #[cfg(test)]
 mod tests {
-    use chispa_verdict::verdict::Command;
-
     use super::*;
 
     fn read(line: &str) -> Result<(Request, bool), String> {
@@ -291,6 +310,7 @@ mod tests {
             engine: None,
             again: false,
             quiet: false,
+            color: None,
         }
     }
 
@@ -313,6 +333,12 @@ mod tests {
             assert_eq!(read(line), Ok((Request::Ask(expected.clone()), true)), "{line}");
         }
         assert!(read("test --engine").unwrap_err().contains("--engine"));
+        for (line, color) in [("--color always -p leaf", Some(true)), ("-p leaf --color=never", Some(false))] {
+            let expected = Ask { color, ..ask(Action::Test, "-p leaf") };
+            assert_eq!(read(&format!("test {line}")).unwrap().0, Request::Ask(expected));
+        }
+        assert_eq!(read("test --color auto").unwrap().0, Request::Ask(ask(Action::Test, "")));
+        assert!(read("test --color red").unwrap_err().contains("red"));
     }
 
     #[test]
@@ -327,15 +353,19 @@ mod tests {
     fn everything_else() {
         assert_eq!(read("status --json"), Ok((Request::Status, true)));
         assert_eq!(read("wait"), Ok((Request::Wait(None), false)));
-        assert_eq!(read("wait --confirmed --timeout 1.5").unwrap().0, Request::Wait(Some(Duration::from_millis(1500))));
+        assert_eq!(read("wait --timeout 1.5").unwrap().0, Request::Wait(Some(Duration::from_millis(1500))));
         assert_eq!(read("ahead").unwrap().0, Request::Edited);
         assert_eq!(read("guard").unwrap().0, Request::Guard);
         assert_eq!(read("guard install").unwrap().0, Request::Hook { install: true });
         assert_eq!(read("guard remove").unwrap().0, Request::Hook { install: false });
         assert_eq!(read("engines").unwrap().0, Request::Engines);
-        assert_eq!(read("engines try blaze").unwrap().0, Request::Try("blaze".into()));
-        assert_eq!(read("engines trust blaze").unwrap().0, Request::Trust("blaze".into()));
-        assert_eq!(read("cache clear").unwrap().0, Request::Cache { clear: true });
+        assert_eq!(read("engines try grace").unwrap().0, Request::Try("grace".into()));
+        assert_eq!(read("engines trust grace").unwrap().0, Request::Trust("grace".into()));
+        assert_eq!(read("cache").unwrap().0, Request::Cache { clear: false, names: true });
+        assert_eq!(read("cache --json --no-names"), Ok((Request::Cache { clear: false, names: false }, true)));
+        assert_eq!(read("cache clear").unwrap().0, Request::Cache { clear: true, names: true });
+        assert_eq!(read("clean").unwrap().0, Request::Clean { days: None, yes: false });
+        assert_eq!(read("clean --yes --days 30").unwrap().0, Request::Clean { days: Some(30), yes: true });
         assert_eq!(read("review").unwrap().0, Request::Review { begin: true });
         assert_eq!(read("review end").unwrap().0, Request::Review { begin: false });
         assert_eq!(
@@ -347,6 +377,7 @@ mod tests {
             assert_eq!(read(help).unwrap().0, Request::Help, "{help}");
         }
         assert_eq!(read("--version").unwrap().0, Request::Version);
+        assert_eq!(read(chispa_cache::TIDY).unwrap().0, Request::Tidy);
     }
 
     #[test]
@@ -363,35 +394,27 @@ mod tests {
     }
 
     #[test]
-    fn a_contradiction_is_named_by_all_that_it_is_about() {
-        let subject = Subject {
-            snapshot: "a1".repeat(32).parse().unwrap(),
-            environment: "e2".repeat(32).parse().unwrap(),
-            command: Command { dir: "leaf".into(), args: vec!["test".into(), "--".into(), "two words".into()] },
-        };
-        let words = ["_reduce", "/work", &serde_json::to_string(&subject).unwrap()].map(OsString::from);
-        assert_eq!(parse(words), Ok((Request::Reduce("/work".into(), subject), false)));
-        assert!(read("_reduce /work test").unwrap_err().contains("no verdict"));
-    }
-
-    #[test]
     fn a_mistake_is_explained_and_never_guessed() {
         assert!(read("tset").unwrap_err().contains("tset"));
         assert!(read("status now").unwrap_err().contains("now"));
         assert!(read("wait --timeout soon").unwrap_err().contains("soon"));
         assert!(read("wait --timeout -1").unwrap_err().contains("-1"));
+        assert!(read("clean --days soon").unwrap_err().contains("soon"));
+        assert!(read("clean --days -1").unwrap_err().contains("-1"));
+        assert!(read("clean -p leaf --yes").unwrap_err().contains("-p"), "it is not `cargo clean`");
         assert!(read("reserve").unwrap_err().contains("command"));
         assert!(read("engines try").unwrap_err().contains("which"));
         assert!(read("guard maybe").unwrap_err().contains("maybe"));
+        assert!(read("cache clear --no-names").unwrap_err().contains("--no-names"));
         assert!(read("review leaf").unwrap_err().contains("leaf"));
     }
 
     #[test]
     fn the_help_mentions_every_command() {
-        let all =
-            ["test", "status", "wait", "guard", "ahead", "explain", "engines", "cache", "review", "reserve", "doctor"];
-        for word in all {
-            assert!(HELP.contains(&format!("chispa {word}")), "{word}");
+        let all = "status wait guard ahead explain engines cache clean review reserve doctor update";
+        assert!(HELP.contains("chispa test | build | check | clippy "));
+        for word in all.split(' ') {
+            assert!(HELP.contains(&format!("\n  chispa {word} ")), "{word}");
         }
     }
 }

@@ -1,0 +1,19 @@
+E10 of ripgrep: PCRE2 is on by default.
+
+Exercises: configuration: `grep` and the program are compiled with another feature, and link a library in C.
+
+The code around the change is part of ripgrep, https://github.com/BurntSushi/ripgrep, Unlicense OR MIT,
+at 6670aede458f62440fc8a9aab753230902860e0e. LICENSE-MIT is next to this file.
+
+diff --git a/Cargo.toml b/Cargo.toml
+index 4c861c3..149d8ab 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -72,6 +72,7 @@ serde_derive = "1.0.77"
+ walkdir = "2"
+ 
+ [features]
++default = ["pcre2"]
+ pcre2 = ["grep/pcre2"]
+ 
+ [profile.release]

@@ -21,8 +21,12 @@ pub(crate) struct Found {
     pub path: Vec<u8>,
     /// Decided already, or whatever the disk says.
     pub kind: Option<Kind>,
+    /// What Git says of who can execute it, if the disk does not know. It can be a link by now all the same.
+    pub in_git: Option<Kind>,
     /// What the system says of it, if this is what is on disk.
     pub stat: Option<Stat>,
+    /// The [permissions](Stat::unusual) of whatever is on disk there, if that is not known to be this.
+    pub unusual: Option<u32>,
     /// Known already, or to be read.
     pub content: Option<Oid>,
     /// Whether the index alone does not say it, so that it is worth remembering.
@@ -45,13 +49,23 @@ pub(crate) struct Known {
 }
 
 /// What came of reading one file.
+#[derive(Default)]
 struct Read {
-    at: usize,
     file: Option<(Stat, Oid)>,
     needs: Option<Needs>,
 }
 
 pub(crate) fn read_all(of: &Worktree, found: Vec<Found>) -> Result<Known, Error> {
+    let read = read_on_disk(of, &found)?;
+    let (mut known, open) = put_together(found, read)?;
+    known.needs.extend(needs_of(of, &known.files, &open)?);
+    follow_aliases(of, &mut known)?;
+    known.needs.sort_by(|one, other| one.from.cmp(&other.from));
+    Ok(known)
+}
+
+/// Reads those that nobody knows, or that say something, by their place in the list.
+fn read_on_disk(of: &Worktree, found: &[Found]) -> Result<BTreeMap<usize, Read>, Error> {
     let top = fs::File::open(of.root()).map_err(Error::io(of.root()))?;
     let one = |at: usize| {
         let it = &found[at];
@@ -62,7 +76,7 @@ pub(crate) fn read_all(of: &Worktree, found: Vec<Found>) -> Result<Known, Error>
         let is_it = file.is_some_and(|(_, content)| it.content.is_none_or(|expected| expected == content));
         let read = says.zip(text).filter(|_| is_it);
         let needs = read.map(|(says, text)| Needs::read(Path::new(OsStr::from_bytes(&it.path)), says, &text));
-        Ok(Read { at, file, needs })
+        Ok((at, Read { file, needs }))
     };
     let to_read = (0..found.len()).filter(|it| found[*it].content.is_none() || found[*it].says().is_some());
     let to_read: Vec<_> = to_read.collect();
@@ -71,13 +85,15 @@ pub(crate) fn read_all(of: &Worktree, found: Vec<Found>) -> Result<Known, Error>
     // Several at a time, because taking a task is not free either.
     let some = to_read.chunks(16).map(<[usize]>::to_vec).collect();
     let read = pool::each(some, |some, _| some.into_iter().map(one).collect::<Result<Vec<_>, _>>())?;
-    let mut read: BTreeMap<_, _> = read.into_iter().flatten().map(|it| (it.at, it)).collect();
+    Ok(read.into_iter().flatten().collect())
+}
 
+/// Each file with its content, and those that say something that nobody has read yet.
+fn put_together(found: Vec<Found>, mut read: BTreeMap<usize, Read>) -> Result<(Known, Vec<Alias>), Error> {
     let (mut files, mut needs, mut news) = (Vec::with_capacity(found.len()), Vec::new(), Vec::new());
-    // Those that say something, and what they say is not what somebody has just read.
     let mut open = Vec::new();
     for (at, it) in found.into_iter().enumerate() {
-        let (now, read) = read.remove(&at).map_or((None, None), |it| (it.file, it.needs));
+        let Read { file: now, needs: read } = read.remove(&at).unwrap_or_default();
         let (stat, content) = match (it.content, now) {
             (Some(content), _) => (it.stat, content),
             // Only what is on disk right now would do, and it is not that any more.
@@ -87,7 +103,8 @@ pub(crate) fn read_all(of: &Worktree, found: Vec<Found>) -> Result<Known, Error>
             (None, Some((stat, content))) => (Some(stat), content),
             (None, None) => continue,
         };
-        let Some(kind) = it.kind.or_else(|| Kind::of(&stat?)) else { continue };
+        let of_disk = || Kind::of(&stat?).map(|kind| it.in_git.filter(|_| kind != Kind::Link).unwrap_or(kind));
+        let Some(kind) = it.kind.or_else(of_disk) else { continue };
         let says = Says::of(&it.path, kind);
         // What has to be read each time, nobody has to remember.
         if let Some(stat) = stat.filter(|_| it.is_news && says.is_none()) {
@@ -97,22 +114,23 @@ pub(crate) fn read_all(of: &Worktree, found: Vec<Found>) -> Result<Known, Error>
             Some(known) => needs.push(known),
             None => open.extend(says.map(|says| Alias { name: path(it.path.clone()), says, at: files.len() })),
         }
-        files.push((it.path, File { kind, content, stat }));
+        let unusual = stat.map_or(it.unusual, |it| it.unusual());
+        files.push((it.path, File { kind, content, stat, unusual }));
     }
+    Ok((Known { files, needs, news }, open))
+}
 
-    needs.extend(needs_of(of, &files, &open)?);
+/// Cargo reads some files by other names too, and one of those may lead to more.
+fn follow_aliases(of: &Worktree, known: &mut Known) -> Result<(), Error> {
     let mut asked = 0;
-    // Cargo reads some files by other names too, and one of those may lead to more.
     loop {
-        let aliases = Tree::new(&files, &needs).aliases(&needs, asked..needs.len())?;
+        let aliases = Tree::new(&known.files, &known.needs).aliases(&known.needs, asked..known.needs.len())?;
         if aliases.is_empty() {
-            break;
+            return Ok(());
         }
-        asked = needs.len();
-        needs.extend(needs_of(of, &files, &aliases)?);
+        asked = known.needs.len();
+        known.needs.extend(needs_of(of, &known.files, &aliases)?);
     }
-    needs.sort_by(|one, other| one.from.cmp(&other.from));
-    Ok(Known { files, needs, news })
 }
 
 /// What some files need by the names that lead to them. It reads them on disk if they still say the same there, and
@@ -136,7 +154,7 @@ fn needs_of(of: &Worktree, files: &[(Vec<u8>, File)], names: &[Alias]) -> Result
     let lost = |(name, file): &(Vec<u8>, File)| match file.stat {
         // It was on disk a moment ago.
         Some(_) => Error::Moved(vec![path(name.clone())]),
-        None => Error::cannot_name(name, "Git does not have what is staged"),
+        None => Error::never_fetched(name),
     };
     let one = |(it, text): (&Alias, Option<Vec<u8>>)| {
         Ok(Needs::read(&it.name, it.says, &text.ok_or_else(|| lost(&files[it.at]))?))
@@ -157,8 +175,8 @@ mod tests {
         let (path, stat) = (b"Cargo.toml".to_vec(), look());
         repo.remove("Cargo.toml");
         repo.link("Cargo.toml", "elsewhere/manifest");
-        let known =
-            read_all(&repo.worktree(), vec![Found { path, kind: None, stat, content: None, is_news: true }]).unwrap();
+        let found = Found { path, kind: None, in_git: None, stat, unusual: None, content: None, is_news: true };
+        let known = read_all(&repo.worktree(), vec![found]).unwrap();
         assert_eq!((known.files[0].1.kind, known.files[0].1.stat), (Kind::Link, look()));
         let [needs] = &known.needs[..] else { panic!("{:?}", known.needs) };
         assert_eq!((needs.says, &needs.paths[0].written), (Says::Link, &"elsewhere/manifest".into()));

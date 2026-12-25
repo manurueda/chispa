@@ -46,6 +46,8 @@ fn only_what_changed_is_read() {
     assert_eq!(effort(&worktree), (0, 3));
     snapshot.changed_since().unwrap();
     assert_eq!(effort(&worktree), (0, 0));
+    snapshot.look_again().unwrap();
+    assert_eq!(effort(&worktree), (0, 0), "not even the manifest");
 }
 
 #[test]
@@ -100,6 +102,21 @@ fn with_a_memory_nothing_is_read_twice() {
     assert_eq!(read, 102, "the picture is a text now");
     remembering().snapshot().unwrap();
     assert_eq!(staged(&remembering()), (name, 1));
+}
+
+/// Git's index says most of what there is to know, and the memory has only the rest.
+#[test]
+fn what_somebody_has_edited_is_read_once() {
+    let repo = hundred();
+    repo.write("src/1/1.rs", "// edited\n");
+    Stat::at(CWD, repo.dir.join("src/1/1.rs").as_os_str().as_encoded_bytes()).unwrap().unwrap().settle();
+    let worktree = worktree(&repo).remembering(repo.beside("names"));
+    effort(&worktree);
+    let look = || {
+        worktree.snapshot().unwrap();
+        effort(&worktree)
+    };
+    assert_eq!([(); 4].map(|()| look()), [(0, 2), (0, 1), (0, 1), (0, 1)]);
 }
 
 #[test]

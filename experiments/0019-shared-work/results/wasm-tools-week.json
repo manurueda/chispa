@@ -1,0 +1,343 @@
+{
+ "before_edits": 2752.8,
+ "commits": [
+  {
+   "commit": "4680030024e905fd2ec397a5e36ed5841e59b217",
+   "cpu": 526.1,
+   "store": 2720.9,
+   "target": 5737.4,
+   "wall": 133.97
+  },
+  {
+   "commit": "3db87e63600155bab03bb5a143f6af839fa15455",
+   "cpu": 196.88,
+   "store": 2794.9,
+   "target": 5729.8,
+   "wall": 55.03
+  },
+  {
+   "commit": "1a78b09b92547dd35ac397b1795e89fff86fd298",
+   "cpu": 196.41,
+   "store": 2866.2,
+   "target": 5730.2,
+   "wall": 54.54
+  },
+  {
+   "commit": "a6d3ac62805ec1e697c2e7735f93390e1258851a",
+   "cpu": 194.16,
+   "store": 2937.4,
+   "target": 5730.1,
+   "wall": 53.96
+  },
+  {
+   "commit": "8240dc5dbd385dfb51b32676dfc8dd4843d218c3",
+   "cpu": 231.6,
+   "store": 3008.7,
+   "target": 5737.6,
+   "wall": 59.9
+  },
+  {
+   "commit": "1e37de8defbf820025bf61cb1a1ff7659a00bacd",
+   "cpu": 235.91,
+   "store": 3080.0,
+   "target": 5738.6,
+   "wall": 61.06
+  },
+  {
+   "commit": "7aa828ac5f2679a9143692fa229599650fa1b787",
+   "cpu": 249.08,
+   "store": 3151.3,
+   "target": 5740.7,
+   "wall": 64.91
+  },
+  {
+   "commit": "b552a4f4d22afff22aac28cc9736d221495ce421",
+   "cpu": 249.65,
+   "store": 3188.1,
+   "target": 5740.8,
+   "wall": 64.86
+  },
+  {
+   "commit": "cd721ad7e48ced7f7fabf2fa7fa16438a7813406",
+   "cpu": 251.02,
+   "store": 3222.7,
+   "target": 5741.0,
+   "wall": 65.16
+  },
+  {
+   "commit": "3290780853244fcb6a7189d299a00993744e86f4",
+   "cpu": 352.9,
+   "store": 4003.6,
+   "target": 5728.5,
+   "wall": 90.76
+  },
+  {
+   "commit": "3c92a0566d136333757e7c6da680178ae1d91dca",
+   "cpu": 272.06,
+   "store": 5433.7,
+   "target": 5727.3,
+   "wall": 70.5
+  },
+  {
+   "commit": "2684fd042f5329391ff4eef84f66411d22406b29",
+   "cpu": 176.31,
+   "store": 5472.7,
+   "target": 5719.7,
+   "wall": 50.59
+  },
+  {
+   "commit": "3a64e42c7e09ea1dca09e5656360a640cda71ffb",
+   "cpu": 179.47,
+   "store": 5507.4,
+   "target": 5719.7,
+   "wall": 51.79
+  },
+  {
+   "commit": "a153dee89d77877d20efe9f866bedab586df4bad",
+   "cpu": 182.06,
+   "store": 5546.4,
+   "target": 5719.8,
+   "wall": 51.92
+  },
+  {
+   "commit": "ab5f24a9b1a0def5ff6f3b7610388662d40a1915",
+   "cpu": 201.66,
+   "store": 5617.7,
+   "target": 5723.9,
+   "wall": 55.5
+  },
+  {
+   "commit": "40374b43a386fcdf4cc8feb8a8ff2f2c39416f00",
+   "cpu": 205.72,
+   "store": 5689.0,
+   "target": 5724.0,
+   "wall": 55.55
+  },
+  {
+   "commit": "ccacc243a0047c2c4d34c17559a76a446f4fdc83",
+   "cpu": 209.96,
+   "store": 5760.4,
+   "target": 5724.3,
+   "wall": 56.1
+  },
+  {
+   "commit": "d2d492d4793143bd2cc651f4e9a150c6cb8ce197",
+   "cpu": 206.65,
+   "store": 5831.7,
+   "target": 5724.3,
+   "wall": 55.43
+  },
+  {
+   "commit": "65d480abad54094ab39242fa5f35ee2c54f87f10",
+   "cpu": 203.67,
+   "store": 5903.0,
+   "target": 5724.3,
+   "wall": 54.62
+  },
+  {
+   "commit": "7385c089cecb0f6a2fe9f95d6a302cf0100bcfc1",
+   "cpu": 205.04,
+   "store": 5974.4,
+   "target": 5724.3,
+   "wall": 55.51
+  },
+  {
+   "commit": "d4903a18e540cf1cc747a8e3a2aebcac7ad602f5",
+   "cpu": 206.75,
+   "store": 6045.7,
+   "target": 5724.9,
+   "wall": 55.07
+  },
+  {
+   "commit": "d129fe42f9764d35c3a9d5dacac1f6fd1d3f1ea2",
+   "cpu": 204.35,
+   "store": 6117.0,
+   "target": 5725.0,
+   "wall": 54.99
+  },
+  {
+   "commit": "ade02824ce01545c0b2a48451e7b362f3f7074e7",
+   "cpu": 210.66,
+   "store": 6188.4,
+   "target": 5725.4,
+   "wall": 56.64
+  },
+  {
+   "commit": "45eb6b6481b7699a42d4f901593b73e3155194fc",
+   "cpu": 217.67,
+   "store": 6260.4,
+   "target": 5725.4,
+   "wall": 58.86
+  },
+  {
+   "commit": "de1811cf001af4deb0a15288435340bbb4c711fa",
+   "cpu": 220.01,
+   "store": 6331.7,
+   "target": 5725.5,
+   "wall": 58.18
+  },
+  {
+   "commit": "5793351e3190a178d0dbdd509d183b6da896090a",
+   "cpu": 291.92,
+   "store": 7764.9,
+   "target": 5725.6,
+   "wall": 75.71
+  },
+  {
+   "commit": "45e45075ea443e848fcbd40e124d91197319e0ac",
+   "cpu": 177.1,
+   "store": 7799.5,
+   "target": 5712.2,
+   "wall": 53.74
+  },
+  {
+   "commit": "a649497ebf6fc374c5ac74e1078df2bfaaa2c8eb",
+   "cpu": 175.23,
+   "store": 7870.9,
+   "target": 5712.9,
+   "wall": 51.83
+  },
+  {
+   "commit": "86f74cc68efbbc8bb1001156fee6b77fd9a954c0",
+   "cpu": 243.12,
+   "store": 7942.2,
+   "target": 5722.2,
+   "wall": 63.42
+  },
+  {
+   "commit": "61072ce2999693c8566666bb378d1f1b66047970",
+   "cpu": 241.68,
+   "store": 8013.5,
+   "target": 5722.4,
+   "wall": 62.87
+  },
+  {
+   "commit": "577ae0bdf46909d9b8af01c48790eb844b17ff7a",
+   "cpu": 242.03,
+   "store": 8084.8,
+   "target": 5722.8,
+   "wall": 63.07
+  },
+  {
+   "commit": "7d30fb841ca42d90d04c1cd9fb48905d318398f6",
+   "cpu": 242.35,
+   "store": 8156.0,
+   "target": 5723.1,
+   "wall": 63.02
+  },
+  {
+   "commit": "db607324e98f53cdd7738c761efbce62041428dd",
+   "cpu": 246.22,
+   "store": 8227.3,
+   "target": 5724.5,
+   "wall": 65.22
+  },
+  {
+   "commit": "9e3a53fd6cfc59bbd5d56781f66e58c768bbaf1b",
+   "cpu": 245.64,
+   "store": 8298.6,
+   "target": 5724.4,
+   "wall": 64.09
+  },
+  {
+   "commit": "d767bea9281ef137aaff75f0932d46518d04eefc",
+   "cpu": 246.96,
+   "store": 8369.9,
+   "target": 5725.4,
+   "wall": 64.03
+  },
+  {
+   "commit": "82719ab9b2560a3220d02107406a1b03e9631d57",
+   "cpu": 248.82,
+   "store": 8441.2,
+   "target": 5725.4,
+   "wall": 64.94
+  },
+  {
+   "commit": "d2fedb988a8da668639846890610ded291ed1e98",
+   "cpu": 248.43,
+   "store": 8512.5,
+   "target": 5726.8,
+   "wall": 64.47
+  },
+  {
+   "commit": "042b9e6c004ccefdf5470c18920630b3121917ba",
+   "cpu": 248.62,
+   "store": 8583.8,
+   "target": 5726.9,
+   "wall": 65.09
+  },
+  {
+   "commit": "33288b2adb0461b844f80a44e3cb4ecf86e69b37",
+   "cpu": 247.24,
+   "store": 8655.1,
+   "target": 5727.1,
+   "wall": 64.51
+  }
+ ],
+ "edits": [
+  {
+   "cpu": 7.1,
+   "edit": "E1",
+   "store": 2752.9,
+   "store_after_undoing": 2752.9,
+   "wall": 2.61
+  },
+  {
+   "cpu": 4.69,
+   "edit": "E2",
+   "store": 2752.9,
+   "store_after_undoing": 2752.9,
+   "wall": 1.79
+  },
+  {
+   "cpu": 34.26,
+   "edit": "E3",
+   "store": 2760.1,
+   "store_after_undoing": 2765.1,
+   "wall": 9.66
+  },
+  {
+   "cpu": 21.26,
+   "edit": "E4",
+   "store": 2767.5,
+   "store_after_undoing": 2770.0,
+   "wall": 6.18
+  },
+  {
+   "cpu": 26.48,
+   "edit": "E5",
+   "store": 2770.9,
+   "store_after_undoing": 2771.8,
+   "wall": 7.42
+  },
+  {
+   "cpu": 46.4,
+   "edit": "E6",
+   "store": 2808.7,
+   "store_after_undoing": 2845.6,
+   "wall": 14.06
+  },
+  {
+   "cpu": 24.43,
+   "edit": "E7",
+   "store": 2848.0,
+   "store_after_undoing": 2850.5,
+   "wall": 7.5
+  },
+  {
+   "cpu": 82.88,
+   "edit": "E8",
+   "store": 2887.4,
+   "store_after_undoing": 2924.3,
+   "wall": 25.71
+  },
+  {
+   "cpu": 47.45,
+   "edit": "E9",
+   "store": 2961.2,
+   "store_after_undoing": 2998.1,
+   "wall": 14.65
+  }
+ ]
+}

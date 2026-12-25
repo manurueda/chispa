@@ -44,6 +44,9 @@ fn main() {
     println!("quiet-fetched={}", fetched::VARIABLES[1]);
     println!("c-flags={}", fetched::flags());
     println!("fetched-worked-in={}", fetched::WORKED_IN);
+    println!("without-macros={}", twig::all());
+    println!("compiler={}", twig::library());
+    println!("fetched-without-a-script={}", wall::variable());
     println!("flag={}", base::FLAG);
     println!("directory={}", env!("CARGO_MANIFEST_DIR"));
     println!("file={}", file!());

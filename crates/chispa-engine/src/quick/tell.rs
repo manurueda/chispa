@@ -9,11 +9,8 @@ use super::by_cargo::{FINISHED, Words};
 use super::launch::Launch;
 use super::make::News;
 use super::part::Part;
-use crate::cargo::{Heard, Transcript};
+use crate::cargo::{Heard, REFUSED, Transcript};
 use crate::{Event, Question};
-
-/// How Cargo ends if something does not compile.
-const REFUSED: i32 = 101;
 
 /// Says it to somebody who hears.
 pub(super) struct Teller<'a> {
@@ -37,7 +34,7 @@ impl<'a> Teller<'a> {
         kept: impl Iterator<Item = (&'b Part, &'b [String])>,
         hear: &'a mut dyn FnMut(Heard),
     ) -> Self {
-        let transcript = Transcript::new(question.root.clone());
+        let transcript = Transcript::new(question.root.clone(), question.denies_warnings);
         let titles = HashSet::new();
         let mut it = Self { words, begin, color: question.color, hear, transcript, titles, is_broken: false };
         words.before.iter().for_each(|line| it.line(line));
@@ -57,6 +54,7 @@ impl<'a> Teller<'a> {
                 }
             }
             News::Made { part, said, printed } => self.is_there(part, true, printed, said),
+            News::Nothing => (self.hear)(Heard::Nothing),
             News::Refused { part, said, blame, printed, are_others } => {
                 self.compiler(printed, said);
                 self.refused(part, blame, are_others);
@@ -71,7 +69,12 @@ impl<'a> Teller<'a> {
         self.transcript.warnings()
     }
 
-    /// Something does not compile, and this is the whole answer.
+    /// Whether Cargo would refuse what is there, because the compiler warns about something.
+    pub fn is_denied(&self) -> bool {
+        self.transcript.is_denied()
+    }
+
+    /// Something does not compile, or somebody does not want it like that, and this is the whole answer.
     pub fn over(self, cpu_seconds: f64) -> Vec<Event> {
         self.transcript.finish(ExitStatus::from_raw(REFUSED << 8), cpu_seconds)
     }
@@ -108,7 +111,9 @@ impl<'a> Teller<'a> {
 fn title(launch: &Launch) -> String {
     let [name, version, place] = ["CARGO_PKG_NAME", "CARGO_PKG_VERSION", "CARGO_MANIFEST_DIR"]
         .map(|it| launch.variable(it).unwrap_or_default().to_string_lossy());
-    format!("   Compiling {name} v{version} ({place})")
+    // Cargo only says where something is if somebody works on it there.
+    let place = if launch.is_download() { String::new() } else { format!(" ({place})") };
+    format!("   Compiling {name} v{version}{place}")
 }
 
 /// The same line, but if it says how long it took to build, it says how long it took now.
@@ -166,13 +171,17 @@ mod tests {
                     let when = if it.is_new { "" } else { ", as before" };
                     said.push(format!("{} files{when}", it.files.len()));
                 }
-                Heard::Artifact(_) | Heard::Script(_) => panic!("only Cargo says so"),
+                Heard::Nothing => said.push("nothing".into()),
+                Heard::Programs(_) | Heard::Order(_) | Heard::Artifact(_) | Heard::Script(_) => {
+                    panic!("somebody else says so")
+                }
             };
             let question = &runner(Arc::new(())).question;
             let [kept, made, refused] = [&kept, &warning, &error].map(std::slice::from_ref);
             let mut teller = Teller::new(&words, question, Instant::now(), [(&library, kept)].into_iter(), &mut hear);
             teller.news(News::Starts(&launch));
             teller.news(News::Starts(&launch));
+            teller.news(News::Nothing);
             teller.news(News::Kept { part: &program, said: kept });
             teller.news(News::Made { part: &library, said: made, printed: "hello\n" });
             for part in [&library, &program] {
@@ -195,6 +204,7 @@ mod tests {
                 (false, "2 files, as before"),
                 (true, "warning: from the manifest"),
                 (true, "   Compiling leaf v0.1.0 (/w/leaf)"),
+                (false, "nothing"),
                 (false, "1 files, as before"),
                 (false, "hello"),
                 (false, &new),
@@ -209,6 +219,17 @@ mod tests {
             let expected: Vec<_> = all.iter().filter(|it| !(it.0 && is_quiet)).map(|it| it.1).collect();
             assert_eq!(said, expected);
         }
+    }
+
+    #[test]
+    fn it_only_says_where_something_is_if_somebody_edits_it_there() {
+        let variables = [("CARGO_PKG_NAME", "leaf"), ("CARGO_PKG_VERSION", "0.1.0"), ("CARGO_MANIFEST_DIR", "/w/leaf")];
+        let variables = variables.map(|(name, value)| (name.into(), value.into())).into();
+        let mut launch = Launch { program: "/bin/chispa".into(), args: Vec::new(), dir: "/w".into(), variables };
+        assert_eq!(title(&launch), "   Compiling leaf v0.1.0 (/w/leaf)");
+        launch.args = ["--cap-lints", "allow"].map(Into::into).into();
+        assert_eq!(title(&launch), "   Compiling leaf v0.1.0");
+        assert_eq!(launch.package().unwrap(), "leaf@0.1.0");
     }
 
     #[test]

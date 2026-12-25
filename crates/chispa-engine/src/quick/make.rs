@@ -3,35 +3,48 @@
 //! Cargo goes by dates, so it makes everything again that is above an edit. We go by what there is, and that is less:
 //!
 //! - A library is compiled again if somebody has edited it, or if one that it uses shows something else now.
-//! - What is linked is made again if the code of any library in it is another one now. If that is all, whoever is in
-//!   the place of rustc can know how to do it without the compiler.
+//! - What is linked is made again if the code of any library in it is another one now. If that is all, somebody can
+//!   know how to do it [here](Links), or whoever is in the place of rustc without the compiler.
 //!
 //! Before anything of a part changes, we forget what we knew of it, and [Cargo finds](Part::clear) that nobody has made
 //! it. So whatever happens to us, whoever comes later makes it again.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::io::{self, Read, Seek};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::process::ExitStatus;
 use std::sync::atomic::AtomicBool;
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::Duration;
 use std::{fs, thread};
 
 use super::launch::Launch;
+use super::links::Links;
 use super::part::Part;
 use super::reason::Reason;
-use super::unit::{Moment, Unit, Units};
+use super::unit::{Found, Moment, Unit, Units};
 use crate::cargo;
 
 /// How rustc ends if it does not accept something.
 const REFUSED: i32 = 1;
+
+/// How long there can be no news.
+const TICK: Duration = Duration::from_millis(20);
 
 /// What there is to make, and what there is already.
 pub(super) struct Work<'a> {
     parts: &'a [Part],
     now: &'a Moment<'a>,
     units: Units,
-    /// What may have to be made again, by its place.
-    pending: BTreeMap<usize, Pending>,
+    /// What may have to be made again. First comes what most of the others wait for, as with Cargo. If not, a program
+    /// that nobody waits for would keep a processor from the library that everybody needs.
+    pending: BTreeMap<(Reverse<usize>, usize), Pending>,
+    /// How many somebody is making.
+    running: usize,
+    /// Whether there is one that the compiler does not accept.
+    is_refused: bool,
+    cpu_seconds: f64,
 }
 
 struct Pending {
@@ -71,6 +84,8 @@ pub(super) enum News<'a> {
         printed: &'a str,
         are_others: bool,
     },
+    /// All goes on, so there is time to look after something else.
+    Nothing,
 }
 
 /// What the compiler says of something that it does not accept.
@@ -107,17 +122,24 @@ impl<'a> Work<'a> {
     /// came out the last time, and `launch` says how to make something, or why only Cargo can. Nothing changes yet.
     pub fn new(
         parts: &'a [Part],
-        before: Vec<Option<Unit>>,
+        before: Vec<Option<Found>>,
         now: &'a Moment,
         launch: impl Fn(&Part) -> Result<Launch, Reason>,
     ) -> Result<Self, Reason> {
-        let mut it = Self { parts, now, units: Units::default(), pending: BTreeMap::new() };
+        let mut above = BTreeMap::new();
+        parts.iter().flat_map(|it| it.below.iter().flatten()).for_each(|it| *above.entry(*it).or_insert(0) += 1);
+        let (units, pending) = (Units::default(), BTreeMap::new());
+        let mut it = Self { parts, now, units, pending, running: 0, is_refused: false, cpu_seconds: 0.0 };
         for (at, (part, before)) in parts.iter().zip(before).enumerate() {
             let with = it.units.with(part);
-            let is_good = |it: &Unit| with.as_ref().is_some_and(|with| it.is_good(with, now));
+            let is_good = |it: &Found| with.as_ref().is_some_and(|with| it.is_good(with));
             match before {
-                Some(unit) if is_good(&unit) => it.units.add(at, unit),
-                before => _ = it.pending.insert(at, Pending { launch: launch(part)?, before }),
+                Some(found) if is_good(&found) => it.units.add(at, found.unit),
+                before => {
+                    let before = before.map(|it| it.unit);
+                    let turn = (Reverse(above.get(&at).copied().unwrap_or_default()), at);
+                    it.pending.insert(turn, Pending { launch: launch(part)?, before });
+                }
             }
         }
         Ok(it)
@@ -130,70 +152,83 @@ impl<'a> Work<'a> {
 
     /// Makes what has to be made, up to so many at the same time. As with Cargo, once the compiler does not accept
     /// something nobody starts with anything else.
-    pub fn run(mut self, jobs: usize, stop: &AtomicBool, tell: &mut dyn FnMut(News)) -> Result<Done, Reason> {
-        let (parts, now, mut running) = (self.parts, self.now, 0);
-        let (mut is_whole, mut cpu_seconds) = (true, 0.0);
-        let (send, signals) = mpsc::channel();
+    pub fn run(
+        mut self,
+        jobs: usize,
+        links: &dyn Links,
+        stop: &AtomicBool,
+        tell: &mut dyn FnMut(News),
+    ) -> Result<Done, Reason> {
+        let (now, (send, signals)) = (self.now, mpsc::channel());
         thread::scope(|scope| {
             loop {
-                while is_whole
-                    && running < jobs
+                while !self.is_refused
+                    && self.running < jobs
                     && let Some(task) = self.next(tell)
                 {
                     tell(News::Starts(&task.launch));
                     let send = send.clone();
                     scope.spawn(move || {
-                        let ended = catch_unwind(AssertUnwindSafe(|| task.run(now, stop, &send)));
+                        let ended = catch_unwind(AssertUnwindSafe(|| task.run(now, links, stop, &send)));
                         let ended = ended.unwrap_or_else(|_| Err(Reason::Failed(task.part.name())));
                         // Nobody listens if another one has failed.
                         _ = send.send(Signal::Ended(task.at, ended));
                     });
-                    running += 1;
+                    self.running += 1;
                 }
-                if running == 0 {
+                if self.running == 0 {
                     break Ok(());
                 }
                 // We have the other end too, so there is always somebody who can say something.
-                let (at, ended) = match signals.recv().map_err(|_| Reason::New)? {
-                    Signal::Ended(at, ended) => (at, ended?),
-                    Signal::Shows(at, face) => {
-                        self.units.show(at, face);
-                        continue;
-                    }
-                };
-                (running, cpu_seconds) = (running - 1, cpu_seconds + ended.cpu_seconds);
-                let (part, printed) = (&parts[at], &*ended.printed);
-                match ended.result {
-                    Ok(unit) => {
-                        tell(News::Made { part, said: &unit.said, printed });
-                        self.units.add(at, unit);
-                    }
-                    Err(refusal) => {
-                        is_whole = false;
-                        let Refusal { said, blame } = &refusal;
-                        tell(News::Refused { part, said, blame, printed, are_others: running > 0 });
-                    }
+                match listen(&signals, tell)? {
+                    Signal::Shows(at, face) => self.units.show(at, face),
+                    Signal::Ended(at, ended) => self.ended(at, ended?, tell),
                 }
             }
         })?;
-        if !is_whole {
-            return Ok(Done { units: self.units, is_whole, cpu_seconds });
+        self.done()
+    }
+
+    fn ended(&mut self, at: usize, ended: Ended, tell: &mut dyn FnMut(News)) {
+        self.running -= 1;
+        self.cpu_seconds += ended.cpu_seconds;
+        let (part, printed) = (&self.parts[at], &*ended.printed);
+        match ended.result {
+            Ok(unit) => {
+                tell(News::Made { part, said: &unit.said, printed });
+                self.units.add(at, unit);
+            }
+            Err(Refusal { said, blame }) => {
+                self.is_refused = true;
+                tell(News::Refused { part, said: &said, blame: &blame, printed, are_others: self.running > 0 });
+            }
+        }
+    }
+
+    /// What there is once nobody makes anything any more.
+    fn done(self) -> Result<Done, Reason> {
+        let done = Done { units: self.units, is_whole: !self.is_refused, cpu_seconds: self.cpu_seconds };
+        if self.is_refused {
+            return Ok(done);
         }
         // It would be made with something that is not there, or with itself.
-        if let Some(at) = self.pending.keys().next() {
-            return Err(Reason::Edited(parts[*at].name()));
+        if let Some((_, at)) = self.pending.keys().next() {
+            return Err(Reason::Edited(self.parts[*at].name()));
         }
         // Another question can have left another program with the same name.
-        let failed = parts.iter().find(|it| it.leave_copies().is_err());
-        failed.map_or(Ok(Done { units: self.units, is_whole, cpu_seconds }), |it| Err(Reason::Failed(it.name())))
+        match self.parts.iter().find(|it| it.leave_copies().is_err()) {
+            Some(part) => Err(Reason::Failed(part.name())),
+            None => Ok(done),
+        }
     }
 
     /// Takes one that has to be made, once all that it is made with is there. In the end that can be the same as
     /// before, and then so is what comes out.
     fn next(&mut self, tell: &mut dyn FnMut(News)) -> Option<Task<'a>> {
         loop {
-            let (at, with) = self.pending.keys().find_map(|at| Some((*at, self.units.with(&self.parts[*at])?)))?;
-            let Pending { launch, before } = self.pending.remove(&at)?;
+            let with = |at: usize| self.units.with(&self.parts[at]);
+            let (turn, with) = self.pending.keys().find_map(|turn| Some((*turn, with(turn.1)?)))?;
+            let (at, Pending { launch, before }) = (turn.1, self.pending.remove(&turn)?);
             match before.filter(|it| it.is_good(&with, self.now)) {
                 Some(unit) => {
                     tell(News::Kept { part: &self.parts[at], said: &unit.said });
@@ -205,8 +240,18 @@ impl<'a> Work<'a> {
     }
 }
 
+/// Waits for the next signal, and says now and then that there is none yet.
+fn listen(signals: &Receiver<Signal>, tell: &mut dyn FnMut(News)) -> Result<Signal, Reason> {
+    loop {
+        match signals.recv_timeout(TICK) {
+            Err(RecvTimeoutError::Timeout) => tell(News::Nothing),
+            signal => return signal.map_err(|_| Reason::New),
+        }
+    }
+}
+
 impl Task<'_> {
-    fn run(&self, now: &Moment, stop: &AtomicBool, send: &Sender<Signal>) -> Result<Ended, Reason> {
+    fn run(&self, now: &Moment, links: &dyn Links, stop: &AtomicBool, send: &Sender<Signal>) -> Result<Ended, Reason> {
         let failed = || Reason::Failed(self.part.name());
         self.prepare().map_err(|_| failed())?;
         let (mut said, mut shown) = (Vec::new(), None);
@@ -219,11 +264,10 @@ impl Task<'_> {
             Some(_) => {}
             None => said.push(line.to_owned()),
         };
-        let (ended, printed) = self.compile(stop, &mut hear).map_err(|_| failed())?;
-        let cpu_seconds = ended.cpu_seconds();
-        if !ended.status.success() {
+        let (status, printed, cpu_seconds) = self.compile(links, stop, &mut hear).map_err(|_| failed())?;
+        if !status.success() {
             // If a signal ended it, or if it crashed, it has not said all that it had to say.
-            let has_said_it = ended.status.code() == Some(REFUSED);
+            let has_said_it = status.code() == Some(REFUSED);
             let blame = cargo::blame(said.iter().map(String::as_str)).filter(|_| has_said_it).ok_or_else(failed)?;
             return Ok(Ended { result: Err(Refusal { said, blame }), printed, cpu_seconds });
         }
@@ -240,12 +284,23 @@ impl Task<'_> {
     fn prepare(&self) -> io::Result<()> {
         Unit::forget(self.part)?;
         self.part.clear()?;
-        // Nobody else does it for the tests that use it.
+        // Nobody else does it for the tests that use it. If somebody has just deleted what is above it, that comes
+        // back, but rustc starts now and makes it again by itself.
         self.launch.variable("CARGO_TARGET_TMPDIR").map_or(Ok(()), fs::create_dir_all)
     }
 
-    /// Gives how it ended, and what it printed.
-    fn compile(&self, stop: &AtomicBool, line: &mut dyn FnMut(&str)) -> io::Result<(chispa_process::Ended, String)> {
+    /// Gives how it ended, what it printed and the processor time that it took.
+    fn compile(
+        &self,
+        links: &dyn Links,
+        stop: &AtomicBool,
+        line: &mut dyn FnMut(&str),
+    ) -> io::Result<(ExitStatus, String, f64)> {
+        // For a library there is always something to compile.
+        if let Some(linked) = self.part.is_linked().then(|| links.link(&self.launch, stop)).flatten() {
+            linked.said.lines().for_each(line);
+            return Ok((ExitStatus::default(), linked.printed, linked.cpu_seconds));
+        }
         let mut output = tempfile::tempfile()?;
         let mut command = self.launch.command();
         command.stdout(output.try_clone()?);
@@ -253,17 +308,18 @@ impl Task<'_> {
         let mut printed = Vec::new();
         output.rewind()?;
         output.read_to_end(&mut printed)?;
-        Ok((ended, String::from_utf8_lossy(&printed).into_owned()))
+        Ok((ended.status, String::from_utf8_lossy(&printed).into_owned(), ended.cpu_seconds()))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use super::super::apart::testing::apart;
     use super::super::dep_info::testing::written;
     use super::super::files::Files;
+    use super::super::links::Linked;
     use super::super::part::testing::{Place, above, tick};
     use super::*;
 
@@ -281,6 +337,18 @@ mod tests {
         parts: Vec<Part>,
         /// How each one is made.
         scripts: [String; 3],
+        links: Box<dyn Links>,
+    }
+
+    /// Links this program by itself, and says so.
+    struct Linker(PathBuf);
+
+    impl Links for Linker {
+        fn link(&self, launch: &Launch, _: &AtomicBool) -> Option<Linked> {
+            assert!(launch.args[1].to_string_lossy().contains("my_app"), "it is not a program");
+            fs::write(&self.0, "linked here").ok()?;
+            Some(Linked { said: "a warning\nand a note\n".into(), printed: "hello\n".into(), cpu_seconds: 1000.0 })
+        }
     }
 
     impl Workshop {
@@ -298,7 +366,8 @@ mod tests {
             ["low", "high"].iter().for_each(|it| _ = place.write(&format!("leaf/src/{it}"), "shows\ncode\n"));
             let script = |at: usize, script: &str, name| script.replace("HOME", &homes[at]).replace("NAME", name);
             let scripts = [script(0, LIBRARY, "low"), script(1, LIBRARY, "high"), script(2, PROGRAM, "")];
-            Self { parts: vec![above(&[], low), above(&[0], high), above(&[0, 1], program)], place, scripts }
+            let parts = vec![above(&[], low), above(&[0], high), above(&[0, 1], program)];
+            Self { parts, place, scripts, links: Box::new(()) }
         }
 
         fn launch(&self, part: &Part) -> Launch {
@@ -317,11 +386,15 @@ mod tests {
             tick();
             let files = &Files::read(&self.place.path("leaf"));
             let now = Moment { world: "here".into(), apart: &apart(&[]), files };
-            let before = self.parts.iter().map(|it| Unit::read(&it.home)).collect();
+            let before = self.parts.iter().map(|it| Found::read(&it.home, &now)).collect();
             let mut heard = Vec::new();
             let at = |home: &Path| home.file_name().unwrap().to_str().unwrap().to_owned();
             let tell = &mut |news: News| {
                 heard.push(match news {
+                    News::Nothing => {
+                        self.place.write("nothing new", "");
+                        return;
+                    }
                     News::Kept { part, said } => format!("{} is kept: {}", at(&part.home), said.join("|")),
                     News::Starts(launch) => {
                         let part = self.parts.iter().find(|it| self.launch(it) == *launch).unwrap();
@@ -337,7 +410,8 @@ mod tests {
                     }
                 });
             };
-            let done = Work::new(&self.parts, before, &now, launch)?.run(2, &AtomicBool::new(false), tell)?;
+            let work = Work::new(&self.parts, before, &now, launch)?;
+            let done = work.run(2, &*self.links, &AtomicBool::new(false), tell)?;
             Ok((done, heard))
         }
 
@@ -382,6 +456,22 @@ mod tests {
     }
 
     #[test]
+    fn what_others_wait_for_comes_first() {
+        let mut it = Workshop::new();
+        it.parts[1].below = Some(vec![]);
+        it.parts[2].below = Some(vec![1]);
+        assert_eq!(it.made(), Ok(vec![1, 0, 2]), "nobody waits for the first one");
+    }
+
+    #[test]
+    fn whoever_listens_gets_a_turn_while_something_is_made() {
+        let mut it = Workshop::new();
+        let wait = "for i in $(seq 1000); do [ -e 'nothing new' ] && exit 0; sleep 0.01; done; exit 1";
+        it.scripts[2] = format!("{}\n{wait}", it.scripts[2]);
+        assert_eq!(it.made(), Ok(vec![0, 1, 2]));
+    }
+
+    #[test]
     fn it_tells_what_it_does() {
         let mut it = Workshop::new();
         let news = |it: &Workshop| it.ask(|part| Ok(it.launch(part))).unwrap().1;
@@ -394,6 +484,18 @@ mod tests {
         let second =
             ["1 starts", &format!("1 is made: {low}"), "2 is kept: high says something", "3 starts", "3 is made: |"];
         assert_eq!(news(&it), second);
+    }
+
+    #[test]
+    fn a_program_that_somebody_links_here_does_not_start_anybody() {
+        let mut it = Workshop::new();
+        it.links = Box::new(Linker(it.place.path("debug/build/leaf/3/out/my_app")));
+        it.scripts[2] = format!("exit 1; {PROGRAM}");
+        let (done, news) = it.ask(|part| Ok(it.launch(part))).unwrap();
+        assert_eq!(news.last().unwrap(), "3 is made: a warning|and a note|hello\n");
+        assert!(done.is_whole && done.cpu_seconds >= 1000.0);
+        assert_eq!(it.text("debug/my-app"), "linked here", "people find it where they look for it");
+        assert_eq!(it.made(), Ok(vec![]), "and it is as good as any other");
     }
 
     #[test]

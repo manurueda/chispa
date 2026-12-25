@@ -19,11 +19,12 @@ fn whoever_asks_for_what_nobody_has_sees_the_same() {
     let [theirs, ours] = [Linker::Theirs, Linker::Ours].map(|linker| {
         let said = project.run(project.cargo(linker, "build --quiet"));
         assert!(!said.status.success() && !project.target(linker).join("debug/app").exists());
-        let (_, last) = said.errors.rsplit_once("= note: ").unwrap();
+        // It says it in a note. After that of some linkers, rustc adds others with what one could do.
+        let its_note = said.errors.split("= note: ").find(|it| it.contains("nobody"));
+        let its_note = its_note.unwrap_or_else(|| panic!("nobody says what is missing: {}", said.errors));
         // Part of the name of an object file is only for that time.
-        last.split_whitespace().filter(|it| !it.contains(".rcgu.o")).collect::<Vec<_>>().join(" ")
+        its_note.split_whitespace().filter(|it| !it.contains(".rcgu.o")).collect::<Vec<_>>().join(" ")
     });
-    assert!(theirs.contains("nobody"), "{theirs}");
     assert_eq!(ours, theirs);
 
     project.write("app/src/main.rs", MAIN);

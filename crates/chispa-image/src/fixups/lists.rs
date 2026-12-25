@@ -11,13 +11,17 @@ use crate::image::{ENDIAN, Image};
 use crate::report::{Report, broken};
 use crate::rules::fixups::{PLACE, TABLE};
 
+/// How many bytes the loader forgives after the end of the list of those that move with the program. With more it takes
+/// the list for one that has ended too early.
+const PADDING: usize = 15;
+
 pub(super) fn read<'a>(image: &Image<'a>, command: &DyldInfoCommand<LittleEndian>) -> Result<Fixups<'a>, Report> {
     let bytes = image.bytes;
     // Only the list of lazy ones has an end after each one.
     let operations = command.rebase_operations(ENDIAN, bytes).map_err(wrong)?;
-    ends_once(operations.map(|it| it.map(|(_, it)| it == RebaseOperation::Done)))?;
+    ends_once(operations.map(|it| it.map(|(_, it)| it == RebaseOperation::Done)), PADDING)?;
     for operations in [command.bind_operations(ENDIAN, bytes), command.weak_bind_operations(ENDIAN, bytes)] {
-        ends_once(operations.map_err(wrong)?.map(|it| it.map(|(_, it)| it == BindOperation::Done)))?;
+        ends_once(operations.map_err(wrong)?.map(|it| it.map(|(_, it)| it == BindOperation::Done)), usize::MAX)?;
     }
 
     let mut first = Vec::new();
@@ -72,15 +76,16 @@ fn wrong(error: object::Error) -> Report {
     broken(TABLE, format_args!("the list of pointers to adjust makes no sense: {error}"))
 }
 
-/// A list ends where it says. If it said so too early, nobody would adjust the pointers of the rest.
-fn ends_once(ends: impl Iterator<Item = object::Result<bool>>) -> Result<(), Report> {
-    let mut is_over = false;
+/// A list ends where it says. If it said so too early, nobody would adjust the pointers of the rest. Each byte after
+/// that is one more end, up to some number of them.
+fn ends_once(ends: impl Iterator<Item = object::Result<bool>>, padding: usize) -> Result<(), Report> {
+    let mut count = 0;
     for is_end in ends {
         let is_end = is_end.map_err(wrong)?;
-        if is_over && !is_end {
+        if count > 0 && !is_end || count > padding {
             return Err(broken(TABLE, "the list of pointers to adjust goes on after its end"));
         }
-        is_over |= is_end;
+        count += usize::from(is_end);
     }
     Ok(())
 }

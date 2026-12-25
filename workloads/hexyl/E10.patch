@@ -1,0 +1,20 @@
+E10 of hexyl: clap can read options from the environment.
+
+Exercises: configuration: `clap_builder`, `clap` and whatever uses them are compiled with other flags.
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/Cargo.toml b/Cargo.toml
+index 9cf710b..8c92f5e 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -23,7 +23,7 @@ terminal_size = "0.2"
+ [dependencies.clap]
+ version = "4"
+ default-features = false
+-features = ["std", "suggestions", "color", "wrap_help", "cargo", "help", "usage", "error-context"]
++features = ["std", "suggestions", "color", "wrap_help", "cargo", "help", "usage", "error-context", "env"]
+ 
+ [dev-dependencies]
+ assert_cmd = "2.0"

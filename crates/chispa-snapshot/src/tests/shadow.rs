@@ -1,13 +1,15 @@
 //! Copies of a worktree where nobody types.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::MetadataExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use super::random::{Dice, rounds};
+use chispa_vandal::Dice;
+
+use super::random::rounds;
 use super::staging::with_submodule;
 use super::*;
 use crate::stat::Stat;
@@ -64,32 +66,48 @@ impl Twins {
 }
 
 /// The files below a directory with their permissions and what they say, and the empty directories.
-type Tree = BTreeMap<PathBuf, (u32, Vec<u8>)>;
+pub(super) type Tree = BTreeMap<PathBuf, (u32, Vec<u8>)>;
 
-fn tree(dir: &Path) -> Tree {
+pub(super) fn tree(dir: &Path) -> Tree {
     let mut tree = BTreeMap::new();
     let mut directories = vec![dir.to_path_buf()];
     while let Some(at) = directories.pop() {
-        let children: Vec<_> = fs::read_dir(&at).unwrap().map(|it| it.unwrap().path()).collect();
+        let Ok(children) = fs::read_dir(&at) else {
+            tree.insert(at.strip_prefix(dir).unwrap().into(), (0, b"closed".to_vec()));
+            continue;
+        };
+        let children: Vec<_> = children.map(|it| it.unwrap().path()).collect();
         if children.is_empty() {
             tree.insert(at.strip_prefix(dir).unwrap().into(), (0, b"nothing".to_vec()));
         }
         for path in children {
-            let about = fs::symlink_metadata(&path).unwrap();
             let name = path.strip_prefix(dir).unwrap().to_path_buf();
+            // Some folders say what is in them and let nobody look at it.
+            let Ok(about) = fs::symlink_metadata(&path) else {
+                tree.insert(name, (0, b"closed".to_vec()));
+                continue;
+            };
             if name == Path::new(".git") {
                 continue;
             }
             if about.is_symlink() {
                 tree.insert(name, (1, fs::read_link(&path).unwrap().into_os_string().into_encoded_bytes()));
             } else if about.is_file() {
-                tree.insert(name, (about.mode() & 0o777, fs::read(&path).unwrap()));
+                tree.insert(name, (about.mode() & 0o777, fs::read(&path).unwrap_or_else(|_| b"closed".to_vec())));
             } else {
                 directories.push(path);
             }
         }
     }
     tree
+}
+
+/// Whether Git says the same in the copy.
+fn agree(twins: &Twins) {
+    let questions = [&["log", "--format=%H %D"][..], &["status", "--porcelain"], &["diff-index", "HEAD"]];
+    let [there, here] = [twins.copy.root(), &twins.repo.dir].map(|dir| questions.map(|it| twins.repo.run(dir, it)));
+    assert!(there.iter().all(Result::is_ok), "{there:?}");
+    assert_eq!(there, here);
 }
 
 fn updated(written: &[&str], removed: &[&str]) -> Updated {
@@ -129,12 +147,6 @@ fn a_new_copy_has_everything_and_nobody_else_can_enter() {
 #[test]
 fn for_git_the_copy_is_one_more_worktree() {
     let mut twins = twins();
-    let agree = |twins: &Twins| {
-        let questions = [&["log", "--format=%H %D"][..], &["status", "--porcelain"], &["diff-index", "HEAD"]];
-        let [there, here] = [twins.copy.root(), &twins.repo.dir].map(|dir| questions.map(|it| twins.repo.run(dir, it)));
-        assert!(there.iter().all(Result::is_ok), "{there:?}");
-        assert_eq!(there, here);
-    };
     twins.repo.write("src/lib.rs", "edited\n");
     twins.repo.write("src/new.rs", "new\n");
     twins.update();
@@ -148,6 +160,92 @@ fn for_git_the_copy_is_one_more_worktree() {
     twins.repo.run(twins.copy.root(), &["add", "-A"]).unwrap();
     assert_eq!(twins.repo.git(["status", "--porcelain"]), "");
     assert_eq!(twins.repo.git(["worktree", "list"]).lines().count(), 1);
+}
+
+/// Somebody commits while we copy it. Then the one that they write can be older than ours.
+#[test]
+fn an_index_that_somebody_writes_while_we_copy_it_gets_there_the_next_time() {
+    let mut twins = twins();
+    twins.update();
+    twins.repo.write("src/new.rs", "new\n");
+    twins.repo.git(["add", "-A"]);
+    let index = fs::File::options().write(true).open(twins.repo.dir.join(".git/index")).unwrap();
+    index.set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
+    twins.update();
+    assert_eq!(twins.repo.run(twins.copy.root(), &["ls-files", "src/new.rs"]).unwrap(), "src/new.rs");
+    agree(&twins);
+}
+
+#[test]
+fn an_index_in_two_parts_gets_there_whole() {
+    let mut twins = twins();
+    twins.repo.git(["update-index", "--split-index"]);
+    for name in ["src/one.rs", "src/two.rs"] {
+        twins.repo.write(name, "new\n");
+        twins.repo.git(["add", "-A"]);
+        twins.update();
+        agree(&twins);
+        twins.repo.commit();
+    }
+}
+
+/// Then Git finds its lock, and would never write there again.
+#[test]
+fn a_git_that_was_killed_in_the_copy_is_in_nobodys_way() {
+    let mut twins = twins();
+    twins.update();
+    fs::write(twins.copy.root().join("../worktrees/copy/index.lock"), "").unwrap();
+    twins.repo.write("src/lib.rs", "edited\n");
+    twins.repo.commit();
+    twins.update();
+    agree(&twins);
+}
+
+#[test]
+fn the_programs_that_somebody_has_for_git_do_not_run_in_the_copy() {
+    let mut twins = twins();
+    let (hook, ran) = (".git/hooks/post-index-change", twins.repo.beside("ran"));
+    twins.repo.program(hook, &format!("#!/bin/sh\npwd >> '{}'\nexit 1\n", ran.display()));
+    twins.repo.git(["config", "core.fsmonitor", twins.repo.dir.join(hook).to_str().unwrap()]);
+    twins.repo.write("src/lib.rs", "edited\n");
+    twins.repo.commit();
+    twins.update();
+    let ran = fs::read_to_string(ran).unwrap();
+    assert!(ran.contains(twins.repo.dir.to_str().unwrap()), "it does where somebody works: {ran}");
+    assert!(!ran.contains(twins.copy.root().to_str().unwrap()), "{ran}");
+}
+
+/// The file `HEAD` says nothing in such a repository.
+#[test]
+fn a_repository_with_its_branches_in_tables_has_copies_too() {
+    let repo = Repo::outside_git();
+    if repo.try_git(["init", "-q", "-b", "main", "--ref-format=reftable"]).is_err() {
+        return; // This Git is too old.
+    }
+    repo.write("src/lib.rs", "one\n");
+    repo.commit();
+    let copy = open(&repo);
+    let mut twins = Twins { repo, copy };
+    let where_is = |twins: &Twins| {
+        let ask = |dir: &Path| twins.repo.run(dir, &["rev-parse", "--symbolic-full-name", "HEAD"]).unwrap();
+        assert_eq!(ask(twins.copy.root()), ask(&twins.repo.dir));
+        ask(twins.copy.root())
+    };
+    for (go, expected) in [
+        (&["checkout", "-q", "main"][..], "refs/heads/main"),
+        (&["checkout", "-q", "-b", "other"], "refs/heads/other"),
+        (&["checkout", "-q", "--detach"], "HEAD"),
+        (&["checkout", "-q", "main"], "refs/heads/main"),
+    ] {
+        twins.repo.run(&twins.repo.dir, go).unwrap();
+        twins.repo.write("src/lib.rs", &format!("{go:?}\n"));
+        twins.repo.commit();
+        for _ in 0..2 {
+            twins.update();
+            agree(&twins);
+            assert_eq!(where_is(&twins), expected);
+        }
+    }
 }
 
 #[test]
@@ -186,6 +284,61 @@ fn only_what_differs_is_touched_and_it_gets_a_new_time() {
     assert!(twins.time("src/lib.rs") >= start);
 }
 
+/// Cargo follows links. It goes by the date of what one leads to now, or of what it led to when it built.
+#[test]
+fn what_is_behind_a_link_that_changes_gets_a_new_time_too() {
+    let mut twins = twins();
+    for path in ["data/old/one", "data/new/two", "data/new-er", "far", "near"] {
+        twins.repo.write(path, path);
+    }
+    twins.repo.link("data/now", "old");
+    twins.repo.link("data/new/up", "../../far");
+    twins.update();
+    let before = twins.times();
+    thread::sleep(Duration::from_millis(20));
+
+    // One leads somewhere else, and a file has taken the place of the other.
+    for path in ["data/now", "src/link"] {
+        twins.repo.remove(path);
+    }
+    twins.repo.link("data/now", "new");
+    twins.repo.write("src/link", "a file\n");
+    assert_eq!(twins.update(), updated(&["data/now", "src/link"], &[]));
+    let now = twins.times();
+    let touched: Vec<_> = now.iter().filter(|it| before[it.0] != *it.1).map(|it| it.0.clone()).collect();
+    let behind = ["data/new/two", "data/new/up", "data/now", "data/old/one", "far"];
+    assert_eq!(touched, paths(&[&behind[..], &["src/deep/er/other.rs", "src/link"]].concat()));
+
+    assert_eq!(twins.update(), updated(&[], &[]));
+    assert_eq!(twins.times(), now, "it changes only once");
+}
+
+/// Nobody can say by reading it whether what Git wrote is right, so there its date has to be the one that we gave it.
+#[test]
+fn what_git_converts_can_be_behind_a_link_that_changes() {
+    let mut twins = twins();
+    twins.repo.write(".gitattributes", "*.bat text eol=crlf\n");
+    twins.repo.write("data/old/run.bat", "old\r\n");
+    twins.repo.write("data/new/run.bat", "one\r\n");
+    twins.repo.link("data/now", "old");
+    twins.repo.git(["add", "-A"]);
+    twins.copy.update(&twins.repo.staged()).unwrap();
+    let before = twins.time("data/new/run.bat");
+    thread::sleep(Duration::from_millis(20));
+
+    twins.repo.write("data/new/run.bat", "two\r\n");
+    twins.repo.remove("data/now");
+    twins.repo.link("data/now", "new");
+    twins.repo.git(["add", "-A"]);
+    // Now only Git can write what somebody has added.
+    twins.repo.write("data/new/run.bat", "edited\r\n");
+    let staged = twins.repo.staged();
+    twins.copy.update(&staged).unwrap();
+    assert_eq!(fs::read_to_string(twins.copy.root().join("data/now/run.bat")).unwrap(), "two\r\n");
+    assert!(twins.time("data/new/run.bat") > before);
+    assert_eq!(twins.copy.update(&staged).unwrap(), Updated::default());
+}
+
 #[test]
 fn what_programs_leave_in_the_copy_is_put_right() {
     let mut twins = twins();
@@ -199,19 +352,115 @@ fn what_programs_leave_in_the_copy_is_put_right() {
     twins.write_in_copy("left/over/file", "extra\n");
     fs::create_dir_all(twins.copy.root().join("left/empty/dir")).unwrap();
     fs::remove_file(twins.copy.root().join("secret")).unwrap();
-    // What Git ignores may be the work of a build script, and Cargo thinks that it is still there.
+    // Also where Git ignores it. The next test could pass only because it finds that.
     twins.write_in_copy("src/build.log", "made by a build\n");
     twins.write_in_copy("ignored/made.rs", "made by a build\n");
-    let updated = twins.copy.update(&twins.repo.snapshot()).unwrap();
-    assert_eq!(updated.written, paths(&["run.sh", "secret", "src/lib.rs"]));
-    assert_eq!(updated.removed, paths(&["left/over/file", "src/bin/extra.rs"]));
+    fs::create_dir_all(twins.copy.root().join("ignored/empty/dir")).unwrap();
+    for pipe in ["ignored/pipe", "left/pipe"] {
+        assert!(Command::new("mkfifo").arg(twins.copy.root().join(pipe)).status().unwrap().success());
+    }
+    let written = ["run.sh", "secret", "src/lib.rs"];
+    let removed =
+        ["ignored/made.rs", "ignored/pipe", "left/over/file", "left/pipe", "src/bin/extra.rs", "src/build.log"];
+    assert_eq!(twins.update(), updated(&written, &removed));
     assert!(twins.time("src/lib.rs") > time);
     assert_eq!(twins.time("src/deep/er/other.rs"), same_again, "it says the same, so it did not change");
-    let mut expected = tree(&twins.repo.dir);
-    for path in ["src/build.log", "ignored/made.rs"] {
-        expected.insert(path.into(), (0o644, b"made by a build\n".to_vec()));
+}
+
+/// One of them may have made what goes, and Cargo would think that it is still there.
+#[test]
+fn when_something_goes_that_we_have_not_put_there_the_build_scripts_are_new() {
+    let mut twins = twins();
+    let package = |build: &str| format!("[package]\nname = \"any\"\nedition = \"2024\"\n{build}");
+    for (path, text) in [
+        ("named/Cargo.toml", "[project]\nname = \"old\"\nedition = \"2021\"\nbuild = \"make.rs\"\n".into()),
+        ("shares/Cargo.toml", package("build = \"../shared/build.rs\"\n")),
+        ("usual/Cargo.toml", package("")),
+    ] {
+        twins.repo.write(path, &text);
     }
-    assert_eq!(tree(twins.copy.root()), expected);
+    for path in ["named/build.rs", "named/make.rs", "shared/build.rs", "usual/build.rs"] {
+        twins.repo.write(path, "fn main() {}\n");
+    }
+    ["ignored/one", "ignored/two"].iter().for_each(|it| twins.repo.write(it, "ours\n"));
+    twins.update();
+    let mut last = twins.times();
+    let mut touched = |twins: &mut Twins, removed: &[&str]| -> Vec<_> {
+        thread::sleep(Duration::from_millis(20));
+        assert_eq!(twins.update(), updated(&[], removed));
+        let now = twins.times();
+        let before = std::mem::replace(&mut last, now.clone());
+        now.into_iter().filter(|it| before[&it.0] != it.1).map(|it| it.0).collect()
+    };
+    twins.repo.remove("ignored/one");
+    assert_eq!(touched(&mut twins, &["ignored/one"]), paths(&[]), "no script has made this one");
+    twins.write_in_copy("ignored/made.rs", "made by a build\n");
+    let scripts = paths(&["named/make.rs", "shared/build.rs", "usual/build.rs"]);
+    assert_eq!(touched(&mut twins, &["ignored/made.rs"]), scripts);
+    assert_eq!(touched(&mut twins, &[]), paths(&[]), "it changes only once");
+    fs::create_dir(twins.copy.root().join("usual/made")).unwrap();
+    assert_eq!(touched(&mut twins, &[]), scripts, "a script can look for a folder too");
+}
+
+/// In a folder that somebody has given to Cargo there can be something of theirs too, and then the copy has that.
+#[test]
+fn what_cargo_builds_in_a_folder_with_something_else_stays() {
+    let mut twins = twins();
+    twins.repo.write("ignored/notes", "mine\n");
+    twins.update();
+    for path in ["ignored/.rustc_info.json", "ignored/debug/built"] {
+        twins.write_in_copy(path, "by Cargo\n");
+    }
+    twins.repo.write("ignored/notes", "mine too\n");
+    let snapshot = twins.repo.snapshot();
+    assert_eq!(twins.copy.update(&snapshot).unwrap(), updated(&["ignored/notes"], &[]));
+    assert!(twins.copy.root().join("ignored/debug/built").exists());
+}
+
+/// Whoever runs next must not find it. But the folder is there since somebody has compiled the test, and it counts on
+/// it.
+#[test]
+fn what_tests_leave_in_the_folders_of_cargo_goes_and_the_folders_stay() {
+    let mut twins = twins();
+    twins.repo.write("target/tmp/known/file", "of the project\n");
+    twins.repo.git(["add", "target"]);
+    twins.repo.write("../elsewhere/tmp/file", "of somebody else\n");
+    twins.update();
+    for path in ["debug/built", "tmp/left", "tmp/more/left", "aarch64-apple-darwin/tmp/deep/left"] {
+        twins.write_in_copy(&format!("target/{path}"), "in the copy\n");
+    }
+    let (target, elsewhere) = (twins.copy.root().join("target"), twins.repo.beside("elsewhere"));
+    for closed in ["tmp/more", "aarch64-apple-darwin/tmp"] {
+        fs::set_permissions(target.join(closed), Permissions::from_mode(0o500)).unwrap();
+    }
+    symlink(&elsewhere, target.join("link")).unwrap();
+    for it in [&target, &target.join("link"), &target.join("nothing")] {
+        twins.copy.empty_tmp(it).unwrap();
+    }
+    let there: Vec<_> = tree(&target).into_keys().collect();
+    assert_eq!(there, paths(&["aarch64-apple-darwin/tmp", "debug/built", "link", "tmp/known/file"]));
+    assert!(elsewhere.join("tmp/file").exists());
+}
+
+/// A test wants to see what a program says then. If somebody stops it there, nobody gives the permissions back.
+#[test]
+fn what_a_test_has_closed_in_the_copy_is_opened_again() {
+    let mut twins = twins();
+    twins.repo.write("data/file", "data\n");
+    twins.update();
+    let root = twins.copy.root().to_path_buf();
+    let close = |path: &str, mode| fs::set_permissions(root.join(path), Permissions::from_mode(mode)).unwrap();
+    close("src/lib.rs", 0);
+    assert_eq!(twins.update(), updated(&["src/lib.rs"], &[]));
+    close("data", 0);
+    assert_eq!(twins.update(), Updated::default());
+    twins.write_in_copy("data/left", "by a test\n");
+    twins.write_in_copy("left/over/file", "by a test\n");
+    twins.write_in_copy("ignored/deep/file", "by a test\n");
+    close("data", 0o500);
+    close("left/over", 0);
+    close("ignored/deep", 0);
+    assert_eq!(twins.update(), updated(&[], &["data/left", "ignored/deep/file", "left/over/file"]));
 }
 
 /// A test may leave a program behind.
@@ -273,19 +522,6 @@ fn whoever_writes_the_same_in_the_copy_is_no_problem() {
         twins.copy.update(&snapshot).unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "one\n", "round {round}");
     }
-}
-
-#[test]
-fn what_was_left_in_the_copy_goes_when_git_ignores_it_no_more() {
-    let mut twins = twins();
-    twins.repo.write(".gitignore", "/src/bin\n");
-    twins.update();
-    // Cargo takes this for a program of the crate.
-    twins.write_in_copy("src/bin/extra.rs", "made by a build\n");
-    assert_eq!(twins.copy.update(&twins.repo.snapshot()).unwrap(), Updated::default());
-    assert!(twins.copy.root().join("src/bin/extra.rs").exists());
-    twins.repo.write(".gitignore", "");
-    assert_eq!(twins.update(), updated(&[".gitignore"], &["src/bin/extra.rs"]));
 }
 
 #[test]
@@ -360,7 +596,7 @@ fn what_took_the_place_of_git_in_the_copy_goes_away() {
 }
 
 /// Inodes and times of everything below a directory.
-fn seen(dir: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
+pub(super) fn seen(dir: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     let about = |path: PathBuf| {
         let about = fs::symlink_metadata(dir.join(&path)).unwrap();
         (path, about.ino(), about.modified().unwrap())
@@ -415,7 +651,27 @@ fn what_would_be_committed_can_be_copied_even_if_it_is_nowhere_on_disk() {
     assert_eq!(tree(twins.copy.root()), tree(&twins.repo.dir));
 }
 
-/// Nobody finds them by looking, because what Git ignores in the copy may be what a build made there.
+/// A commit is still what it was when somebody makes a directory in the place of one of its files.
+#[test]
+fn what_would_be_committed_goes_before_what_is_in_its_place_now() {
+    let mut twins = twins();
+    let (repo, dir) = (&twins.repo, &twins.repo.dir);
+    let committed = ["build", "empty", "out/file"];
+    committed.iter().for_each(|it| repo.write(it, "committed\n"));
+    repo.git(["add", "-A"]);
+    repo.write(".git/info/exclude", "/build/\n/out\n");
+    repo.remove("build");
+    repo.write("build/made", "by a build\n");
+    repo.remove("empty");
+    fs::create_dir(dir.join("empty")).unwrap();
+    fs::remove_dir_all(dir.join("out")).unwrap();
+    repo.write("out", "by a build\n");
+    twins.copy.update(&repo.staged()).unwrap();
+    let said = committed.map(|it| fs::read_to_string(twins.copy.root().join(it)).unwrap());
+    assert_eq!(said, ["committed\n"; 3]);
+    twins.update();
+}
+
 #[test]
 fn what_several_unfinished_updates_have_written_goes_away_too() {
     let mut twins = twins();
@@ -429,18 +685,64 @@ fn what_several_unfinished_updates_have_written_goes_away_too() {
     locked(&last, 0o555);
     twins.repo.write("new.log", "");
     twins.repo.write("z/file", "two\n");
-    twins.copy.update(&twins.repo.snapshot()).unwrap_err();
+    twins.copy.update_what_is_open(&twins.repo.snapshot()).unwrap_err();
     assert!(twins.copy.root().join("new.log").exists());
     // And this one before it removes that file.
     locked(&first, 0o555);
     twins.repo.remove("new.log");
     twins.repo.remove("a/old");
     twins.repo.write("newer.log", "");
-    twins.copy.update(&twins.repo.snapshot()).unwrap_err();
+    twins.copy.update_what_is_open(&twins.repo.snapshot()).unwrap_err();
     assert!(twins.copy.root().join("new.log").exists());
     locked(&first, 0o755);
     locked(&last, 0o755);
     twins.update();
+}
+
+/// A test that goes through all the cases would find one there that is nowhere else, and it says nothing.
+#[test]
+fn a_folder_with_nothing_in_it_that_git_ignores_goes_away_too() {
+    let mut twins = twins();
+    let dir = twins.repo.dir.clone();
+    let make = |path: &str| fs::create_dir_all(dir.join(path)).unwrap();
+    ["ignored/cases/one/said", "ignored/cases/two/said", "ignored/three", "src/four"].into_iter().for_each(make);
+    twins.repo.write("ignored/cases/one/asked", "one\n");
+    twins.update();
+    // One goes away with what was next to it, and something else takes the place of the others.
+    fs::remove_dir_all(dir.join("ignored/cases/one")).unwrap();
+    twins.repo.write("ignored/cases/two/said/more", "two\n");
+    fs::remove_dir(dir.join("ignored/three")).unwrap();
+    twins.repo.write("ignored/three", "now it is a file\n");
+    twins.update();
+
+    // An update that nobody finishes has made this one.
+    let closed = twins.copy.root().join("src");
+    let permit = |mode| fs::set_permissions(&closed, Permissions::from_mode(mode)).unwrap();
+    ["ignored/five", "src/six"].into_iter().for_each(make);
+    permit(0o555);
+    twins.copy.update_what_is_open(&twins.repo.snapshot()).unwrap_err();
+    assert!(twins.copy.root().join("ignored/five").exists());
+    fs::remove_dir(dir.join("ignored/five")).unwrap();
+    permit(0o755);
+    twins.update();
+    assert_eq!(twins.update(), Updated::default());
+    fs::remove_dir_all(dir.join("ignored")).unwrap();
+    twins.update();
+}
+
+/// A test closes a folder to see what a program says then. If somebody stops it there, the next one finds it open
+/// again, also if the copy had nothing to do in it.
+#[test]
+fn no_folder_stays_closed() {
+    let mut twins = twins();
+    fs::create_dir(twins.repo.dir.join("src/empty")).unwrap();
+    twins.update();
+    for (folder, mode) in [("", 0o500), ("src", 0o555), ("src/empty", 0o444), ("src/empty", 0o500), ("src/deep", 0)] {
+        let folder = twins.copy.root().join(folder);
+        fs::set_permissions(&folder, Permissions::from_mode(mode)).unwrap();
+        assert_eq!(twins.update(), Updated::default());
+        assert_eq!(fs::metadata(&folder).unwrap().mode() & 0o700, 0o700, "{} was {mode:o}", folder.display());
+    }
 }
 
 /// On Linux, two changes in the same instant have the same time.
@@ -515,6 +817,37 @@ fn an_older_snapshot_is_fine_if_git_still_has_it() {
     assert_eq!(tree(twins.copy.root()), expected);
 }
 
+/// Stock Rust answers behind, and by then there can be something else around the files that somebody asked about.
+#[test]
+fn an_older_snapshot_can_have_what_is_around_it_by_now() {
+    for take in [Repo::snapshot, Repo::staged] {
+        let Twins { repo, mut copy } = twins();
+        let dir = |path: &str| repo.dir.join(path);
+        ["ignored/goes", "ignored/changes"].iter().for_each(|it| repo.write(it, "before\n"));
+        fs::create_dir(dir("was empty")).unwrap();
+        let before = take(&repo);
+        repo.remove("ignored/goes");
+        ["ignored/changes", "comes.log"].iter().for_each(|it| repo.write(it, "after\n"));
+        fs::remove_dir(dir("was empty")).unwrap();
+        fs::create_dir(dir("is empty")).unwrap();
+        repo.mode("secret", 0o644);
+        repo.mode("src/lib.rs", 0o600);
+        let (after, now) = (before.with_what_is_around().unwrap(), take(&repo));
+        let around = |it: &Snapshot| it.look_at_left_out().unwrap().name_without(&BTreeSet::new());
+        assert_eq!((after.id(), around(&after)), (now.id(), around(&now)));
+        copy.update(&after).unwrap();
+        assert_eq!(tree(copy.root()), tree(&repo.dir));
+
+        // Something else is in the place of these files by now, and what counts goes first.
+        ["run.sh", "Cargo.toml"].iter().for_each(|it| repo.remove(it));
+        repo.write("run.sh/made.log", "after\n");
+        fs::create_dir(dir("Cargo.toml")).unwrap();
+        copy.update(&before.with_what_is_around().unwrap()).unwrap();
+        let said = ["run.sh", "Cargo.toml"].map(|it| fs::read_to_string(copy.root().join(it)).unwrap());
+        assert_eq!(said, ["#!/bin/sh\n", "[workspace]\n"]);
+    }
+}
+
 #[test]
 fn what_git_ignores_is_there_too_and_never_the_original() {
     let mut twins = twins();
@@ -528,12 +861,11 @@ fn what_git_ignores_is_there_too_and_never_the_original() {
     fs::create_dir_all(repo.dir.join("tmp/also/empty")).unwrap();
     let name = twins.repo.snapshot().id();
     let mut expected = tree(&twins.repo.dir);
-    // Neither caches nor other repositories.
+    // No caches.
     let repo = &twins.repo;
     repo.write("target/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55\n");
     repo.write("target/debug/huge", "huge\n");
     repo.write("ignored/target/.rustc_info.json", "{}");
-    repo.git(["clone", "-q", ".", "ignored/clone"]);
     repo.write("ignored/file", "here\n");
     expected.insert("ignored/file".into(), (0o644, b"here\n".to_vec()));
     assert_eq!(repo.snapshot().id(), name);
@@ -557,9 +889,69 @@ fn what_git_ignores_is_there_too_and_never_the_original() {
     fs::remove_dir_all(twins.repo.dir.join("dist")).unwrap();
     twins.write_in_copy("dist/made/by.build", "a build\n");
     let updated = twins.copy.update(&twins.repo.snapshot()).unwrap();
-    assert_eq!(updated, self::updated(&[".env"], &["dist/assets/index.js"]));
+    assert_eq!(updated, self::updated(&[".env"], &["dist/assets/index.js", "dist/made/by.build"]));
     assert_eq!(twins.time("src/generated.rs"), times[Path::new("src/generated.rs")]);
-    assert!(twins.copy.root().join("dist/made/by.build").exists() && !twins.copy.root().join("dist/assets").exists());
+    assert!(!twins.copy.root().join("dist").exists());
+}
+
+/// Tests read what is there, and some ask Git about it.
+#[test]
+fn another_repository_inside_of_this_one_is_in_the_copy_too() {
+    let mut twins = twins();
+    let repo = &twins.repo;
+    for place in ["ignored/clone", "clone"] {
+        repo.git(["clone", "-q", ".", place]);
+    }
+    // There somebody works on something else.
+    repo.git(["worktree", "add", "-q", "--detach", "ignored/tree"]);
+    let mut expected = tree(&repo.dir);
+    expected.retain(|it, _| !it.starts_with("ignored/tree"));
+    assert_eq!(twins.copy.update(&twins.repo.snapshot()).unwrap().missing, paths(&[]));
+    assert_eq!(tree(twins.copy.root()), expected);
+    agree(&twins);
+
+    // What a test does in it stays in the copy, and the next one finds it as it is in the worktree.
+    let before = seen(&twins.repo.dir);
+    twins.write_in_copy("clone/src/lib.rs", "a test did this\n");
+    let commit = ["commit", "-q", "-a", "-m", "a test did this"];
+    twins.repo.git_in(&twins.copy.root().join("clone"), commit);
+    assert_ne!(tree(twins.copy.root()), expected);
+    twins.copy.update(&twins.repo.snapshot()).unwrap();
+    assert_eq!(tree(twins.copy.root()), expected);
+    assert_eq!(seen(&twins.repo.dir), before);
+
+    fs::remove_dir_all(twins.repo.dir.join("clone")).unwrap();
+    expected.retain(|it, _| !it.starts_with("clone"));
+    twins.copy.update(&twins.repo.snapshot()).unwrap();
+    assert_eq!(tree(twins.copy.root()), expected);
+}
+
+/// With that file, Git takes the folder of the copy for the one where somebody works, and writes there what it sees.
+#[test]
+fn a_file_that_leads_to_a_repository_elsewhere_is_not_in_the_copy_and_that_is_said() {
+    let mut twins = twins();
+    let repo = &twins.repo;
+    let theirs = repo.beside("theirs");
+    repo.write("../theirs/file", "theirs\n");
+    repo.git_in(&theirs, ["init", "-q"]);
+    repo.git_in(&theirs, ["add", "file"]);
+    repo.git_in(&theirs, ["commit", "-q", "-m", "test"]);
+    let place = repo.dir.join("ignored/tree");
+    repo.git_in(&theirs, ["worktree", "add", "-q", "--detach", place.to_str().unwrap()]);
+    repo.write("ignored/above/.git", "gitdir: ../../../theirs/.git\n");
+    repo.write("ignored/ours/.git", "gitdir: ../../.git/modules/ours\n");
+    fs::create_dir(repo.dir.join("ignored/linked")).unwrap();
+    repo.link("ignored/linked/.git", theirs.join(".git").to_str().unwrap());
+    // These two lead to what comes along.
+    repo.write("ignored/near/.git", "gitdir: ../git/here\n");
+    fs::create_dir(repo.dir.join("ignored/next")).unwrap();
+    repo.link("ignored/next/.git", "../git/here");
+    let updated = twins.copy.update(&twins.repo.snapshot()).unwrap();
+    let away = ["ignored/above/.git", "ignored/linked/.git", "ignored/ours/.git", "ignored/tree/.git"];
+    assert_eq!(updated.missing, paths(&away));
+    let mut expected = tree(&twins.repo.dir);
+    expected.retain(|it, _| !updated.missing.contains(it));
+    assert_eq!(tree(twins.copy.root()), expected);
 }
 
 #[test]
@@ -576,12 +968,16 @@ fn ignored_links_lead_to_the_copy_or_become_what_they_lead_to() {
     repo.link("ignored/away", "/bin/sh");
     repo.link("ignored/broken", "nowhere");
     repo.link("modules.log", &repo.beside("modules").display().to_string());
+    repo.write("../theirs/src/lib.rs", "theirs\n");
+    repo.git_in(&repo.beside("theirs"), ["init", "-q"]);
+    repo.link("theirs.log", "../theirs");
     twins.copy.update(&twins.repo.snapshot()).unwrap();
     let root = twins.copy.root();
     let target = |path: &str| fs::read_link(root.join(path)).unwrap();
     assert_eq!(target("ignored/inside"), Path::new("../src/lib.rs"));
     assert_eq!(target("ignored/whole"), root.join("src/lib.rs"));
     assert_eq!((target("ignored/away"), target("ignored/broken")), ("/bin/sh".into(), "nowhere".into()));
+    assert_eq!(target("theirs.log"), repo.beside("theirs"), "nobody copies the work of somebody else");
     for (path, content) in [("env.log", "shared\n"), ("modules.log/one/index.js", "one\n")] {
         assert_eq!(fs::read_to_string(root.join(path)).unwrap(), content);
         assert_eq!(fs::canonicalize(root.join(path)).unwrap(), root.join(path));
@@ -612,6 +1008,15 @@ fn what_is_too_large_is_left_out_and_it_says_so() {
     let updated = twins.copy.update(&twins.repo.snapshot()).unwrap();
     assert_eq!(updated.missing, paths(&["data", "modules", "small"]));
     assert_eq!(updated.removed, paths(&["small/file"]));
+
+    // What a test leaves there goes like everything else, but not what it has downloaded if that is too much too.
+    (0..21).for_each(|it| twins.write_in_copy(&format!("modules/{it}"), "x\n"));
+    twins.write_in_copy("data/left", "by a test\n");
+    let one_of_them = twins.copy.root().join("modules/0");
+    let mut removed = || twins.copy.update(&twins.repo.snapshot()).unwrap().removed;
+    assert_eq!(removed(), paths(&["data/left"]));
+    fs::remove_file(one_of_them).unwrap();
+    assert_eq!(removed().len(), 20, "that is not too much any more");
 }
 
 #[test]
@@ -640,7 +1045,9 @@ fn updated_only(written: &[&str]) -> Updated {
 #[test]
 fn a_copy_with_a_broken_memory_starts_again() {
     let mut twins = twins();
-    twins.write_in_copy("ignored/left", "over\n");
+    twins.update();
+    // Any other update leaves this alone.
+    twins.write_in_copy("target/debug/built", "by Cargo\n");
     twins.update_and_break(|memory| memory[40] ^= 1);
     assert_eq!(twins.update().written.len(), 7);
     twins.update_and_break(|memory| memory.truncate(100));
@@ -877,8 +1284,6 @@ fn where_cargo_builds_nothing_is_copied_and_nothing_is_touched() {
         let places = ["target", "crates/leaf/target", "ignored/leaf/target"];
         places.iter().for_each(|it| repo.write(&format!("{it}/debug/theirs"), "theirs\n"));
         assert_eq!(repo.snapshot().id(), name);
-        let left_out = if rule.is_empty() { &["crates/leaf/target", "target"][..] } else { &[] };
-        assert_eq!(repo.snapshot().left_out(), paths(left_out));
         twins.copy.update(&twins.repo.snapshot()).unwrap();
         assert_eq!(tree(twins.copy.root()), expected);
 
@@ -904,8 +1309,6 @@ fn where_cargo_builds_nothing_is_copied_and_nothing_is_touched() {
         twins.repo.write("target/.gitkeep", "");
         twins.repo.git(["add", "-f", "target/.gitkeep"]);
         assert_eq!(twins.repo.snapshot().difference(&snapshot), paths(&["target/.gitkeep"]));
-        let left_out = if rule.is_empty() { &["crates/leaf/target", "target/debug"][..] } else { &[] };
-        assert_eq!(twins.repo.snapshot().left_out(), paths(left_out));
         for written in [&["target/.gitkeep"][..], &[]] {
             assert_eq!(twins.copy.update(&twins.repo.snapshot()).unwrap(), updated(written, &[]));
         }
@@ -946,7 +1349,7 @@ fn an_update_can_be_killed_at_any_moment() {
     let repo = Repo::new();
     repo.write(".gitignore", "*.log\n");
     let home = repo.beside("copies");
-    let mut dice = Dice(3);
+    let mut dice = Dice(chispa_vandal::seed(3));
     let program = |repo: &Repo| {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command.args(["--exact", "tests::shadow::what_the_killed_program_runs", "--ignored", "--nocapture"]);
@@ -996,5 +1399,5 @@ fn an_update_can_be_killed_at_any_moment() {
         last = Some((now, SystemTime::now()));
         thread::sleep(Duration::from_millis(2));
     }
-    assert!(in_the_middle > 0, "it was never killed in the middle");
+    assert!(in_the_middle > 0 || !chispa_vandal::is_usual(), "it was never killed in the middle");
 }

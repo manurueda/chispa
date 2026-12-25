@@ -9,6 +9,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use blake3::{Hash, Hasher};
 
@@ -26,13 +27,13 @@ pub(super) fn needed(launch: &Launch) -> impl Iterator<Item = &Path> {
 
 /// What there is in some folders, for as long as nobody changes them.
 #[derive(Default)]
-pub(super) struct Folders(HashMap<PathBuf, Hash>);
+pub(super) struct Folders(Mutex<HashMap<PathBuf, Hash>>);
 
 impl Folders {
     /// A name for the libraries of a folder. Nothing if the code of one is not there yet: Cargo goes on as soon as it
     /// knows what a library shows to others, so somebody can be ready long before the code of those that it uses.
-    pub fn code(&mut self, folder: &Path) -> Option<Hash> {
-        if let Some(known) = self.0.get(folder) {
+    pub fn code(&self, folder: &Path) -> Option<Hash> {
+        if let Some(known) = self.known().get(folder) {
             return Some(*known);
         }
         let is_library = |it: &PathBuf| it.extension().is_some_and(|it| LIBRARIES.iter().any(|one| it == *one));
@@ -47,7 +48,12 @@ impl Folders {
             key.update(file.as_os_str().as_bytes()).update(&[0]);
             stamp(&file)?.iter().for_each(|it| _ = key.update(&it.to_le_bytes()));
         }
-        Some(*self.0.entry(folder.into()).or_insert(key.finalize()))
+        // If two have looked at the same time, both go by the first one.
+        Some(*self.known().entry(folder.into()).or_insert(key.finalize()))
+    }
+
+    fn known(&self) -> MutexGuard<'_, HashMap<PathBuf, Hash>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -61,7 +67,7 @@ mod tests {
         let write = |name: &str, text: &str| fs::write(dir.path().join(name), text).unwrap();
         let now = || Folders::default().code(dir.path());
         write("libdeep.rmeta", "");
-        let mut folders = Folders::default();
+        let folders = Folders::default();
         assert_eq!(folders.code(dir.path()), None, "only what it shows is there");
         write("libdeep.rlib", "1");
         let first = folders.code(dir.path());
@@ -72,9 +78,17 @@ mod tests {
         write("libdeep.rlib", "22");
         assert_ne!(now(), first);
         assert_eq!(folders.code(dir.path()), first, "nobody has to look twice while nobody builds");
-        let second = now();
-        write("libmacros.dylib", "");
-        assert_ne!(now(), second);
+        let mut seen = vec![first, now()];
+        // Linux has the other name for the same.
+        for macros in ["libmacros.dylib", "libmacros.so"] {
+            write(macros, "");
+            let found = now();
+            assert!(found.is_some() && !seen.contains(&found), "{macros}");
+            seen.push(found);
+        }
+        // Whoever moves a file changes neither its date nor its size.
+        fs::rename(dir.path().join("libmacros.so"), dir.path().join("libothers.so")).unwrap();
+        assert!(!seen.contains(&now()));
         assert_eq!(Folders::default().code(&dir.path().join("nothing")), None);
     }
 }

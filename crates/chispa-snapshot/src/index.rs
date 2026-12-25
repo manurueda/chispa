@@ -39,6 +39,8 @@ pub(crate) struct Entry {
     seen: Seen,
     /// Git was told that it does not have to be on disk, as in a sparse worktree.
     pub optional: bool,
+    /// Git was told that nobody changes it, with `--assume-unchanged`.
+    pub assumed: bool,
     /// Somebody said that it will be added, with `git add -N`. A commit does not contain it.
     pub intended: bool,
     /// A merge left more than one version of it.
@@ -118,7 +120,7 @@ impl Index {
         // Git writes a size of zero when a file changed while it was looking.
         let is_known = now == entry.seen && now.size != 0 && stat.size <= u64::from(u32::MAX);
         // What changed at the very moment when the index was written could have changed again.
-        let is_settled = stat.changed < self.written && stat.modified < self.written;
+        let is_settled = stat.is_older_than(self.written);
         is_known && is_settled && is_link == (entry.mode == LINK) && !entry.intended && !entry.in_conflict
     }
 
@@ -137,8 +139,8 @@ impl Index {
     }
 }
 
-/// Whether a path stays below the top and out of what belongs to Git. Git writes no others on disk, but it lists those of
-/// a commit that somebody has made like that.
+/// Whether a path stays below the top and out of what belongs to Git. Git writes no others on disk, but it lists those
+/// of a commit that somebody has made like that.
 fn is_inside(path: &[u8]) -> bool {
     let is_name = |it: &[u8]| !matches!(it, b"" | b"." | b"..") && !it.eq_ignore_ascii_case(b".git");
     path.split(|it| *it == b'/').all(is_name)
@@ -253,6 +255,7 @@ impl<'a> Reader<'a> {
             oid,
             seen,
             optional: more & 1 << 14 != 0,
+            assumed: flags & 1 << 15 != 0,
             intended: more & 1 << 13 != 0,
             in_conflict: flags & 3 << 12 != 0,
         })
@@ -274,6 +277,7 @@ fn listed(file: &[u8], about: &str) -> Option<Entry> {
     entry.seen =
         Seen { changed: time("ctime:")?, modified: time("mtime:")?, inode: number("ino:")?, size: number("size:")? };
     entry.optional = flags & 1 << 30 != 0;
+    entry.assumed = flags & 1 << 15 != 0;
     entry.intended = flags & 1 << 29 != 0;
     entry.in_conflict = stage != "0";
     Some(entry)

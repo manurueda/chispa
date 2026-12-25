@@ -15,7 +15,7 @@ use std::process::{self, Command, ExitCode, Output};
 use std::time::{Duration, SystemTime};
 use std::{env, fs, io, thread};
 
-const FLAWS: [&str; 15] = [
+const FLAWS: [&str; 17] = [
     // Looks at the file it is given and not at those that the compiler says it read.
     "ignores-dep-info",
     // Does not look at the environment.
@@ -46,6 +46,11 @@ const FLAWS: [&str; 15] = [
     "forgets-what-was-said",
     // Gives back files that are older than what they were made of, so Cargo wants them again.
     "keeps-old-times",
+    // Leaves the metadata of a crate with their old date if they are the same as before, and Cargo looks at nothing
+    // else for a library above.
+    "keeps-the-date-of-metadata",
+    // Believes that there is only one compiler.
+    "ignores-the-toolchain",
 ];
 
 /// What the macros of the referee and Clippy look for in the folder of a package, and in every one above it.
@@ -69,7 +74,27 @@ fn run(rustc: &str, arguments: &[String]) -> io::Result<ExitCode> {
     let Some(out) = arguments.iter().position(|it| it == "--out-dir").and_then(|at| arguments.get(at + 1)) else {
         return Ok(code(compiler.status()?.code()));
     };
-    let (out, store) = (Path::new(out), PathBuf::from(env::var_os("STORE").expect("a store")));
+    let out = Path::new(out);
+    let before = if has("keeps-the-date-of-metadata") { metadata(out)? } else { vec![] };
+    let code = share(compiler, arguments, out)?;
+    // Cargo deletes the library before it asks again, and not the metadata.
+    for (path, content, date) in before {
+        if fs::read(&path).is_ok_and(|now| now == content) {
+            fs::File::options().append(true).open(path)?.set_modified(date)?;
+        }
+    }
+    Ok(code)
+}
+
+/// The metadata that there are in a folder: what is in each file, and when it was written.
+fn metadata(out: &Path) -> io::Result<Vec<(PathBuf, Vec<u8>, SystemTime)>> {
+    let all = files(out)?.into_iter().filter(|path| path.extension().is_some_and(|it| it == "rmeta"));
+    all.map(|path| Ok((path.clone(), fs::read(&path)?, fs::metadata(&path)?.modified()?))).collect()
+}
+
+/// Takes what a compiler would write from the store, or compiles and keeps it.
+fn share(compiler: Command, arguments: &[String], out: &Path) -> io::Result<ExitCode> {
+    let store = PathBuf::from(env::var_os("STORE").expect("a store"));
     let key = key(arguments, &store)?;
     if restore(&store.join(&key), out).is_ok() {
         return Ok(ExitCode::SUCCESS);
@@ -127,6 +152,7 @@ fn key(arguments: &[String], store: &Path) -> io::Result<String> {
     if !has("ignores-environment") {
         // How many jobs there are changes every time, and no result depends on it.
         let variables = env::vars().filter(|(name, _)| name != "CARGO_MAKEFLAGS");
+        let variables = variables.filter(|(name, _)| !has("ignores-the-toolchain") || !is_of_rustup(name));
         let mut variables: Vec<_> = variables.map(|(name, value)| format!("{name}={}", place(&value))).collect();
         variables.sort();
         parts.append(&mut variables);
@@ -158,6 +184,12 @@ fn key(arguments: &[String], store: &Path) -> io::Result<String> {
         parts.extend(linked.iter().filter_map(|it| linked_like(it)));
     }
     Ok(hash(parts))
+}
+
+/// The variables that say which toolchain it is, by its name or by its path, and who has chosen it.
+fn is_of_rustup(name: &str) -> bool {
+    ["CARGO", "RUSTC", "PATH", "LD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH"].contains(&name)
+        || name.starts_with("RUSTUP_")
 }
 
 fn size_and_time(path: &Path) -> Option<String> {

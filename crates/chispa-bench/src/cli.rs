@@ -11,14 +11,16 @@ Measures builds by the benchmark protocol of Chispa.
       --out SAMPLES.jsonl                leave them here instead
       --work DIRECTORY                   build here, if the temporary directory has no room
       --noisy                            measure even if the machine is not quiet, and mark every sample
-  chispa-bench trace TRACE.jsonl         say what a recorded session is like
-  chispa-bench trace TRACE.jsonl SCENARIO.toml
-                                         repeat it with every setup, with the same options as `run`
   chispa-bench report SAMPLES.jsonl...   write the report of one run, or of several together
       --out REPORT.html                  leave it here, instead of next to the samples
+      --out TABLES.md                    only tables, for a page of the documentation
+  chispa-bench night CHISPA COMMIT NUMBER [TOOLCHAIN...]
+                                         say what everything costs with a program of Chispa, a line of JSON for each
+                                         question. NUMBER says how many commits `main` had with that one
+  chispa-bench news NIGHTS.jsonl         say what has changed in all those nights, and between which commits
 
 It ends with 0 if it did what you asked, with 1 if it could not or somebody stopped it, and with 2 if it did
-not understand you.
+not understand you. `news` ends with 1 if something is worse since the last night.
 ";
 
 /// One thing to do.
@@ -28,8 +30,6 @@ pub enum Request {
     Help,
     /// Measure.
     Run(Order),
-    /// Say what a trace is like.
-    Describe(PathBuf),
     /// Write a report.
     Report {
         /// The samples of each run.
@@ -37,6 +37,19 @@ pub enum Request {
         /// Where to leave it.
         out: PathBuf,
     },
+    /// Say what everything costs.
+    Night {
+        /// The program of Chispa.
+        chispa: PathBuf,
+        /// The commit that it comes from.
+        commit: String,
+        /// How many commits `main` had with it.
+        number: u64,
+        /// Other versions of Rust to compare with.
+        others: Vec<String>,
+    },
+    /// Say what has changed.
+    News(PathBuf),
 }
 
 /// What to measure, and where to leave it.
@@ -44,8 +57,6 @@ pub enum Request {
 pub struct Order {
     /// The scenario.
     pub scenario: PathBuf,
-    /// A recorded session to repeat, instead of what the scenario says that its clients do.
-    pub trace: Option<PathBuf>,
     /// Where to leave the samples, if the person chose.
     pub out: Option<PathBuf>,
     /// Where to build, if the person chose.
@@ -77,19 +88,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Request, String
             let order = words.order()?;
             Request::Run(Order { scenario: words.path("a scenario")?, ..order })
         }
-        Some("trace") => {
-            let order = words.order()?;
-            let trace = words.path("a trace")?;
-            match words.next() {
-                Some(scenario) => Request::Run(Order { scenario: scenario.into(), trace: Some(trace), ..order }),
-                None if order == Order::default() => Request::Describe(trace),
-                None => {
-                    return Err("--out, --work and --noisy are for repeating a trace, which takes a scenario".into());
-                }
-            }
-        }
         Some("report") => {
-            let out = words.file("--out", "html")?;
+            let out = words.file("--out", &["html", "md"])?;
             words.no_more_options()?;
             let results: Vec<PathBuf> = words.0.drain(..).map(PathBuf::from).collect();
             let out = match (&results[..], out) {
@@ -100,6 +100,15 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Request, String
             };
             Request::Report { results, out }
         }
+        Some("night") => {
+            words.no_more_options()?;
+            let chispa = words.path("a program of Chispa")?;
+            let commit = words.text("a commit")?;
+            let number = words.text("a number")?.parse().map_err(|_| "the number of the commit is not a number")?;
+            let others = std::iter::from_fn(|| words.next().map(|it| it.to_string_lossy().into_owned())).collect();
+            Request::Night { chispa, commit, number, others }
+        }
+        Some("news") => Request::News(words.path("the results of all the nights")?),
         Some(other) => return Err(format!("nobody knows how to `{other}`")),
     };
     words.no_more_options()?;
@@ -121,6 +130,10 @@ impl Words {
         self.next().map(PathBuf::from).ok_or_else(|| format!("it takes {what}"))
     }
 
+    fn text(&mut self, what: &str) -> Result<String, String> {
+        self.path(what).map(|it| it.to_string_lossy().into_owned())
+    }
+
     fn flag(&mut self, name: &str) -> bool {
         let found = self.0.iter().position(|word| word == name);
         found.map(|at| self.0.remove(at)).is_some()
@@ -137,11 +150,12 @@ impl Words {
 
     /// Where to write something. The end of its name says what it is, so that nobody writes a report over
     /// the samples it came from.
-    fn file(&mut self, name: &str, kind: &str) -> Result<Option<PathBuf>, String> {
+    fn file(&mut self, name: &str, kinds: &[&str]) -> Result<Option<PathBuf>, String> {
         let file = self.value(name)?;
         match &file {
-            Some(file) if file.extension() != Some(OsStr::new(kind)) => {
-                Err(format!("what {name} names has to end in .{kind}, and `{}` does not", file.display()))
+            Some(file) if !kinds.iter().any(|kind| file.extension() == Some(OsStr::new(kind))) => {
+                let kinds = kinds.join(" or .");
+                Err(format!("what {name} names has to end in .{kinds}, and `{}` does not", file.display()))
             }
             _ => Ok(file),
         }
@@ -149,7 +163,7 @@ impl Words {
 
     /// The options of measuring. The scenario comes later.
     fn order(&mut self) -> Result<Order, String> {
-        let (out, work, noisy) = (self.file("--out", "jsonl")?, self.value("--work")?, self.flag("--noisy"));
+        let (out, work, noisy) = (self.file("--out", &["jsonl"])?, self.value("--work")?, self.flag("--noisy"));
         self.no_more_options()?;
         Ok(Order { out, work, noisy, ..Order::default() })
     }
@@ -184,10 +198,12 @@ mod tests {
     }
 
     #[test]
-    fn a_trace_is_described_or_repeated() {
-        assert_eq!(read("trace day.jsonl"), Ok(Request::Describe("day.jsonl".into())));
-        let repeat = Order { trace: Some("day.jsonl".into()), noisy: true, ..order("a.toml") };
-        assert_eq!(read("trace day.jsonl a.toml --noisy"), Ok(Request::Run(repeat)));
+    fn a_night_takes_a_program_and_where_it_comes_from_and_any_versions_of_rust() {
+        let others = vec!["stable".into(), "nightly".into()];
+        let night = Request::Night { chispa: "bin/chispa".into(), commit: "abc".into(), number: 412, others };
+        assert_eq!(read("night bin/chispa abc 412 stable nightly"), Ok(night));
+        assert!(read("night bin/chispa abc").is_err() && read("night bin/chispa 412 abc").is_err());
+        assert_eq!(read("news all.jsonl"), Ok(Request::News("all.jsonl".into())));
     }
 
     #[test]
@@ -197,6 +213,7 @@ mod tests {
         };
         assert_eq!(read("report runs/1.jsonl"), report(&["runs/1.jsonl"], "runs/1.html"));
         assert_eq!(read("report 1.jsonl 2.jsonl --out all.html"), report(&["1.jsonl", "2.jsonl"], "all.html"));
+        assert_eq!(read("report 1.jsonl --out page.md"), report(&["1.jsonl"], "page.md"));
         assert!(read("report 1.jsonl 2.jsonl").unwrap_err().contains("--out"), "whose name would it take?");
     }
 
@@ -215,9 +232,6 @@ mod tests {
             ("run a.toml --quick", "--quick"),
             ("run a.toml --out", "--out"),
             ("run a.toml --out x.jsonl --out y.jsonl", "--out"),
-            ("trace", "trace"),
-            ("trace day.jsonl a.toml b.toml", "b.toml"),
-            ("trace day.jsonl --noisy", "--noisy"),
             ("report", "samples"),
             ("report 1.jsonl --noisy", "--noisy"),
         ] {

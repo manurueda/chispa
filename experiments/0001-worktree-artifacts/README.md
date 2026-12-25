@@ -47,7 +47,7 @@ File names never differed, so the hash Cargo puts in them does not depend on whe
 
 ## What we conclude
 
-- Sharing needs path-neutral compilation. The shared caches [we would rather adopt than write](../../docs/architecture/sharing.md) do it in their own ways; this shows what they have to solve.
+- Sharing needs path-neutral compilation. Every [shared cache](../../docs/architecture/sharing.md#the-other-tools) does it in its own way, ours too; this shows what they have to solve.
 - Hashing outputs as they come would share registry crates and nothing else.
 - Three flags are enough on this fixture, and they can be added without changing Cargo.
 - A crate that reads `CARGO_MANIFEST_DIR` cannot be shared, and rustc says so: its dep-info file contains `# env-dep:CARGO_MANIFEST_DIR=…`. The key has to include it.
@@ -63,7 +63,7 @@ File names never differed, so the hash Cargo puts in them does not depend on whe
 ## Run it
 
 ```console
-python3 run.py /path/to/an/empty/folder stable
+python3 run.py /path/to/an/empty/folder 1.93.1 1.96.0
 ```
 
-It needs the network once, to fetch three small crates, and builds the small workspace 30 times per toolchain.
+It needs a Mac, and the network once, to fetch three small crates. It builds the small workspace 30 times per toolchain. Since Rust 1.100 Cargo leaves what it builds [in other folders](../../docs/architecture/sharing.md#with-older-versions-of-rust), and the script does not look there.

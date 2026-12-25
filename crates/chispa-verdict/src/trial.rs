@@ -18,27 +18,38 @@
 //!   which leave something behind. What was asked is how the whole command ends. So if stock Rust says something else
 //!   about a test on its own, from then on everything runs again.
 //!
-//! What an engine remembers from another source (`cached`) is not a run of this one. So if it runs now and says something
-//! else, and always the same, it has not changed its mind: what it remembered was wrong.
+//! What an engine remembers from another source (`cached`) is not a run of this one. So if it runs now and says
+//! something else, and always the same, it has not changed its mind: what it remembered was wrong.
 //!
-//! What stock Rust says in the end is what counts for whoever asked. A test that it passed at least once passes, as
-//! with other tools that try again, if everything ran that time. One that it never passed fails, also if it is unstable:
-//! that mark can take the blame off an engine, and it can never turn a failure into a pass.
+//! What stock Rust says in the end is what counts for whoever asked. **It only passes if everything ran once and
+//! nothing failed that time.** `cargo test` stops at the first program with a test that fails, so until then nobody
+//! knows about the tests after it. If one of those ends in two ways when they run at last, it is one more in doubt,
+//! with rounds of its own. A test that never passed fails, also if it is unstable: that mark can take the blame off an
+//! engine, and it can never turn a failure into a pass.
 //!
 //! What a compiler refuses is not tried again. Compilers do not change their mind.
+//!
+//! Cargo can take an old program for a new one. Then stock Rust says the same each time, and it is wrong, and nobody
+//! sees that from here. So before the engine or the place gets the blame, whoever asks has stock Rust do it all again
+//! from an empty target directory, and comes back with what it says then and with nothing of before.
 
 use std::collections::BTreeSet;
+use std::iter;
 
-use chispa_engine::{Answer, Outcome, TestResult};
+use chispa_engine::{Answer, Outcome, Test, TestResult};
 
+use crate::command::Command;
 use crate::compare::{Comparison, Difference, TestName, compare, says_nothing};
 use crate::kept::Kept;
 use crate::time::Time;
-use crate::verdict::{Command, Record, Refused, State, Stock, Verdict};
+use crate::verdict::{Record, Refused, State, Stock, Subject, Verdict};
 
 /// How often both sides run a test again before we believe that they differ. The worst case is a test that fails half
 /// of the time: it looks stable, and different, once in 64.
-pub const ROUNDS: usize = 3;
+pub(crate) const ROUNDS: usize = 3;
+
+/// How often they run again in all, if each time that everything runs another test ends in two ways.
+const MOST: usize = 2 * ROUNDS;
 
 /// Both sides once more. The command may be a smaller one, if it includes the tests in doubt.
 #[derive(Debug, Clone)]
@@ -91,13 +102,7 @@ pub fn judge(
         _ => return Err(Refused::NotFrom(verdict.word())),
     };
     let subject = &verdict.0.subject;
-    let fits = |it: &Rerun| {
-        let source = (it.stock.subject.snapshot, it.stock.subject.environment);
-        // One that died before saying who it was is of no use, but it is not somebody else.
-        source == (subject.snapshot, subject.environment)
-            && it.where_asked.iter().chain([&it.engine]).all(|it| it.engine.is_none() || it.engine == engine.0.engine)
-    };
-    if stock.subject != *subject || !reruns.iter().all(fits) {
+    if stock.subject != *subject || !reruns.iter().all(|it| it.is_about(subject, &engine.0)) {
         return Err(Refused::SomethingElse);
     }
     if let Some(reason) = says_nothing(&stock.answer) {
@@ -105,7 +110,8 @@ pub fn judge(
     }
 
     let settled = |state, flipped| {
-        let verdict = Verdict::new(Record { subject: subject.clone(), at: verdict.0.at, state });
+        let (at, is_unasked) = (verdict.0.at, verdict.0.is_unasked);
+        let verdict = Verdict::new(Record { subject: subject.clone(), at, state, is_unasked });
         Ok(Ruling::Settled { verdict, flipped })
     };
     let confirmed = |stock, comparison, unstable, failed_only_in_copy| State::Confirmed {
@@ -123,8 +129,8 @@ pub fn judge(
     if matches!(engine.0.outcome, Outcome::Unanswered(_)) {
         return settled(confirmed(answer, None, Vec::new(), Vec::new()), Vec::new());
     }
-    let differences = match compare(&engine.0, &answer) {
-        Comparison::DifferentBehaviour { tests } => tests,
+    match compare(&engine.0, &answer) {
+        Comparison::DifferentBehaviour { .. } => {}
         Comparison::NotComparable { reason } => return Ok(Ruling::StillUnknown(reason)),
         same @ (Comparison::Agreement | Comparison::SameConclusion { .. }) => {
             return settled(confirmed(answer, Some(same), Vec::new(), Vec::new()), Vec::new());
@@ -132,37 +138,36 @@ pub fn judge(
         wrong @ (Comparison::TooPermissive { .. } | Comparison::TooStrict { .. }) => {
             return settled(contradicted(answer, wrong), Vec::new());
         }
-    };
+    }
 
-    let doubt = |it| Doubt::new(it, &engine.0, &subject.command, reruns, known);
-    let doubts: Vec<_> = differences.into_iter().map(doubt).collect();
-    let names = |which: fn(&Doubt) -> bool| -> Vec<TestName> {
-        doubts.iter().filter(|it| which(it)).map(|it| it.difference.test.clone()).collect()
-    };
-    let open = names(Doubt::is_open);
-    if !open.is_empty() && reruns.len() < ROUNDS {
-        let needs_all = doubts.iter().any(|it| it.is_open() && it.needs_others);
-        return Ok(if needs_all { Ruling::RunAllAgain(open) } else { Ruling::RunAgain(open) });
-    }
-    if let Some(it) = doubts.iter().find(|it| !it.unstable && !it.complete) {
-        return Ok(Ruling::StillUnknown(format!("{} could not run again on both sides", it.difference.test)));
-    }
-    let answer = in_the_end(answer, &names(|it| it.passed));
-    let (unstable, moved) = (names(|it| it.unstable), names(|it| it.is_moved));
-    if answer.outcome == Outcome::Passed && !moved.is_empty() {
-        let is_sure = reruns.iter().any(|it| it.where_asked.is_some());
-        return Ok(if is_sure { Ruling::DependsOnThePlace(moved) } else { Ruling::RunWhereAsked(moved) });
+    let said = Said { engine: &engine.0, stock, reruns, known };
+    let (doubts, answer) = (said.doubts(), said.in_the_end());
+    if let Some(ruling) = doubts.what_is_missing(&answer, reruns) {
+        return Ok(ruling);
     }
     // If everything were remembered as unstable, nothing would ever count again.
-    let flipped = names(|it| it.flipped && !it.difference.test.is_everything());
-    let only_in_copy = names(|it| it.is_moved && it.difference.stock == Some(TestResult::Failed));
+    let flipped = doubts.names(|it| it.flipped && !it.difference.test.is_everything());
+    let (unstable, moved) = (doubts.names(|it| it.unstable), doubts.names(|it| it.is_moved));
+    let only_in_copy = doubts.names(|it| it.is_moved && it.difference.stock == Some(TestResult::Failed));
     let is_real = |it: &Doubt| !it.unstable && !it.is_moved;
-    let tests: Vec<_> = doubts.into_iter().filter(is_real).map(|it| it.difference).collect();
+    let tests: Vec<_> = doubts.0.into_iter().filter(is_real).map(|it| it.difference).collect();
     if tests.is_empty() {
         let why = explain(&unstable, &moved);
         settled(confirmed(answer, Some(Comparison::SameConclusion { why }), unstable, only_in_copy), flipped)
     } else {
         settled(contradicted(answer, Comparison::DifferentBehaviour { tests }), flipped)
+    }
+}
+
+impl Rerun {
+    /// Whether it is about this source, and from this engine.
+    fn is_about(&self, subject: &Subject, engine: &Answer) -> bool {
+        // One that died before saying who it was is of no use, but it is not somebody else.
+        let is_from_it = |it: &Answer| it.engine.is_none() || it.engine == engine.engine;
+        let Subject { snapshot, environment, left, .. } = self.stock.subject;
+        (snapshot, environment, left) == (subject.snapshot, subject.environment, subject.left)
+            && is_from_it(&self.engine)
+            && self.where_asked.as_ref().is_none_or(is_from_it)
     }
 }
 
@@ -179,6 +184,101 @@ fn explain(unstable: &[TestName], moved: &[TestName]) -> String {
     unstable.into_iter().chain(moved).collect::<Vec<_>>().join(", and ")
 }
 
+/// All that both sides have said about one question.
+struct Said<'a> {
+    /// At first, where somebody asked.
+    engine: &'a Answer,
+    /// At first, in the copy.
+    stock: &'a Stock,
+    reruns: &'a [Rerun],
+    known: &'a BTreeSet<TestName>,
+}
+
+impl<'a> Said<'a> {
+    /// What stock Rust said each time that it ran everything, after so many reruns. If it died, or did not get to the
+    /// tests, it has said nothing.
+    fn whole_runs(&self) -> impl Iterator<Item = (usize, &'a Answer)> {
+        let all = iter::once(self.stock).chain(self.reruns.iter().map(|it| &it.stock)).enumerate();
+        let whole = all.filter(move |(_, it)| it.subject.command == self.stock.subject.command);
+        whole
+            .map(|(after, it)| (after, &it.answer))
+            .filter(|(_, it)| it.errors.is_empty() && says_nothing(it).is_none())
+    }
+
+    /// The tests that ended in two ways, in the order in which that was seen.
+    fn doubts(&self) -> Doubts {
+        let mut found: Vec<(usize, Difference)> = Vec::new();
+        for (after, stock) in self.whole_runs() {
+            let Comparison::DifferentBehaviour { tests } = compare(self.engine, stock) else { continue };
+            for it in tests {
+                if !found.iter().any(|(_, other)| other.test.meets(&it.test)) {
+                    found.push((after, it));
+                }
+            }
+        }
+        Doubts(found.into_iter().map(|(after, it)| self.doubt(it, after)).collect())
+    }
+
+    /// What is known about a test that ended in two ways for the first time after so many reruns.
+    fn doubt(&self, difference: Difference, after: usize) -> Doubt {
+        let test = &difference.test;
+        let in_copy = |side| InCopy::new(test, &self.stock.subject.command, self.reruns, side);
+        let (engine, mut stock) = (in_copy(|it| &it.engine), in_copy(|it| &it.stock.answer));
+        // It was in the copy from the beginning.
+        stock.whole.insert(0, test.result_in(&self.stock.answer));
+
+        let rounds = &self.reruns[after..];
+        let ran = |first: Option<_>, side: fn(&Rerun) -> &Answer| {
+            first.is_none() || rounds.iter().take(ROUNDS).all(|it| test.result_in(side(it)).is_some())
+        };
+        let ran_every_time = ran(difference.engine, |it| &it.engine) && ran(difference.stock, |it| &it.stock.answer);
+
+        // What somebody only remembers did not happen there now.
+        let ran_there = |answer: &Answer, end: Option<_>| end.filter(|_| !test.was_remembered_in(answer));
+        let later = self.reruns.iter().filter_map(|it| it.where_asked.as_ref());
+        let later = later.map(|it| ran_there(it, test.result_in(it)));
+        let there: Ends = iter::once(ran_there(self.engine, difference.engine)).chain(later).collect();
+        let flipped = changes(&there) || engine.changes() || stock.changes();
+        let here = if engine.whole.is_empty() { engine.alone } else { engine.whole };
+        // Once everything has passed together, a test that passed at all has passed. Until then the last time counts.
+        let has_passed = stock.whole.contains(&Some(TestResult::Passed));
+        let have_all = self.whole_runs().any(|(_, it)| it.outcome == Outcome::Passed);
+        let failed_last = stock.whole.iter().flatten().last() == Some(&TestResult::Failed);
+        Doubt {
+            flipped,
+            unstable: flipped || self.known.contains(test),
+            is_moved: !flipped && changes(&[there, here].concat()),
+            needs_others: difference.stock.is_some() && changes(&[stock.alone, vec![difference.stock]].concat()),
+            fails: failed_last && !(has_passed && have_all),
+            has_more_rounds: rounds.len() < ROUNDS,
+            ran_every_time,
+            difference,
+        }
+    }
+
+    /// What stock Rust says in the end. What has failed and never passed fails. If there is nothing like that, it is
+    /// what it said the first time that everything passed together, or the last time if there is none.
+    fn in_the_end(&self) -> Answer {
+        let has_passed = |test: &Test| {
+            let name = TestName::from(test);
+            self.whole_runs().any(|(_, it)| name.result_in(it) == Some(TestResult::Passed))
+        };
+        let has_failed = |it: &Test| it.result == TestResult::Failed;
+        let fails = |it: &Test| has_failed(it) && !has_passed(it);
+        if let Some((_, answer)) = self.whole_runs().find(|(_, it)| it.tests.iter().any(fails)) {
+            let mut answer = answer.clone();
+            for test in &mut answer.tests {
+                if has_failed(test) && has_passed(test) {
+                    test.result = TestResult::Passed;
+                }
+            }
+            return answer;
+        }
+        let better = |best: &'a Answer, (_, next)| if best.outcome == Outcome::Passed { best } else { next };
+        self.whole_runs().fold(&self.stock.answer, better).clone()
+    }
+}
+
 /// A test that ended in two ways, and what running it again has shown.
 struct Doubt {
     difference: Difference,
@@ -190,10 +290,48 @@ struct Doubt {
     is_moved: bool,
     /// On its own it ends in another way with stock Rust than when everything runs.
     needs_others: bool,
-    /// Stock Rust has passed it at least once when everything ran.
-    passed: bool,
-    /// It ran again every time, on each side where it had run.
-    complete: bool,
+    /// As things stand, stock Rust fails it.
+    fails: bool,
+    /// It has not run again as often as it should.
+    has_more_rounds: bool,
+    /// It ran again each of those times, on each side where it had run.
+    ran_every_time: bool,
+}
+
+/// All of them.
+struct Doubts(Vec<Doubt>);
+
+impl Doubts {
+    fn names(&self, which: fn(&Doubt) -> bool) -> Vec<TestName> {
+        self.0.iter().filter(|it| which(it)).map(|it| it.difference.test.clone()).collect()
+    }
+
+    /// What has to run before anybody can decide, or why nobody can. `answer` is what stock Rust says in the end.
+    fn what_is_missing(&self, answer: &Answer, reruns: &[Rerun]) -> Option<Ruling> {
+        let open = self.names(|it| it.is_open() && it.has_more_rounds);
+        if !open.is_empty() && reruns.len() < MOST {
+            let needs_all = self.0.iter().any(|it| it.is_open() && it.has_more_rounds && it.needs_others);
+            return Some(if needs_all { Ruling::RunAllAgain(open) } else { Ruling::RunAgain(open) });
+        }
+        let is_unknown = |it: &&Doubt| it.is_open() && !it.unstable && (it.has_more_rounds || !it.ran_every_time);
+        if let Some(it) = self.0.iter().find(is_unknown) {
+            let why = format!("{} did not run again often enough on both sides", it.difference.test);
+            return Some(Ruling::StillUnknown(why));
+        }
+        let moved = self.names(|it| it.is_moved);
+        if answer.outcome != Outcome::Passed || moved.is_empty() {
+            return None;
+        }
+        let is_sure = reruns.iter().any(|it| it.where_asked.is_some());
+        Some(if is_sure { Ruling::DependsOnThePlace(moved) } else { Ruling::RunWhereAsked(moved) })
+    }
+}
+
+impl Doubt {
+    /// Whether running it again in the copy could still change what we say.
+    fn is_open(&self) -> bool {
+        self.fails || !self.unstable && !self.is_moved
+    }
 }
 
 /// How a test ended each time in one place and in one way. `None` means that it did not run.
@@ -220,70 +358,9 @@ impl InCopy {
         Self { alone: ends(false), whole: ends(true) }
     }
 
-    fn ran_every_time(&self) -> bool {
-        self.alone.iter().chain(&self.whole).all(Option::is_some)
-    }
-
     fn changes(&self) -> bool {
         changes(&self.alone) || changes(&self.whole)
     }
-}
-
-impl Doubt {
-    fn new(
-        difference: Difference,
-        first: &Answer,
-        command: &Command,
-        reruns: &[Rerun],
-        known: &BTreeSet<TestName>,
-    ) -> Self {
-        let test = &difference.test;
-        let in_copy = |side| InCopy::new(test, command, reruns, side);
-        let (engine, mut stock) = (in_copy(|it| &it.engine), in_copy(|it| &it.stock.answer));
-        let is_complete = |first: Option<_>, later: &InCopy| first.is_none() || later.ran_every_time();
-        let complete = is_complete(difference.engine, &engine) && is_complete(difference.stock, &stock);
-        // It was in the copy from the beginning.
-        stock.whole.push(difference.stock);
-
-        // What somebody only remembers did not happen there now.
-        let ran = |answer: &Answer, end: Option<_>| end.filter(|_| !test.was_remembered_in(answer));
-        let later = reruns.iter().filter_map(|it| it.where_asked.as_ref()).map(|it| ran(it, test.result_in(it)));
-        let there: Ends = [ran(first, difference.engine)].into_iter().chain(later).collect();
-        let flipped = changes(&there) || engine.changes() || stock.changes();
-        let here = if engine.whole.is_empty() { engine.alone } else { engine.whole };
-        Self {
-            flipped,
-            unstable: flipped || known.contains(test),
-            is_moved: !flipped && changes(&[there, here].concat()),
-            needs_others: difference.stock.is_some() && changes(&[stock.alone, vec![difference.stock]].concat()),
-            passed: stock.whole.contains(&Some(TestResult::Passed)),
-            complete,
-            difference,
-        }
-    }
-
-    /// Whether running it again in the copy could still change what we say.
-    fn is_open(&self) -> bool {
-        let may_pass_yet = self.difference.stock == Some(TestResult::Failed) && !self.passed;
-        may_pass_yet || !self.unstable && !self.is_moved
-    }
-}
-
-/// What stock Rust says in the end, if these passed at least once.
-fn in_the_end(mut answer: Answer, passed: &[TestName]) -> Answer {
-    let fails = |it: &Answer| it.tests.iter().any(|it| it.result == TestResult::Failed);
-    let has_a_reason = fails(&answer) || passed.iter().any(TestName::is_everything);
-    for test in &mut answer.tests {
-        if test.result == TestResult::Failed && passed.iter().any(|it| it.covers(test)) {
-            test.result = TestResult::Passed;
-        }
-    }
-    if answer.outcome == Outcome::Failed && has_a_reason && !fails(&answer) {
-        answer.outcome = Outcome::Passed;
-        // No command has ended like this.
-        answer.exit_code = None;
-    }
-    answer
 }
 
 #[cfg(test)]
@@ -335,12 +412,15 @@ mod tests {
         assert_eq!(verdict.last(), &says(STOCK, "a+ b-"), "in the words of stock Rust");
         assert!(flipped.is_empty());
         assert_eq!(word(ruling("a+", "a+", &[], &[])), Word::ConfirmedPass);
-        assert_eq!(word(ruling("E0308@lib.rs:3", "E0502@lib.rs:9", &[], &[])), Word::ConfirmedFail);
+        assert_eq!(word(ruling("a+", "a+ b+", &[], &[])), Word::ConfirmedPass, "what the engine leaves out passes");
+        for stock in ["E0308@lib.rs:3", "E0308@lib.rs:3 E0382@lib.rs:8", "E0502@lib.rs:9"] {
+            assert_eq!(word(ruling("E0308@lib.rs:3", stock, &[], &[])), Word::ConfirmedFail, "{stock}");
+        }
     }
 
     #[test]
     fn a_compiler_is_not_asked_twice() {
-        for (engine, stock) in [("a+", "E0502@lib.rs:9"), ("E0308@lib.rs:3", "a+")] {
+        for (engine, stock) in [("a+", "E0502@lib.rs:9"), ("a-", "E0502@lib.rs:9"), ("E0308@lib.rs:3", "a+")] {
             let (verdict, _) = settled(ruling(engine, stock, &[], &[]));
             assert_eq!(verdict.word(), Word::Contradicted);
             assert_eq!(verdict.last(), &says(STOCK, stock));
@@ -358,6 +438,15 @@ mod tests {
         assert_eq!(verdict.why().as_deref(), Some("b passes with fast and fails with stock Rust"));
         assert!(flipped.is_empty());
         assert_eq!(word(ruling("a+ b-", "a+", &["b- |"; 3], &[])), Word::Contradicted, "stock never runs it");
+        for (what, engine, stock) in [
+            ("it only fails with the engine", "a+ b-", "a+ b+"),
+            ("the engine leaves out one that fails", "a+", "a+ b-"),
+            ("the engine goes on remembering that it passed", "a+ b=", "a+ b-"),
+            ("a program only crashes with the engine", "lib/*- cli/c+", "lib/a+ lib/b+ cli/c+"),
+        ] {
+            let same = format!("{engine} | {stock}");
+            assert_eq!(word(ruling(engine, stock, &[same.as_str(); 3], &[])), Word::Contradicted, "{what}");
+        }
     }
 
     #[test]
@@ -392,6 +481,9 @@ mod tests {
         }
         let (verdict, _) = settled(ruling("a+ b+", "a- b-", &["a+ b- | a- b-"; 3], &[]));
         assert_eq!(verdict.why().unwrap(), "a passes with fast and fails with stock Rust", "that one is its fault");
+        let (verdict, _) = settled(ruling("a+ b+ c+", "a- b- c-", &["a+ b- c- | a+ b- c-"; 3], &[]));
+        let place = "2 tests end in another way in the copy than where somebody asked";
+        assert_eq!(verdict.why().unwrap(), format!("a changes its mind on the same source, and {place}"));
     }
 
     /// Stock Rust has not seen it fail, and it does not pass where somebody works.
@@ -406,7 +498,7 @@ mod tests {
             let (verdict, flipped) = settled(then("a+ b+"));
             assert_eq!((verdict.word(), flipped), (Word::ConfirmedPass, vec![name("b")]), "it changed there");
         }
-        let (verdict, flipped) = settled(ruling("a- b-", "a- b+", &["b+ | b+"], &[]));
+        let (verdict, flipped) = settled(ruling("a- b-", "a- b+", &["a- b+ | a- b+"], &[]));
         assert_eq!((verdict.word(), flipped), (Word::ConfirmedFail, vec![]), "whatever happens with that one");
         assert_eq!(verdict.failed_only_in_copy(), []);
     }
@@ -462,7 +554,7 @@ mod tests {
         assert_eq!(verdict.badly_remembered(), []);
         let (verdict, _) = settled(ruling("a= b+", "a+ b-", &["b+ | b-"; 3], &[]));
         assert_eq!((verdict.word(), verdict.badly_remembered()), (Word::Contradicted, vec![]), "nothing to remember");
-        let never = Ruling::StillUnknown("b could not run again on both sides".into());
+        let never = Ruling::StillUnknown("b did not run again often enough on both sides".into());
         assert_eq!(ruling("a+ b=", "a+ b-", &["?killed | b-"; 3], &[]), never);
     }
 
@@ -475,12 +567,14 @@ mod tests {
         let (verdict, flipped) = settled(ruling("a+ b+", "a+ b-", &["b+ | b-"; 3], &["b"]));
         assert_eq!(verdict.word(), Word::ConfirmedFail, "not contradicted, and not a pass either");
         assert!(flipped.is_empty(), "nothing new about it");
+        assert_eq!(verdict.failed_only_in_copy(), [], "nobody knows where it fails");
+        assert_eq!(word(ruling("a+ b-", "a+", &[], &["b"])), Word::ConfirmedPass, "stock never runs it");
     }
 
     #[test]
     fn a_failure_that_both_see_counts_even_if_the_test_is_unstable() {
         assert_eq!(word(ruling("a+ b-", "a+ b-", &[], &["b"])), Word::ConfirmedFail);
-        assert_eq!(word(ruling("a- b-", "a+ b-", &["a+ | a+ | a+"], &["b"])), Word::ConfirmedFail);
+        assert_eq!(word(ruling("a- b-", "a+ b-", &["a+ b- | a+ b- | a+ b-"], &["b"])), Word::ConfirmedFail);
     }
 
     #[test]
@@ -509,10 +603,171 @@ mod tests {
 
     #[test]
     fn what_could_not_run_again_decides_nothing() {
-        for reruns in [["b+ | ?killed"; 3], ["?killed | b-"; 3], ["b+ | a+"; 3], ["E0308@lib.rs:3 | b-"; 3]] {
-            let expected = Ruling::StillUnknown("b could not run again on both sides".into());
-            assert_eq!(ruling("a+ b+", "a+ b-", &reruns, &[]), expected, "{reruns:?}");
+        for again in ["b+ | ?killed", "?killed | b-", "?killed | ?killed", "b+ | a+", "E0308@lib.rs:3 | b-"] {
+            let expected = Ruling::StillUnknown("b did not run again often enough on both sides".into());
+            assert_eq!(ruling("a+ b+", "a+ b-", &[again; 3], &[]), expected, "{again}");
         }
+    }
+
+    #[test]
+    fn one_time_that_it_could_not_run_again_is_enough_to_decide_nothing() {
+        let never = Ruling::StillUnknown("b did not run again often enough on both sides".into());
+        for (runs, cannot) in [("b+ | alone b-", "?killed | alone b-"), ("b+ | b-", "?killed | b-")] {
+            for at in 0..3 {
+                let mut reruns = [runs; 3];
+                reruns[at] = cannot;
+                assert_eq!(ruling("a+ b+", "a+ b-", &reruns, &[]), never, "{reruns:?}");
+            }
+        }
+        // There is no doubt about the first one.
+        assert_eq!(ruling("a+ b+", "a- b-", &["a+ | a- b-"; 3], &[]), never);
+    }
+
+    #[test]
+    fn what_was_asked_in_the_end_where_somebody_works_counts() {
+        let then = |it: &str| ruling("a+ b-", "a+ b+", &["b- | alone b-", &format!("a+ b+ | a+ b+ | {it}")], &[]);
+        assert_eq!(then("a+ b-"), Ruling::DependsOnThePlace(vec![name("b")]));
+        let (verdict, flipped) = settled(then("a+ b+"));
+        assert_eq!((verdict.word(), flipped), (Word::ConfirmedPass, vec![name("b")]), "it changed there");
+    }
+
+    #[test]
+    fn one_that_needs_the_others_is_enough_to_run_them_all() {
+        let both = Ruling::RunAllAgain(vec![name("a"), name("b")]);
+        assert_eq!(ruling("a+ b+", "a- b-", &["a+ b+ | alone a- b+"], &[]), both);
+    }
+
+    #[test]
+    fn stock_rust_fails_for_as_long_as_one_test_never_passed() {
+        assert_eq!(word(ruling("a+ b+", "a- b+", &["a+ | a+"], &[])), Word::ConfirmedPass, "the first one did");
+        for (engine, stock) in [("a- b+", "a- b-"), ("b+ c-", "b- c-")] {
+            let (verdict, _) = settled(ruling(engine, stock, &[&format!("{engine} | {engine}")], &[]));
+            assert_eq!((verdict.word(), verdict.last()), (Word::ConfirmedFail, &says(STOCK, engine)));
+        }
+        // It is not there any more, and nobody has seen it pass.
+        assert_eq!(word(ruling("a+ b+", "a- b-", &["b+ | b+"; 3], &["a"])), Word::ConfirmedFail);
+        assert_eq!(
+            ruling("a+ b+", "a- b-", &["b+ | b+"], &["a"]),
+            Ruling::RunAgain(vec![name("a")]),
+            "it may pass yet"
+        );
+    }
+
+    #[test]
+    fn an_ignored_test_does_not_take_a_pass_away() {
+        let (verdict, _) = settled(ruling("a+ b~", "a- b~", &["a+ b~ | a+ b~"], &[]));
+        assert_eq!((verdict.word(), verdict.last()), (Word::ConfirmedPass, &says(STOCK, "a+ b~")));
+    }
+
+    /// Whoever asked wants to know which tests failed, and not that somebody ended the last run.
+    #[test]
+    fn a_run_that_got_to_no_test_is_not_what_stock_rust_says_in_the_end() {
+        for nothing in ["?killed", "E0308@lib.rs:3"] {
+            let again = format!("a+ b+ | {nothing}");
+            let reruns = ["a+ b+ | a+ b-", &again, &again, &again];
+            let (verdict, _) = settled(ruling("a+ b+", "a- b+", &reruns, &[]));
+            assert_eq!((verdict.word(), verdict.last()), (Word::ConfirmedFail, &says(STOCK, "a+ b-")), "{nothing}");
+        }
+    }
+
+    #[test]
+    fn a_round_for_another_test_is_none_of_its_own() {
+        let both = "one/a+ two/b+ | one/a- two/b-";
+        let reruns = [both, both, both, "two/b+ | alone two/b-"];
+        let (verdict, _) = settled(ruling("one/a+ two/b+", "one/a-", &reruns, &[]));
+        assert_eq!(verdict.word(), Word::Contradicted);
+        assert_eq!(verdict.why().unwrap(), "one: a passes with fast and fails with stock Rust, and 1 more differ");
+    }
+
+    /// `cargo test` stops at the first program with a test that fails. Those after it run for the first time when
+    /// everything runs again.
+    #[test]
+    fn what_stock_rust_only_sees_later_counts_too() {
+        let after = |engine: &str, reruns: &[&str]| ruling(engine, "one/a-", reruns, &[]);
+        let alone = "one/a+ | alone one/a+";
+        let (verdict, flipped) = settled(after("one/a+ two/b-", &[alone, "one/a+ two/b- | one/a+ two/b-"]));
+        assert_eq!((verdict.word(), flipped), (Word::ConfirmedFail, vec![name("one/a")]), "both have seen it fail");
+        assert_eq!(verdict.last(), &says(STOCK, "one/a+ two/b-"));
+
+        for (engine, stock, passes) in [("+", "-", false), ("-", "+", true)] {
+            let (first, all) = (format!("one/a+ two/b{engine}"), format!("one/a+ two/b{stock}"));
+            let (again, only) = (format!("{first} | {all}"), format!("two/b{engine} | alone two/b{stock}"));
+            let mut reruns = vec![alone, &again];
+            for _ in 0..ROUNDS {
+                assert_eq!(after(&first, &reruns), Ruling::RunAgain(vec![name("two/b")]), "with rounds of its own");
+                reruns.push(&only);
+            }
+            let (verdict, flipped) = settled(after(&first, &reruns));
+            assert_eq!((verdict.word(), flipped), (Word::Contradicted, vec![name("one/a")]));
+            assert!(verdict.why().unwrap().starts_with("two: b "), "{:?}", verdict.why());
+            assert_eq!((verdict.last(), verdict.last().outcome == Outcome::Passed), (&says(STOCK, &all), passes));
+        }
+    }
+
+    /// Nobody has seen the command pass if each time another one fails.
+    #[test]
+    fn a_pass_is_one_run_of_stock_rust_in_which_everything_passed() {
+        let after = |reruns: &[&str]| ruling("a+ b+", "a- b+", reruns, &[]);
+        let both = vec![name("a"), name("b")];
+        let (alone, other, alone_too) = ("a+ | alone a+", "a+ b+ | a+ b-", "b+ | alone b+");
+        assert_eq!(after(&[alone, other]), Ruling::RunAgain(vec![name("b")]));
+        assert_eq!(after(&[alone, other, alone_too]), Ruling::RunAllAgain(vec![name("b")]));
+        let (verdict, flipped) = settled(after(&[alone, other, alone_too, "a+ b+ | a+ b+"]));
+        assert_eq!((verdict.word(), verdict.last()), (Word::ConfirmedPass, &says(STOCK, "a+ b+")));
+        assert_eq!((verdict.unstable(), flipped), (&both[..], both.clone()));
+
+        let (verdict, flipped) = settled(after(&[alone, other, alone_too, "a+ b+ | a- b+"]));
+        assert_eq!((verdict.word(), verdict.last()), (Word::ConfirmedFail, &says(STOCK, "a- b+")));
+        assert_eq!((verdict.why().unwrap(), flipped), ("2 tests change their mind on the same source".into(), both));
+    }
+
+    #[test]
+    fn if_each_time_another_test_fails_it_ends_too() {
+        let programs = ["one", "two", "three", "four"];
+        let until = |last: usize| {
+            let passes = |it: &&str| format!("{it}/a+ ");
+            let passed: String = programs[..last].iter().map(passes).collect();
+            format!("{passed}{}/a-", programs[last])
+        };
+        let all: String = programs.iter().map(|it| format!("{it}/a+ ")).collect();
+        let mut reruns = Vec::new();
+        for (at, program) in programs.iter().enumerate().take(MOST / 2) {
+            let after = |reruns: &[String]| {
+                let reruns: Vec<_> = reruns.iter().map(String::as_str).collect();
+                ruling(&all, &until(0), &reruns, &[])
+            };
+            let test = vec![name(&format!("{program}/a"))];
+            assert_eq!(after(&reruns), Ruling::RunAgain(test.clone()));
+            reruns.push(format!("{program}/a+ | alone {program}/a+"));
+            assert_eq!(after(&reruns), Ruling::RunAllAgain(test));
+            reruns.push(format!("{all} | {}", until(at + 1)));
+        }
+        let reruns: Vec<_> = reruns.iter().map(String::as_str).collect();
+        let too_few = Ruling::StillUnknown("four: a did not run again often enough on both sides".into());
+        assert_eq!(ruling(&all, &until(0), &reruns, &[]), too_few);
+    }
+
+    /// Whoever runs again only for another one does not have to have it.
+    #[test]
+    fn what_is_decided_does_not_have_to_run_again() {
+        let then = |it: &str| {
+            let reruns = ["a- b+ | alone a+ b+", "a- | alone a+", &format!("a- | alone a+{it}")];
+            ruling("a- b-", "a+ b+", &reruns, &[])
+        };
+        assert_eq!(then(""), Ruling::RunWhereAsked(vec![name("b")]), "it passes in the copy");
+        assert_eq!(then(" | a- b-"), Ruling::DependsOnThePlace(vec![name("b")]));
+        assert_eq!(word(then(" | a- b+")), Word::Contradicted, "the other one always fails");
+    }
+
+    #[test]
+    fn two_programs_can_have_tests_with_the_same_name() {
+        let same = "one/a- two/a+ | one/a- two/a-";
+        let (verdict, flipped) = settled(ruling("one/a- two/a+", "one/a- two/a-", &[same; 3], &[]));
+        assert_eq!(
+            (verdict.word(), flipped),
+            (Word::Contradicted, vec![]),
+            "the second one never failed with the engine"
+        );
     }
 
     #[test]
@@ -548,6 +803,13 @@ mod tests {
 
         let rerun = Rerun { engine: says("fast", "a+"), stock: narrow, where_asked: None };
         assert!(judged(stock("a-"), std::slice::from_ref(&rerun)).is_ok(), "to run again, a smaller command will do");
+        let nobody = Answer { engine: None, ..says("fast", "?killed") };
+        for nameless in [
+            Rerun { engine: nobody.clone(), ..rerun.clone() },
+            Rerun { where_asked: Some(nobody.clone()), ..rerun.clone() },
+        ] {
+            assert!(judged(stock("a-"), &[nameless]).is_ok(), "it died before it said who it was");
+        }
         assert_eq!(
             judged(stock("a-"), &[Rerun { engine: says("other", "a+"), ..rerun.clone() }]),
             Err(Refused::SomethingElse)
@@ -556,8 +818,10 @@ mod tests {
             judged(stock("a-"), &[Rerun { where_asked: Some(says("other", "a+")), ..rerun.clone() }]),
             Err(Refused::SomethingElse)
         );
-        let mut elsewhere = rerun;
+        let mut elsewhere = rerun.clone();
         elsewhere.stock.subject.snapshot = about("test").environment;
-        assert_eq!(judged(stock("a-"), &[elsewhere]), Err(Refused::SomethingElse));
+        for reruns in [vec![elsewhere.clone()], vec![rerun.clone(), elsewhere.clone()], vec![elsewhere, rerun]] {
+            assert_eq!(judged(stock("a-"), &reruns), Err(Refused::SomethingElse));
+        }
     }
 }

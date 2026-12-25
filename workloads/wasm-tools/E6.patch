@@ -1,0 +1,39 @@
+E6 of wasm-tools: the iterator behind every section says something else when a section has too much.
+
+Exercises: the body of a generic function, which each crate compiles again for every kind of section that it reads.
+Noticed by: --manifest-path crates/wasmparser/Cargo.toml --lib readers::tests::a_section_with_something_left_is_an_error
+
+The code around the change is part of wasm-tools, https://github.com/bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, at c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c.
+LICENSE-MIT is next to this file.
+
+diff --git a/crates/wasmparser/src/readers.rs b/crates/wasmparser/src/readers.rs
+index 11af332..cd8fc7e 100644
+--- a/crates/wasmparser/src/readers.rs
++++ b/crates/wasmparser/src/readers.rs
+@@ -204,7 +204,7 @@ where
+                 return None;
+             }
+             return Some(Err(Error::new(
+-                "section size mismatch: unexpected data at the end of the section",
++                "section size mismatch: unexpected data at the end of the section (see issue 4242)",
+                 self.section.reader.original_position(),
+             )));
+         }
+@@ -335,3 +335,16 @@ where
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_section_with_something_left_is_an_error() {
++        // It says that it has one number, and there are two.
++        let section = SectionLimited::<u32>::new(BinaryReader::new(&[1, 7, 7], 0)).unwrap();
++        let error = section.into_iter().last().unwrap().unwrap_err();
++        assert!(error.message().ends_with("(see issue 4242)"));
++    }
++}

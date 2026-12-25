@@ -7,7 +7,7 @@
 //!   directory, so this stops accidents, other users and programs that do not know us. It does not stop a program that
 //!   runs as the same user and wants to forge a verdict: that one can read the key.
 //! - **The last word stays.** What stock Rust has said is never replaced by something less sure, but only by what it
-//!   says later: a test may change its mind.
+//!   says later: a test may change its mind. Unless [nobody can tell](Book::record_anew) whether it is about the same.
 //! - **Bad news arrives.** The book knows what each worktree believes about each source, which is the last thing that
 //!   it was told. While that is wrong there is an [alarm](Book::alarms) for it, also if they are working on something
 //!   else by now. It ends when they have [heard](Book::heard) it, or when stock Rust speaks again and they turn out to
@@ -16,23 +16,25 @@
 //! - **Nobody's name.** Worktrees are kept as hashes with the key, never as paths.
 //!
 //! A program that finds a book of a newer version does not touch it. It works without one, which is always possible:
-//! everything here can be found out again.
+//! everything here can be found out again. One of an older version starts again, and everybody asks again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::disk;
 use crate::time::Time;
 use crate::verdict::{Digest, Record, State, Subject, Verdict, Word};
 
-/// The version of everything below.
-const SCHEMA: u32 = 1;
+/// The version of everything below. Nobody but us has had the first one, so nothing here reads it: it did not say all
+/// that an answer was about. Once people have a version, the next one has to read what it wrote.
+const SCHEMA: u32 = 2;
 
 /// The verdicts of one user.
 #[derive(Clone)]
@@ -97,7 +99,7 @@ impl Book {
             fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
         }
         let cover = dir.join("book");
-        let text = match disk::read(&cover)? {
+        let text = match disk::read(&cover)?.filter(|it| counts(it)) {
             Some(it) => it,
             None => start(&dir, &cover)?,
         };
@@ -115,7 +117,7 @@ impl Book {
     ///
     /// If it was superseded, it is provisional again: the source is back, and the answer was about it.
     pub fn ask(&self, subject: &Subject, worktree: &Path) -> io::Result<Option<Verdict>> {
-        let (place, who) = (self.place(subject)?, self.name(worktree.as_os_str().as_bytes()));
+        let (place, who) = (self.place(subject)?, self.who(worktree));
         let Some(Entry { verdict, told }) = self.read(&place)? else { return Ok(None) };
         let known = Told { word: verdict.belief(), here: true };
         if verdict.word() != Word::Superseded && told.get(&who) == Some(&known) {
@@ -132,16 +134,48 @@ impl Book {
         Ok(Some(entry.verdict))
     }
 
+    /// Somebody asks this, and gets this answer. If it was there [before anybody asked](Verdict::unasked), it counts
+    /// like all the others from now on.
+    pub fn asked(&self, mut verdict: Verdict) -> io::Result<Verdict> {
+        if verdict.0.is_unasked {
+            let place = self.place(verdict.subject())?;
+            let _lock = lock(&self.dir)?;
+            if let Some(mut entry) = self.read(&place)? {
+                entry.verdict.0.is_unasked = false;
+                self.publish(&place, &entry)?;
+            }
+            verdict.0.is_unasked = false;
+        }
+        Ok(verdict)
+    }
+
     /// Writes down what somebody in this worktree is going to be told, or what stock Rust said about what they were
     /// told. Returns what the book says now, which may be better.
     pub fn record(&self, verdict: &Verdict, worktree: &Path) -> io::Result<Verdict> {
+        self.write_down(verdict, worktree, |old| sureness(old) > sureness(verdict))
+    }
+
+    /// The same, if the source may not be as it was for whoever answered before, and nobody can tell. Then only this
+    /// one counts, however sure the other was.
+    pub fn record_anew(&self, verdict: &Verdict, worktree: &Path) -> io::Result<Verdict> {
+        self.write_down(verdict, worktree, |_| false)
+    }
+
+    fn write_down(
+        &self,
+        verdict: &Verdict,
+        worktree: &Path,
+        stays: impl FnOnce(&Verdict) -> bool,
+    ) -> io::Result<Verdict> {
         let subject = verdict.subject();
-        let (place, who) = (self.place(subject)?, self.name(worktree.as_os_str().as_bytes()));
+        let (place, who) = (self.place(subject)?, self.who(worktree));
         let _lock = lock(&self.dir)?;
         let mut entry = Entry { verdict: verdict.clone(), told: BTreeMap::new() };
         if let Some(old) = self.read(&place)? {
             entry.told = old.told;
-            if sureness(&old.verdict) > sureness(verdict) {
+            // Whoever makes sure of it may have begun before somebody asked.
+            entry.verdict = entry.verdict.asked_like(&old.verdict);
+            if stays(&old.verdict) {
                 entry.verdict = old.verdict;
             }
         }
@@ -153,7 +187,7 @@ impl Book {
     /// This worktree has a newer source, called `by`. When all the worktrees that asked have moved on, a provisional
     /// verdict is superseded.
     pub fn moved_on(&self, subject: &Subject, worktree: &Path, by: Digest, at: Time) -> io::Result<()> {
-        let (place, who) = (self.place(subject)?, self.name(worktree.as_os_str().as_bytes()));
+        let (place, who) = (self.place(subject)?, self.who(worktree));
         let _lock = lock(&self.dir)?;
         let Some(mut entry) = self.read(&place)? else { return Ok(()) };
         entry.told.entry(who).and_modify(|it| it.here = false);
@@ -173,6 +207,29 @@ impl Book {
         self.all(&self.shelf(snapshot, environment)?)
     }
 
+    /// What whoever is in this worktree goes by about one source, the oldest first: for each command, what is known
+    /// with the same [`left`](Subject::left), or else the last thing that they were told. What others were told where
+    /// there is something else is not for them.
+    ///
+    /// This does not count as telling anybody either.
+    pub fn known(
+        &self,
+        snapshot: &Digest,
+        environment: &Digest,
+        left: Option<Digest>,
+        worktree: &Path,
+    ) -> io::Result<Vec<Verdict>> {
+        let who = self.who(worktree);
+        let is_here = |it: &Entry| it.verdict.subject().left == left;
+        let mut entries = self.entries(&self.shelf(snapshot, environment)?)?;
+        entries.retain(|it| is_here(it) || it.told.contains_key(&who));
+        entries.sort_by_key(|it| (is_here(it), it.verdict.answered_at(), it.verdict.settled_at()));
+        let (mut seen, last) = (HashSet::new(), entries.into_iter().rev().map(|it| it.verdict));
+        let mut known: Vec<_> = last.filter(|it| seen.insert(it.subject().command.clone())).collect();
+        known.sort_by_key(Verdict::answered_at);
+        Ok(known)
+    }
+
     /// The verdicts about which this worktree was told something that is wrong, the oldest first. Give them with the
     /// next answer, whatever the question was, and then say that they were [heard](Self::heard).
     ///
@@ -180,12 +237,12 @@ impl Book {
     /// about that. If they were told that it fails and it was an unstable test, there is no alarm: there would be too
     /// many, and nobody would read the others.
     pub fn alarms(&self, worktree: &Path) -> io::Result<Vec<Verdict>> {
-        self.all(&format!("alarms/{}", self.name(worktree.as_os_str().as_bytes())))
+        self.all(&format!("alarms/{}", self.who(worktree)))
     }
 
     /// These have been shown to whoever is in this worktree, so now they believe them.
     pub fn heard(&self, worktree: &Path, alarms: &[Verdict]) -> io::Result<()> {
-        let who = self.name(worktree.as_os_str().as_bytes());
+        let who = self.who(worktree);
         for alarm in alarms {
             let place = self.place(alarm.subject())?;
             let _lock = lock(&self.dir)?;
@@ -204,7 +261,9 @@ impl Book {
     pub fn forget(&self, before: Time) -> io::Result<usize> {
         let _lock = lock(&self.dir)?;
         let mut forgotten = 0;
-        for shelf in disk::list(&self.dir.join("verdicts"))?.into_iter().chain(disk::list(&self.dir.join("alarms"))?) {
+        let shelves = disk::list(&self.dir.join("verdicts"))?.into_iter().chain(disk::list(&self.dir.join("alarms"))?);
+        // Finder leaves files of its own wherever somebody looks.
+        for shelf in shelves.filter(|it| it.is_dir()) {
             for file in disk::list(&shelf)? {
                 // The time of the file is the one of its verdict, so there is no need to read it.
                 if Time::from(fs::metadata(&file)?.modified()?) < before {
@@ -224,14 +283,20 @@ impl Book {
         blake3::keyed_hash(&self.key, what).to_hex().to_string()
     }
 
+    /// What we call a worktree.
+    fn who(&self, worktree: &Path) -> String {
+        self.name(worktree.as_os_str().as_bytes())
+    }
+
     /// Where everything about one source is.
     fn shelf(&self, snapshot: &Digest, environment: &Digest) -> io::Result<String> {
         Ok(format!("verdicts/{}", self.name(&serde_json::to_vec(&(snapshot, environment))?)))
     }
 
     fn place(&self, subject: &Subject) -> io::Result<String> {
-        let command = self.name(&serde_json::to_vec(&subject.command)?);
-        Ok(format!("{}/{command}", self.shelf(&subject.snapshot, &subject.environment)?))
+        let Subject { snapshot, environment, left, command } = subject;
+        let what = serde_json::to_vec(&(command, left))?;
+        Ok(format!("{}/{}", self.shelf(snapshot, environment)?, self.name(&what)))
     }
 
     fn alarm(&self, who: &str, subject: &Subject) -> io::Result<String> {
@@ -251,15 +316,20 @@ impl Book {
         Ok(if fits { serde_json::from_slice(body).ok() } else { None })
     }
 
-    /// Everything that can be read in a directory, the oldest first.
+    /// Every verdict that can be read in a directory, the oldest first.
     fn all(&self, shelf: &str) -> io::Result<Vec<Verdict>> {
-        let mut verdicts = Vec::new();
-        for file in disk::list(&self.dir.join(shelf))? {
-            let name = file.file_name().unwrap_or_default().to_string_lossy();
-            verdicts.extend(self.read(&format!("{shelf}/{name}"))?.map(|it| it.verdict));
-        }
+        let mut verdicts: Vec<_> = self.entries(shelf)?.into_iter().map(|it| it.verdict).collect();
         verdicts.sort_by_key(Verdict::answered_at);
         Ok(verdicts)
+    }
+
+    fn entries(&self, shelf: &str) -> io::Result<Vec<Entry>> {
+        let mut entries = Vec::new();
+        for file in disk::list(&self.dir.join(shelf))? {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            entries.extend(self.read(&format!("{shelf}/{name}"))?);
+        }
+        Ok(entries)
     }
 
     /// Writes what is known about something, with an alarm for each worktree that it misled and for no other. Only with
@@ -300,18 +370,28 @@ fn sureness(verdict: &Verdict) -> u8 {
     }
 }
 
-/// Starts a book, unless somebody else is quicker. Returns its cover.
+/// Starts a book, unless somebody else is quicker. Returns its cover. If the one that was there is damaged, or older,
+/// nobody has its key from now on, so whatever is in the book is as if it were not there.
 fn start(dir: &Path, cover: &Path) -> io::Result<Vec<u8>> {
     let _lock = lock(dir)?;
-    if let Some(theirs) = disk::read(cover)? {
+    if let Some(theirs) = disk::read(cover)?.filter(|it| counts(it)) {
         return Ok(theirs);
     }
     let mut key = [0; 32];
     File::open("/dev/urandom")?.read_exact(&mut key)?;
     let text = serde_json::to_vec(&Cover { schema: SCHEMA, key })?;
-    // Half an entry is just absent, but half a cover would close the book for ever.
+    // Half an entry costs only itself, but half a cover costs the whole book.
     put(dir, cover, &text, File::sync_all)?;
     Ok(text)
+}
+
+/// Whether this can be the cover of a book of this version, or of a newer one. They are all one object, and half of one
+/// is not JSON.
+fn counts(cover: &[u8]) -> bool {
+    match serde_json::from_slice::<Cover>(cover) {
+        Ok(it) => it.schema >= SCHEMA,
+        Err(_) => serde_json::from_slice::<IgnoredAny>(cover).is_ok(),
+    }
 }
 
 /// Lets one write at a time, until the file is dropped. The system also ends it if the process dies.
@@ -339,7 +419,9 @@ mod tests {
     use chispa_vandal::read_damaged;
 
     use super::*;
+    use crate::compare::{Comparison, TestName};
     use crate::examples::{about, at, says, settle};
+    use crate::kept::Kept;
     use crate::verdict::{STOCK, Stock};
 
     const HERE: &str = "/work/here";
@@ -374,12 +456,63 @@ mod tests {
         book.alarms(Path::new(worktree)).unwrap().iter().map(Verdict::word).collect()
     }
 
+    /// What somebody in this worktree goes by, where tests have left this.
+    fn known(book: &Book, left: Option<Digest>, worktree: &str) -> Vec<Word> {
+        let Subject { snapshot, environment, .. } = about("test");
+        book.known(&snapshot, &environment, left, Path::new(worktree)).unwrap().iter().map(Verdict::word).collect()
+    }
+
     /// Every entry of the book, but not its cover.
     fn entries(book: &Book, group: &str) -> Vec<PathBuf> {
         let list = |dir: PathBuf| fs::read_dir(dir).into_iter().flatten().map(|it| it.unwrap().path());
         let mut files: Vec<_> = list(book.dir.join(group)).flat_map(list).collect();
         files.sort();
         files
+    }
+
+    /// It has what stock Rust has confirmed there, with nothing about what tests had left. If somebody read that as
+    /// nothing, it would be an answer also where it is not true. Here there is an alarm.
+    #[test]
+    fn what_the_first_version_wrote_is_not_there_and_everybody_asks_again() {
+        let dir = tempfile::tempdir().unwrap();
+        for file in include_str!("first-book.txt").lines() {
+            let (place, content) = file.split_once(' ').unwrap();
+            let path = dir.path().join(place);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, content).unwrap();
+        }
+        let (subject, open) = (about("d"), || Book::open(dir.path()).unwrap());
+        assert_eq!(open().about(&subject.snapshot, &subject.environment).unwrap(), []);
+        assert_eq!((known(&open(), None, THERE), alarms(&open(), HERE)), (vec![], vec![]));
+        assert_eq!(asked(&open(), "d", THERE), None);
+        open().record(&answered("d", "a+"), Path::new(THERE)).unwrap();
+        assert_eq!(known(&open(), None, THERE), [Word::ProvisionalPass], "it starts again only once");
+    }
+
+    /// A test leaves something, and those of another command pass thanks to that. In another worktree it is not there.
+    #[test]
+    fn everybody_goes_by_what_is_true_where_they_are() {
+        let (_dir, book) = book();
+        let [one, two] = [about("test").snapshot, about("test").environment].map(Some);
+        let says = |words: &str, left, worktree: &str| {
+            let verdict = Verdict::by_stock(stock("test", words), at(3)).with_left(left);
+            assert_eq!(book.record(&verdict, Path::new(worktree)).unwrap(), verdict);
+        };
+        says("a+", one, HERE);
+        says("a-", None, THERE);
+        for _ in 0..2 {
+            assert_eq!(known(&book, one, HERE), [Word::ConfirmedPass]);
+            assert_eq!(known(&book, None, THERE), [Word::ConfirmedFail]);
+        }
+        assert_eq!((alarms(&book, HERE), alarms(&book, THERE)), (vec![], vec![]), "both are right");
+        assert_eq!(known(&book, one, "/work/elsewhere"), [Word::ConfirmedPass], "there it is as in the first one");
+        assert_eq!(known(&book, two, "/work/elsewhere"), [], "and there it is as nowhere");
+        // Their tests leave something more, and until they ask again this is what they were told.
+        assert_eq!(known(&book, two, HERE), [Word::ConfirmedPass]);
+        assert_eq!(known(&book, two, THERE), [Word::ConfirmedFail]);
+        says("a-", two, HERE);
+        assert_eq!(known(&book, two, HERE), [Word::ConfirmedFail]);
+        assert_eq!(known(&book, one, HERE), [Word::ConfirmedPass], "somebody has put it back");
     }
 
     #[test]
@@ -404,14 +537,23 @@ mod tests {
     #[test]
     fn everything_comes_back_as_it_was_also_to_another_process() {
         let (_dir, book) = book();
-        let check = answered("check", "E0308@lib.rs:3");
+        let test = |name: &str| TestName { program: Some("lib".into()), name: Some(name.into()) };
+        let in_doubt = State::Confirmed {
+            engine: Some(Kept(says("fast", "lib/a- lib/b+"))),
+            stock: Kept(says(STOCK, "lib/a+ lib/b-")),
+            comparison: Some(Comparison::SameConclusion { why: "one of them changes its mind".into() }),
+            unstable: vec![test("a")],
+            failed_only_in_copy: vec![test("b")],
+            at: at(4),
+        };
         let all = [
             answered("a", "a+ b="),
             answered("b", "?killed"),
             settle(&answered("c", "a-"), "a-"),
             settle(&answered("d", "a+"), "E0502@lib.rs:9"),
             Verdict::by_stock(stock("e", "a+"), at(3)),
-            check,
+            Verdict::new(Record { subject: about("f"), at: at(1), state: in_doubt, is_unasked: false }),
+            answered("check", "E0308@lib.rs:3"),
         ];
         all.iter().for_each(|it| assert_eq!(&book.record(it, Path::new(HERE)).unwrap(), it));
         let book = Book::open(&book.dir).unwrap();
@@ -425,6 +567,31 @@ mod tests {
         found.retain(|it| !all.contains(it));
         assert_eq!(found, []);
         assert_eq!(book.about(&subject.environment, &subject.snapshot).unwrap(), []);
+    }
+
+    /// Only a question changes that. Neither whoever looks nor whoever makes sure of an answer has asked.
+    #[test]
+    fn an_answer_before_the_question_waits_for_somebody_to_ask() {
+        let (_dir, book) = book();
+        let ahead = answered("test -p leaf", "a+").unasked();
+        let is_unasked = || book.ask(ahead.subject(), Path::new(THERE)).unwrap().unwrap().is_unasked();
+        assert!(book.record(&ahead, Path::new(HERE)).unwrap().is_unasked() && is_unasked());
+        assert!(book.record(&settle(&answered("test -p leaf", "a+"), "a+"), Path::new(HERE)).unwrap().is_unasked());
+        assert!(is_unasked(), "stock Rust has only made sure of it");
+
+        let asked = book.asked(book.ask(ahead.subject(), Path::new(HERE)).unwrap().unwrap()).unwrap();
+        assert_eq!((asked.word(), asked.is_unasked(), is_unasked()), (Word::ConfirmedPass, false, false));
+        // Somebody began before that and ends now.
+        for late in [ahead.clone(), settle(&ahead, "a+")] {
+            assert!(!book.record(&late, Path::new(HERE)).unwrap().is_unasked() && !is_unasked());
+            assert!(!book.record_anew(&late, Path::new(HERE)).unwrap().is_unasked() && !is_unasked());
+        }
+        let nowhere = book.asked(answered("test -p other", "a+").unasked()).unwrap();
+        assert!(!nowhere.is_unasked() && asked_nothing(&book, "test -p other"), "nothing is written for that");
+    }
+
+    fn asked_nothing(book: &Book, command: &str) -> bool {
+        asked(book, command, HERE).is_none()
     }
 
     #[test]
@@ -470,7 +637,7 @@ mod tests {
             let found = book.about(&about("test").snapshot, &about("test").environment).unwrap();
             for verdict in &found {
                 let current = verdict.subject().snapshot;
-                _ = serde_json::to_string(&crate::message::Message::new(verdict, &current, &found)).unwrap();
+                _ = serde_json::to_string(&crate::message::Message::new(verdict, &current, false, &found)).unwrap();
             }
             _ = book.ask(&about("test"), Path::new(THERE));
             _ = book.alarms(Path::new(THERE)).and_then(|it| book.heard(Path::new(THERE), &it));
@@ -496,6 +663,19 @@ mod tests {
         assert_eq!(record(&answered("test", "a-")), Word::ProvisionalFail, "the last one counts");
         assert_eq!(record(&settle(&answered("test", "a-"), "a-")), Word::ConfirmedFail);
         assert_eq!(record(&answered("test", "a+")), Word::ConfirmedFail);
+    }
+
+    /// And whoever was told what stock Rust said hears it if that turns out to be wrong.
+    #[test]
+    fn what_is_written_anew_takes_the_place_of_what_stock_said() {
+        let (_dir, book) = book();
+        book.record(&settle(&answered("test", "a+"), "a+"), Path::new(THERE)).unwrap();
+        let anew = book.record_anew(&answered("test", "a+"), Path::new(HERE)).unwrap();
+        assert_eq!(anew.word(), Word::ProvisionalPass);
+        assert_eq!(asked(&book, "test", HERE), Some(Word::ProvisionalPass));
+        assert_eq!(alarms(&book, THERE), [], "it may still be right");
+        assert_eq!(again(&book, "a-", HERE), Word::ConfirmedFail);
+        assert_eq!(alarms(&book, THERE), [Word::ConfirmedFail]);
     }
 
     #[test]
@@ -708,13 +888,30 @@ mod tests {
     fn a_newer_book_is_left_alone() {
         let (_dir, book) = book();
         let cover = book.dir.join("book");
-        let newer = fs::read_to_string(&cover).unwrap().replace(r#""schema":1"#, r#""schema":2"#);
-        for text in [&newer, r#"{"pages":[]}"#, "what is this"] {
+        let newer = fs::read_to_string(&cover).unwrap().replace(r#""schema":2"#, r#""schema":3"#);
+        for text in [&newer, r#"{"pages":[]}"#] {
             fs::write(&cover, text).unwrap();
             let error = Book::open(&book.dir).err().unwrap();
             assert_eq!(error.kind(), io::ErrorKind::Unsupported);
             assert_eq!(fs::read_to_string(&cover).unwrap(), text);
         }
+    }
+
+    #[test]
+    fn one_whose_cover_is_damaged_starts_again() {
+        let (_dir, book) = book();
+        book.record(&answered("test", "a+"), Path::new(HERE)).unwrap();
+        let cover = book.dir.join("book");
+        let good = fs::read(&cover).unwrap();
+        let zeros = vec![0; good.len()];
+        for bad in [&good[..0], &good[..good.len() / 2], &zeros, b"what is this"] {
+            fs::write(&cover, bad).unwrap();
+            let [ours, theirs] = [(); 2].map(|()| Book::open(&book.dir).unwrap());
+            assert_eq!(asked(&ours, "test", HERE), None, "nobody has the key of what was there");
+            ours.record(&answered("test", "a+"), Path::new(HERE)).unwrap();
+            assert_eq!(asked(&theirs, "test", HERE), Some(Word::ProvisionalPass));
+        }
+        assert_eq!(book.forget(at(2)).unwrap(), 5, "and what nobody can read goes when it is old");
     }
 
     #[test]
@@ -782,5 +979,16 @@ mod tests {
         assert_eq!((asked(&book, "old", HERE), asked(&book, "new", HERE)), (None, Some(Word::ProvisionalPass)));
         assert_eq!(book.forget(at(51)).unwrap(), 1);
         assert!(fs::read_dir(book.dir.join("verdicts")).unwrap().next().is_none(), "no empty directories either");
+    }
+
+    #[test]
+    fn a_file_of_somebody_else_does_not_stop_forgetting() {
+        let (_dir, book) = book();
+        book.record(&answered("test", "a+"), Path::new(HERE)).unwrap();
+        let theirs = book.dir.join("verdicts/.DS_Store");
+        fs::write(&theirs, "of Finder").unwrap();
+        assert_eq!(book.forget(at(2)).unwrap(), 1);
+        assert_eq!(asked(&book, "test", HERE), None);
+        assert!(theirs.exists());
     }
 }

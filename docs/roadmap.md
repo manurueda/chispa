@@ -24,7 +24,7 @@ flowchart LR
 
 By our [estimates](estimates.md#what-each-thing-would-cost), phases 0 to 2 are within reach of a few volunteers. Phases 3 to 5 are contributions to projects that already exist.
 
-**We have not kept to the order.** Much of the code of phases 1 and 2, and some of phases 4 and 5, was written on 23 and 24 December 2026, before Phase 0 had measured anything. No gate has been passed, and none has moved. If the measurements say that a phase should not have started, its code goes.
+**We have not kept to the order.** Much of the code of phases 1 and 2, and some of phases 4 and 5, was written on 23 and 24 December 2026, before Phase 0 had measured anything. No gate has been passed, none has moved, and the one of Phase 3 [is not decided](#what-the-gate-says-so-far). If the measurements say that a phase should not have started, its code goes.
 
 ## Phase 0: Measure
 
@@ -37,7 +37,9 @@ By our [estimates](estimates.md#what-each-thing-would-cost), phases 0 to 2 are w
 | Worktrees repeat each other's work | At least half of the processor time of a fresh worktree is the same | 89% (77 to 97%) |
 | A fast engine works on a Mac | One of them builds and tests a public workload, three times sooner than the tuned recipe | Likely for small projects, unknown for large ones |
 | Not every edit needs confirming | At least three edits between two moments that matter | Unknown |
-| Building is what costs | More processor time goes to building the tests than to running them | Unknown. It depends on the project. |
+| Building is what costs | More processor time goes to building the tests than to running them | Unknown on a Mac. On Linux it is not so in [two of three projects](../experiments/0021-baselines/README.md#where-the-time-goes) after an edit. |
+
+**Do worktrees repeat each other's work?** On Linux, yes. In [three public projects](../experiments/0019-shared-work/README.md) the same commit is all the same without paths, and after a pull request 54 to 97% is. A week later it can be as little as 9%. Our cache saves 57% or more in the first two cases (*indications*). On a Mac we have only tried the same commit, where a second worktree took [a tenth of the work](../README.md#what-works-today-before-and-after) (*an indication*). So the gate has not been passed.
 
 **Stop everything if** the tuned recipe alone gives an answer in under a second for a medium project. Publish it and go home happy.
 
@@ -78,6 +80,8 @@ By our [estimates](estimates.md#what-each-thing-would-cost), phases 0 to 2 are w
 
 **Start if** generating code is at least 15% of the wait after Phase 2. Our estimate for a medium project is 17%.
 
+**Generating** is what another back end would replace: building the representation that LLVM reads (IR), and LLVM itself. What rustc tells the crates above, linking and signing have their own phases. Choosing which functions to generate does not count either, because every back end has to wait for it.
+
 | Gate | Target |
 |---|---|
 | Accepted upstream | Every contribution is merged, or handed over with a note |
@@ -85,6 +89,103 @@ By our [estimates](estimates.md#what-each-thing-would-cost), phases 0 to 2 are w
 | Right | No new kind of wrong code in a month of random programs |
 
 **Stop if** the maintainers do not want the help, or if the fast engines have made it irrelevant.
+
+### What the gate says so far
+
+**It is not decided, and until it is, Phase 3 does not start.** What we have are [indications](../CONTRIBUTING.md#rules-for-claims-and-numbers) from Linux. A Mac has the last word, and before that comes something that is only a setting.
+
+**First, the setting.** After an edit that adds a line, the wait is 15 to 49% shorter without debug information than with all of it. In each of the four places below that is as much as a back end would save that takes no time at all, or more. What we recommend, and what it takes away, is in [the recipe](tuned-stock.md#debug-information).
+
+**Then, the gate.** This is during what part of the wait LLVM is at work, so about the most that any other back end could save:
+
+| One more line in | Wait, without debug information | LLVM at work | Wait, with all of it | LLVM at work |
+|---|---|---|---|---|
+| `grep-cli`, of ripgrep | 0.68 s | 5% | 0.88 s | 4% |
+| `globset`, of ripgrep | 1.87 s | 12% | 2.19 s | 15% |
+| `helix-core`, under almost all the others of helix | 4.46 s | 1% | 6.52 s | 1% |
+| `helix-term`, the one at the top of helix | 17.41 s | **15%** | 34.18 s | **29%** |
+
+*Linux on arm64 with 4 cores, Rust 1.100.1, one job at a time, the middle of three builds. From [experiment 0003](../experiments/0003-rustc-after-an-edit/README.md#result).*
+
+So one of the four is at our limit of 15%. Two things can move it. Linking is 18 to 58% of rustc's work here, and we want it shorter: if it took no time, the last row would say 32% (*modelled*). And a Mac links, copies and signs in another way.
+
+**What opens it:** 15% or more of the wait on a Mac, without debug information, over edits that move lines, as those of people do.
+
+**What Cranelift really saves,** in the same four places, on Linux and without debug information: [12% of the wait in `globset`, 6% in `helix-term`](../experiments/0005-cranelift-after-an-edit/README.md#result), and nothing that we can tell from chance in the other two (*indications*). On a Mac it is the only other back end that rustup has, and there we have not measured it.
+
+**What we had got wrong.** For some hours of 24 December 2026 these documents said that the gate had said no, because generating was 0.3 to 5.5% of rustc's time in three edits. Those edits changed a number, and no line of the file moved. People add and take away lines. When the same edit also adds one, generating goes from 2 to 13% of rustc's time in `helix-term`, and with all the debug information from 2 to 44%. We saw it when [experiment 0003](../experiments/0003-rustc-after-an-edit/README.md) tried both kinds of edits.
+
+It is not only generating. In `globset` the front end has three times the work when a line moves, and in `helix-term` two to three times. Types are checked again in functions that nobody touched, and in `globset` borrows too. We do not know yet why. No back end makes that shorter, and it is one more reason for [Phase 5](#phase-5-remember).
+
+**The first three edits** are the best case, because nothing moves in them. This is where the time of all the runs of rustc went:
+
+| | helix, [in the crate](https://github.com/helix-editor/helix/blob/ffcec2edeb996a0169ca50e5d3e707cf1a1fb4b4/helix-core/src/wrap.rs) under almost all the others | helix, [in the one at the top](https://github.com/helix-editor/helix/blob/ffcec2edeb996a0169ca50e5d3e707cf1a1fb4b4/helix-term/src/commands.rs) | ripgrep, [in `globset`](https://github.com/BurntSushi/ripgrep/blob/496a9db8afade4e21334133af92fabff15f7cf4e/crates/globset/src/glob.rs) |
+|---|---|---|---|
+| Machine, all of them GitHub's | Mac: M1, macOS 26 | The same | Linux, arm64 |
+| Linking | 32% | 40% | 43% |
+| Front end | 25% | 17% | 33% |
+| Choosing which functions to generate, and naming them | 20% | 21% | 7% |
+| What it keeps for the next time | 18% | 14% | 9% |
+| What it tells the crates above | 5% | 5% | 3% |
+| **Generating** | **0.3%** | **2.5%** | **5.5%** |
+
+*One edit each, Rust 1.100.1, `debug = 0`, one job at a time, from rustc's own profiler.*
+
+**With Chispa most of those runs do not happen.** It [links the programs above again without rustc](rfcs/0000-shared-cache.md#linking-without-the-compiler) if their own code is the same. What is left is the edited crate and its own tests: on the Mac 2.1 of the 20.3 seconds of the first edit, and 4.7 of the 7.0 of the second. There generating is 0.5 and 3.5%. All that is neither that nor linking is 83 and 72%.
+
+What is weak about all of it:
+
+- They are a few places and two kinds of edits, on machines that are not ours. With [nine edits like those of people](../experiments/0003-rustc-after-an-edit/README.md#after-the-edits-of-our-workloads) in each of two small projects, LLVM is at work in 2 to 10% of the wait without debug information. Nobody has looked at that in a large one, or on a Mac.
+- In a tiny project that we made up, where all of this takes 0.14 s on Linux, generating was 19%.
+- We wrote down what *generating* means after we had seen these figures, and this page asks for the opposite. **It matters:** if choosing the functions counted, the two edits on the Mac would say 20 and 24%, and the gate would say yes. We leave it out because this phase is about back ends, and none of them makes that shorter. The time is real, and it is for [Phase 5](#phase-5-remember).
+
+**What others measured points both ways.** All of it is *claimed* by whoever did the work.
+
+- With all the debug information, in one edit of Cargo on Linux, generating is [5%](https://github.com/rust-lang/rust/pull/167948), without the link.
+- After a debug edit in ripgrep, Forge needs [0.420 s and Cargo 0.423](https://github.com/0xtlt/forge/blob/f5d90ad3ef52f108c407f0822528f3aba1004685/docs/benchmarks.md?plain=1#L181).
+- In [the benchmarks of Cranelift's maintainer](https://github.com/rust-lang/goals/issues/639#issuecomment-6270355648), generating is **18 to 34%** of rustc's time in the incremental builds of four projects, on Linux. That is above our 15%. The report does not say what was edited, or if choosing counts.
+- The same report says how little it helps. With one core and a cache for each function, generating took 46% less in one of the projects, and all of its build 13% less. With sixteen cores no build got faster. Its author does not think that it is worth finishing.
+
+So the figures of others are one more reason to measure it on a Mac, and none to begin before that. In a whole build there is more to gain: for ripgrep, TPDE reported [3 to 4%](https://github.com/rust-lang/rust/pull/164108) when it was merged, and [16%](https://github.com/rust-lang/goals/issues/802#issuecomment-6966564285) with four threads and changes that are still open. But what other worktrees have built already comes from the shared cache.
+
+**More threads are no answer for several agents.** Upstream is making the choosing parallel, in [one change that is merged](https://github.com/rust-lang/rust/pull/166685) and [one that is open](https://github.com/rust-lang/rust/pull/166732), for whoever builds with `-Zthreads`. When four agents keep all the cores busy, one more thread for one of them is one less for another. Only less work helps: fewer runs of rustc, smaller links, tests that do not run again. That is in phases 1, 2 and 4.
+
+### What happens to its 81 tasks
+
+**19 stay,** the most useful first:
+
+| | Tasks | Why |
+|---|---|---|
+| 1 | What part of each edit is generating, on a Mac: 301.2, 301.3, 301.7, 301.10 | One measurement decides all the rest: the edits E1 to E12, without debug information, with lines, and with all of it |
+| 2 | How many groups of functions a crate should have. *New: 301.11, and done.* | As many as rustc makes by itself. In the two edits of helix, the Mac spends 5 to 8% of rustc's time copying object files that did not change. But with fewer groups an edit at the top of helix [takes 37 to 55% longer](../experiments/0012-groups-of-functions/README.md#result) on Linux, and [with more it takes the same](../experiments/0012-groups-of-functions/README.md#more-than-256-groups) (*indications*). |
+| 3 | Projects that test with optimisations: 301.5, 307.7, 307.8. *The last two are done.* | There a back end does pay. After an edit with `--release`, Forge needs [0.809 s and Cargo 3.021](https://github.com/0xtlt/forge/blob/f5d90ad3ef52f108c407f0822528f3aba1004685/docs/benchmarks.md?plain=1#L182). Ohm cuts large groups of functions, which no setting of stock Rust does, and an edit at `opt-level = 1` takes [33 and 46% less](https://github.com/astral-experiments/ohm/blob/d2b25302af10a66c0edc8bac3bfaf6282693db18/docs/optimizations.md?plain=1#L657) in two projects. *Claimed.* |
+| 4 | Panics with Cranelift on a Mac: 302.1 to 302.4, and 302.11 | [A fix of 48 lines](https://github.com/rust-lang/rustc_codegen_cranelift/pull/1716) has had no answer since October. Without it a panic cleans up nothing, so a test that fails leaves its locks taken. With it, [the cost in time](https://github.com/rust-lang/rustc_codegen_cranelift/issues/1567#issuecomment-4459022981) is all that keeps this from being on by default, says its maintainer. |
+| 5 | Debugging what comes from our cache and our linker: 306.1, 306.6 to 306.8 | Debug information can stay out of every build if one command brings it back. This is about our own files, whatever the back end. |
+| 6 | The decision: 308.7, 309.3, 309.6 | They write it down, when the first row has its figures |
+
+**8 needed only reading:** 304.1, 304.2, 306.5, 307.1, 308.2 to 308.4 and 308.6. What we found is in [back-end.md](architecture/back-end.md). Two of them stay open, 307.1 and 308.2, because a person has to talk to an author.
+
+**35 wait** for something:
+
+| Tasks | Until |
+|---|---|
+| 301.1, 301.4, 301.8, 301.9 | The gate opens. Meanwhile [WP-207](../DELEGATION.md#wp-207-adapter-ohm-forge-and-cranelift) runs these compilers and says what they refuse. |
+| 302.8 to 302.10, 302.12 | The fix for Cranelift is merged |
+| 303.5, 303.9 to 303.11 | The gate opens, and TPDE has the port that is in the next table. It [refuses thread-local variables](https://github.com/lingo-db/tpde/blob/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d/docs/macos.md?plain=1#L6), its [line tables](https://github.com/tpde2/tpde/pull/41) wait for a review, and the work on rustc's side [has lost its sponsor](https://github.com/rust-lang/goals/issues/802#issuecomment-6966564285). |
+| 304.3 to 304.10, and all of WP-305 | We send code to a back end, or recommend one for every day. Until then stock Rust finds what they do wrong, because it confirms every answer. |
+| 307.3 | Somebody gives us the edits of a real session, which [a recording](recording.md) does not have |
+| 308.1 | 301.3 has a result |
+| 309.1, 309.2, 309.4, 309.5 | We contribute something |
+
+**19 go,** because they would make no sense even if the gate opened:
+
+| Tasks | Why |
+|---|---|
+| 301.6, 303.1 to 303.4, 303.6 to 303.8: TPDE on a Mac | The people of LingoDB have done it in [a branch](https://github.com/lingo-db/tpde/tree/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d), with [its tests on an Apple processor](https://github.com/lingo-db/tpde/blob/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d/.github/workflows/ci.yml#L9) and [what works written down](https://github.com/lingo-db/tpde/blob/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d/docs/macos.md?plain=1). They [are sending it upstream](https://github.com/tpde2/tpde/pull/55). |
+| 302.5 to 302.7 | The fix that waits for an answer does the first two. The third is there, [behind a switch](https://github.com/rust-lang/rustc_codegen_cranelift/blob/c9046282d12adf36e04cd9f820eafe9582185fca/src/abi/mod.rs#L860). |
+| 306.2 to 306.4 | They are about debugging with the back ends of others. Our answers with one of those are provisional, and stock Rust makes the program to debug. |
+| 307.2, 307.4 to 307.6 | Upstream [has measured it](https://github.com/rust-lang/goals/issues/639#issuecomment-6270355648), and says why it does not pay |
+| 308.5 | [The estimate](estimates.md#what-each-thing-would-cost) is there, with what it was compared to, and we [do not write a back end](decisions.md) |
 
 ## Phase 4: Patch
 
@@ -96,24 +197,86 @@ By our [estimates](estimates.md#what-each-thing-would-cost), phases 0 to 2 are w
 | Reliable | No failure in 10,000 patched programs launched |
 | Honest | Everything it does not understand is a full link, and the share is published |
 
+Since 24 December 2026 [we patch no programs](architecture/image.md#patch-instead-of-link). *Patched* means here a program that is linked in two parts, and only one of them again.
+
 **Stop if** linking less and a faster linker already get below 300 ms. The rest is hard to maintain and would gain little.
 
 ## Phase 5: Remember
 
 **Start if** rustc's front end is at least 40% of the wait. Our estimate for a medium project is 54%.
 
+**The front end** is here all that rustc does except generating code, linking and signing. So choosing which functions to generate counts, and so do loading and saving what it remembers, and writing what the crates above need.
+
 | Gate | Target |
 |---|---|
-| Accepted upstream | At least one improvement is on nightly |
+| Useful upstream | A change that was merged uses something of ours: a measurement, a test, or a wrong result that we found |
 | Worth it | At least 15% less waiting on one public workload |
 
 **Stop if** the compiler team says that it does not help them. It is their project.
+
+### What upstream has begun
+
+We planned this phase before we had read what upstream is doing. On 24 December 2026 [we did](architecture/front-end.md), and it has begun without us:
+
+| Part of an edit | Who makes it shorter | How far it is |
+|---|---|---|
+| Compiling the crates above for nothing | [Relink, don't rebuild](architecture/front-end.md#stop-changes-at-the-crates-edge) | Its reviewer has read it all. It goes in by parts, and nobody does Cargo's. |
+| Choosing functions, loading and saving: 38% of rustc's time in [the edit in helix's lowest crate](#what-the-gate-says-so-far) | [An experiment](architecture/front-end.md#load-and-save-less) that writes only what changed | A prototype that works. Its author wants to make it a goal of the project. |
+| Loading and saving | [A process that stays](architecture/front-end.md#a-process-that-stays) | Accepted on 25 December 2026, as an experiment |
+| Reading, macros and names | In rustc nobody that we found, except [for derives](architecture/front-end.md#macros) | It is most of what remains when the others are in |
+
+**There seems to be a reason to start.** In [our first three edits](#what-the-gate-says-so-far) all of the front end is 68, 57 and 52% of rustc's time. Only reading, macros, names, types and borrows would be 25, 17 and 33%. So it matters what counts, and we wrote it down after we had seen these figures. They are three indications, and not a part of the wait. When lines move as well, the front end can have [two or three times the work](#what-the-gate-says-so-far). The ones that decide are those of [WP-501](../DELEGATION.md#wp-501-where-the-front-end-spends-an-edit). On Linux they are in: after 27 edits in three projects, [39 to 90% of what rustc does in `check`](../experiments/0016-what-rustc-repeats/) it had done already (*indications*).
+
+**With Chispa it is most of what remains.** Our fast answers do not compile the crates above again. What is left of those two edits on the Mac is the edited crate and its own tests, 2.1 and 4.7 seconds of rustc, and there the front end is [83 and 72%](#what-the-gate-says-so-far) of it. So the second row of the table is the one that people with several agents would notice.
+
+**So the plan changes:**
+
+- **We do not plan to write parts of rustc.** The people who know them are at work, and in the parts that this phase is about they take [no code that an assistant wrote](../CONTRIBUTING.md#when-you-write-to-another-project). If they ask somebody for one, that is another matter. The first gate used to be *at least one improvement is on nightly*. That was not in our hands.
+- **We try what they make.** They have benchmarks. We have edits like those of an agent, Macs, and [a referee](../crates/chispa-referee/README.md) that looks for wrong results. That is the most useful thing we can do here, and it does not need anybody's permission.
+- **State in files, and not in a process.** A file that one worktree leaves is good for all of them, and [our cache shares it today](rfcs/0000-shared-cache.md#what-rustc-remembers). One process for each crate of each worktree does not fit in a Mac with eight agents. So we do not write a daemon. A stock rustc [can be started early](architecture/rustc-state.md#can-a-process-be-copied), but on Linux that saves [only 4 to 5 ms](../experiments/0008-a-compiler-that-waits/) for each compile.
+- **No cache of macros of our own.** A stock rustc [has no place for it](architecture/front-end.md#what-a-key-needs), and rustc's own one gains little so far. What we can give is the list of macros that read something and do not say it, because our cache sees them.
+
+### What we can offer now
+
+The smallest first. [A person writes it](../CONTRIBUTING.md#when-you-write-to-another-project), whichever it is.
+
+| | What | For whom | What is missing |
+|---|---|---|---|
+| 1 | Two caches in rustc go [by address](architecture/rustc-state.md#for-the-whole-process). If the process stays, somebody has to empty them. If not, a result can be wrong and nobody hears of it. The rest of that list goes with it. | [The daemon](https://github.com/rust-lang/compiler-team/issues/1059), which promises "no behavioral difference observable" | Nothing |
+| 2 | rustc reads for which version of macOS it compiles, and does not report it. So Cargo does not build again when it changes, and [a cache gave libraries for another one](evidence.md#shared-build-caches). | [rust#118204](https://github.com/rust-lang/rust/issues/118204). There is a [note](https://github.com/rust-lang/rust/blob/33686a574337fa6c456e59b2b2acad2fc35d68c5/compiler/rustc_session/src/session.rs#L399) in the very line. The groundwork [is merged](https://github.com/rust-lang/rust/pull/130883). The change itself was [closed in September](https://github.com/rust-lang/rust/pull/129342), only because it had stood still. | A Mac, and one more case in [the test that there is](https://github.com/rust-lang/rust/blob/33686a574337fa6c456e59b2b2acad2fc35d68c5/tests/run-make/apple-deployment-target/rmake.rs) |
+| 3 | When rustc remembers what a derive made, it [forgets what the derive declared](architecture/front-end.md#macros) | [rust#151364](https://github.com/rust-lang/rust/issues/151364) | To see it happen. We have only read that rustc says [two kinds of things](https://github.com/rust-lang/rust/blob/33686a574337fa6c456e59b2b2acad2fc35d68c5/compiler/rustc_middle/src/dep_graph/graph.rs#L44) again, and that this is neither. |
+| 4 | Edits that look private and are not, as tests. [We make them](../crates/chispa-edge/tests/judge/main.rs), also at random, and ask rustc whether the crate above notices. | *Relink, don't rebuild*, whose reviewer wants [the tests to go in first](https://github.com/rust-lang/rust/pull/156940#issuecomment-7387284297) | Nothing: they [try rustc's hash](../crates/chispa-edge/tests/judge/theirs.rs) too |
+| 5 | Our edits and our referee, on the experiment that writes only what changed | [rust#167948](https://github.com/rust-lang/rust/pull/167948) | Nothing. We have done it, and a person has to write what came out. |
+
+### What happens to its tasks
+
+**What stays,** the most useful first:
+
+| | Tasks | Why |
+|---|---|---|
+| 1 | Try what upstream has: 502.6. *Done: 502.3, 502.5, 502.10 and 503.10.* | Nobody else tries it with edits like ours, or looks for wrong results in it. |
+| 2 | Where an edit waits in rustc: WP-501, on a Mac | [Linux is measured](../experiments/0016-what-rustc-repeats/). A Mac can say something else, and it is what people have. |
+| 3 | What it costs to start a rustc: 503.2, 503.6 and 503.9, on a Mac | On Linux [it is little](../experiments/0008-a-compiler-that-waits/), and they end there. A Mac can say something else. |
+| 4 | Macros: 504.2. *Done: 504.1.* | The list is good for us, for upstream and for every other cache |
+| 5 | rust-analyzer next to the agents: WP-506 | It understands the same code once more, and its checks take cores |
+
+What asks somebody for something is [for a person](../CONTRIBUTING.md#when-you-write-to-another-project), who can begin with [these five](#what-we-can-offer-now).
+
+**Two wait:** 502.8 until the authors of a part ask for it, and 503.8 until upstream's process that stays can be tried.
+
+**Four are dropped:** 504.3 and 504.5 to 504.7. They were the pieces of a cache of macros of our own.
 
 ## Phase 6: Research
 
 **Start** whenever somebody is curious. Nothing waits for it.
 
 Each package ends with a verdict. **Stop** when [the rule](architecture/accelerators.md#the-rule) says no, and publish the arithmetic.
+
+On 24 December 2026 we looked at its three packages again:
+
+- **[WP-601](../DELEGATION.md#wp-601-when-does-an-accelerator-pay) is over, and the answer is no.** In [the table of verdicts](architecture/accelerators.md#the-rule) everything fails because the work is small or has the wrong shape. Only for hashing does the speed count, and there [ten cores already read 21 GB in a second](architecture/accelerators.md#what-the-evidence-says) (*published*). So nobody has to measure how fast the graphics cores of our Mac are.
+- **[WP-602](../DELEGATION.md#wp-602-flat-data-and-vector-instructions) is over: there is too little to win.** On Linux, no part that reads or hashes many bytes without vector instructions [takes 1% of an edit](../experiments/0016-what-rustc-repeats/#what-reads-or-hashes-many-bytes) (*indications*). [Ohm's list](https://github.com/astral-experiments/ohm/blob/d2b25302af10a66c0edc8bac3bfaf6282693db18/docs/optimizations.md) has 28 improvements, and none is of this kind.
+- **[WP-603](../DELEGATION.md#wp-603-predict-what-a-compile-will-need) is over: the simplest rule wins.** [Our turns](../crates/chispa-permits/src/lib.rs) go by the memory that the same work took the last times. [With what rustc's benchmarks publish](architecture/sharing.md#threads) that falls short by little, and a better guess would start nothing earlier. Whether that keeps eight agents from filling a Mac is for [WP-102](../DELEGATION.md#wp-102-benchmark-with-several-agents-at-once) to measure.
 
 ## How phases change
 

@@ -51,6 +51,16 @@ pub(crate) enum Target<'a> {
     Import(Import<'a>),
 }
 
+/// The mark of an address of the program itself.
+pub(crate) fn mark(address: u64) -> u64 {
+    address >> 56
+}
+
+/// The same address without its mark.
+pub(crate) fn without_mark(address: u64) -> u64 {
+    address << 8 >> 8
+}
+
 /// Something that the loader looks up by name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Import<'a> {
@@ -65,25 +75,23 @@ pub(crate) struct Import<'a> {
 impl<'a> Fixups<'a> {
     /// Reads them, whichever the format. The report says why it could not.
     pub fn read(image: &Image<'a>) -> Result<Self, Report> {
-        let mut formats: Vec<Box<dyn Fn() -> Result<Self, Report> + '_>> = Vec::new();
+        let mut fixups = None;
         for command in &image.commands {
-            match command.variant() {
-                Ok(LoadCommandVariant::DyldInfo(it)) => formats.push(Box::new(move || lists::read(image, it))),
+            let own = match command.variant() {
+                Ok(LoadCommandVariant::DyldInfo(it)) => lists::read(image, it),
                 Ok(LoadCommandVariant::LinkeditData(it)) if command.cmd() == macho::LC_DYLD_CHAINED_FIXUPS => {
-                    formats.push(Box::new(move || chains::read(image, it)));
+                    chains::read(image, it)
                 }
                 Ok(LoadCommandVariant::Dysymtab(it)) if it.nlocrel.get(ENDIAN) != 0 || it.nextrel.get(ENDIAN) != 0 => {
-                    let message = "it has relocations, an old format that we do not read";
-                    formats.push(Box::new(move || Err(not_checked(FORMAT, message))));
+                    Err(not_checked(FORMAT, "it has relocations, an old format that we do not read"))
                 }
-                _ => {}
+                _ => continue,
+            };
+            if fixups.replace(own).is_some() {
+                return Err(broken(FORMAT, "it says which pointers to adjust in more than one format"));
             }
         }
-        match &formats[..] {
-            [] => Ok(Self::default()),
-            [read] => read(),
-            _ => Err(broken(FORMAT, "it says which pointers to adjust in more than one format")),
-        }
+        fixups.unwrap_or_else(|| Ok(Self::default()))
     }
 
     /// Puts them in order, and finds those that share a byte.

@@ -8,7 +8,7 @@ use core::ffi::{CStr, c_int, c_void};
 use core::ops::Range;
 use core::slice;
 
-use super::call::{replacement_of, take_the_place_of};
+use super::call::{ours, replacement_of, take_the_place_of};
 use super::log;
 use super::names::Known;
 use super::system::{self, system_libraries};
@@ -433,9 +433,16 @@ const WRITE: c_int = 2;
 
 /// A function of the system, and what goes in its place.
 pub struct Change {
-    pub name: &'static str,
-    pub from: usize,
-    pub to: usize,
+    name: &'static str,
+    from: usize,
+    to: usize,
+}
+
+impl Change {
+    /// `place` is where the list of those that we watch says what goes there, which can be under another name.
+    pub fn new(name: &'static str, from: *const c_void, place: usize) -> Self {
+        Self { name, from: from as usize, to: ours(place, from as usize) }
+    }
 }
 
 /// What a program or a library says about the names in it, and about those that it takes from others.
@@ -502,9 +509,9 @@ impl TakeOver<'_> {
             let Some(symbol) = self.symbols.all.get(*entry as usize).filter(|it| it.is_undefined()) else { continue };
             // An older linker can leave there the address of what will fill it the first time that somebody calls.
             let is_filled = !self.image.code().contains(word);
-            // What is of another library that does not come with the system stays as it is, but it is found all the same.
-            // A program can take thousands of functions from one, and to look for each of them, whenever the program
-            // starts, takes longer than the rest.
+            // What is of another library that does not come with the system stays as it is, but it is found all the
+            // same. A program can take thousands of functions from one, and to look for each of them, whenever the
+            // program starts, takes longer than the rest.
             let address = if is_filled { *word } else { self.look_for(symbol) };
             *word = self.replacement(symbol, address).unwrap_or(*word);
             self.has_found(*entry as usize);

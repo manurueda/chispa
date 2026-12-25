@@ -16,14 +16,16 @@ chispa-engine.workspace = true
 chispa-permits.workspace = true
 chispa-process.workspace = true
 chispa-snapshot.workspace = true
+chispa-trace.workspace = true
 chispa-update.workspace = true
 chispa-verdict.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # The standard library cannot say that a directory is not for the backups, as Cargo does, nor who we are.
-rustix = { version = "1.1.7", features = ["fs", "process"] }
+rustix = { workspace = true, features = ["fs", "process"] }
 
 [dev-dependencies]
+chispa-bench.workspace = true
 chispa-vandal.workspace = true
 tempfile.workspace = true
 

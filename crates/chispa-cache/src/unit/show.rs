@@ -32,7 +32,8 @@ impl Lender {
 }
 
 impl Unit<'_> {
-    /// Whether somebody can have seen another version of the crate. This is quick to tell, and what this one shows is not.
+    /// Whether somebody can have seen another version of the crate. This is quick to tell, and what this one shows is
+    /// not.
     pub(super) fn may_have_lender(&self) -> bool {
         self.faces.is_some() && !self.cache.lists(&self.key).is_empty()
     }

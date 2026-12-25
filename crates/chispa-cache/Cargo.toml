@@ -18,7 +18,9 @@ chispa-edge.workspace = true
 chispa-link.workspace = true
 chispa-permits.workspace = true
 chispa-process.workspace = true
+chispa-reach.workspace = true
 chispa-store.workspace = true
+chispa-toolchain.workspace = true
 chispa-witness.workspace = true
 libc.workspace = true
 # Looks for a directory in all the bytes of a library. The standard library only searches in text, and slower.

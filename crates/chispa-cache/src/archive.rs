@@ -44,7 +44,8 @@ pub(crate) fn write(files: &[PathBuf], to: &Path) -> io::Result<()> {
     archive.flush()
 }
 
-/// Puts files of an archive in these places, which have the same names. It is an error if one of them is not in it.
+/// Puts files of an archive in these places, which have the same names. It makes [their folder](beside::make_folder_of)
+/// if there is none. It is an error if one of them is not in the archive.
 pub(crate) fn extract(archive: &Path, places: &[PathBuf]) -> io::Result<()> {
     let archive = File::open(archive)?;
     let name = |it: &PathBuf| it.file_name().unwrap_or_default().as_bytes().to_owned();

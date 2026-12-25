@@ -11,19 +11,23 @@ use crate::symbols::Symbols;
 
 /// Each object file comes right after its source file, then what it has, and then an end.
 ///
-/// Source: LLVM's debugger, which [looks for one next to the other](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lldb/source/Plugins/SymbolFile/DWARF/SymbolFileDWARFDebugMap.cpp#L346).
+/// Source: LLVM's debugger, which [looks for one next to the
+/// other](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lldb/source/Plugins/SymbolFile/DWARF/SymbolFileDWARFDebugMap.cpp#L346).
 pub const ORDER: Rule = "debug-map/order";
 
 /// Each function and variable of the map is where the table of symbols says, and does not reach the next one.
 ///
-/// Source: LLVM's debugger, which [takes addresses and sizes from here](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lldb/source/Plugins/SymbolFile/DWARF/SymbolFileDWARFDebugMap.cpp#L332).
+/// Source: LLVM's debugger, which [takes addresses and sizes from
+/// here](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lldb/source/Plugins/SymbolFile/DWARF/SymbolFileDWARFDebugMap.cpp#L332).
 pub const SYMBOLS: Rule = "debug-map/symbols";
 
 /// Each object file is where the map says, and was written at the same time. If not, debuggers ignore it. Not
 /// checked if it is not there: it may be on another computer.
 ///
-/// Source: LLVM's debugger, for [files](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lldb/source/Plugins/SymbolFile/DWARF/SymbolFileDWARFDebugMap.cpp#L417)
-/// and for [members of an archive](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lldb/source/Plugins/ObjectContainer/BSD-Archive/ObjectContainerBSDArchive.cpp#L152).
+/// Source: LLVM's debugger, for
+/// [files](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lldb/source/Plugins/SymbolFile/DWARF/SymbolFileDWARFDebugMap.cpp#L417)
+/// and for [members of an
+/// archive](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lldb/source/Plugins/ObjectContainer/BSD-Archive/ObjectContainerBSDArchive.cpp#L152).
 pub const OBJECTS: Rule = "debug-map/objects";
 
 pub(super) fn check(symbols: &Symbols, functions: Option<&Functions>, objects: &mut dyn Objects, report: &mut Report) {

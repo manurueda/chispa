@@ -15,11 +15,14 @@ A fast engine answers before anybody knows whether it is right. If a person or a
 
 ### What a verdict is about
 
-Three things together. If one of them changes, it is another verdict.
+Four things together. If one of them changes, it is another verdict.
 
 - The **snapshot**: the name of the source, made only of what its files contain.
-- The **environment**: the name of what is around it. Toolchain, linker, SDK, system, Cargo's configuration, the variables that could change a result, and what Git ignores around the source, such as a `.env` or data that somebody has downloaded. Caches do not count, nor what editors and agents leave, nor what changes whenever the tests run, as the log of a server does.
+- The **environment**: the name of what is around it. Toolchain, linker, SDK, system, Cargo's configuration, the variables that could change a result, the programs that they name, [some thirty more](../../crates/chispa-snapshot/src/tools.rs) that builds and tests often start by their name, and what Git ignores around the source, such as a `.env` or data that somebody has downloaded. A `.env` or a `clippy.toml` [above the worktree](../architecture/verdicts.md#snapshots) counts too. Caches do not count, nor what editors and agents leave, nor what changes whenever the tests run, as the log of a server does. [Any other program that a test finds in `PATH`, and any other file from outside](0000-command-line.md#what-is-wrong-today), do not count either, and they should. If only this is not the same, `chispa wait` [says what it is](0000-command-line.md#what-it-prints).
+- What tests have **left** since then where Git ignores it. It has a name of its own, because [the tests of another command may read it](../architecture/verdicts.md#snapshots).
 - The **command**, with the directory where somebody typed it. `chispa test` and `chispa test -p parser` have a verdict each.
+
+If we cannot look at some of it right now, because the system has too many files open for example, that is an error, and there is no name. With one that leaves something out, nobody would find the answer again. What is on a disk that does not answer, as a directory of `PATH` on another computer, counts as files that are not there: a build does not find them either.
 
 ### Seven words
 
@@ -55,7 +58,7 @@ Everything else is refused. Three rules hold the table up:
 
 - **Only stock confirms.** The answer has to come from the engine called `stock`, in the version that `rustc` gives in that directory, and stock must have run everything itself. Stock is whatever `cargo` is there, with the project's own configuration. If there is a cache in front of rustc, its mistakes are confirmed too, and [ours is there](0000-shared-cache.md#the-confirmation-uses-it-too) unless somebody turns it off. V2 accepts that, and [the referee](../architecture/correctness.md#edit-fuzzing) hunts them.
 - **Nobody can pose as stock.** An engine that gives itself that name has not answered.
-- **What stock said stays.** Something less sure never replaces it. A newer answer of stock does, because a test may change its mind.
+- **What stock said stays.** Something less sure never replaces it. A newer answer of stock does, because a test may change its mind. Any newer answer does when [nobody can look at all that is around the source](../architecture/verdicts.md#snapshots), because that may have changed.
 
 ### When two answers are not the same
 
@@ -74,7 +77,7 @@ The [table of the chapter](../architecture/verdicts.md#comparing-two-answers) ho
 | While compiling, stock does not find a file or a variable that the engine found | Not comparable, so still provisional | Stock works in a copy. That says something about the copy, and nothing about the engine. |
 | Only the exit codes differ | The same | They are for people and scripts |
 
-What a compiler refuses is not tried again. Tests are, because one run of each side cannot tell wrong code from an unstable test. Both run the ones in doubt again, in the same copy, up to three more times:
+What a compiler refuses is not tried again in this way. Tests are, because one run of each side cannot tell wrong code from an unstable test. Both run the ones in doubt again, in the same copy, up to three more times. Before each run, [what the last one has left there](../architecture/verdicts.md#snapshots) goes away:
 
 - If a test changes its mind on either side, in the same place and in the same way, it is **unstable**. It is no evidence for or against the engine, and it is remembered for 30 days in that repository.
 - If the engine always says one thing about it where somebody asked and the other one in the copy, it **depends on the place**, as with a socket whose path is too long there. That is no evidence against the engine either.
@@ -82,12 +85,14 @@ What a compiler refuses is not tried again. Tests are, because one run of each s
   - If it fails where somebody asked and stock passes it in the copy, stock has not seen it fail, and nobody can say that it passes. So the engine runs everything there once more. If the test passes now, it is unstable. If not, we know as much as before, and `chispa test --engine stock` has the last word. That run only happens in front, in `chispa wait` or `chispa guard`: behind, nothing runs in anybody's files.
   - Nobody believes what is remembered about it for 30 days in that repository. It is not in the list of the unstable ones, because then it would not count any more.
 - What was asked is how all the tests end together. If stock ends one in another way when it runs without the others, **it depends on the way**, and from then on everything runs again.
+- `cargo test` stops at the first program with a test that fails, so the tests after it only run when everything runs again. If one of those ends in two ways then, it is one more in doubt, with three times of its own. There are six in all at most.
 - What the engine only remembered from before was not a run. If the test runs now with the engine, and always says something else, it has not changed its mind: the memory was wrong. That counts against the engine, and for 30 days nothing that anybody remembers about that test is believed in that repository.
-- For whoever asked, a test that stock passes at least once passes, if everything ran that time. One that stock never passes fails, also if it is unstable. So the mark can take the blame off an engine, and never turns a failure into a pass.
+- **Stock only passes if it has run everything once and nothing failed that time.** If each time another test fails, nobody has seen it pass. A test that stock never passes fails, also if it is unstable. So the mark can take the blame off an engine, and never turns a failure into a pass.
 - If each side always says the same, and not what the other says, the engine is contradicted.
+- **But first stock begins from nothing.** Cargo can take an old program for a new one, and then stock always says the same and is wrong. So before an engine is contradicted, also for what a compiler says, and before a test depends on the place, stock runs everything once more [from an empty target directory](../architecture/verdicts.md#a-clean-build-is-the-judge). That takes the place of all that it had said, whoever agrees with it, and what is in doubt then has three times of its own. It happens once for each answer, not in a copy that is new, and not for a test that is already known to depend on the place.
 - If they cannot run again on both sides, we know as much as before.
 
-### Twenty-five examples
+### Twenty-nine examples
 
 The command is `chispa test` and the source has not changed, unless the row says something else.
 
@@ -118,10 +123,14 @@ The command is `chispa test` and the source has not changed, unless the row says
 | 23 | *b* fails, and passes in the copy. Where somebody asked it fails again. | *b* passes | `provisional_fail`, as before | No |
 | 24 | *b* fails, and passes in the copy. Where somebody asked it passes now too. | *b* passes | `confirmed_pass`, and *b* is unstable | Yes |
 | 25 | *b* passes | *b* fails, passes without the others, and always fails with them | `contradicted`: different behaviour | No |
+| 26 | *a* passes, and *b* fails in the program after it | *a* fails, and Cargo stops there. When everything runs again, *a* passes and *b* fails. | `confirmed_fail`, and *a* is unstable | No |
+| 27 | Passes | The same, and *b* fails three more times | `contradicted`: different behaviour | No |
+| 28 | Passes | *a* fails. When everything runs again, *a* passes and *b* fails, and the next time it is *a* again. | `confirmed_fail`, and both are unstable | No |
+| 29 | *b* fails | *b* passes, and three more times. From an empty target directory it fails. | `confirmed_fail`, and a report about stock | No |
 
 ### What programs read
 
-One object on one line, here on several. The hashes are cut, and the time and the milliseconds are invented:
+One object on one line, here on several. The time and the milliseconds are invented:
 
 ```json
 {
@@ -130,8 +139,8 @@ One object on one line, here on several. The hashes are cut, and the time and th
   "may_commit": false,
   "next": "Look at what fails. Stock Rust has not confirmed it yet.",
   "alarms": [],
-  "snapshot": "5585aaa0…",
-  "environment": "98fba0c0…",
+  "snapshot": "5585aaa0c1d2e3f4",
+  "environment": "98fba0c0a1b2c3d4",
   "command": {"dir": "", "args": ["test"]},
   "engine": {"name": "quick", "version": "1.100.1 (20ddd0171 2026-11-25) with chispa 0.0.0", "cpu_ms": 100},
   "tests": {
@@ -146,7 +155,7 @@ One object on one line, here on several. The hashes are cut, and the time and th
 }
 ```
 
-Once stock agrees, `verdict` is `confirmed_fail`, `next` is "Fix what fails: stock Rust says so.", and there are two more fields: `stock`, with the same form as `engine`, and `settled_at`. `tests` and `errors` are always in the words of whoever spoke last. If there is something to explain, `why` does it in a sentence. [`message.rs`](../../crates/chispa-verdict/src/message.rs) has every field.
+Once stock agrees, `verdict` is `confirmed_fail`, `next` is "Fix what fails: stock Rust says so.", and there are two more fields: `stock`, with the same form as `engine`, and `settled_at`. `tests` and `errors` are always in the words of whoever spoke last. If there is something to explain, `why` does it in a sentence. [`message.rs`](../../crates/chispa-verdict/src/message.rs) has every field. `snapshot` and `environment` are the first 16 digits of two names, enough to see whether two messages are about the same. What tests have left is in neither of them, so with the same names a later answer can be another one.
 
 For whoever reads it:
 
@@ -158,16 +167,32 @@ For whoever reads it:
 
 ### What a commit may rely on
 
-`may_commit` is true when stock had the last word about exactly this source, what was asked runs every test of the packages it names, and it passes. It can be true after a contradiction, if only the engine failed. It is false for a `test` that chooses tests by name, because perhaps none has that name. The [guard](0000-command-line.md#the-guard) goes by the same rule, for what is staged, and nothing else about it may be waiting:
+`may_commit` is true when stock had the last word about exactly this source, what was asked runs every test of the packages it names, and it passes. It can be true after a contradiction, if only the engine failed. It is false for a `test` that chooses tests by name, because perhaps none has that name, and for one that leaves some out, as with `--lib`, `--test`, `--all-targets` (no doc tests) or `-- --skip`. With an option that Chispa does not know, on either side of `--`, nobody can tell, so there it is false as well: a new one of Cargo, what `-Z` takes in some nightly, or one of your own harness may leave tests out. It is false too for one about some of the packages, as with `-p`, if Chispa has only [repeated it after an edit](0000-command-line.md#answers-before-the-question) and nobody has asked it about this source. The [guard](0000-command-line.md#the-guard) goes by the same rule, for what is staged, and nothing else about it may be waiting:
 
 | When | The commit |
 |---|---|
 | Stock has not spoken yet about something that was asked | Waits. The guard asks stock now. |
-| Nobody has asked for every test of anything | Waits. The guard asks stock about the whole workspace. |
+| Nobody has asked for every test of anything | Waits. The guard asks stock about the whole workspace at the top of the repository, and refuses if there is none. |
 | Stock cannot answer: no network, no disk, killed | Is refused, with the reason |
 | Stock says that something fails | Is refused, with what fails |
+| What is staged changes while the guard asks, or somebody chooses another toolchain or other settings for it | Is refused. Whoever commits again has the guard ask about what is there now. |
+| Git was told to leave files out of the worktree, as with `git sparse-checkout` | Waits. Whatever somebody asks there is about the files that are there, and a commit has the others too. So `may_commit` is always false, and the guard asks stock about the whole commit. |
+| Git or Git LFS does not have those files either, as in a partial clone | Is refused, with the name of one. They could ask a server for them, and we do not let them. `git lfs fetch` brings those of Git LFS. In a partial clone `git show HEAD:FILE` brings one, and `git sparse-checkout disable` all of them. |
+| Git was told not to look at a file, as with `git update-index --skip-worktree`, and somebody has edited it | Waits. A commit goes on having the file without that edit. So `may_commit` is false until both say the same, and the guard asks stock about the commit. |
+| Git was told not to believe who can execute a file, with `core.fileMode=false`, and a script can be executed here and not in the commit | Waits, for the same reason. `git update-index --chmod=+x FILE` makes both the same. |
 | Only the engine was wrong | Goes through |
 | Somebody uses `git commit --no-verify` | Goes through, and [leaves a trace](0000-command-line.md#the-guard) if stock had not confirmed it |
+
+A submodule that was never checked out is an empty folder for stock too, as it is for whoever clones the project without asking for more.
+
+`may_commit` is about what is on disk, and the guard about what the commit will have. In two cases these are not the same even after `git add -A`, and only the guard sees that:
+
+- **Somebody has edited a submodule and not committed that there.** A commit outside only has the name of one of its commits.
+- **Git changes a file on its way into a commit,** and leaves the one on disk as it is. That is so for the ends of lines with `core.autocrlf=input` or `* text=auto`.
+
+What is around the source is the same for both, and no commit has it: what Git ignores, such as a `.env`, an empty folder, who can read a file, and your tools. So a commit can go through that only works where you are. A clean build somewhere else, as in CI, is what tells.
+
+When [nobody can look at all that is around the source](../architecture/verdicts.md#snapshots), what stock has said is only news once. From then on `chispa status` says that nobody can tell, and `may_commit` is false until `chispa wait` has asked again. The guard goes by what stock has said before, because the rest is not in the commit.
 
 A contradiction can still come after a commit, if there was no guard or somebody skipped it. It arrives like any other, and nothing is undone.
 
@@ -199,14 +224,15 @@ The ledger works as [the chapter says](../architecture/verdicts.md#trust-is-coun
 - **Two fields, `passed` and `confirmed`.** It is the obvious form. A program that reads the first and misses the second is exactly the mistake to avoid.
 - **An exit code of its own for a provisional pass.** Safer for scripts. But then `chispa test` could not take the place of `cargo test` in any of them, which is how people will try it.
 - **Blame the engine at the first difference.** Unstable tests would raise most of the alarms, and soon nobody would listen to them.
+- **Have stock always begin from nothing.** Nothing of before could be wrong then. But each confirmation would run every build script, link every program and compile again what cannot be shared. So only one in a hundred does, and those in which somebody would get the blame.
 - **Count two different refusals as a contradiction.** Any engine that stops at the first error would be thrown out for being right.
 - **Compare errors by their words.** Two versions of the same compiler do not use the same ones.
 - **A seal that a build script cannot forge.** It needs a key that programs of the same user cannot read: another user, or a question at each use. It would be the only protected thing in a directory full of things that the same script can change.
 
 ## Evidence
 
-- Each of the examples has a test, most of them in [`verdicts.rs`](../../crates/chispa-verdict/tests/verdicts.rs). Nobody has yet classified them with only this text in front, which is what WP-201 asks for.
-- A test that fails half of the time looks stable, and different, once in 64 (modelled: six more runs that all repeat the first two). With two rounds it would be once in 16.
+- Each of the examples has a test, most of them in [`trial.rs`](../../crates/chispa-verdict/src/trial.rs). Nobody has yet classified them with only this text in front, which is what WP-201 asks for.
+- A test that fails half of the time looks stable, and different, once in 64 (modelled: six more runs that all repeat the first two). With two rounds it would be once in 16. In a copy that is not new it has to happen again after stock has begun from nothing, so there it is once in 8,192.
 - Three rounds and 30 days are choices, not measurements. Nobody knows how many tests change their mind in real projects, or how often an engine is contradicted. If most alarms of the first month are unstable tests, both numbers are wrong.
 
 ## Migration and exit
@@ -217,7 +243,7 @@ Undoing it is deleting one directory. All that is in the book can be found out a
 
 ## Open questions
 
-1. The tests of one package are enough for a commit, if that is what somebody asked. Should it need the whole workspace, or at least what the change touches?
+1. The tests of one package are enough for a commit, if that is what somebody asked. Should it need the whole workspace, or at least what the change touches? And in a project where some tests cannot pass everywhere, the guard refuses until those have `#[ignore]`. Should somebody be able to say once, for the repository, which ones do not count?
 2. V3 says that a provisional verdict is never presented as anything else, in any output. Is the exit code an output?
 3. V5 says that a contradiction interrupts. Today it waits for the next command. An agent that has finished may never run one.
 4. Is trust for each repository too coarse? One crate with inline assembly can take an engine away from all the others.

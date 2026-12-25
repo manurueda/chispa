@@ -4,7 +4,7 @@ use chispa_store::Digest;
 
 /// Raise it when a key covers something new, or when what we store means something else. Nothing is
 /// converted: what was stored under other keys is not found any more, and in time it is deleted.
-const SCHEMA: &str = "8";
+const SCHEMA: &str = "11";
 
 /// A key that is being put together.
 #[derive(Clone)]

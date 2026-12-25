@@ -1,7 +1,10 @@
 //! Programs for the tests, and ways to break them.
 
 use object::LittleEndian;
-use object::macho::{LC_SEGMENT_64, LC_SYMTAB, LoadCommandType, Nlist64, Section64, SegmentCommand64};
+use object::macho::{
+    LC_ID_DYLIB, LC_LOAD_DYLINKER, LC_SEGMENT_64, LC_SYMTAB, LoadCommandType, MH_DYLIB, Nlist64, Section64,
+    SegmentCommand64,
+};
 
 use crate::image::{Image, Section};
 use crate::signature::Signature;
@@ -33,6 +36,14 @@ pub struct Sample(pub Vec<u8>);
 impl Sample {
     pub fn new(program: &[u8]) -> Self {
         Self(program.to_vec())
+    }
+
+    /// The newer one as a library. What was the path of the loader is its name now.
+    pub fn library() -> Self {
+        let mut sample = Self::new(MACOS_12);
+        sample.set(12, MH_DYLIB.0);
+        sample.set(sample.command(LC_LOAD_DYLINKER), LC_ID_DYLIB.0);
+        sample
     }
 
     fn image(&self) -> Image<'_> {
@@ -96,6 +107,16 @@ impl Sample {
     /// Changes four bytes.
     pub fn set(&mut self, at: usize, value: u32) {
         self.0[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    /// Adds a command after the others. There is room for 32 bytes.
+    pub fn add(&mut self, command: &[u32]) {
+        let (count, size) = (self.get(16), self.get(20));
+        for (place, value) in command.iter().enumerate() {
+            self.set(32 + size as usize + 4 * place, *value);
+        }
+        self.set(16, count + 1);
+        self.set(20, size + 4 * command.len() as u32);
     }
 
     /// Changes one bit.

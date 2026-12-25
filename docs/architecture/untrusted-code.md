@@ -20,10 +20,10 @@ They are the goal. Those that the code does not keep yet say so.
 1. **Same user, never more.** Nothing we ship runs as root, asks for a password or installs a system extension.
 2. **Private.** Everything that we keep is in [two directories](README.md#where-things-live), and only you can open what is in them, whatever your `umask` is and whoever made them. If other users can write in one of them, we use nothing that is there, and say so. The same goes for the place where tests write for a moment. There are no sockets. [What this does not cover](#other-users-of-the-same-mac).
 3. **Under review, apart.** A worktree with the code of somebody else takes what the others have compiled and gives them nothing. It is only so once you run [`chispa review`](#worktrees-under-review) there.
-4. **What cannot be observed is not shared.** If we do not know what a task read, its result stays in its own worktree. With one exception: where our cache cannot watch macros, it trusts those that Cargo downloads.
+4. **What cannot be observed is not shared.** If we do not know what a task read, its result stays in its own worktree. With one exception: where our cache cannot watch macros, it believes that those in a downloaded package do not look at your worktree. If the package has a build script, Cargo tells them where that is, so then it is not shared either.
 5. **Contents are verified on use.** A blob whose hash does not match is thrown away, whatever the record says. The check finds accidents. It does not stop somebody who can write in the store. Whatever else we read, if we cannot understand it, it counts as if it were not there. [Every reader gets damaged files in its tests](../../crates/chispa-vandal/src/lib.rs), and none of them may crash, wait forever, or take a lot of memory only because a number in the file says so.
 6. **Secrets stay out.** We record the names of variables, and a keyed hash of their values. Reports for the authors of an engine have the names in place of the values. `quick` has to start rustc and each test program with the variables that Cargo gives them. It gets them through a pipe, and leaves in `target/chispa` only the values that are not yours: those that Cargo and its configuration set. rustup puts its programs in front of your `PATH`, and of that one only what is in front is there.
-7. **Remote caches are out of scope.** Sharing between machines multiplies the consequences of every mistake on this page. It needs its own design, and nobody here is working on one.
+7. **Remote caches are out of scope.** Sharing between machines multiplies the consequences of every mistake on this page. It needs its own design, and nobody here is working on one. On the machines of GitHub [it would not help either](../../experiments/0011-caches-on-github/).
 
 ## Other users of the same Mac
 
@@ -39,9 +39,11 @@ We go by the permissions of files, as the system does. So these are not covered:
 ```sh
 git worktree add ../theirs their-branch
 cd ../theirs
-chispa review         # before anything is compiled there
-chispa test           # as always
+chispa review
+chispa test
 ```
+
+`chispa review` comes before anything is compiled there. After that everything is as always.
 
 **What it prevents.** To build that branch, Cargo runs its macros and build scripts. They run next to our notes and next to the libraries that have just been compiled, and they can change all of that. Then what comes out is not what its name says, and a store would deliver it to every other worktree. From now on it stays in a cache that only this worktree has. The same goes for what is found out there: what the test programs said, verdicts, which engine was wrong, and which tests change their mind.
 
@@ -51,8 +53,9 @@ It does not know about these either:
 
 | What | What to do |
 |---|---|
-| What was compiled there before you said it, or is being confirmed at that moment. The others have it. | `chispa cache clear`, in one of the others |
+| What was compiled there before you said it, or is being confirmed at that moment. The others have it. | `chispa cache clear` in one of the others, before they build. If they have built since then, delete [the directory with the compiled results and the copies](README.md#where-things-live), and type `cargo clean` in each of them. |
 | A target directory that several worktrees use. There they write in each other's files, with or without us. | [Do not share one](sharing.md#sharing-a-target-directory-is-not-the-way) |
+| A target directory made of hard links to that of another worktree (`cp -l`). Each has the files of the other one, so what runs in one can change what the other has compiled, with or without us. We write there too, but only what Cargo does: that a build script has to run again. | Make a real copy, on a Mac with `cp -cR`, or start with an empty one |
 | What Cargo downloads, if the target directory is outside of the worktree and whoever starts Cargo does not say in `PWD` where they are. A shell says it. That code is compiled in a directory of Cargo, and nothing else says for whom. | Leave the target directory where Cargo puts it |
 | What is still in the target directory when it is over. The others get what is made from it. | `cargo clean` before `chispa review end` |
 
@@ -72,7 +75,7 @@ A branch can have a link where a file should be, or a pipe that never ends. Nobo
 | A stored file that says that it belongs outside of the target directory | It is not used. |
 | A commit of a submodule with `..` in the path of a file, which Git would never write on disk | There is no copy of it, because the file would end up outside of the copy. |
 | A name with quotes, line breaks, or other capital letters than usual | It is a name like any other. One that is not text is not shared. |
-| Two worktrees with the same files on the disk (hard links), as some tools make them to save space | What we write is always a new file, so it is only in one of them. Whoever edits a source in place edits it for both, and both see it. If they have the sources *and* what is in the target directory in common, Cargo alone believes that it has built both when it has built one. We do not repair that. |
+| Two worktrees with the same files on the disk (hard links), as some tools make them to save space | What the compiler and we write is always a new file, so it is only in one of them. Whoever edits a source in place edits it for both, and both see it. But Cargo and the build scripts write in the files that are there. With plain Cargo, what one of them builds looks built in the other one too, and so do the edits that it had made before. So a target directory gets [copies of those files](../../crates/chispa-cache/src/apart.rs) before its crates are compiled, and the other one builds what it has to. That needs the shared cache in both. It does not help with what `cargo doc` makes, nor if a build ends between a build script that runs without being compiled and the crate that comes after it. If somebody there builds now with the shared cache and now without it, a build can stop with `E0463` or `E0460`: Cargo makes a library again and not the one that uses it, and what we compile does not have the same hash as without us. The next build makes both. |
 
 Each of them has a test: [for the cache](../../crates/chispa-cache/tests/cargo/tricks.rs), [for the command](../../crates/chispa/tests/tricks.rs), [for `quick`](../../crates/chispa/tests/again.rs) and [for the name of the source](../../crates/chispa-snapshot/src/tests/tricks.rs).
 
@@ -95,6 +98,29 @@ The realistic combination has three parts, and two of them exist:
 - **Insert a library** into stock rustc to record what its macros touch, since macros run inside it and cannot be refused things separately. rustc comes from rustup without the protections that would block this. Our [shared cache](sharing.md) does it on Macs with Apple processors: files read, folders listed, files that were not there, links and variables. It has tests, and it has not been tried on many projects.
 - **Write down the blind spots,** and refuse to share when a task falls into one. The cache does not share what a macro makes after it runs a program, changes a file, uses the network, asks for the time or about the machine, reads all the variables, or calls a function that we do not know. It looks for calls to the kernel in the code of the macro too, and does not notice them in code that a macro makes while it runs. For build scripts it goes further, and does not share what one does if its program *could* call a function that we do not know, or the kernel without any.
 - **Run build scripts in a sandbox** that forbids what they did not declare, starting in a mode that only reports. Blaze's profile is the starting point. This is still a plan, for WP-103.
+
+### What refusing costs, in Corgi
+
+[Corgi](https://github.com/zed-industries/corgi) does with stock rustc what Blaze does: on a Mac, each compile and each build script runs under a sandbox profile that denies by default. Zed is built with it, so it shows what that asks of a large project. Read on 24 December 2026 (*code*), not run.
+
+| | What it grants |
+|---|---|
+| **Read** | The toolchain, [Cargo's home and rustup's](https://github.com/zed-industries/corgi/blob/e3d89fb53eac2dd2f68748b4966f1d66ecf3a612/src/sandbox/macos.rs#L161-L167), its own store, and [what the package has](https://github.com/zed-industries/corgi/blob/e3d89fb53eac2dd2f68748b4966f1d66ecf3a612/src/build.rs#L1193-L1230): the whole directory if it was downloaded. Of a package of yours, a compile gets the `.rs` files, `Cargo.toml` and what somebody declared. A build script only gets the last two. |
+| **Run** | [The toolchain, four shells and the tools that somebody declared](https://github.com/zed-industries/corgi/blob/e3d89fb53eac2dd2f68748b4966f1d66ecf3a612/src/sandbox/macos.rs#L121-L152) |
+| **Never** | [`.git`, `target` and `Cargo.lock`](https://github.com/zed-industries/corgi/blob/e3d89fb53eac2dd2f68748b4966f1d66ecf3a612/src/sandbox/macos.rs#L209-L224), because they are not in the key |
+| **Left open** | [Whether a file exists](https://github.com/zed-industries/corgi/blob/e3d89fb53eac2dd2f68748b4966f1d66ecf3a612/src/sandbox/macos.rs#L111), how large it is and its date, for any file. [All of Cargo's home](https://github.com/zed-industries/corgi/blob/e3d89fb53eac2dd2f68748b4966f1d66ecf3a612/src/sandbox/macos.rs#L162). Neither is in a key. |
+
+**What Zed had to declare:** [350 lines](https://github.com/zed-industries/zed/blob/51241d4560e98778bbf56a645655652b45993e96/corgi.toml). Seven tools, 19 libraries for Linux, twelve variables, and files for [29 packages](https://github.com/zed-industries/zed/blob/51241d4560e98778bbf56a645655652b45993e96/corgi.toml#L309-L350). It also [changed its code](https://github.com/zed-industries/zed/pull/63396), so that nothing kept the path of its directory. The next day [three more reads](https://github.com/zed-industries/zed/pull/63558) turned out to have been refused all along.
+
+**What it breaks** (*published*): the `configure` script of jemalloc, [which starts about forty tools](https://github.com/ConradIrwin/corgi/issues/28), and [toolchains from Nix](https://github.com/ConradIrwin/corgi/issues/22). Those who reported it wanted to build projects of their own.
+
+**A refusal can be a wrong result too.** A macro of Zed took all the files of a folder and of those inside. What was declared, `*`, meant only the folder. The macro got no error: it "silently saw only the top-level files", and [two editors built for one nightly](https://github.com/zed-industries/zed/pull/68522) lacked 13 files. The one for Windows crashed when it started (*published*, fixed on 24 December 2026).
+
+What follows for us:
+
+- **Watching first is right.** The list that Zed wrote by hand is what our library writes down by itself. Forbidding comes after that, with that list.
+- **A refusal has to end the build.** Whoever is refused may go on as if there were nothing. So a sandbox of ours must notice each refusal, and not leave it to the macro to complain.
+- **Whether a file exists is an input.** We count it for macros. A profile that lets everybody ask has to count it too.
 
 Declared inputs would be better than watching. Rust has had an unstable interface for macros to declare what they read [for years](https://github.com/rust-lang/rust/issues/99515). A list of popular crates that read things silently is a good argument for finishing it, and we will offer ours.
 

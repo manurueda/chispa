@@ -6,8 +6,11 @@ use crate::conclusions::Conclusions;
 use crate::results::Run;
 use crate::summary::Case;
 
+mod markdown;
 mod plot;
 mod tables;
+
+pub use markdown::markdown;
 
 /// Writes the page, from some runs and their cases. It needs nothing from anywhere else.
 pub fn html(runs: &[Run], cases: &[Case]) -> String {
@@ -118,6 +121,22 @@ mod tests {
     }
 
     #[test]
+    fn what_goes_on_behind_an_answer_is_next_to_it() {
+        let mut run = run(12, 0.5);
+        assert!(!text(&html(run.clone())).contains("confirmed"), "it answers when stock Rust does");
+        run.header.setups[1].confirm = Some(vec!["chispa".into(), "wait".into()]);
+        for it in run.samples.iter_mut().filter(|it| it.setup == "S1") {
+            // It answers in half of the time, and it is sure in twice as much, with three times the processors.
+            (it.confirmed_s, it.user_s, it.machine_s) = (Some(4.0), 1.5, Some(6.0));
+        }
+        let said = text(&html(run));
+        assert!(said.contains("S1 against S0, until stock Rust has confirmed it. Slower: E1."), "{said}");
+        let titles = " Verdict Until stock Rust has confirmed it Processor time Processor time of everything Memory";
+        assert!(said.contains(titles), "{said}");
+        assert!(said.contains(" faster 4.00 s 1.50 s 6.00 s 1.05 MB"), "{said}");
+    }
+
+    #[test]
     fn what_does_not_count_is_said_under_the_table() {
         let mut run = run(12, 0.5);
         assert!(!text(&html(run.clone())).contains("Not counted"));
@@ -125,9 +144,8 @@ mod tests {
         let said = text(&html(run.clone()));
         assert!(said.contains("Not counted of S0, S1: 1 to warm up. "), "{said}");
         (run.samples[5].ended, run.samples[5].exit) = (Ended::TimedOut, None);
-        (run.samples[7].ended, run.samples[7].exit) = (Ended::Superseded, None);
         let said = text(&html(run));
-        let s1 = "Not counted of S1: 1 that failed or took too long, 1 that nobody waited for, 1 to warm up. ";
+        let s1 = "Not counted of S1: 1 that failed or took too long, 1 to warm up. ";
         assert!(said.contains("Not counted of S0: 1 to warm up. ") && said.contains(s1), "{said}");
     }
 

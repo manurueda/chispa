@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::results::Ended;
+use crate::results::{Ended, Listener, Tests};
 
 /// Lines that are kept to show why a command failed.
 const LAST_LINES: usize = 30;
@@ -26,6 +26,8 @@ pub struct Cost {
     pub exit: Option<i32>,
     /// The last lines it said, or everything if it was asked to answer.
     pub said: String,
+    /// What it said about tests, if it was measured and said anything.
+    pub tests: Option<Tests>,
 }
 
 impl Cost {
@@ -33,20 +35,26 @@ impl Cost {
     pub fn succeeded(&self) -> bool {
         self.exit == Some(0)
     }
+
+    /// Whether it ended like another one, and says the same of the tests if both say something.
+    pub fn agrees_with(&self, other: &Self) -> bool {
+        let tests = self.tests.as_ref().zip(other.tests.as_ref());
+        self.exit == other.exit && tests.is_none_or(|(ours, theirs)| ours.say_the_same_as(theirs))
+    }
 }
 
 /// Runs a command to its end. It is killed, with all that it started, if it runs out of `patience` or
 /// somebody asks to `stop`. That is a result too: only a program that cannot start is an error.
 pub fn measure(command: Command, patience: Duration, stop: &AtomicBool) -> Result<Cost, String> {
-    let mut last = VecDeque::with_capacity(LAST_LINES);
-    let mut cost = follow(command, patience, stop, chispa_process::run, &mut |line| {
+    let (mut last, mut listener) = (VecDeque::with_capacity(LAST_LINES), Listener::default());
+    let cost = follow(command, patience, stop, chispa_process::run, &mut |line| {
+        listener.hear(line);
         if last.len() == LAST_LINES {
             last.pop_front();
         }
         last.push_back(format!("{line}\n"));
     })?;
-    cost.said = last.into_iter().collect();
-    Ok(cost)
+    Ok(Cost { said: last.into_iter().collect(), tests: listener.tests(), ..cost })
 }
 
 /// Runs a command for what it says on its standard output.
@@ -83,7 +91,7 @@ fn follow(
         None if asked.elapsed() >= patience && !stop.load(Ordering::Relaxed) => Ended::TimedOut,
         None => Ended::Killed,
     };
-    Ok(Cost { wall, user: went.user, system: went.system, ended, exit, said: String::new() })
+    Ok(Cost { wall, user: went.user, system: went.system, ended, exit, said: String::new(), tests: None })
 }
 
 #[cfg(test)]
@@ -104,6 +112,21 @@ mod tests {
         let cost = measure(sh(&format!("{burn}; {burn}")), LONG, &AtomicBool::new(false)).unwrap();
         assert!(cost.user >= Duration::from_millis(380) && cost.wall >= Duration::from_millis(380), "{cost:?}");
         assert_eq!((cost.ended, cost.exit, cost.succeeded()), (Ended::Exited, Some(0), true));
+    }
+
+    #[test]
+    fn it_hears_every_test_and_not_only_the_last_ones() {
+        let cost = measure(sh("seq -f 'test it::%g ... ok' 1 100; seq 1 100"), LONG, &AtomicBool::new(false)).unwrap();
+        assert_eq!(cost.tests, Some(Tests { ran: 100, ..Tests::default() }));
+    }
+
+    #[test]
+    fn two_agree_if_they_end_alike_and_because_of_the_same_tests() {
+        let cost = |script: &str| measure(sh(script), LONG, &AtomicBool::new(false)).unwrap();
+        let failed = |name: &str| cost(&format!("echo 'test {name} ... FAILED'; echo 'test c ... ok'; exit 101"));
+        assert!(failed("a").agrees_with(&failed("a")) && !failed("a").agrees_with(&failed("b")));
+        assert!(!cost("exit 0").agrees_with(&failed("a")) && !cost("exit 1").agrees_with(&cost("exit 2")));
+        assert!(cost("echo 'test a ... ok'").agrees_with(&cost("exit 0")), "only one of them speaks of tests");
     }
 
     #[test]

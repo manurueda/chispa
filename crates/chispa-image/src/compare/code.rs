@@ -7,7 +7,7 @@ use super::flow::{Flow, Instruction, NOP, Step, Value};
 use super::pairs::{Pairs, User};
 use super::program::Program;
 use super::{ADDRESSES, CODE, Comparison, Difference, TARGETS};
-use crate::arm64::{Operation, decode, without_address};
+use crate::arm64::{Operation, decode, is_to_register, without_address};
 use crate::fixups::Target;
 use crate::registers::uses;
 
@@ -83,8 +83,7 @@ impl<'a> Function<'_, '_, 'a> {
             (Step::Copy, Step::Copy) if one.word == other.word => Ok(()),
             (Step::Other, Step::Other) if one.word == other.word => {
                 self.registers(one, other, uses(one.word).read)?;
-                let is_way_out = one.word & 0xfe00_0000 == 0xd600_0000;
-                if is_way_out { self.passed(one, other) } else { Ok(()) }
+                if is_to_register(one.word) { self.passed(one, other) } else { Ok(()) }
             }
             _ if self.has_halves && may_have_half(one.word) && may_have_half(other.word) => Ok(()),
             _ => Err(self.another_word(one, other)),
@@ -208,7 +207,7 @@ mod tests {
 
     use super::*;
     use crate::compare::compare;
-    use crate::compare::tests::{after, code};
+    use crate::compare::tests::{after, code, says};
     use crate::samples::{MACOS_11, MACOS_12, Sample};
 
     #[test]
@@ -246,10 +245,11 @@ mod tests {
         sample.set(code(&sample, "_hello") + 0x34, NOP);
         let comparison = compare(MACOS_12, &sample.0);
         let message = "at _hello+0x30 in the second file there is half of an address, and we do not know what for";
-        assert_eq!((comparison.not_compared[0].rule, &*comparison.not_compared[0].message), (TARGETS, message));
+        assert_eq!(says(&comparison.not_compared), (TARGETS, message));
         let message = "at _hello+0x38 register 0 has an address in one of the files, and not in the other";
-        assert_eq!((comparison.different[0].rule, &*comparison.different[0].message), (TARGETS, message));
+        assert_eq!(says(&comparison.different), (TARGETS, message));
     }
+
     /// A program where the list of functions does not say that `far_add` starts, as LLVM's linker does with its own
     /// jumps. It comes after `odd`, and only jumps to `add`.
     fn without_far_add() -> Sample {

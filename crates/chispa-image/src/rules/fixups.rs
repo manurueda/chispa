@@ -1,10 +1,13 @@
 //! The pointers that the loader adjusts when it starts the program, in either of the two formats.
 
+use std::fmt::{self, Display};
+
 use object::macho::{self, IndirectSymbol};
 
 use super::header::needs;
 use crate::Rule;
-use crate::fixups::{Fixup, Fixups, Import, Target, Waiting, waiting_at};
+use crate::budget::Budget;
+use crate::fixups::{Fixup, Fixups, Import, Target, Waiting, waiting_at, without_mark};
 use crate::image::{ENDIAN, Image};
 use crate::report::Report;
 use crate::request::Request;
@@ -12,57 +15,74 @@ use crate::symbols::Symbols;
 
 /// Only one format: the chains of macOS 12, or the lists of before.
 ///
-/// Source: [`Image::validStructureLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/Image.cpp#L399).
+/// Source:
+/// [`Image::validStructureLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/Image.cpp#L399).
 pub const FORMAT: Rule = "fixups/format";
 
 /// The tables that say where the pointers are can be read to the end, and agree with the segments that they are for.
 ///
-/// Sources: [`ChainedFixups::validLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L193)
-/// for chains, and [`RebaseOpcodes`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/RebaseOpcodes.cpp#L108)
-/// and [`BindOpcodes`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/BindOpcodes.cpp#L157)
-/// for lists.
+/// Sources:
+/// [`ChainedFixups::validLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L193)
+/// for chains, and
+/// [`setUpPageInLinking`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/dyld/Loader.cpp#L2165)
+/// for how many pages they are for. For lists,
+/// [`RebaseOpcodes`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/RebaseOpcodes.cpp#L108)
+/// and
+/// [`BindOpcodes`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/BindOpcodes.cpp#L157).
 pub const TABLE: Rule = "fixups/table";
 
-/// Each chain starts in its page and never leaves it: the system follows them page by page.
+/// Each chain starts in its page and never leaves it, not even with the last bytes of a pointer: the system follows
+/// them page by page.
 ///
-/// Source: [`forEachFixupLocationInChain`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L364).
+/// Sources:
+/// [`forEachFixupLocationInChain`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L364)
+/// in the loader, and
+/// [`fixupPage64`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/osfmk/vm/vm_dyld_pager.c#L390)
+/// in the kernel, which does it when somebody uses the page.
 pub const CHAIN: Rule = "fixups/chain";
 
 /// No pointer is adjusted twice, and none shares a byte with another.
 ///
-/// Source: the loader [adds the distance](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/RebaseOpcodes.cpp#L206)
+/// Source: the loader [adds the
+/// distance](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/RebaseOpcodes.cpp#L206)
 /// to what is there, so the second time it would be wrong.
 pub const OVERLAP: Rule = "fixups/overlap";
 
 /// Each pointer is in memory that the loader can write to, that nobody runs, and where there is something.
 ///
-/// Source: [`RebaseOpcodes::valid`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/RebaseOpcodes.cpp#L48),
+/// Source:
+/// [`RebaseOpcodes::valid`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/RebaseOpcodes.cpp#L48),
 /// but for the last part: no linker leaves pointers outside of every section.
 pub const PLACE: Rule = "fixups/place";
 
 /// A pointer to something of the program itself stays inside of it.
 ///
-/// Source: Apple [asks for it](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/common/MachOFile.cpp#L1042)
+/// Source: Apple [asks for
+/// it](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/common/MachOFile.cpp#L1042)
 /// in the libraries that it keeps together.
 pub const TARGET: Rule = "fixups/target";
 
 /// A pointer to something of another library has a name, and names a library that the program loads.
 ///
-/// Source: [`BindOpcodes::valid`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/BindOpcodes.cpp#L103).
+/// Source:
+/// [`BindOpcodes::valid`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/BindOpcodes.cpp#L103).
 pub const IMPORT: Rule = "fixups/import";
 
 /// Each pointer that the code uses for something external is adjusted, and for the symbol that the table of
 /// indirect symbols says.
 ///
-/// Source: Apple's [`mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/EXTERNAL_HEADERS/mach-o/loader.h#L482).
+/// Source: Apple's
+/// [`mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/EXTERNAL_HEADERS/mach-o/loader.h#L482).
 pub const SLOT: Rule = "fixups/slot";
 
 /// In the older format, a pointer to a function of another library can wait until the first call. Until then it is
 /// for a bit of code that asks the loader for that same symbol, and it moves with the program. The loader takes its
 /// notes in a variable of the program.
 ///
-/// Source: LLVM's linker, for [the code](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/Arch/ARM64.cpp#L102)
-/// and for [the pointers](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/SyntheticSections.cpp#L1257).
+/// Source: LLVM's linker, for [the
+/// code](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/Arch/ARM64.cpp#L102)
+/// and for [the
+/// pointers](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/SyntheticSections.cpp#L1257).
 pub const LAZY: Rule = "fixups/lazy";
 
 pub(super) fn check<'a>(image: &Image<'a>, symbols: &Symbols, report: &mut Report) -> Option<Fixups<'a>> {
@@ -85,13 +105,15 @@ pub(super) fn check<'a>(image: &Image<'a>, symbols: &Symbols, report: &mut Repor
     for pointer in &fixups.waiting {
         waits(image, &fixups, pointer, report);
     }
+    let mut budget = Budget::new(image.bytes.len());
     for section in &image.sections {
         let is_pointers = section.kind() != macho::S_SYMBOL_STUBS;
         for place in (0..section.indirect_count()).filter(|_| is_pointers) {
             let slot = section.address.start + place * 8;
             let entry = symbols.indirect.get(section.first_indirect as usize + place as usize);
-            if let Some(problem) = entry.and_then(|it| slot_problem(symbols, it.get(ENDIAN), fixups.at(slot))) {
-                report.broken(SLOT, format_args!("the pointer at {slot:#x}, in {}, {problem}", section.name));
+            let problem = entry.and_then(|it| slot_problem(symbols, it.get(ENDIAN), fixups.at(slot), &mut budget));
+            if let Some(problem) = problem {
+                problem.tell(report, SLOT, format_args!("the pointer at {slot:#x}, in {}, ", section.name));
             }
         }
     }
@@ -99,15 +121,17 @@ pub(super) fn check<'a>(image: &Image<'a>, symbols: &Symbols, report: &mut Repor
 }
 
 fn own(image: &Image, address: u64, target: u64, report: &mut Report) {
-    let target = target << 8 >> 8;
+    let target = without_mark(target);
     if !image.has(target) {
         report.broken(TARGET, format_args!("the pointer at {address:#x} is for {target:#x}, outside of the program"));
     }
 }
 
 fn import(import: &Import, address: u64, libraries: usize, report: &mut Report) {
-    let (name, library) = (String::from_utf8_lossy(import.name), import.library.0);
-    if name.is_empty() {
+    // Only for a message: a million pointers can be for the same long name.
+    let name = fmt::from_fn(|it| it.write_str(&String::from_utf8_lossy(import.name)));
+    let library = import.library.0;
+    if import.name.is_empty() {
         report.broken(IMPORT, format_args!("the pointer at {address:#x} is for a symbol without name"));
     } else if library < macho::BIND_SPECIAL_DYLIB_WEAK_LOOKUP.0 || library > libraries as i32 {
         let message =
@@ -139,7 +163,7 @@ fn waits(image: &Image, fixups: &Fixups, pointer: &Waiting, report: &mut Report)
             LAZY,
             format_args!("the pointer at {address:#x} waits for the first call, and does not ask the loader"),
         );
-    } else if !is_variable(image, request.notes) {
+    } else if !image.is_variable(request.notes) {
         let message = format_args!(
             "until the first use of the pointer at {address:#x} the loader takes notes at {:#x}, and cannot",
             request.notes
@@ -148,31 +172,66 @@ fn waits(image: &Image, fixups: &Fixups, pointer: &Waiting, report: &mut Report)
     }
 }
 
-/// Whether there is something at an address that can change at any time.
-fn is_variable(image: &Image, address: u64) -> bool {
-    let segment = image.section_at(address).map(|it| &image.segments[it.segment]);
-    segment.is_some_and(|it| it.protection.contains(macho::VM_PROT_WRITE) && !it.flags.contains(macho::SG_READ_ONLY))
+/// What is wrong, or can be, with a pointer that the code uses for a symbol.
+pub(super) enum SlotProblem {
+    Wrong(String),
+    /// Only the other library knows.
+    Unknown(String),
 }
 
-/// What is wrong with a pointer that the code uses for a symbol.
-pub(super) fn slot_problem(symbols: &Symbols, entry: IndirectSymbol, fixup: Option<&Fixup>) -> Option<String> {
+impl SlotProblem {
+    /// Adds it to a report, after which pointer it is.
+    pub fn tell(&self, report: &mut Report, rule: Rule, place: impl Display) {
+        match self {
+            Self::Wrong(it) => report.broken(rule, format_args!("{place}{it}")),
+            Self::Unknown(it) => report.not_checked(rule, format_args!("{place}{it}")),
+        }
+    }
+}
+
+/// Looks at a pointer that the code uses for a symbol.
+///
+/// A program can ask another library for one name, and for everything else by its distance from there. `chispa-link`
+/// makes them so. The table still says what each pointer is for, and whether it is at that distance is something that
+/// only the library can say.
+///
+/// Reading the names takes from a budget, because many pointers can be for the same one.
+pub(super) fn slot_problem(
+    symbols: &Symbols,
+    entry: IndirectSymbol,
+    fixup: Option<&Fixup>,
+    budget: &mut Budget,
+) -> Option<SlotProblem> {
     if entry.is_abs() {
         return None;
     }
     // Without an index it is for something of its own whose name is gone.
     let symbol = entry.index().and_then(|it| symbols.all.get(it as usize));
+    let target = fixup.map(|it| it.target);
+    let there = if let Some(Target::Import(it)) = target { it.name.len() } else { 0 };
+    if !budget.take(there + symbol.map_or(0, |it| it.name.len())) {
+        let message = "is one of so many for such long names that we do not compare them";
+        return Some(SlotProblem::Unknown(message.into()));
+    }
     let name = || symbol.map_or("something of its own".into(), |it| it.display());
-    match (fixup.map(|it| it.target), symbol) {
-        (None, Some(it)) if it.flags.typ() == macho::N_ABS => None,
-        (None, _) => Some(format!("is for {}, and the loader does not adjust it", name())),
-        (Some(Target::Import(it)), Some(symbol)) if it.name != symbol.name => {
-            Some(format!("is for {}, and the loader puts {} there", name(), String::from_utf8_lossy(it.name)))
+    let problem = match (target, symbol) {
+        (None, Some(it)) if it.flags.typ() == macho::N_ABS => return None,
+        (None, _) => format!("is for {}, and the loader does not adjust it", name()),
+        (Some(Target::Import(it)), Some(symbol)) if (it.name, it.addend) != (symbol.name, 0) => {
+            let distance = if it.addend == 0 { String::new() } else { format!("{:+}", it.addend) };
+            let there = String::from_utf8_lossy(it.name);
+            let message = format!("is for {}, and the loader puts {there}{distance} there", name());
+            if it.name != symbol.name && it.addend != 0 {
+                return Some(SlotProblem::Unknown(message));
+            }
+            message
         }
         (Some(Target::Own(target)), Some(symbol)) if target != symbol.value => {
-            Some(format!("is for {}, at {:#x}, and the loader puts {target:#x} there", name(), symbol.value))
+            format!("is for {}, at {:#x}, and the loader puts {target:#x} there", name(), symbol.value)
         }
-        _ => None,
-    }
+        _ => return None,
+    };
+    Some(SlotProblem::Wrong(problem))
 }
 
 #[cfg(test)]
@@ -180,7 +239,9 @@ mod tests {
     use object::macho;
 
     use super::*;
+    use crate::rules::symbols;
     use crate::samples::{MACOS_11, MACOS_12, Sample, breaks};
+    use crate::symbols::Symbol;
 
     /// Where some fields are in the table of chains.
     const STARTS: usize = 0x20;
@@ -192,6 +253,7 @@ mod tests {
     const LAST_POINTER: usize = CONSTANTS + 16;
     const PAGE_COUNT: usize = CONSTANTS + 20;
     const PAGE_START: usize = CONSTANTS + 22;
+    const VARIABLES: usize = CONSTANTS + 24;
     const IMPORTS: usize = 0x68;
 
     /// The constants, and the pointers to other libraries that they have at the end.
@@ -218,14 +280,16 @@ mod tests {
 
     #[test]
     fn a_damaged_table_of_chains_is_noticed() {
-        let damages: [(usize, &[u8]); 11] = [
+        let damages: [(usize, &[u8]); 12] = [
             // An unknown version, and unknown formats of the imports and of their names.
             (0, &[1]),
             (20, &[9]),
             (24, &[1]),
-            // More segments than there are, a size that pages do not have, and an unknown kind of pointer.
+            // More segments than there are, a size that pages do not have, one that those of the next segment do not
+            // have, and an unknown kind of pointer.
             (STARTS, &[4]),
             (PAGE_SIZE, &[0, 0x20]),
+            (PAGE_SIZE, &[0, 0x10]),
             (POINTER_FORMAT, &[99]),
             // Another kind than the next segment, and no pointer past the first page, which is for 32 bits.
             (POINTER_FORMAT, &[2]),
@@ -241,6 +305,68 @@ mod tests {
                 it.0[place..place + damage.len()].copy_from_slice(damage);
             });
         }
+    }
+
+    #[test]
+    fn a_table_of_chains_whose_parts_share_bytes_is_noticed() {
+        // The names start with the imports, and each import knows it.
+        breaks(MACOS_12, TABLE, |it| {
+            let chains = chains(it);
+            let [imports, names, count] = [8, 12, 16].map(|place| it.get(chains + place));
+            it.set(chains + 12, imports);
+            for import in (0..count as usize).map(|place| chains + IMPORTS + place * 4) {
+                it.set(import, it.get(import) + ((names - imports) << 9));
+            }
+        });
+        // Where the chains of the last segment start goes on for one page more than there is room for.
+        breaks(MACOS_12, TABLE, |it| {
+            let last = chains(it) + VARIABLES;
+            it.set(last, it.get(last) + 2);
+        });
+    }
+
+    #[test]
+    fn imports_that_nobody_can_read_are_noticed_before_somebody_needs_one() {
+        breaks(MACOS_12, TABLE, |it| {
+            let chains = chains(it);
+            it.set(chains + 16, 0);
+            it.set(chains + 20, 9);
+        });
+    }
+
+    #[test]
+    fn chains_for_pages_that_are_not_in_the_file_are_noticed() {
+        // The second page of the constants has no pointers. Its place is where the next segment said the same.
+        let with_pages = |count: u8| {
+            let mut sample = Sample::new(MACOS_12);
+            let chains = chains(&sample);
+            sample.set(chains + SEGMENTS + 3 * 4, 0);
+            sample.set(chains + CONSTANTS, 26);
+            sample.0[chains + PAGE_COUNT] = count;
+            sample.set(chains + PAGE_START + 2, 0xffff);
+            sample.broken()
+        };
+        assert_eq!(with_pages(1), [""; 0]);
+        assert_eq!(with_pages(2), [TABLE]);
+    }
+
+    #[test]
+    fn a_list_that_goes_on_long_after_its_end_is_noticed() {
+        // Without the list of what others can replace there is room for 24 bytes more before the second one.
+        let with_ends = |more: u32| {
+            let mut sample = Sample::new(MACOS_11);
+            let command = sample.command(macho::LC_DYLD_INFO_ONLY);
+            let (start, size) = (binds(&sample), sample.get(command + 20) as usize);
+            sample.0.copy_within(start..start + size, start + 24);
+            sample.0[start..start + 24].fill(0);
+            sample.set(command + 16, start as u32 + 24);
+            sample.set(command + 28, 0);
+            sample.set(command + 12, sample.get(command + 12) + more);
+            sample.broken()
+        };
+        // It ends after 10 of its 16 bytes.
+        assert_eq!(with_ends(9), [""; 0]);
+        assert_eq!(with_ends(10), [TABLE]);
     }
 
     #[test]
@@ -274,6 +400,19 @@ mod tests {
         });
         // The step to the next one is in the upper bits of each pointer, in units of 4 bytes.
         breaks(MACOS_12, CHAIN, |it| it.set(CONTENT + 4, 0xfff << 19 | 1 << 31));
+        // Pages of 4 KB, and a pointer with half of its bytes in the second one.
+        breaks(MACOS_12, CHAIN, |it| {
+            smaller_pages(it);
+            it.set(SLOTS + 0x1c, it.get(SLOTS + 0x1c) | ((0xffc - 0x38) / 4) << 19);
+        });
+    }
+
+    /// Of 4 KB. The pointers are all in the first one, and there is only one in the table.
+    fn smaller_pages(sample: &mut Sample) {
+        for segment in [CONSTANTS, VARIABLES] {
+            let size = chains(sample) + segment + 4;
+            sample.0[size..size + 2].copy_from_slice(&[0, 0x10]);
+        }
     }
 
     #[test]
@@ -327,6 +466,20 @@ mod tests {
     }
 
     #[test]
+    fn a_library_that_waits_until_somebody_uses_it_has_no_number() {
+        // The loader does not know them any more. Before the SDK of macOS 15.4 a program can go without any other.
+        let mut sample = Sample::new(MACOS_12);
+        sample.set(sample.command(macho::LC_BUILD_VERSION) + 16, 0x000f_0000);
+        sample.set(sample.command(macho::LC_LOAD_DYLIB), macho::LC_LAZY_LOAD_DYLIB.0);
+        assert_eq!(sample.broken(), [symbols::LIBRARY]);
+        // Nothing looks at the pointers while the symbols are wrong.
+        let image = Image::read(&sample.0).unwrap();
+        let mut report = Report::default();
+        check(&image, &Symbols::read(&image), &mut report);
+        assert_eq!(report.broken.iter().map(|it| it.rule).collect::<Vec<_>>(), [IMPORT]);
+    }
+
+    #[test]
     fn a_pointer_for_another_symbol_is_noticed() {
         breaks(MACOS_12, SLOT, |it| {
             let (one, other) = (it.get(SLOTS), it.get(SLOTS + 8));
@@ -344,17 +497,41 @@ mod tests {
         });
     }
 
+    /// The import of a pointer is in its lowest 24 bits, and in the next 8 is how far from there it wants to go.
+    const DISTANCE: u32 = 8 << 24;
+
+    #[test]
+    fn a_pointer_for_what_is_after_its_symbol_is_noticed() {
+        breaks(MACOS_12, SLOT, |it| it.set(SLOTS, it.get(SLOTS) | DISTANCE));
+    }
+
+    #[test]
+    fn a_pointer_for_what_is_after_another_symbol_is_not_checked() {
+        let mut sample = Sample::new(MACOS_12);
+        let (one, other) = (sample.get(SLOTS), sample.get(SLOTS + 8));
+        sample.set(SLOTS, other | DISTANCE);
+        assert_eq!(sample.broken(), [""; 0]);
+        let not_checked = sample.not_checked();
+        assert!(not_checked.contains(&SLOT), "{not_checked:?}");
+        // What is wrong with the next one still is.
+        sample.set(SLOTS + 8, one);
+        assert_eq!(sample.broken(), [SLOT]);
+    }
+
     #[test]
     fn a_table_of_chains_that_ends_in_the_middle_of_a_number_is_noticed() {
         breaks(MACOS_12, TABLE, |it| {
             let (command, chains) = (it.command(macho::LC_DYLD_CHAINED_FIXUPS), chains(it));
             // The one of the last segment with pointers, which now is also the end of the table.
-            let last = chains + STARTS + it.get(chains + SEGMENTS + 3 * 4) as usize;
+            let last = chains + VARIABLES;
             let size = it.get(last);
             it.set(last, size + 1);
-            it.set(command + 12, last as u32 + size - chains as u32);
+            let end = last as u32 + size - chains as u32;
+            it.set(command + 12, end);
             // No imports, which came later, and no pointers in the other segment, which are for them.
-            it.0[chains + 8..chains + 20].fill(0);
+            for (place, value) in [(8, end), (12, end), (16, 0)] {
+                it.set(chains + place, value);
+            }
             it.set(chains + SEGMENTS + 2 * 4, 0);
         });
     }
@@ -458,11 +635,23 @@ mod tests {
 
     #[test]
     fn chains_can_be_for_smaller_pages() {
-        // Of 4 KB. The pointers are all in the first one, and there is only one in the table.
         let mut sample = Sample::new(MACOS_12);
-        let size = chains(&sample) + PAGE_SIZE;
-        sample.0[size..size + 2].copy_from_slice(&[0, 0x10]);
+        smaller_pages(&mut sample);
         assert_eq!(sample.broken(), [""; 0]);
+    }
+
+    #[test]
+    fn one_long_name_is_not_compared_for_ever() {
+        let (name, copy) = (vec![b'x'; 640], vec![b'x'; 640]);
+        let symbol = Symbol { name: &name, flags: macho::N_EXT, section: 0, description: Default::default(), value: 0 };
+        let symbols = Symbols { all: vec![symbol], indirect: &[] };
+        let import = Import { name: &copy, library: macho::BindDylib(1), addend: 0, is_optional: false };
+        let pointer = Fixup { address: 0, target: Target::Import(import) };
+        // As if the file had 40 bytes, so that there is enough for two pointers.
+        let mut budget = Budget::new(40);
+        let mut problem = || slot_problem(&symbols, IndirectSymbol(0), Some(&pointer), &mut budget);
+        assert!(problem().is_none() && problem().is_none());
+        assert!(matches!(problem(), Some(SlotProblem::Unknown(_))));
     }
 
     #[test]

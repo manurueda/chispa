@@ -1,62 +1,76 @@
 //! Links a program in two: what changes, and a library with everything else that other programs share.
 //!
-//! The words of rustc are given to one, to the other or to both. Libraries that are not of Rust go by their paths, so
-//! the linker has nothing to look for but the system's.
+//! The words of rustc are for one, for the other or for both. Libraries that are not of Rust go by their paths, so
+//! whoever links has nothing to look for but the system's.
 //!
-//! For the program, the linker does not read the shared library. It gets a description with the names that the program
-//! uses, and afterwards each of them is changed for a place ([`crate::places`]).
+//! Apple's linker makes the library. In the program there is no name of it but one, and everything else has its place
+//! ([`crate::places`]). Only our own linker ([`chispa_ld`]) writes that, so what it does not know is not cut.
 
 use std::collections::HashMap;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
-use crate::image::Image;
-use crate::imports;
-use crate::line::{Line, Word};
-use crate::linker::{Linked, Linker};
-use crate::members;
-use crate::names::{Names, Role};
-use crate::natives::{self, Native};
+use chispa_ld::{First, Input, NEW_NAME, Place, Program, Shared};
+
+use crate::line::{Line, WITHOUT_DEBUG_INFO, Word};
+use crate::linker::{Environment, Linked, Linker};
+use crate::names::Role;
+use crate::natives::{Folders, Native};
 use crate::own;
-use crate::part::{Part, Recipe, for_ld};
-use crate::signature;
+use crate::part::{Library, Part, Recipe};
 use crate::stable::{is_builtins, is_std};
 use crate::stamp::Stamp;
 use crate::{Reason, Stable};
+
+/// For whoever looks for a fault: with anything in it, Apple's linker links every program whole.
+const SWITCH: &str = "CHISPA_LINKER";
+
+/// Whether our own linker may link what changes of a program, or why not.
+fn can_be_ours(environment: &Environment) -> Result<(), Reason> {
+    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        return Err("our own linker is only for Macs with an Apple processor".into());
+    }
+    match environment.get(SWITCH) {
+        Some(it) if !it.is_empty() => Err(format!("{SWITCH} is {it}")),
+        _ => Ok(()),
+    }
+}
 
 /// The two parts of a program, before linking any.
 #[derive(Debug, Default)]
 struct Cut {
     /// The object files of the program itself.
     objects: Vec<PathBuf>,
-    /// The libraries that change, and those that are not of Rust and end up in the program. In order.
-    libraries: Vec<PathBuf>,
-    /// Its functions are in both parts.
+    /// The libraries that change, and those that are not of Rust and end up in the program. In order, and the second
+    /// ones are what rustc puts at the end.
+    libraries: [Vec<PathBuf>; 2],
+    /// The functions that the compiler counts on. They are in both parts.
     builtins: Option<PathBuf>,
-    /// The words for the program that come before its libraries of Rust, and after them.
-    around: [Vec<String>; 2],
+    /// Where the program looks for libraries.
+    run_paths: Vec<String>,
     recipe: Recipe,
 }
 
 impl Cut {
-    fn new(line: &Line, identity: &dyn Fn(&Path) -> Option<String>) -> Result<Self, Reason> {
+    fn new(line: &Line, folders: &Folders, identity: &dyn Fn(&Path) -> Option<String>) -> Result<Self, Reason> {
         let is_library = |it: &Word| matches!(it, Word::Library(_));
         let groups: Vec<_> = line.words.chunk_by(|a, b| is_library(a) == is_library(b)).collect();
         let [before, libraries, after] = groups[..] else {
             return Err("its libraries are not together after its object files".into());
         };
-        let folder = |it: &Word| if let Word::Folder(it) = it { Some(it.clone()) } else { None };
-        let folders: Vec<_> = line.words.iter().filter_map(folder).collect();
         let mut cut = Self::default();
-        before.iter().try_for_each(|word| cut.give(0, word, &folders))?;
+        before.iter().try_for_each(|word| cut.give(0, word, folders))?;
         for word in libraries {
             let Word::Library(path) = word else { return Err("its libraries are not after its object files".into()) };
             match identity(path) {
                 Some(identity) => cut.recipe.libraries.push((path.clone(), identity)),
-                None => cut.libraries.push(path.clone()),
+                None => cut.libraries[0].push(path.clone()),
             }
         }
-        after.iter().try_for_each(|word| cut.give(1, word, &folders))?;
+        after.iter().try_for_each(|word| cut.give(1, word, folders))?;
         let stable = |is_it: fn(&Path) -> bool| cut.recipe.libraries.iter().map(|(path, _)| path).find(|it| is_it(it));
         let std = stable(is_std).ok_or("the standard library is not one of the stable libraries")?;
         // Then two links and one more image to load cost what they save. Most programs that build others are like that.
@@ -67,56 +81,64 @@ impl Cut {
         Ok(cut)
     }
 
-    /// Gives a word that is not a library of Rust to whoever needs it.
-    fn give(&mut self, side: usize, word: &Word, folders: &[PathBuf]) -> Result<(), Reason> {
-        let mut args = word.args();
-        let is_for_both = match word {
-            Word::Object(path) => {
-                self.objects.push(path.clone());
-                false
-            }
-            Word::Native(name) => match natives::find(name, folders)? {
-                Native::System => true,
-                Native::Archive(path) => {
-                    args = vec![text(&path)];
-                    self.libraries.push(path);
-                    false
-                }
+    /// The libraries that end up in the program, in the order in which the linker reads them.
+    fn inputs(&self) -> Vec<&PathBuf> {
+        let [before, after] = &self.libraries;
+        before.iter().chain(&self.builtins).chain(after).collect()
+    }
+
+    /// Gives a word that is not a library of Rust to whoever needs it. `side` is whether it comes after those.
+    fn give(&mut self, side: usize, word: &Word, folders: &Folders) -> Result<(), Reason> {
+        match word {
+            Word::Object(path) => self.objects.push(path.clone()),
+            Word::RunPath(path) => self.run_paths.push(path.clone()),
+            // Every library that was in one of them has its path now, and the linker finds the others by itself.
+            Word::Folder(_) | Word::Library(_) => {}
+            Word::Native(name) => match folders.find(name)? {
+                Native::Archive(path) => self.libraries[side].push(path),
                 Native::Image(path) => {
-                    args = vec![text(&path)];
+                    self.give_both(side, vec![text(&path)])?;
                     let stamp = Stamp::of(&path).map_err(|error| format!("{}: {error}", path.display()))?;
                     self.recipe.images.push((path, stamp));
-                    true
                 }
+                Native::System => self.give_both(side, word.args())?,
             },
-            Word::Framework(_) | Word::Same(_) => true,
-            Word::RunPath(_) => false,
-            // Every library that was in one of them has its path now.
-            Word::Folder(_) | Word::Library(_) => return Ok(()),
-        };
-        if is_for_both {
-            self.recipe.around[side].extend(args.iter().cloned());
+            Word::Framework(_) | Word::Same(_) => self.give_both(side, word.args())?,
         }
-        self.around[side].extend(args);
+        Ok(())
+    }
+
+    /// Gives words to both parts. The first library that has a name is the one that counts, and in a program of two
+    /// parts that is always the shared one. So nothing can come before the libraries that are in it.
+    fn give_both(&mut self, side: usize, words: Vec<String>) -> Result<(), Reason> {
+        if side == 0 {
+            return Err(format!("{} comes before its libraries", words.join(" ")));
+        }
+        self.recipe.words.extend(words);
         Ok(())
     }
 }
 
-/// Makes the shared part that a program needs, unless it is there.
+/// Makes the shared part that a program needs, unless it is there. It also learns from the program what it asks of the
+/// system.
 pub(crate) fn prepare(line: &Line, linker: &Linker, stable: Stable) -> Result<(), Reason> {
     // Nobody waits for us, so Cargo can be compiling a library while we copy it.
     let stamp = |it: &Path| Stamp::of(it).ok();
     let library = |it: &Word| if let Word::Library(it) = it { Some((it.clone(), stamp(it))) } else { None };
     let before: HashMap<_, _> = line.words.iter().filter_map(library).collect();
     let is_same = |it: &Path| before.get(it) == Some(&stamp(it));
-    let cut = Cut::new(line, stable.identity)?;
-    let part = Part::make(stable.shared, &cut.recipe, linker, &is_same)?;
-    let own = own::read(&cut.objects, &cut.libraries, &part.names, &part.about.shim)?;
-    part.make_library(own.brings).map(drop)
+    let cut = Cut::new(line, &Folders::new(line, stable.environment, linker.sdk()), stable.identity)?;
+    let part = Part::make(&cut.recipe, linker, stable, &is_same)?;
+    let brings = own::read(&cut.objects, &cut.libraries.concat(), &part.inside)?;
+    part.learn_from(&line.output);
+    part.make_library(brings).map(drop)
 }
 
-/// Links a program with a shared part, and says which library that is. Nothing if nobody has made it. The program will
-/// look for it where it is, and then in the folder `beside` it.
+/// Links a program with a shared part, and says which library that is. The program will look for it where it is, and
+/// then in the folder `beside` it.
+///
+/// Nothing if that is only a matter of time: nobody has made the part, or nobody has learned yet who has something that
+/// the program asks of the system. [`prepare`] does both.
 pub(crate) fn link(
     line: &Line,
     linker: &Linker,
@@ -124,68 +146,82 @@ pub(crate) fn link(
     beside: &Path,
     output: &Path,
 ) -> Result<Option<(PathBuf, Linked)>, Reason> {
-    let cut = Cut::new(line, stable.identity)?;
-    let Some(part) = Part::find(stable.shared, &cut.recipe, linker)? else { return Ok(None) };
-    let own = own::read(&cut.objects, &cut.libraries, &part.names, &part.about.shim)?;
-    let Some(library) = part.library(own.brings)? else { return Ok(None) };
-    let desk = output.parent().unwrap_or(output);
-    let write = |path: PathBuf, content: &[u8]| {
-        fs::write(&path, content).map_err(|error| format!("we cannot write {}: {error}", path.display()))?;
-        Ok::<_, Reason>(path)
-    };
-    let description = write(desk.join("libstable.tbd"), library.describe(&own.borrows)?.as_bytes())?;
-
-    let [before, after] = &cut.around;
-    let mut args = before.clone();
-    for (at, path) in own.hiding.iter().enumerate() {
-        // The shared part has to find in the program what this object file keeps for itself.
-        let mut file = fs::read(path).map_err(|error| error.to_string())?;
-        members::show(&mut file, &part.about.shim)?;
-        let shown = write(beside.join(format!("shown-{at}.o")), &file)?;
-        args.iter_mut().filter(|it| **it == text(path)).for_each(|it| *it = text(&shown));
-    }
-    let changing = cut.libraries.iter().filter(|it| it.extension().is_some_and(|it| it == "rlib"));
-    args.extend(changing.chain([&description]).chain(&cut.builtins).map(|it| text(it)));
-    args.extend(after.iter().cloned());
-    // The shared part looks for these when the program starts, where the linker does not see that somebody uses them.
-    args.extend(part.about.shim.iter().flat_map(|it| for_ld(&["-u", it])));
+    can_be_ours(stable.environment)?;
+    let cut = Cut::new(line, &Folders::new(line, stable.environment, linker.sdk()), stable.identity)?;
+    let Some(part) = Part::find(&cut.recipe, linker, stable)? else { return Ok(None) };
+    let brings = own::read(&cut.objects, &cut.libraries.concat(), &part.inside)?;
+    let (Some(library), Some(system)) = (part.library(brings)?, part.system()?) else { return Ok(None) };
     let folders = [library.path.parent().unwrap_or(stable.shared), beside];
-    args.extend(folders.iter().flat_map(|it| for_ld(&["-rpath", &text(it)])));
-    // Only in the newer format a program can ask for what is at a distance from a name.
-    args.extend(for_ld(&["-fixup_chains"]));
-    args.extend(["-o".into(), text(output)]);
-
-    let linked = linker.link(&args, desk).map_err(|error| format!("the linker does not run: {error}"))?;
-    if !linked.output.status.success() {
-        return Err(format!("it cannot be linked in two parts: {}", linked.complaint()));
+    let rest = Rest { cut: &cut, part: &part, library: &library, system: &system, folders, output };
+    // Nobody has to go without a program because of a mistake of ours. The panic has already said what it was.
+    let linked = catch_unwind(AssertUnwindSafe(|| rest.link(stable)));
+    match linked.unwrap_or_else(|_| Err("our own linker made a mistake".into())) {
+        Ok(linked) => Ok(Some((library.path.clone(), linked))),
+        Err(reason) if reason.starts_with(NEW_NAME) => match part.knows_no_more() {
+            Some(why) => Err(format!("{reason}, and we cannot learn who has it: {why}")),
+            None => Ok(None),
+        },
+        Err(reason) => Err(reason),
     }
-    linked.check(&args, linker)?;
-    let mut file = fs::read(output).map_err(|error| error.to_string())?;
-    check(&Image::read(&file)?, &library.name(), &part.names, &part.about.shim)?;
-    let place = |name: &str| library.places.get(name).map(|it| it.distance);
-    let changed = imports::aim(&mut file, &library.name(), &library.anchor, place)?;
-    signature::renew(&mut file, changed)?;
-    // The system can remember the signature of a file, so this has to be another one.
-    let finish = |finished: &PathBuf| {
-        fs::set_permissions(finished, fs::metadata(output)?.permissions())?;
-        fs::rename(finished, output)
-    };
-    finish(&write(desk.join("finished"), &file)?).map_err(|error| error.to_string())?;
-    Ok(Some((library.path, linked)))
 }
 
-/// Whether every name comes from where it would have come in one part, and the shared part finds the allocator.
-fn check(program: &Image, shared: &str, names: &Names, shim: &[String]) -> Result<(), Reason> {
-    for import in &program.imports {
-        let is_offered = matches!(names.role(import.name), Some(Role::Offered(_)));
-        if is_offered != (import.from == Some(shared)) {
-            return Err(format!("{} comes from {}", import.name, import.from.unwrap_or("anybody")));
+/// What is left to link of a program when its shared part is there.
+struct Rest<'a> {
+    cut: &'a Cut,
+    part: &'a Part<'a>,
+    library: &'a Library,
+    system: &'a First,
+    /// Where the program looks for the library, in order. The last one is that of the program.
+    folders: [&'a Path; 2],
+    output: &'a Path,
+}
+
+impl Rest<'_> {
+    /// Links it with our own linker, which takes some milliseconds. At the first thing that it does not know it says
+    /// what it is.
+    fn link(&self, stable: Stable) -> Result<Linked, Reason> {
+        let read = |path: &PathBuf| {
+            let bytes = fs::read(path).map_err(|error| format!("we cannot read {}: {error}", path.display()))?;
+            Input::read(text(path), bytes)
+        };
+        let objects: Vec<_> = self.cut.objects.iter().map(read).collect::<Result<_, _>>()?;
+        let libraries = self.cut.inputs().into_iter().map(|it| stable.shelf.inputs.get(it, || read(it)));
+        let libraries: Vec<_> = libraries.collect::<Result<_, _>>()?;
+
+        let folders = self.folders.map(text);
+        let run_paths = self.cut.run_paths.iter().chain(&folders);
+        let program = chispa_ld::write(&Program {
+            objects: &objects.iter().collect::<Vec<_>>(),
+            libraries: &libraries.iter().map(|it| &**it).collect::<Vec<_>>(),
+            shared: Some(Shared {
+                name: &self.library.name(),
+                anchor: &self.library.anchor,
+                place: &|name| self.place(name),
+                wants: &self.part.inside.about.shim,
+            }),
+            first: self.system,
+            name: &self.output.file_name().unwrap_or_default().to_string_lossy(),
+            run_paths: &run_paths.map(String::as_str).collect::<Vec<_>>(),
+            is_for_debuggers: self.cut.recipe.words.iter().all(|it| it != WITHOUT_DEBUG_INFO),
+        })?;
+        let file = File::options().write(true).create_new(true).mode(0o777).open(self.output);
+        let written = file.and_then(|mut it| it.write_all(&program));
+        written.map_err(|error| format!("we cannot write {}: {error}", self.output.display()))?;
+        let images = self.cut.recipe.images.iter().map(|(path, _)| path);
+        Ok(Linked::by_ours(self.cut.libraries.iter().flatten().chain(images).cloned().collect()))
+    }
+
+    /// Where a name of the shared part is.
+    fn place(&self, name: &str) -> Result<Option<Place>, Reason> {
+        match self.library.places.get(name) {
+            None if self.is_offered(name) => Err(format!("nobody can say where {name} is in the shared part")),
+            place => Ok(place),
         }
     }
-    let is_exported = |name: &&String| program.defined.iter().any(|it| it.is_exported && it.name == **name);
-    match shim.iter().find(|it| !is_exported(it)) {
-        Some(name) => Err(format!("the stable libraries would not find {name} in the program")),
-        None => Ok(()),
+
+    /// Whether a name would come from the stable libraries if the program were in one part.
+    fn is_offered(&self, name: &str) -> bool {
+        matches!(self.part.inside.names.role(name), Some(Role::Offered(_)))
     }
 }
 
@@ -198,32 +234,21 @@ mod tests {
     use std::ffi::OsString;
 
     use super::*;
-    use crate::image::{Definition, Import};
-    use crate::table::number;
 
     /// Cuts a command line in which the libraries of `/s` are stable.
     fn cut(words: &str) -> Result<Cut, Reason> {
         let words = format!("{words} -arch arm64 -Wl,-dead_strip -nodefaultlibs -o /t/app");
         let line = Line::parse(&words.split_whitespace().map(OsString::from).collect::<Vec<_>>()).unwrap();
-        Cut::new(&line, &|it| it.starts_with("/s").then(|| "known".into()))
+        let folders = Folders::new(&line, &Environment::new(), Path::new("/nowhere"));
+        Cut::new(&line, &folders, &|it| it.starts_with("/s").then(|| "known".into()))
     }
 
     #[test]
-    fn every_name_has_to_come_from_where_it_would() {
-        let names = [("_low", Role::Offered(0)), ("_own", Role::Wanted)];
-        let names: Names = names.into_iter().map(|(name, role)| (number(name), role)).collect();
-        let [ours, system] = ["@rpath/libstable-1.dylib", "/usr/lib/libSystem.B.dylib"];
-        let ask = |name, from, is_exported| {
-            let imports = vec![Import { name, from }];
-            let defined = vec![Definition { name: "_alloc", address: 0, is_exported, is_of_thread: false }];
-            check(&Image { imports, defined, ..Image::default() }, ours, &names, &["_alloc".into()])
-        };
-        assert_eq!(ask("_low", Some(ours), true), Ok(()));
-        assert_eq!(ask("_puts", Some(system), true), Ok(()));
-        assert!(ask("_low", Some(system), true).unwrap_err().contains("_low comes from /usr/lib"));
-        assert!(ask("_puts", Some(ours), true).unwrap_err().contains("_puts comes from @rpath"));
-        assert!(ask("_low", None, true).unwrap_err().contains("anybody"));
-        assert!(ask("_low", Some(ours), false).unwrap_err().contains("_alloc"), "the shared part would not find it");
+    fn whoever_looks_for_a_fault_can_do_without_our_linker() {
+        let ask = |value: &str| can_be_ours(&Environment::from([(SWITCH.into(), value.into())]));
+        assert_eq!(ask("").is_ok(), cfg!(all(target_os = "macos", target_arch = "aarch64")));
+        assert_eq!(can_be_ours(&Environment::new()), ask(""));
+        assert!(ask("apple").is_err() && ask("off").is_err());
     }
 
     #[test]
@@ -240,17 +265,28 @@ mod tests {
         let cut = cut.unwrap();
         let paths = |paths: &[&str]| paths.iter().map(PathBuf::from).collect::<Vec<_>>();
         assert_eq!(cut.objects, paths(&["/t/symbols.o", "/t/main.o"]));
-        assert_eq!(cut.libraries, paths(&[&text(&archive), "/t/libmiddle-1.rlib", "/t/libbase-1.rlib"]));
+        assert_eq!(cut.libraries[0], paths(&[&text(&archive), "/t/libmiddle-1.rlib", "/t/libbase-1.rlib"]));
         assert_eq!(cut.builtins, Some("/s/libcompiler_builtins-1.rlib".into()));
-        let same = ["-arch", "arm64", "-Wl,-dead_strip", "-nodefaultlibs"];
+        assert!(cut.libraries[1].is_empty() && cut.run_paths == ["/r"]);
         let image = text(&image);
-        let both = ["-framework", "Security", &image, "-lSystem"];
-        assert_eq!(cut.around[0], ["/t/symbols.o", "/t/main.o", &text(&archive)]);
-        assert_eq!(cut.around[1], [&both[..], &["-Wl,-rpath,/r"], &same].concat());
-        assert_eq!(cut.recipe.around, [vec![], [&both[..], &same].concat().iter().map(|it| it.to_string()).collect()]);
+        let shared =
+            ["-framework", "Security", &image, "-lSystem", "-arch", "arm64", "-Wl,-dead_strip", "-nodefaultlibs"];
+        assert_eq!(cut.recipe.words, shared);
         let stable: Vec<_> = cut.recipe.libraries.iter().map(|(path, _)| path.clone()).collect();
         assert_eq!(stable, paths(&["/s/libstd-1.rlib", "/s/more/libserde-1.rlib", "/s/libcompiler_builtins-1.rlib"]));
         assert_eq!(cut.recipe.images.len(), 1);
+    }
+
+    #[test]
+    fn the_functions_of_the_compiler_come_after_the_libraries_of_rust() {
+        let dir = tempfile::tempdir().unwrap();
+        let [one, two] = ["libone.a", "libtwo.a"].map(|it| dir.path().join(it));
+        [&one, &two].iter().for_each(|it| fs::write(it, "").unwrap());
+        let [mine, builtins] = ["/t/libmine-1.rlib", "/s/libcompiler_builtins-1.rlib"].map(PathBuf::from);
+        let stable = "/s/libstd-1.rlib /s/more/libserde-1.rlib /s/libcompiler_builtins-1.rlib";
+        let cut = |mine: &str| cut(&format!("/t/a.o -lone {mine} {stable} -ltwo -L {}", dir.path().display())).unwrap();
+        assert_eq!(cut("/t/libmine-1.rlib").inputs(), [&one, &mine, &builtins, &two]);
+        assert_eq!(cut("").inputs(), [&one, &builtins, &two]);
     }
 
     #[test]
@@ -261,6 +297,7 @@ mod tests {
             ("/s/libstd-1.rlib /t/main.o /s/libother-1.rlib", "after"),
             ("/t/main.o /t/libstd-1.rlib /s/libother-1.rlib", "is not one of"),
             ("/t/main.o /t/libmine-1.rlib /s/libstd-1.rlib /s/libcore-1.rlib", "only the standard library"),
+            ("/t/main.o -framework Security /s/libstd-1.rlib /t/s/libother-1.rlib", "-framework Security comes before"),
         ] {
             let refused = cut(words).unwrap_err();
             assert!(refused.contains(reason), "{words}: {refused}");

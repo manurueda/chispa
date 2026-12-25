@@ -1,0 +1,82 @@
+name: tests
+
+# All the tests, on Linux. What only a Mac can say is in scripts/check_mac.sh.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # With an older version its tests run once more. 1.90 is the first that links programs for Linux with a linker
+          # of its own, and the first where a library that has not changed keeps its old date.
+          # docs/architecture/sharing.md says what the others lack.
+          - part: cache
+            of: -p chispa-cache -p chispa-link
+            older: 1.90.0
+          # The newest that we know. Chispa itself is compiled with the one before, so everything runs with both.
+          - part: Rust 1.101
+            of: --workspace
+            rust: 1.101.0
+            older: 1.93.1
+          - part: cache with Rust 1.78
+            of: -p chispa-cache --test older
+            older: 1.78.0
+          # The command, where a project has an older Rust. 1.85 is the first that can compile the small one of our tests.
+          - part: projects with Rust 1.85
+            of: -p chispa -p chispa-engine
+            older: 1.85.1
+            runner: .github/older.sh
+          - part: referee
+            of: -p chispa-referee
+          # Whatever the others leave, so that a new crate is in one of them without anybody thinking of it.
+          - part: the rest
+            of: --workspace --exclude chispa-cache --exclude chispa-link --exclude chispa-referee
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Another version of Rust in the place of ours
+        if: matrix.rust
+        run: |
+          rustup toolchain install ${{ matrix.rust }} --profile minimal --component clippy
+          echo "RUSTUP_TOOLCHAIN=${{ matrix.rust }}" >> "$GITHUB_ENV"
+      - name: Versions
+        # The tests of chispa-ld link programs for a Mac with an Apple processor, wherever they run.
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-apple-darwin
+          rustc -vV; cargo -V; git --version; df -h .
+      - name: An older version of Rust
+        if: matrix.older
+        run: |
+          rustup toolchain install ${{ matrix.older }} --profile minimal --component clippy
+          echo "CHISPA_OLDER_RUST=${{ matrix.older }}" >> "$GITHUB_ENV"
+      - name: Who starts the tests there
+        if: matrix.runner
+        run: echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=$PWD/${{ matrix.runner }}" >> "$GITHUB_ENV"
+      - name: What counts what a command does
+        # Without it, crates/chispa/tests/costs.rs compares nothing.
+        if: matrix.part == 'the rest' && runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y strace
+      - name: Compile
+        run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-run
+      - name: Tests
+        run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-fail-fast
+      - name: What a test reaches in the files of a Mac
+        # `quick` only reads those, and to look at them nobody has to link or run anything.
+        if: matrix.part == 'the rest' || matrix.rust
+        run: cargo --config .github/cargo.toml test -p chispa-reach --test rustc --locked --no-fail-fast
+        env:
+          CHISPA_REACH_TARGET: aarch64-apple-darwin
+      - name: Room that is left
+        if: always()
+        run: df -h .; du -sh target

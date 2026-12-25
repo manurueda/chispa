@@ -1,68 +1,132 @@
 name: referee
+# scripts/release.sh tells them apart by this name.
+run-name: referee on ${{ inputs.system || 'ubuntu-latest' }}
 
 # Looks every night for a wrong answer of the shared cache, each time with other edits. A failure means that a build
-# with the cache is not what a clean build gives. The report has all that is needed to repeat it.
+# with the cache is not what a clean build gives. The page of the run says what differed and how to repeat it:
+#
+#   scripts/hunt.sh repeat <number of the run>
+#
+# The jobs `answers` and `compare` look for wrong answers of the command. scripts/hunt_answers.py says how to repeat those of
+# the first one, and the page of the run has a command for each one of the second.
+#
+# At night it hunts on Linux. More is shared on Macs, so there is more to find. Before each version there is a short hunt on
+# the Mac of whoever makes it, with scripts/check_mac.sh. This is the long one, for whoever can wait for a Mac of GitHub:
+#
+#   gh workflow run referee.yml -f system=macos-latest
 on:
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:
     inputs:
+      system:
+        type: choice
+        options: [ubuntu-latest, macos-latest]
       seed:
         description: The first seed. Without it, one that depends on the date.
+        required: false
+      minutes:
+        description: For how long each machine hunts. Without it, 40.
         required: false
 
 permissions:
   contents: read
 
+env:
+  # The newest that we know, because most people have it. Chispa itself can be compiled with an older one.
+  NEWEST_RUST: 1.101.0
+
 jobs:
-  # What hunts is compiled once for each system, because the profile for releases takes minutes and there are ten hunts.
+  # What hunts is compiled once, because the profile for releases takes minutes and eleven hunts use it.
   programs:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: &system ${{ inputs.system || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Build
-        run: cargo build --release --locked -p chispa-cache -p chispa-referee
+        run: scripts/hunt.sh build
       - uses: actions/upload-artifact@v7
         with:
-          name: programs-${{ matrix.os }}
+          name: programs
           path: |
+            target/release/chispa
             target/release/chispa-rustc
             target/release/chispa-referee
           retention-days: 3
 
   # Whoever hunts has to be able to find something.
   mistakes:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
+    runs-on: *system
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # GitHub keeps nothing that a job said if it has to end it, but it does with a step.
       - name: It still finds the mistakes that we put there
-        run: cargo test --locked -p chispa-referee -- --ignored
+        timeout-minutes: 60
+        run: cargo --config .github/cargo.toml test --locked --no-fail-fast -p chispa-referee -- --ignored --show-output
+      - name: And so does the hunt for what the command answers
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        run: python3 scripts/rehearse_answers.py --out "$RUNNER_TEMP/rehearsals"
+      # No other job runs these. One waits on purpose, and the rest mount disk images, which only a Mac can do.
+      - name: Other disks, one that is full, and an engine that does not stop
+        if: ${{ !cancelled() }}
+        run: >
+          cargo test --locked --no-fail-fast -p chispa-store -p chispa-snapshot -p chispa-cache -p chispa-engine
+          -- --ignored
+      # What somebody new does, with the README's own line. leaving.rs takes away all the rest.
+      - name: Install it as the README says, use it in a new project, and uninstall it
+        if: ${{ !cancelled() }}
+        run: |
+          grep -m 1 -x 'cargo install .*' README.md > "$RUNNER_TEMP/install.sh"
+          bash -e "$RUNNER_TEMP/install.sh"
+          cargo new --lib "$RUNNER_TEMP/mine"
+          cd "$RUNNER_TEMP/mine"
+          chispa test
+          chispa wait
+          cargo uninstall chispa
+          test ! -e ~/.cargo/bin/chispa
 
-  # Only 5 machines with macOS run at the same time, so these take turns.
+  # Some tests try things that nobody would write by hand, and every day the same ones. Here they try others. If one fails,
+  # it has printed the seed that repeats it.
+  dice:
+    runs-on: *system
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The tests that throw dice, with other numbers
+        env:
+          SEED: ${{ inputs.seed }}
+        run: |
+          export CHISPA_SEED="${SEED:-$(date +%Y%m%d)0000}"
+          status=0
+          cargo --config .github/cargo.toml test --locked --no-fail-fast -p chispa-snapshot -p chispa-store \
+            -p chispa-permits -p chispa-reach -p chispa-verdict -p chispa-edge || status=1
+          CHISPA_TEST_ROUNDS=1000 cargo --config .github/cargo.toml test --locked -p chispa-snapshot --lib -- \
+            whatever_has_happened what_git_says || status=1
+          CHISPA_STEPS=500 cargo --config .github/cargo.toml test --locked --no-fail-fast -p chispa whatever_somebody_does || status=1
+          # `quick` only looks at what tests reach in the files of a Mac, and no program has to run there for this.
+          rustup target add aarch64-apple-darwin
+          CHISPA_STEPS=100 CHISPA_REACH_TARGET=aarch64-apple-darwin cargo --config .github/cargo.toml test --locked \
+            -p chispa-reach --test rustc whoever_has_the_same_key || status=1
+          cargo --config .github/cargo.toml test --locked --no-fail-fast --workspace damaged || status=1
+          exit "$status"
+
   hunt:
     needs: programs
     strategy:
       fail-fast: false
+      # Only 5 machines with macOS run at the same time for a whole account, so there they take turns.
+      max-parallel: ${{ inputs.system == 'macos-latest' && 4 || 20 }}
       matrix:
-        # Five seeds in a row have every place where a worktree can be.
-        seed: [0, 1, 2, 3, 4]
-        cache: [usual, incremental]
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+        machine: [0, 1, 2, 3, 4]
+    runs-on: *system
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -70,44 +134,91 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: programs-${{ matrix.os }}
+          name: programs
           path: target/release
-      # The programs come without the permission to run, and rustup brings the compiler the first time that somebody asks.
+      # The programs come without the permission to run.
       - name: Versions
-        run: chmod +x target/release/chispa-*; rustup show active-toolchain || rustup toolchain install; rustc -vV
+        run: |
+          chmod +x target/release/chispa-*
+          rustup toolchain install "$NEWEST_RUST" --profile minimal --component clippy
+          rustc "+$NEWEST_RUST" -vV
+          grep -aq "channel = \"$NEWEST_RUST\"" target/release/chispa-referee
+      # It ends by itself long before the 75 minutes, unless a build hangs. What went wrong until then is in the reports.
       - name: Hunt
+        timeout-minutes: 75
         env:
           SEED: ${{ inputs.seed }}
-          PLUS: ${{ matrix.seed }}
-          # Cargo builds incrementally if nobody says anything, and with this the cache keeps what rustc remembers even
-          # of a crate as small as ours.
-          INCREMENTAL: ${{ matrix.cache == 'incremental' && '1' || '0' }}
-          # Only macOS lets us fill a disk without being root.
-          WITHOUT: ${{ matrix.os == 'ubuntu-latest' && 'full-disk' || '' }}
-        # These differences are known: crates/chispa-referee/README.md.
-        run: |
-          first="${SEED:-$(date +%Y%m%d)0}"
-          seed="$((first + PLUS))"
-          mkdir -p reports
-          cat > cache.json <<END
-          {
-            "name": "cache",
-            "env": {
-              "RUSTC_WRAPPER": "$PWD/target/release/chispa-rustc",
-              "CARGO_INCREMENTAL": "$INCREMENTAL",
-              "CHISPA_SESSION_COST": "0"
-            },
-            "known": [
-              "bytes libmacros", "bytes /app", "bytes /tool", "bytes libwords", "bytes /fetched/ build_script_build"
-            ]
-          }
-          END
-          target/release/chispa-referee run --system cache.json --without "$WITHOUT" --seed "$seed" --steps 40 \
-            --out "reports/referee-$seed.json"
-      - name: Keep the reports
-        if: failure()
+          MACHINE: ${{ matrix.machine }}
+          MINUTES: ${{ inputs.minutes || '40' }}
+        # Each machine has its own seeds. Five in a row have every place where a worktree can be.
+        run: scripts/hunt.sh "$MINUTES" "$((${SEED:-$(date +%Y%m%d)0000} + MACHINE * 1001))"
+      - name: Keep what it says
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: reports-${{ matrix.os }}-${{ matrix.cache }}-${{ matrix.seed }}
+          name: reports-${{ matrix.machine }}
+          path: reports
+          if-no-files-found: ignore
+
+  # The same words for `chispa test` and for `cargo test`. If only plain Cargo was wrong, it says how many times and ends well.
+  compare:
+    needs: programs
+    runs-on: *system
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: programs
+          path: target/release
+      - name: Versions
+        run: |
+          chmod +x target/release/chispa
+          rustup toolchain install "$NEWEST_RUST" --profile minimal
+      - name: Hunt
+        timeout-minutes: 75
+        env:
+          SEED: ${{ inputs.seed }}
+          MINUTES: ${{ inputs.minutes || '40' }}
+        run: scripts/hunt.sh compare "$MINUTES" "${SEED:-$(date +%Y%m%d)}"
+      - name: Keep what it says
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-compare
+          path: reports
+          if-no-files-found: ignore
+
+  # What the command answers, while somebody works in two worktrees: they edit, stash, go to other commits and change
+  # what Git ignores. What is right can be read from the disk there, so nobody waits for a clean build after each step.
+  answers:
+    runs-on: *system
+    timeout-minutes: 100
+    env:
+      SEED: ${{ inputs.seed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          rustup toolchain install "$NEWEST_RUST" --profile minimal
+          cargo --config .github/cargo.toml build --locked -p chispa
+      # It ends by itself. The project is somewhere else, or Cargo would find our configuration.
+      - name: Hunt
+        timeout-minutes: 60
+        env:
+          MINUTES: ${{ inputs.minutes || '40' }}
+        run: |
+          RUSTUP_TOOLCHAIN="$NEWEST_RUST" python3 scripts/hunt_answers.py target/debug/chispa --minutes "$MINUTES" \
+            --seed "${SEED:-$(date +%Y%m%d)0000}" --folder "$RUNNER_TEMP/hunt" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Keep what it says
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-answers
           path: reports
           if-no-files-found: ignore

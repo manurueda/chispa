@@ -1,8 +1,8 @@
 //! What rustc remembers of a crate, for whoever compiles it for the first time in another worktree.
 //!
-//! What a new worktree gets from the store is what came out of a compile, and not what rustc would remember for the next
-//! one. So the first edit there would compile the whole crate again. If that takes long, we keep what rustc remembers
-//! too (`session`), and whoever has nothing starts from it.
+//! What a new worktree gets from the store is what came out of a compile, and not what rustc would remember for the
+//! next one. So the first edit there would compile the whole crate again. If that takes long, we keep what rustc
+//! remembers too (`session`), and whoever has nothing starts from it.
 //!
 //! rustc starts only from what was left with the same options, and one of ours says where the worktree is. That one
 //! leaves no trace in what it remembers, because there it is already a dot, but it does count in the name of the
@@ -27,12 +27,19 @@ use crate::beside;
 use crate::cache::Cache;
 use crate::dep_info::DepInfo;
 use crate::filenames::fingerprint;
+use crate::inputs::Inputs;
 use crate::key::Key;
 use crate::room;
 use crate::session::{self, Start};
+use crate::stamp::Moment;
+use crate::watched::Watched;
 
 /// The processor time, in milliseconds, from which on we keep what rustc remembers. To bring it takes some fifty.
 const WORTH: u64 = 500;
+
+/// The same for whoever only checks. That is short, an editor asks for it each time that somebody saves, and what rustc
+/// remembers of it is small. For a build this would cost the first one more than it gives the others (experiment 0006).
+const WORTH_OF_A_CHECK: u64 = 100;
 
 /// Another one for the tests, whose crates are small.
 const WORTH_VARIABLE: &str = "CHISPA_SESSION_COST";
@@ -65,20 +72,20 @@ impl Unit<'_> {
         self.sessions().is_some()
             && match self.kept_session() {
                 Some(kept) => now().saturating_sub(kept.at) >= GOOD_FOR,
-                None => cost >= chosen().unwrap_or(WORTH),
+                None => cost >= chosen().unwrap_or(if self.is_for_others_to_use() { WORTH } else { WORTH_OF_A_CHECK }),
             }
     }
 
-    /// Keeps what rustc remembers now for other worktrees.
-    pub fn keep_session(&self, args: &[String]) -> Result<(), Reason> {
+    /// Keeps what rustc remembers now for other worktrees. `since` is when the compile started that made us come.
+    pub fn keep_session(&self, args: &[String], since: Moment) -> Result<(), Reason> {
         // Another process may have been faster.
         if !self.wants_session(u64::MAX) {
             return Ok(());
         }
-        self.put_session(args).map_err(|error| error.to_string())
+        self.put_session(args, since).map_err(|error| error.to_string())
     }
 
-    fn put_session(&self, args: &[String]) -> io::Result<()> {
+    fn put_session(&self, args: &[String], since: Moment) -> io::Result<()> {
         let missing = || io::Error::other("rustc remembers nothing");
         let list = fs::read_to_string(self.output(&format!("{}.d", self.compile.stem())))?;
         let read = DepInfo::read(&list, self.here.environment).map_err(io::Error::other)?;
@@ -92,6 +99,9 @@ impl Unit<'_> {
         if Start::read(&session)? != start {
             return Err(io::Error::other("somebody else has compiled this here, or rustc does it in another way now"));
         }
+        // We come later than rustc, and have looked for the assembler in the sources that are there now. If somebody
+        // has changed one since it started, nobody knows what it remembers.
+        Inputs::take(Watched::new(&read, self.here.roots), &self.here, since).map_err(io::Error::other)?;
         let store = self.cache.edits().ok_or_else(missing)?;
         let text = |name: OsString| name.into_string().map_err(|_| io::Error::other("odd name"));
         let (mut files, mut size) = (Vec::new(), 0);
@@ -130,6 +140,8 @@ impl Unit<'_> {
         let mut asked = self.ask(args)?;
         // Somebody may have been killed here.
         let _ = fs::remove_dir_all(to);
+        // If somebody has just deleted what is above it, that comes back, but rustc starts now and makes it again by
+        // itself.
         fs::create_dir_all(to)?;
         for (name, blob) in &kept.files {
             let mut stores = self.cache.all().filter_map(Cache::edits);
@@ -142,7 +154,8 @@ impl Unit<'_> {
             return Err(io::Error::other("it is of another crate"));
         }
         start.rename(to)?;
-        let [there, here] = [&kept.out_dir, self.out_dir()].map(|it| fingerprint(self.compile, it));
+        let [there, here] =
+            [&kept.out_dir, self.out_dir()].map(|it| fingerprint(self.compile, it, self.toolchain.version));
         if there == here { Ok(()) } else { session::replace(to, there, here) }
     }
 
@@ -169,10 +182,12 @@ impl Unit<'_> {
         self.cache.all().filter_map(Cache::edits).find_map(|it| it.records(&name).into_iter().next())
     }
 
-    /// What has to be the same for a session to be good here.
+    /// What has to be the same for a session to be good here. The linker does not: rustc remembers objects, and has it
+    /// link them every time. Before Cargo 1.100, what is in `deps` counts for the one of Linux, so there it is seldom
+    /// the same.
     fn session_key(&self) -> Digest {
         let mut key = Key::new("session");
-        key.add("compile", &self.key.to_string());
+        key.add("compile", &self.told.to_string());
         key.digest()
     }
 
@@ -181,8 +196,8 @@ impl Unit<'_> {
     fn ask(&self, args: &[String]) -> io::Result<Asked> {
         let folder = self.cache.root.join(format!("{}asked-{}", room::CLEARED, process::id()));
         let args = of_nothing(args, &folder).map_err(io::Error::other)?;
-        // rustc would make it for everybody.
-        DirBuilder::new().recursive(true).mode(0o700).create(&folder)?;
+        // rustc would make it for everybody, and with it a cache that somebody has just deleted.
+        DirBuilder::new().mode(0o700).create(&folder)?;
         let mut command = self.compiler.command();
         command.args(self.here.roots.neutral_options()).args(args);
         for variable in THREADS {
@@ -230,4 +245,37 @@ impl Drop for Asked {
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{in_each_layout, with_unit};
+    use super::*;
+    use crate::arguments::Compile;
+
+    /// An editor checks a crate in a fraction of what it takes to build it, and it is what somebody waits for.
+    #[test]
+    fn what_rustc_remembers_of_a_quick_check_is_worth_keeping() {
+        for (emits, wanted) in [("dep-info,metadata", [false, true, true]), ("dep-info,link", [false, false, true])] {
+            let dir = tempfile::tempdir().unwrap();
+            let compile = Compile {
+                out_dir: dir.path().join("target/debug/deps"),
+                incremental: Some(dir.path().join("target/debug/incremental")),
+                settings: vec![format!("--emit={emits}")],
+                ..Compile::default()
+            };
+            with_unit(dir.path(), &compile, &[], |unit| {
+                assert_eq!([99, 100, 500].map(|cost| unit.wants_session(cost)), wanted, "{emits}");
+            });
+        }
+    }
+
+    /// Somebody leaves while we are still behind, and keep what rustc remembers.
+    #[test]
+    fn whoever_asks_rustc_does_not_bring_back_a_cache_that_somebody_has_deleted() {
+        in_each_layout(|unit, _| {
+            fs::remove_dir_all(&unit.cache.root).unwrap();
+            assert!(unit.ask(&[]).is_err() && !unit.cache.root.exists());
+        });
+    }
 }

@@ -7,6 +7,7 @@ Cargo rebuilds when a warm target directory is cloned into the second worktree.
 Nothing here is a timing, so a loaded machine does not affect the result.
 
 Usage: python3 run.py <empty work dir> [toolchain ...]
+Only with Rust before 1.100. Since then Cargo builds in other folders.
 """
 import hashlib, json, os, re, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -183,7 +184,7 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     if any(work.iterdir()):
         sys.exit(f"{work} is not empty")
-    toolchains = sys.argv[2:] or ["stable"]
+    toolchains = sys.argv[2:] or ["1.93.1", "1.96.0"]
     wrapper = work / "wrapper.sh"
     wrapper.write_text(WRAPPER)
     wrapper.chmod(0o755)

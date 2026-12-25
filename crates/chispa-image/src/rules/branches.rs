@@ -6,6 +6,7 @@ use super::fixups::slot_problem;
 use super::functions::has_functions;
 use crate::Rule;
 use crate::arm64::{Operation, decode, words};
+use crate::budget::Budget;
 use crate::fixups::Fixups;
 use crate::functions::Functions;
 use crate::image::{ENDIAN, Image};
@@ -18,19 +19,24 @@ use crate::unwind::Unwind;
 /// A call, or a jump out of a function, lands at the start of another one, or at a jump that the linker wrote.
 /// One that has to go beyond 128 MB does not fit in its instruction, and lands anywhere.
 ///
-/// Source: LLVM's linker, which [writes jumps](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/ConcatOutputSection.cpp#L112)
-/// for [what is farther](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/Arch/ARM64.cpp#L334).
+/// Source: LLVM's linker, which [writes
+/// jumps](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/ConcatOutputSection.cpp#L112)
+/// for [what is
+/// farther](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/Arch/ARM64.cpp#L334).
 pub const TARGET: Rule = "branches/target";
 
 /// A jump to something of another library goes through the pointer for that same symbol.
 ///
-/// Source: Apple's [`mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/EXTERNAL_HEADERS/mach-o/loader.h#L482)
-/// for the symbol, and LLVM's linker for [the code](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/Arch/ARM64.cpp#L91).
+/// Source: Apple's
+/// [`mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/EXTERNAL_HEADERS/mach-o/loader.h#L482)
+/// for the symbol, and LLVM's linker for [the
+/// code](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/Arch/ARM64.cpp#L91).
 pub const STUB: Rule = "branches/stub";
 
 /// A jump to something too far away ends up where a branch could.
 ///
-/// Source: LLVM's linker, for [its code](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/Arch/ARM64.cpp#L268).
+/// Source: LLVM's linker, for [its
+/// code](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/Arch/ARM64.cpp#L268).
 pub const FAR: Rule = "branches/far";
 
 pub(super) fn check(
@@ -54,7 +60,7 @@ pub(super) fn check(
     for function in functions.iter().filter(|it| image.section_at(it.start).is_some_and(has_functions)) {
         far(function.start, report);
         let is_usual = unwind.and_then(|it| it.at(function.start)).is_some_and(|it| it.encoding.is_usual());
-        let code = image.content(function.start, function.end - function.start).unwrap_or_default();
+        let code = image.content_of(function).unwrap_or_default();
         for (place, word) in words(code).enumerate() {
             let address = function.start + place as u64 * 4;
             let (Operation::Jump { to } | Operation::Call { to }) = decode(word, address) else { continue };
@@ -74,6 +80,7 @@ pub(super) fn check(
 }
 
 fn stubs(image: &Image, symbols: &Symbols, fixups: &Fixups, report: &mut Report) {
+    let mut budget = Budget::new(image.bytes.len());
     for section in image.sections.iter().filter(|it| it.kind() == macho::S_SYMBOL_STUBS) {
         let entries = symbols.indirect.get(section.first_indirect as usize..).unwrap_or_default();
         for (place, entry) in entries.iter().enumerate().take(section.indirect_count() as usize) {
@@ -85,10 +92,9 @@ fn stubs(image: &Image, symbols: &Symbols, fixups: &Fixups, report: &mut Report)
                 );
                 continue;
             };
-            if let Some(problem) = slot_problem(symbols, entry.get(ENDIAN), fixups.at(slot)) {
-                let message =
-                    format_args!("the jump at {address:#x} goes through the pointer at {slot:#x}, which {problem}");
-                report.broken(STUB, message);
+            if let Some(problem) = slot_problem(symbols, entry.get(ENDIAN), fixups.at(slot), &mut budget) {
+                let place = format_args!("the jump at {address:#x} goes through the pointer at {slot:#x}, which ");
+                problem.tell(report, STUB, place);
             }
         }
     }
@@ -97,8 +103,7 @@ fn stubs(image: &Image, symbols: &Symbols, fixups: &Fixups, report: &mut Report)
 /// Whether an address has a jump to send one message of Objective-C. They start with the name of the message.
 fn is_message(image: &Image, address: u64) -> bool {
     let is_there = image.section_at(address).is_some_and(|it| it.name == "__objc_stubs");
-    let word = image.content(address, 4).filter(|_| is_there).and_then(|it| it.try_into().ok());
-    word.is_some_and(|it| matches!(decode(u32::from_le_bytes(it), address), Operation::Page { register: 1, .. }))
+    is_there && matches!(image.instruction(address), Some(Operation::Page { register: 1, .. }))
 }
 
 #[cfg(test)]

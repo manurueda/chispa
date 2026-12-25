@@ -156,7 +156,7 @@ pub(crate) fn seal(parts: &[Digest]) -> Digest {
     hasher.into()
 }
 
-fn is_public(visibility: &Visibility) -> bool {
+pub(crate) fn is_public(visibility: &Visibility) -> bool {
     matches!(visibility, Visibility::Public(_))
 }
 

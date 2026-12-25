@@ -4,6 +4,7 @@ use std::ffi::OsStr;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
 use std::{fs, io, thread};
 
 use chispa_store::Digest;
@@ -19,18 +20,23 @@ use crate::queue::Build;
 use crate::stamp::Moment;
 use crate::watcher::Watcher;
 
-/// Files next to the directory of the script, only while it runs: what the library writes down, and what C compilers do.
+/// Files next to the directory of the script, only while it runs: what the library writes down, and what C compilers
+/// do.
 const LOG: &str = "chispa-script.watched";
 const REPORT: &str = "chispa-script.included";
 
-/// The variable from which the library takes what C compilers have to hear. It has the same name there.
+/// The variables from which the library takes what C compilers have to hear, and those of them that make an object.
+/// They have the same names there.
 const REPORT_VARIABLE: &str = "CHISPA_WATCHER_REPORT";
+const WORDS_VARIABLE: &str = "CHISPA_WATCHER_WORDS";
 
 /// What a script did, once it is over.
 pub(super) struct Ran {
     pub status: ExitStatus,
     /// Processor time, in milliseconds, with that of the programs that it started.
     pub cost: u64,
+    /// How long it took, with all that the system does before a program starts.
+    pub took: Duration,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
     pub started: Moment,
@@ -44,8 +50,8 @@ pub(super) struct Ran {
     pub library: PathBuf,
 }
 
-/// Runs a script for a build, under the name that Cargo gave it. It is an error if it did not run, and then it has not said
-/// anything.
+/// Runs a script for a build, under the name that Cargo gave it. It is an error if it did not run, and then it has not
+/// said anything.
 pub(super) fn run(
     program: &Path,
     name: &OsStr,
@@ -61,17 +67,23 @@ pub(super) fn run(
     beside::create(&report).map_err(did_not_start)?;
     let mut command = Command::new(program);
     command.arg0(name).env(REPORT_VARIABLE, format!("CC_PRINT_HEADERS_FILE={}", report.display()));
+    if let Some(words) = places.roots.profile().and_then(for_objects) {
+        command.env(WORDS_VARIABLE, words);
+    }
     watcher.enter(&mut command).map_err(did_not_start)?;
     // Whatever can go wrong with us does so before the script starts. After that it would have to run twice.
     let (stderr, its_stderr) = io::pipe().map_err(did_not_start)?;
     let stderr = thread::Builder::new().spawn(move || pass_on(Some(stderr), io::stderr())).map_err(did_not_start)?;
-    let (tools, started) = (linker::identity(environment).ok(), Moment::now());
+    let tools = linker::tools(environment).ok();
+    let started = Moment::on_disk_of(report.parent().unwrap_or(&report));
 
+    let clock = Instant::now();
     let mut child = build.start(command.stdout(Stdio::piped()).stderr(its_stderr)).map_err(did_not_start)?;
     // This has an end of that pipe too, and nobody finishes reading until all of them are closed.
     drop(command);
     let stdout = pass_on(child.stdout.take(), io::stdout());
-    let ended = chispa_process::wait(child).map_err(did_not_start)?;
+    let ended = build.wait(child).map_err(did_not_start)?;
+    let took = clock.elapsed();
 
     let acts = Acts::read(&watcher.take_log());
     let included = fs::read_to_string(&report).unwrap_or_default();
@@ -86,7 +98,30 @@ pub(super) fn run(
     });
     let (status, cost) = (ended.status, (ended.cpu_seconds() * 1000.0) as u64);
     let stderr = stderr.join().unwrap_or_default();
-    Ok(Ran { status, cost, stdout, stderr, started, acts, included, tools, library: watcher.library })
+    Ok(Ran { status, cost, took, stdout, stderr, started, acts, included, tools, library: watcher.library })
+}
+
+/// Has a C compiler tell the debugger where a header is from the directory of the profile, and not from the start of
+/// the disk. Some scripts make headers or copy them, and then an object says in which worktree it was made. Nothing
+/// else in it changes, and if the script asks for the same with other names, those count. The compiler ends each word
+/// at a space, and the directory at the first sign.
+fn for_objects(profile: &Path) -> Option<String> {
+    let profile = profile.to_str().filter(|it| !it.contains([' ', '=']))?;
+    Some(format!("CCC_OVERRIDE_OPTIONS=# ^-fdebug-prefix-map={profile}=."))
+}
+
+#[cfg(test)]
+mod words {
+    use super::*;
+
+    #[test]
+    fn a_c_compiler_hears_of_a_directory_that_it_understands() {
+        let words = for_objects(Path::new("/home/w/target/debug")).unwrap();
+        assert_eq!(words, "CCC_OVERRIDE_OPTIONS=# ^-fdebug-prefix-map=/home/w/target/debug=.");
+        for odd in ["/home/my work/target/debug", "/home/a=b/target/debug"] {
+            assert_eq!(for_objects(Path::new(odd)), None, "{odd}");
+        }
+    }
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -175,7 +210,7 @@ mod tests {
             }
             wait(0);
         "#;
-        let Some(acts) = acts_of(&bench, code).map(Result::unwrap) else { return };
+        let Some(mut acts) = acts_of(&bench, code).map(Result::unwrap) else { return };
         let path = |name: &str| bench.text(&format!("work/{name}"));
         let written =
             ["changed", "described", "emptied", "gone", "gone-folder", "gone-too", "link", "linked", "locked"];
@@ -199,6 +234,8 @@ mod tests {
             without: vec!["DEVELOPER_DIR".into()],
             plain: vec![],
         };
+        // C leaves a variable where it was if there was one already, and Apple's `git` has an SDK for its hooks.
+        acts.starts.iter_mut().for_each(|it| it.given.sort());
         assert_eq!(acts.starts, [start]);
     }
 

@@ -13,9 +13,18 @@ pub(crate) type Reason = String;
 #[derive(Debug, PartialEq)]
 pub(crate) enum Request {
     /// Something about the compiler itself, such as `-vV`, or about its target.
-    Question { target: Option<String> },
+    Question(Question),
     /// To compile a crate.
     Compile(Box<Compile>),
+}
+
+/// What the answer to a question depends on, besides the compiler and the words.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Question {
+    /// The kind of machine it is about, if somebody said it.
+    pub target: Option<String>,
+    /// Whether it is about the processor of this machine too.
+    pub is_native: bool,
 }
 
 /// A compile we understand.
@@ -47,6 +56,11 @@ pub(crate) enum Product {
     /// Only what other crates need: nothing is linked.
     #[default]
     Library,
+    /// Something with all its libraries inside, for whoever links it with a program that is not in Rust. The compiler
+    /// writes it without the linker. Other crates may use it too, as they use a library.
+    Bundle,
+    /// The same, for whoever loads it when they run, so the linker makes it. A static library can come with it.
+    Dynamic,
     /// A library that the compiler itself loads.
     Macro,
     /// Something to run: a program, a test or a build script.
@@ -92,16 +106,17 @@ const CODEGEN: &[&str] = &[
     "target-feature",
 ];
 
-/// What somebody can tell LLVM. Some of its options read files, write them or load a library, so each one has to be here
-/// with its value.
+/// What somebody can tell LLVM. Some of its options read files, write them or load a library, so each one has to be
+/// here with its value.
 const FOR_LLVM: &[&str] = &[
     // Leaves out a pass that compiles some correct code wrongly since Rust 1.99:
     // https://github.com/rust-lang/rust/issues/165528
     "-enable-dfa-jump-thread=false",
 ];
 
-/// Codegen options that only the linker sees.
-const LINKING: &[&str] = &["link-arg", "link-args", "link-dead-code", "link-self-contained", "linker", "linker-flavor"];
+/// Codegen options that say what the linker does. For a library they are only words, or say what its objects are for.
+const LINKING: &[&str] =
+    &["link-arg", "link-args", "link-dead-code", "link-self-contained", "linker", "linker-flavor", "linker-plugin-lto"];
 
 /// What rustc can print without compiling anything.
 const ABOUT_ITSELF: &[&str] = &[
@@ -124,11 +139,39 @@ const ABOUT_ITSELF: &[&str] = &[
     "tls-models",
 ];
 
+/// Why nobody else gets a result without its debug information.
+const ELSEWHERE: &str = "its debug information goes to other files";
+
+/// The option that leaves only a stub of the metadata in a library, with the name and the hash of the crate. The rest
+/// is in the `.rmeta`, and whoever is linked gets both files. Cargo says it for every library from 1.103 on, with `-C`.
+/// Before, a nightly says it with `-Z`.
+const APART: &str = "embed-metadata=no";
+
 /// How the codegen option starts that says where to remember things.
 const INCREMENTAL: &str = "incremental=";
 
+/// What somebody can want rustc to look for in a folder.
+const SEARCHES: &[&str] = &["all", "crate", "dependency", "framework", "native"];
+
 /// Unstable options that change nothing but the code, or not even that.
 const UNSTABLE: &[&str] = &["share-generics", "threads", "unstable-options"];
+
+impl Product {
+    /// What it is called if it is large, because all that it uses is inside.
+    pub fn name_if_large(self) -> Option<&'static str> {
+        match self {
+            Self::Program => Some("a program"),
+            Self::Bundle => Some("a static library"),
+            Self::Dynamic => Some("a dynamic library"),
+            Self::Library | Self::Macro => None,
+        }
+    }
+
+    /// Whether the linker makes it.
+    pub fn is_linked(self) -> bool {
+        matches!(self, Self::Dynamic | Self::Macro | Self::Program)
+    }
+}
 
 impl Compile {
     /// How the names of its outputs start, without the `lib` of some of them.
@@ -142,6 +185,60 @@ impl Compile {
         self.settings.iter().filter_map(|it| it.strip_prefix("--emit=")).flat_map(|it| it.split(','))
     }
 
+    /// Whether the machine code of its libraries is made with its own, all in one go.
+    pub fn has_lto(&self) -> bool {
+        self.makes != Product::Library && self.settings.iter().any(|it| it.starts_with("-Clto") && it != "-Clto=off")
+    }
+
+    /// Whether a library may have bitcode, for a program with `lto`. Cargo says so if nobody will need it.
+    pub fn may_have_bitcode(&self) -> bool {
+        let has = |is_one: fn(&str) -> bool| self.settings.iter().any(|it| is_one(it));
+        !has(|it| it == "-Cembed-bitcode=no")
+            || has(|it| it.starts_with("-Cembed-bitcode") && it != "-Cembed-bitcode=no")
+            || has(|it| it.starts_with("-Clinker-plugin-lto"))
+    }
+
+    /// Whether it is for the processor of this machine, whatever that is.
+    pub fn is_native(&self) -> bool {
+        self.settings.iter().any(|it| it.strip_prefix("-C").is_some_and(is_native))
+    }
+
+    /// Whether somebody will run or load what this makes, and may want to know where it failed. The programs that only
+    /// Cargo runs, and the libraries that only the compiler loads, keep the names that they had.
+    pub fn is_for_people(&self) -> bool {
+        match self.makes {
+            Product::Program => !self.crate_name.starts_with("build_script_"),
+            Product::Dynamic => true,
+            Product::Library | Product::Bundle | Product::Macro => false,
+        }
+    }
+
+    /// Whether rustc leaves debug information in other files, which it does not announce. A check makes no code, so it
+    /// has none.
+    ///
+    /// For Apple's systems it stays in the objects if somebody says `unpacked`, and Cargo does so for a profile that
+    /// wants debug information. If only rustc hears of it (`RUSTFLAGS="-C debuginfo=2"`), it leaves a folder with all
+    /// of it next to what it links. For other systems nothing goes anywhere until somebody says so, and then each
+    /// object has a second file.
+    fn hides_debug_info(&self) -> bool {
+        let last = |name: &str| self.settings.iter().rev().find_map(|it| it.strip_prefix(name));
+        let is_for_apple = self.target.as_ref().map_or(cfg!(target_os = "macos"), |it| it.contains("-apple-"));
+        let goes_elsewhere = match last("-Csplit-debuginfo=") {
+            Some(how) => how == "packed" || how == "unpacked" && !is_for_apple,
+            None => {
+                let has_some = !matches!(last("-Cdebuginfo="), None | Some("0" | "none"));
+                has_some && is_for_apple && self.is_for_people()
+            }
+        };
+        goes_elsewhere && self.emits().any(|it| it == "link")
+    }
+
+    /// Whether what its libraries show is not inside of them ([`APART`]). Then it gets their `.rmeta` too. A library
+    /// only gets those, whatever is inside of the others.
+    pub fn gets_metadata_apart(&self) -> bool {
+        self.makes != Product::Library && self.externs.iter().any(Extern::is_metadata)
+    }
+
     /// Whether it can use a crate that does not come with the compiler. Otherwise nobody looks for what those use.
     pub fn can_use_others(&self) -> bool {
         self.externs.iter().any(|it| it.file.is_some()) || !self.searched.is_empty()
@@ -152,12 +249,29 @@ impl Compile {
 pub(crate) fn parse(args: &[String]) -> Result<Request, Reason> {
     let options = split(args)?;
     if options.iter().any(|it| matches!(it.name, "--print" | "--version")) {
-        return question(&options).map(|target| Request::Question { target });
+        return question(&options).map(Request::Question);
     }
-    let mut compile = Compile::default();
-    let (mut types, mut emitted, mut announced, mut for_the_linker) = (Vec::new(), Vec::new(), false, Vec::new());
-    for option in &options {
-        let value = option.value;
+    let mut reading = Reading::default();
+    options.iter().try_for_each(|it| reading.add(it))?;
+    reading.end().map(|it| Request::Compile(it.into()))
+}
+
+/// What is known of a compile after some of its options.
+#[derive(Default)]
+struct Reading<'a> {
+    compile: Compile,
+    types: Vec<&'a str>,
+    emitted: Vec<&'a str>,
+    /// Whether it says what it writes as soon as it is there.
+    is_announced: bool,
+    /// Whether its metadata are only in their own file.
+    is_apart: bool,
+    for_the_linker: Vec<&'a str>,
+}
+
+impl<'a> Reading<'a> {
+    fn add(&mut self, option: &Written<'a>) -> Result<(), Reason> {
+        let (compile, value) = (&mut self.compile, option.value);
         match option.name {
             "" if value == "-" => return Err("the source comes from standard input".into()),
             "" if compile.source.is_empty() => value.clone_into(&mut compile.source),
@@ -165,54 +279,81 @@ pub(crate) fn parse(args: &[String]) -> Result<Request, Reason> {
             "--out-dir" => compile.out_dir = value.into(),
             "--extern" => compile.externs.push(Extern::parse(value)),
             "--diagnostic-width" => compile.width = Some(value.into()),
-            "-L" => match value.split_once('=').unwrap_or(("all", value)) {
+            "-L" => match value.split_once('=').filter(|it| SEARCHES.contains(&it.0)).unwrap_or(("all", value)) {
                 ("dependency", place) => compile.dependencies.push(place.into()),
-                ("all" | "crate" | "framework" | "native", place) => compile.searched.push(place.into()),
-                _ => compile.searched.push(value.into()),
+                (what, place) => {
+                    compile.searched.push(place.into());
+                    compile.settings.push(format!("-L{what}"));
+                }
             },
             "-C" if value.starts_with(INCREMENTAL) => compile.incremental = Some(value[INCREMENTAL.len()..].into()),
-            name => {
-                match name {
-                    "--crate-name" => value.clone_into(&mut compile.crate_name),
-                    "--crate-type" => types.extend(value.split(',')),
-                    "--test" => types.push("bin"),
-                    "--emit" => emitted.extend(value.split(',')),
-                    "--json" => announced |= value.split(',').any(|it| it == "artifacts"),
-                    "--target" => compile.target = Some(built_in(value)?.into()),
-                    "-C" => for_the_linker.extend(codegen(value)?),
-                    "-Z" => unstable(value)?,
-                    "-l" if value.contains("verbatim") => {
-                        return Err(format!("a library with a verbatim name, {value}"));
-                    }
-                    _ => {}
-                }
-                compile.settings.push(option.to_string());
+            _ => {
+                self.add_setting(option)?;
+                self.compile.settings.push(option.to_string());
             }
         }
+        Ok(())
     }
-    if let Some(other) = emitted.iter().find(|it| !["dep-info", "metadata", "link"].contains(it)) {
-        return Err(format!("it emits {other}"));
+
+    /// Looks at one of those that stay as they are.
+    fn add_setting(&mut self, option: &Written<'a>) -> Result<(), Reason> {
+        let value = option.value;
+        match option.name {
+            "--crate-name" => value.clone_into(&mut self.compile.crate_name),
+            "--crate-type" => self.types.extend(value.split(',')),
+            "--test" => self.types.push("bin"),
+            "--emit" => self.emitted.extend(value.split(',')),
+            "--json" => self.is_announced |= value.split(',').any(|it| it == "artifacts"),
+            "--target" => self.compile.target = Some(built_in(value)?.into()),
+            // The compiler says which processor that is (`question::processor`).
+            "-C" if is_native(value) => {}
+            // Nobody says it twice, so then we do not know who it is.
+            "-C" | "-Z" if value == APART && !self.is_apart => self.is_apart = true,
+            "-C" => self.for_the_linker.extend(codegen(value)?),
+            "-Z" => unstable(value)?,
+            "-l" if value.contains("verbatim") => return Err(format!("a library with a verbatim name, {value}")),
+            // For a nightly that is no library but any word, and it can be the path of a file.
+            "-l" if value.starts_with("link-arg") => self.for_the_linker.push(value),
+            _ => {}
+        }
+        Ok(())
     }
-    if !emitted.contains(&"dep-info") {
-        return Err("it does not say what it reads".into());
+
+    fn end(self) -> Result<Compile, Reason> {
+        if let Some(other) = self.emitted.iter().find(|it| !["dep-info", "metadata", "link"].contains(it)) {
+            return Err(format!("it emits {other}"));
+        }
+        if !self.emitted.contains(&"dep-info") {
+            return Err("it does not say what it reads".into());
+        }
+        if !self.is_announced || self.compile.out_dir.as_os_str().is_empty() {
+            return Err("it does not say what it writes".into());
+        }
+        let makes = self.makes()?;
+        // Cargo never says it for macros or programs, and nobody has looked at what those leave with it.
+        let may_be_apart = !matches!(makes, Product::Macro | Product::Program) && self.emitted.contains(&"metadata");
+        if self.is_apart && !may_be_apart {
+            return Err(format!("nobody would find its metadata, with {APART}"));
+        }
+        if let Some(option) = self.for_the_linker.first().filter(|_| makes != Product::Library) {
+            return Err(format!("the linker gets {option}"));
+        }
+        let compile = Compile { makes, ..self.compile };
+        if compile.hides_debug_info() { Err(ELSEWHERE.into()) } else { Ok(compile) }
     }
-    if !announced || compile.out_dir.as_os_str().is_empty() {
-        return Err("it does not say what it writes".into());
+
+    fn makes(&self) -> Result<Product, Reason> {
+        match self.types.as_slice() {
+            _ if !self.emitted.contains(&"link") => Ok(Product::Library),
+            // A test or a benchmark without the harness comes with no type, and then rustc makes a program.
+            ["bin"] | [] => Ok(Product::Program),
+            ["proc-macro"] => Ok(Product::Macro),
+            types if types.iter().all(|it| ["lib", "rlib"].contains(it)) => Ok(Product::Library),
+            types if types.iter().all(|it| ["lib", "rlib", "staticlib"].contains(it)) => Ok(Product::Bundle),
+            types if types.iter().all(|it| ["lib", "rlib", "staticlib", "cdylib"].contains(it)) => Ok(Product::Dynamic),
+            types => Err(format!("it makes {}", types.join(" and "))),
+        }
     }
-    compile.makes = match types.as_slice() {
-        _ if !emitted.contains(&"link") => Product::Library,
-        // A test or a benchmark without the harness comes with no type, and then rustc makes a program.
-        ["bin"] | [] => Product::Program,
-        ["proc-macro"] => Product::Macro,
-        _ if types.iter().all(|it| ["lib", "rlib"].contains(it)) => Product::Library,
-        _ => return Err(format!("it makes {}", types.join(" and "))),
-    };
-    if compile.makes != Product::Library
-        && let Some(option) = for_the_linker.first()
-    {
-        return Err(format!("the linker gets {option}"));
-    }
-    Ok(Request::Compile(compile.into()))
 }
 
 /// The same command line with another output directory.
@@ -248,10 +389,9 @@ fn text(path: &Path) -> Result<String, Reason> {
     path.to_str().map(str::to_owned).ok_or_else(|| format!("odd path {}", path.display()))
 }
 
-/// Checks that the answer depends on nothing but the compiler and the words of the question, and gives the
-/// target that it is about.
-fn question(options: &[Written]) -> Result<Option<String>, Reason> {
-    let mut target = None;
+/// Checks that the answer depends on nothing but the compiler, the words of the question and what it says there.
+fn question(options: &[Written]) -> Result<Question, Reason> {
+    let mut question = Question::default();
     for option in options {
         match option.name {
             "" if option.value != "-" => return Err(format!("a question about {}", option.value)),
@@ -259,19 +399,27 @@ fn question(options: &[Written]) -> Result<Option<String>, Reason> {
             "--print" if !ABOUT_ITSELF.contains(&option.value) => {
                 return Err(format!("unknown question {}", option.value));
             }
-            "--target" => target = Some(built_in(option.value)?.into()),
+            // That list says which one of them this machine has.
+            "--print" if option.value == "target-cpus" => question.is_native = true,
+            "--target" => question.target = Some(built_in(option.value)?.into()),
+            "-C" if is_native(option.value) => question.is_native = true,
             "-C" => drop(codegen(option.value)?),
             "-Z" => unstable(option.value)?,
             _ => {}
         }
     }
-    Ok(target)
+    Ok(question)
 }
 
-/// The name of a target that comes with the compiler. The others are files.
+/// The name of a target, unless it is a file. Behind a name there [can be one too](crate::toolchain::has).
 pub(crate) fn built_in(target: &str) -> Result<&str, Reason> {
     let is_file = target.contains(['/', '.']);
     if is_file { Err(format!("the target is a file, {target}")) } else { Ok(target) }
+}
+
+/// Whether a codegen option says to use all that the processor of this machine can do.
+pub(crate) fn is_native(option: &str) -> bool {
+    option.split_once('=').is_some_and(|(name, value)| name.replace('_', "-") == "target-cpu" && value == "native")
 }
 
 /// Checks a codegen option, and gives it back if it is for the linker.
@@ -279,11 +427,7 @@ pub(crate) fn codegen(option: &str) -> Result<Option<&str>, Reason> {
     let (name, value) = option.split_once('=').unwrap_or((option, ""));
     let name = name.replace('_', "-");
     match name.as_str() {
-        "target-cpu" if value == "native" => Err("target-cpu=native depends on the machine".into()),
-        // On a Mac the objects stay where they are. Elsewhere each one gets a second file.
-        "split-debuginfo" if value == "packed" || (value == "unpacked" && !cfg!(target_os = "macos")) => {
-            Err("its debug information goes to other files".into())
-        }
+        _ if is_native(option) => Err("target-cpu=native depends on the machine".into()),
         "llvm-args" => match value.split_whitespace().find(|it| !FOR_LLVM.contains(it)) {
             Some(other) => Err(format!("unknown option {other} for LLVM")),
             None => Ok(None),
@@ -303,6 +447,11 @@ impl Extern {
     fn parse(value: &str) -> Self {
         let (name, file) = value.split_once('=').map_or((value, None), |(name, file)| (name, Some(file.into())));
         Self { name: name.into(), file }
+    }
+
+    /// Whether it is only what the crate shows, without its code.
+    pub fn is_metadata(&self) -> bool {
+        self.file.as_ref().is_some_and(|it| it.extension().is_some_and(|it| it == "rmeta"))
     }
 }
 
@@ -499,13 +648,49 @@ mod tests {
         }
     }
 
-    /// Cargo asks for `unpacked` on a Mac, because there it stays in the objects.
+    /// Cargo asks for `unpacked` on a Mac, because there it stays in the objects. It is so for what the crate is for,
+    /// and not for the machine where rustc runs.
     #[test]
     fn debug_information_that_goes_to_other_files_is_not_shared() {
-        let split = |how: &str| read(&format!("{LIBRARY} -C split-debuginfo={how}")).map(drop);
-        assert!(split("packed").unwrap_err().contains("other files"));
-        assert_eq!(split("unpacked").is_ok(), cfg!(target_os = "macos"), "{:?}", split("unpacked"));
-        assert_eq!(split("off"), Ok(()));
+        let split = |more: &str| read(&format!("{LIBRARY} -C split-debuginfo={more}")).map(drop);
+        for (more, is_shared) in [
+            ("off", true),
+            ("packed", false),
+            ("unpacked", cfg!(target_os = "macos")),
+            ("unpacked --target aarch64-apple-darwin", true),
+            ("unpacked --target x86_64-unknown-linux-gnu", false),
+        ] {
+            assert_eq!(split(more), if is_shared { Ok(()) } else { Err(ELSEWHERE.into()) }, "{more}");
+            let check = LIBRARY.replace("metadata,link", "metadata");
+            assert!(read(&format!("{check} -C split-debuginfo={more}")).is_ok(), "a check has none: {more}");
+        }
+    }
+
+    /// Then rustc leaves a folder next to it and announces only the program.
+    #[test]
+    fn a_program_for_a_mac_is_not_shared_if_nobody_says_where_its_debug_information_goes() {
+        let is_shared = |kind: &str, target: &str, more: &str| {
+            let line = LIBRARY.replace("--crate-type lib", kind).replace("-C debuginfo=2", more);
+            let said = read(&format!("{line} --target {target}")).map(drop);
+            assert!(said.as_ref().err().is_none_or(|it| it == ELSEWHERE), "{said:?}");
+            said.is_ok()
+        };
+        let (mac, linux) = ("aarch64-apple-darwin", "x86_64-unknown-linux-gnu");
+        for more in ["-C debuginfo=2", "-Cdebuginfo=line-tables-only", "-C debuginfo=0 -C debuginfo=1"] {
+            for kind in ["--crate-type bin", "--test", "--crate-type cdylib"] {
+                assert!(!is_shared(kind, mac, more), "{kind} {more}");
+                assert!(is_shared(kind, mac, &format!("{more} -C split-debuginfo=unpacked")), "{kind} {more}");
+                assert!(is_shared(kind, linux, more), "{kind} {more}");
+            }
+            // For a library nothing is linked, and nobody looks for that of a macro.
+            assert!(
+                ["lib", "proc-macro"].iter().all(|it| is_shared(&format!("--crate-type {it}"), mac, more)),
+                "{more}"
+            );
+        }
+        for more in ["", "-C debuginfo=0", "-C debuginfo=2 -C debuginfo=none"] {
+            assert!(is_shared("--crate-type bin", mac, more), "{more}");
+        }
     }
 
     #[test]
@@ -516,6 +701,8 @@ mod tests {
         let other =
             compile(&format!("{base} -Copt-level=3 --cfg=x --allow=dead_code --codegen debug-assertions=on -l z"));
         assert_eq!(one, other);
+        let written = |value: &str| split(&[format!("-Cmetadata={value}")]).unwrap()[0].to_string();
+        assert_ne!(written("a_b"), written("a-b"), "only in the name of an option they are the same");
     }
 
     #[test]
@@ -527,9 +714,43 @@ mod tests {
         assert_eq!(of("--test --emit=dep-info,link"), Product::Program);
         assert_eq!(of("--crate-type proc-macro --emit=dep-info,link"), Product::Macro);
         assert_eq!(of("--crate-type lib --crate-type rlib --emit=dep-info,metadata,link"), Product::Library);
+        assert_eq!(of("--crate-type staticlib --crate-type rlib --emit=dep-info,metadata,link"), Product::Bundle);
+        assert_eq!(of("--crate-type staticlib --emit=dep-info,link"), Product::Bundle);
+        assert_eq!(of("--crate-type cdylib --emit=dep-info,link"), Product::Dynamic);
+        assert_eq!(of("--crate-type staticlib,cdylib,rlib --emit=dep-info,metadata,link"), Product::Dynamic);
+        assert_eq!(
+            of("--crate-type staticlib,cdylib,rlib --emit=dep-info,metadata"),
+            Product::Library,
+            "a check makes nothing"
+        );
         // `cargo check` links nothing, whatever the crate is.
         assert_eq!(of("--crate-type bin --emit=dep-info,metadata"), Product::Library);
         assert_eq!(of("--test --emit=dep-info,metadata"), Product::Library);
+    }
+
+    #[test]
+    fn what_a_library_shows_can_be_in_another_file() {
+        for (option, written) in
+            [("-C embed-metadata=no", "-Cembed-metadata=no"), ("-Zembed-metadata=no", "-Zembed-metadata=no")]
+        {
+            let library = compile(&format!("{LIBRARY} {option}"));
+            assert!(library.settings.contains(&written.into()), "it is another library: {library:?}");
+            assert!(!library.gets_metadata_apart(), "it only gets metadata, as always");
+            let both = LIBRARY.replace("--crate-type lib", "--crate-type cdylib --crate-type rlib");
+            assert_eq!(compile(&format!("{both} {option} -C split-debuginfo=off")).makes, Product::Dynamic);
+            for (from, to) in [
+                ("--crate-type lib", "--crate-type proc-macro"),
+                ("--crate-type lib", "--crate-type bin -C split-debuginfo=off"),
+                ("dep-info,metadata,link", "dep-info,link"),
+            ] {
+                let said = refusal(&format!("{} {option}", LIBRARY.replace(from, to)));
+                assert!(said.contains("nobody would find its metadata"), "{to}: {said}");
+            }
+        }
+        let program = "--crate-name a a.rs --crate-type bin --json=artifacts --emit=dep-info,link --out-dir /o \
+            --extern leaf=/w/libleaf-1.rlib";
+        assert!(!compile(program).gets_metadata_apart());
+        assert!(compile(&format!("{program} --extern leaf=/w/libleaf-1.rmeta")).gets_metadata_apart());
     }
 
     #[test]
@@ -552,7 +773,9 @@ mod tests {
         let native =
             compile(&format!("{LIBRARY} -L native=/w/target/debug/build/z/1/out -L /usr/local/lib -lstatic=z"));
         assert_eq!(native.searched, [PathBuf::from("/w/target/debug/build/z/1/out"), "/usr/local/lib".into()]);
-        assert!(native.settings.contains(&"-lstatic=z".into()));
+        // What it looks for there counts too: a library of another kind would not be found.
+        assert!(native.settings.ends_with(&["-Lnative", "-Lall", "-lstatic=z"].map(String::from)), "{native:?}");
+        assert_eq!(compile(&format!("{LIBRARY} -L /w/a=b")).searched, [PathBuf::from("/w/a=b")]);
     }
 
     #[test]
@@ -561,20 +784,53 @@ mod tests {
             ("--frobnicate", "--frobnicate"),
             ("-C frobnicate=yes", "-Cfrobnicate"),
             ("-Z frobnicate", "-Zfrobnicate"),
+            // It can compile what a macro made of a file that is no longer so (`docs/architecture/front-end.md`).
+            ("-Z cache-proc-macros", "-Zcache-proc-macros"),
             ("-Q", "-Q"),
             ("@/tmp/arguments", "@/tmp/arguments"),
             ("--sysroot /elsewhere", "--sysroot"),
+            // From Cargo: if a profile has `trim-paths`, and one day for every library (`docs/new-rust.md`).
+            ("--remap-path-scope=object", "--remap-path-scope"),
+            ("-C embed-metadata=yes", "-Cembed-metadata"),
+            ("-C embed-metadata", "-Cembed-metadata"),
+            ("-Z embed-metadata=yes", "-Zembed-metadata"),
+            ("-C embed-metadata=no -C embed-metadata=no", "-Cembed-metadata"),
+            ("-Z embed-metadata=no -C embed-metadata=yes", "-Cembed-metadata"),
             ("--target /w/mine.json", "/w/mine.json"),
-            ("-C target-cpu=native", "native"),
             ("-C profile-use=/w/profile", "-Cprofile-use"),
             ("-l static:+verbatim=x.a", "verbatim"),
             ("second.rs", "second.rs"),
-            ("--crate-type cdylib", "cdylib"),
+            ("+nightly", "+nightly"),
+            ("--crate-type dylib", "dylib"),
+            ("--crate-type cdylib,dylib", "cdylib and dylib"),
             ("--emit=asm", "asm"),
             ("--emit=metadata=/elsewhere", "/elsewhere"),
         ] {
             let said = refusal(&format!("{LIBRARY} {rest}"));
             assert!(said.contains(why), "{rest}: {said}");
+        }
+    }
+
+    #[test]
+    fn what_is_for_the_processor_of_this_machine_says_so() {
+        for native in
+            ["-C target-cpu=native", "--codegen target_cpu=native", "-Ctarget-cpu=native -Ctarget-cpu=apple-m1"]
+        {
+            assert!(compile(&format!("{LIBRARY} {native}")).is_native(), "{native}");
+        }
+        assert!(!compile(LIBRARY).is_native() && !compile(&format!("{LIBRARY} -C target-cpu=apple-m1")).is_native());
+    }
+
+    #[test]
+    fn whatever_it_makes_besides_a_library_is_not_shared_in_any_order() {
+        let of = |rest: &str| refusal(&format!("--crate-name a a.rs --out-dir /o --error-format=json {rest}"));
+        for (rest, why) in [
+            ("--json=artifacts --crate-type dylib --crate-type rlib --emit=dep-info,link", "it makes dylib and rlib"),
+            ("--json=artifacts --crate-type lib --emit=asm,dep-info,link", "it emits asm"),
+            // Then Cargo would not hear of what we put back.
+            ("--json=unused-externs --crate-type lib --emit=dep-info,link", "what it writes"),
+        ] {
+            assert!(of(rest).contains(why), "{rest}: {}", of(rest));
         }
     }
 
@@ -610,11 +866,33 @@ mod tests {
 
     #[test]
     fn the_linker_is_told_nothing_we_do_not_understand() {
-        let program = LIBRARY.replace("--crate-type lib", "--crate-type bin");
+        let program = LIBRARY.replace("--crate-type lib", "--crate-type bin -C split-debuginfo=off");
         assert!(refusal(&format!("{program} -C link-arg=-Wl,-map,/w/map")).contains("-Wl,-map,/w/map"));
+        // On Linux nothing in the program tells that somebody has said this.
+        assert!(refusal(&format!("{program} -C link-arg=-Wl,-rpath-link,/w")).contains("-rpath-link"));
         assert!(refusal(&format!("{program} -C linker=clang")).contains("clang"));
+        assert!(refusal(&format!("{program} -Z unstable-options -l link-arg=/w/native")).contains("/w/native"));
+        for (option, has_lto) in [("", false), ("-C lto=off", false), ("-C lto", true), ("--codegen lto=thin", true)] {
+            assert_eq!(compile(&format!("{program} {option}")).has_lto(), has_lto, "{option}");
+            assert!(!compile(&format!("{LIBRARY} {option}")).has_lto(), "a library with {option}");
+        }
+        assert!(refusal(&format!("{program} -C linker-plugin-lto")).contains("linker-plugin-lto"));
         // Nothing is linked here, so it is only a text.
         assert!(compile(&format!("{LIBRARY} -C linker=clang")).settings.contains(&"-Clinker=clang".into()));
+        // Here it says that the objects are for a program that is optimized as a whole.
+        let optimized = compile(&format!("{LIBRARY} -C linker-plugin-lto"));
+        assert!(optimized.settings.contains(&"-Clinker-plugin-lto".into()));
+    }
+
+    #[test]
+    fn a_library_has_no_bitcode_only_if_nothing_says_otherwise() {
+        let may_have = |more: &str| compile(&format!("{LIBRARY} {more}")).may_have_bitcode();
+        assert!(!may_have(""), "Cargo has said so");
+        assert!(!may_have("-C embed_bitcode=no"), "twice");
+        for more in ["-C linker-plugin-lto", "-C embed-bitcode=yes", "-Cembed-bitcode"] {
+            assert!(may_have(more), "{more}");
+        }
+        assert!(compile(&LIBRARY.replace("-C embed-bitcode=no ", "")).may_have_bitcode());
     }
 
     #[test]
@@ -626,14 +904,18 @@ mod tests {
             ("- --crate-name ___ --print=file-names --crate-type bin --print=sysroot --print=cfg -Wwarnings", None),
             ("--print cfg --target aarch64-apple-darwin -C target-feature=+neon", Some(native.into())),
         ] {
-            assert_eq!(read(line), Ok(Request::Question { target }), "{line}");
+            assert_eq!(read(line), Ok(Request::Question(Question { target, is_native: false })), "{line}");
+        }
+        for line in ["--print=cfg -C target-cpu=native", "--print target-cpus"] {
+            assert_eq!(read(line), Ok(Request::Question(Question { target: None, is_native: true })), "{line}");
         }
         for line in [
-            "--print=cfg -C target-cpu=native",
             "--print=native-static-libs",
             "--print=cfg --target ./mine.json",
             "--print=cfg a.rs",
             "--explain E0308",
+            // rustup would ask another toolchain.
+            "+nightly -vV",
         ] {
             assert!(read(line).is_err(), "{line}");
         }

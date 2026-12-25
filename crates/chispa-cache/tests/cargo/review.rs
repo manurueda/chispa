@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::desk::{ALL, Desk, Worktree, files};
+use crate::desk::{ALL, Desk, Worktree, files, package};
 
 /// What a folder of a worktree is called.
 const NAME: &str = "0123456789abcdef0123456789abcdef";
@@ -23,8 +23,6 @@ pub fn review(worktree: &Worktree) {
 /// A desk where `generated` uses something that Cargo has downloaded. Cargo compiles that where it is, so our directory
 /// says nothing about who wants it.
 fn with_a_download() -> Desk {
-    let package =
-        |name: &str, more: &str| format!("[package]\nname = '{name}'\nversion = '1.0.0'\nedition = '2021'\n\n{more}\n");
     let downloads = "[source.crates-io]\nreplace-with = 'downloads'\n\n\
          [source.downloads]\ndirectory = 'cargo-home/registry/src/index'\n";
     Desk::with(&[
@@ -116,7 +114,7 @@ fn a_build_script_that_looks_for_the_cache_of_the_others_still_finds_it() {
 #[test]
 fn whoever_makes_room_does_it_in_all_of_them() {
     let desk = Desk::new();
-    let to_delete = [desk.path("cache"), desk.path("cache/review").join(NAME)].map(|it| it.join("cleared-1"));
+    let to_delete = [desk.path("cache"), desk.path("cache/review").join(NAME)].map(|it| it.join("cleared-1-store"));
     to_delete.iter().for_each(|it| fs::create_dir_all(it).unwrap());
     let mut make_room = Command::new(env!("CARGO_BIN_EXE_chispa-rustc"));
     make_room.arg("--make-room").current_dir("/").env("CHISPA_CACHE_DIR", desk.path("cache"));

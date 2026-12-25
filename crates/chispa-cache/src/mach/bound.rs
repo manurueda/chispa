@@ -5,12 +5,12 @@
 //! not start without it.
 
 use std::collections::BTreeSet;
-use std::{io, iter, str};
+use std::{io, str};
 
-use super::{HEADER_SIZE, LC_SEGMENT_64, Program, bytes, u32_at, u64_at};
+use super::{Program, bytes, u32_at, u64_at};
 
 /// The commands that load a library, for each way of doing it.
-const LOADS: [u32; 5] = [0xc, 0x20, 0x8000_0018, 0x8000_001f, 0x8000_0023];
+pub(super) const LOADS: [u32; 5] = [0xc, 0x20, 0x8000_0018, 0x8000_001f, 0x8000_0023];
 /// The two ways of writing the list, of which a program has one: `LC_DYLD_INFO`, and since macOS 12
 /// `LC_DYLD_CHAINED_FIXUPS`.
 const LISTS: [u32; 3] = [0x22, 0x8000_0022, WITH_TABLE];
@@ -28,8 +28,8 @@ impl Program<'_> {
         let taken = if u32_at(command, 0) == Some(WITH_TABLE) {
             in_table(&self.part(command, 8)?)
         } else {
-            // What it needs to start, and what it only looks for when it calls it. There is a third one, for what several
-            // libraries can have, but all of that is in the first one too.
+            // What it needs to start, and what it only looks for when it calls it. There is a third one, for what
+            // several libraries can have, but all of that is in the first one too.
             let (first, later) = (self.part(command, 16)?, self.part(command, 32)?);
             in_orders(&first).zip(in_orders(&later)).map(|both| [both.0, both.1].concat())
         };
@@ -43,12 +43,9 @@ impl Program<'_> {
     /// Whether some of its code asks the kernel for something by itself. On these machines there is one instruction for
     /// that, and only the libraries of the system need it.
     pub fn calls_the_kernel(&self) -> io::Result<bool> {
-        /// Where the descriptions of the sections start in the command of their segment.
-        const SECTIONS: usize = 72;
         /// What a section says that has instructions, and only some or all of it.
         const HAS_CODE: u32 = 0x8000_0400;
-        let segments = self.commands_of(&[LC_SEGMENT_64]);
-        for section in segments.flat_map(|it| it.get(SECTIONS..).unwrap_or_default().as_chunks::<80>().0) {
+        for section in self.sections() {
             let (Some(size), Some(start), Some(kind)) = (u64_at(section, 40), u32_at(section, 48), u32_at(section, 64))
             else {
                 continue;
@@ -61,18 +58,6 @@ impl Program<'_> {
             }
         }
         Ok(false)
-    }
-
-    /// The commands of some kinds.
-    fn commands_of(&self, kinds: &[u32]) -> impl Iterator<Item = &[u8]> {
-        let mut rest = &self.commands[HEADER_SIZE..];
-        let all = iter::from_fn(move || {
-            let (kind, size) = (u32_at(rest, 0)?, u32_at(rest, 4)? as usize);
-            let command = rest.get(..size).filter(|it| it.len() >= 8)?;
-            rest = &rest[size..];
-            Some((kind, command))
-        });
-        all.filter(|it| kinds.contains(&it.0)).map(|it| it.1)
     }
 
     /// The part of the file that a command names, first where it starts and then how long it is.
@@ -93,15 +78,15 @@ fn is_of_the_system(command: &[u8]) -> bool {
     name.starts_with(b"/usr/lib/") || name.starts_with(b"/System/")
 }
 
-/// The names that a list says, if all of them together are not longer than the list. No linker writes the same name twice,
-/// and somebody who wants us to run out of memory can use one name, or parts of it, as often as there is room.
+/// The names that a list says, if all of them together are not longer than the list. No linker writes the same name
+/// twice, and somebody who wants us to run out of memory can use one name, or parts of it, as often as there is room.
 fn owned(taken: Taken, list: &[u8]) -> Option<Vec<(usize, String)>> {
     let length: usize = taken.iter().map(|(_, name)| name.len()).sum();
     (length <= list.len()).then(|| taken.into_iter().map(|(library, name)| (library, name.to_owned())).collect())
 }
 
-/// Follows the orders with which older systems bind a program (`BIND_OPCODE_…` in `mach-o/loader.h`). Nothing if there is
-/// one that we do not know.
+/// Follows the orders with which older systems bind a program (`BIND_OPCODE_…` in `mach-o/loader.h`). Nothing if there
+/// is one that we do not know.
 fn in_orders(orders: &[u8]) -> Option<Vec<(usize, String)>> {
     let (mut library, mut name, mut taken) = (0, "", Taken::new());
     let mut rest = orders;
@@ -145,8 +130,8 @@ fn text<'a>(rest: &mut &'a [u8]) -> Option<&'a str> {
     str::from_utf8(text).ok()
 }
 
-/// Reads the table that newer systems have for it (`dyld_chained_fixups_header` in `mach-o/fixup-chains.h`). Nothing if it
-/// is written in a way that we do not know.
+/// Reads the table that newer systems have for it (`dyld_chained_fixups_header` in `mach-o/fixup-chains.h`). Nothing if
+/// it is written in a way that we do not know.
 fn in_table(table: &[u8]) -> Option<Vec<(usize, String)>> {
     let [start, names, count, format, is_compressed] = [8, 12, 16, 20, 24].map(|at| u32_at(table, at));
     let size = match (format?, is_compressed?) {

@@ -8,7 +8,7 @@
 //! - `CHISPA_LINK_REPEAT`: a program to link again. Then there are no arguments.
 //! - `CHISPA_LINK_LOG`: a file where it adds how each program was linked.
 //!
-//! If nobody has made the shared part, it makes it and links again, to see at once what comes out.
+//! If something is missing to link it in two parts, it makes that and links again, to see at once what comes out.
 
 use std::env;
 use std::ffi::OsString;
@@ -17,7 +17,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use chispa_link::{How, Stable, link, prepare, repeat};
+use chispa_link::{Environment, How, Shelf, Stable, link, prepare, repeat};
 
 /// The linker that rustc runs if nobody says anything.
 const LINKER: &str = "/usr/bin/cc";
@@ -44,7 +44,10 @@ fn run(args: &[OsString]) -> io::Result<ExitCode> {
         let file = fs::metadata(library).ok().filter(|_| !changing.contains(&name))?;
         Some(format!("{} {} {:?}", library.display(), file.len(), file.modified().ok()?))
     };
-    let stable = Stable { shared: Path::new(&shared), identity: &identity };
+    let variables = env::vars_os().filter_map(|(name, value)| name.into_string().ok().zip(value.into_string().ok()));
+    let (environment, shelf) = (&variables.collect::<Environment>(), &Shelf::default());
+    let shared = Path::new(&shared);
+    let stable = Stable { shared, identity: &identity, environment, shelf, run: &|mut it| it.output() };
     let repeated = env::var_os("CHISPA_LINK_REPEAT");
     let (code, mut how) = match &repeated {
         Some(program) => (0, repeat(Path::new(program), stable).map_err(io::Error::other)?),

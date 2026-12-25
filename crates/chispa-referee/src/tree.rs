@@ -1,24 +1,12 @@
 //! The files of one version, and how to put them in a directory.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File, Permissions};
+use std::fs::{self, File};
 use std::io;
-use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
-/// Every file, by its path from the root.
-pub type Tree = BTreeMap<PathBuf, Entry>;
-
-/// What a path holds.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Entry {
-    /// A file.
-    File(Vec<u8>),
-    /// A file that can be run.
-    Program(Vec<u8>),
-    /// A symbolic link, and where it goes.
-    Link(PathBuf),
-}
+/// What is in every file, by its path from the root.
+pub type Tree = BTreeMap<PathBuf, Vec<u8>>;
 
 /// What happens to the time of a file that changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,14 +28,14 @@ pub fn change(directory: &Path, before: &Tree, after: &Tree, times: Times) -> io
     for path in before.keys().filter(|path| !after.contains_key(*path)) {
         remove(directory, path)?;
     }
-    let changed = after.iter().filter(|(path, entry)| before.get(*path) != Some(*entry));
-    changed.into_iter().try_for_each(|(path, entry)| {
+    let changed = after.iter().filter(|(path, content)| before.get(*path) != Some(*content));
+    changed.into_iter().try_for_each(|(path, content)| {
         let path = directory.join(path);
         if times != Times::NewToo {
-            return write(&path, entry, times);
+            return write(&path, content, times);
         }
         let draft = directory.join(DRAFT);
-        write(&draft, entry, times)?;
+        write(&draft, content, times)?;
         fs::create_dir_all(path.parent().unwrap_or(&path))?;
         fs::rename(draft, path)
     })
@@ -61,21 +49,11 @@ fn remove(directory: &Path, path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn write(path: &Path, entry: &Entry, times: Times) -> io::Result<()> {
-    let known = fs::symlink_metadata(path).ok();
-    let is_link = |entry: &Entry| matches!(entry, Entry::Link(_));
-    if known.as_ref().is_some_and(|known| known.is_symlink() || is_link(entry)) {
-        fs::remove_file(path)?;
-    }
+fn write(path: &Path, content: &[u8], times: Times) -> io::Result<()> {
+    let known = fs::metadata(path).ok().filter(|_| times == Times::Kept);
     fs::create_dir_all(path.parent().unwrap_or(path))?;
-    let (content, mode) = match entry {
-        Entry::File(content) => (content, 0o644),
-        Entry::Program(content) => (content, 0o755),
-        Entry::Link(target) => return symlink(target, path),
-    };
     fs::write(path, content)?;
-    fs::set_permissions(path, Permissions::from_mode(mode))?;
-    match known.filter(|_| times == Times::Kept) {
+    match known {
         Some(known) => File::options().write(true).open(path)?.set_modified(known.modified()?),
         None => Ok(()),
     }
@@ -88,7 +66,7 @@ mod tests {
     use super::*;
 
     fn tree(files: &[(&str, &str)]) -> Tree {
-        files.iter().map(|(path, text)| (path.into(), Entry::File(text.as_bytes().into()))).collect()
+        files.iter().map(|(path, text)| (path.into(), text.as_bytes().into())).collect()
     }
 
     fn written(before: &Tree, after: &Tree, times: Times) -> tempfile::TempDir {
@@ -139,17 +117,5 @@ mod tests {
             assert_eq!((file("a") != a, file("b") != b), (is_another, false), "{times:?}");
             assert!(!directory.path().join(DRAFT).exists());
         }
-    }
-
-    #[test]
-    fn programs_can_be_run_and_links_are_links() {
-        let after = Tree::from([
-            ("run.sh".into(), Entry::Program(b"#!/bin/sh".into())),
-            ("link".into(), Entry::Link("run.sh".into())),
-        ]);
-        let directory = written(&tree(&[("link", "it was a file")]), &after, Times::New);
-        let mode = fs::metadata(directory.path().join("run.sh")).unwrap().permissions().mode();
-        assert_eq!(mode & 0o111, 0o111);
-        assert_eq!(fs::read_link(directory.path().join("link")).unwrap(), Path::new("run.sh"));
     }
 }

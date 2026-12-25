@@ -47,6 +47,9 @@ pub(crate) fn metadata(library: &Path) -> io::Result<Vec<u8>> {
 }
 
 /// Whether those who use a crate see the same in two metadata: only the hash of the crate is another one.
+///
+/// It is only for what is in the `.rmeta`. A library that rustc makes with `embed-metadata=no` has a stub in their
+/// place, with the name and the hash of the crate, so for this any two stubs of a crate show the same.
 pub(crate) fn show_the_same(one: &[u8], other: &[u8]) -> bool {
     let differs = |(one, other): (&u8, &u8)| one != other;
     let first = one.iter().zip(other).position(differs);
@@ -121,6 +124,48 @@ mod tests {
         assert_eq!(fs::read(&old).unwrap().len() % 2, 0);
     }
 
+    /// Both files have the hash of the crate, and only the `.rmeta` has what the crate shows. rustc compares them, so
+    /// whoever gets the metadata of another version has to get its stub too.
+    #[test]
+    fn a_library_can_have_only_the_hash_of_what_it_shows() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        // For a stable compiler it has another name since 1.101. This one is good for all of them.
+        let rustc = |args: &str| {
+            let mut rustc = Command::new("rustc");
+            rustc.args(args.split_whitespace()).arg("--edition=2024").env("RUSTC_BOOTSTRAP", "1").current_dir(dir);
+            String::from_utf8(rustc.output().unwrap().stderr).unwrap()
+        };
+        let leaf = |folder: &str, source: &str| {
+            fs::create_dir(dir.join(folder)).unwrap();
+            fs::write(dir.join(folder).join("leaf.rs"), source).unwrap();
+            let args = "--crate-type=lib --emit=metadata,link -Cmetadata=x -Zembed-metadata=no";
+            assert_eq!(rustc(&format!("{folder}/leaf.rs {args} --out-dir={folder}")), "");
+            let [library, shown] = ["libleaf.rlib", "libleaf.rmeta"].map(|it| dir.join(folder).join(it));
+            (metadata(&library).unwrap(), fs::read(shown).unwrap(), library)
+        };
+        let source = format!("pub const STEP: u32 = 1;\n{LEAF}");
+        let (old_stub, old_shown, old) = leaf("old", &source);
+        let (new_stub, new_shown, new) = leaf("new", &source.replace("{ 1 }", "{ 1 + 1 }"));
+        let (seen_stub, seen_shown, _) = leaf("seen", &source.replace("u32 = 1", "u32 = 2"));
+        // Any edit changes the hash, and that is in both files.
+        assert!(old_stub != new_stub && old_stub != seen_stub && old_shown != new_shown);
+        assert!(old_stub.len() < old_shown.len(), "{} is all of it", old_stub.len());
+        assert!(!show_the_same(&old_shown, &seen_shown), "everybody sees this one");
+        assert!(show_the_same(&old_stub, &seen_stub), "and a stub does not say so");
+
+        let app = |folder: &str| {
+            fs::write(dir.join("app.rs"), "fn main() { print!(\"{}\", leaf::shown()) }").unwrap();
+            let [library, shown] = ["rlib", "rmeta"].map(|it| format!("--extern=leaf={folder}/libleaf.{it}"));
+            rustc(&format!("app.rs {library} {shown}"))
+        };
+        fs::copy(dir.join("old/libleaf.rmeta"), dir.join("new/libleaf.rmeta")).unwrap();
+        assert_ne!(app("new"), "", "rustc has to refuse the library of one version with the metadata of another");
+        borrow_metadata(&new, &old).unwrap();
+        assert_eq!(app("new"), "");
+        assert_eq!(Command::new(dir.join("app")).output().unwrap().stdout, b"2");
+    }
+
     #[test]
     fn a_crate_can_know_where_it_is_and_not_show_it() {
         let dir = tempfile::tempdir().unwrap();
@@ -148,32 +193,34 @@ mod tests {
     #[test]
     fn others_write_archives_too() {
         let dir = tempfile::tempdir().unwrap();
-        // As on Linux: an index, short names with a bar at the end, and an odd size.
+        // As on Linux: an index, short names with a bar at the end, and an odd size. Nobody fills up the last one.
         let member = |name: &str, content: &str| {
             let filler = if content.len().is_multiple_of(2) { "" } else { "\n" };
             format!("{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n{content}{filler}", 0, 0, 0, 644, content.len())
         };
         let write = |name: &str, members: &[(&str, &str)]| {
             let members: String = members.iter().map(|(name, content)| member(name, content)).collect();
-            fs::write(dir.path().join(name), format!("!<arch>\n{members}")).unwrap();
+            fs::write(dir.path().join(name), format!("!<arch>\n{}", members.trim_end())).unwrap();
             dir.path().join(name)
         };
-        let [old, new] = ["old", "new"].map(|it| {
-            write(
-                it,
-                &[("/", "index"), ("lib.rmeta/", it), ("lib.rmeta-link/", "names"), (&format!("{it}.o/"), "code")],
-            )
-        });
-        borrow_metadata(&new, &old).unwrap();
-        let wanted = [
-            ("/", "index"),
-            ("old.rmeta/", "new"),
-            ("lib.rmeta-link/", "names"),
-            ("new.o/", "code"),
-            ("lib.rmeta/", "old"),
-        ];
-        let wanted = fs::read_to_string(write("wanted", &wanted)).unwrap();
-        assert_eq!(fs::read_to_string(&new).unwrap(), wanted.trim_end());
+        for code in ["even", "odd"] {
+            let [old, new] = ["old", "new"].map(|it| {
+                write(
+                    it,
+                    &[("/", "index"), ("lib.rmeta/", it), ("lib.rmeta-link/", "names"), (&format!("{it}.o/"), code)],
+                )
+            });
+            borrow_metadata(&new, &old).unwrap();
+            let wanted = [
+                ("/", "index"),
+                ("old.rmeta/", "new"),
+                ("lib.rmeta-link/", "names"),
+                ("new.o/", code),
+                ("lib.rmeta/", "old"),
+            ];
+            let wanted = fs::read_to_string(write("wanted", &wanted)).unwrap();
+            assert_eq!(fs::read_to_string(&new).unwrap(), wanted, "{code}");
+        }
     }
 
     #[test]

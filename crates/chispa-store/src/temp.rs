@@ -37,7 +37,7 @@ impl Temp {
         fs::set_permissions(&self.path, Permissions::from_mode(mode))
     }
 
-    /// A clone comes with the date of the original.
+    /// Without this it has the date of now.
     pub(crate) fn set_modified(&self, time: SystemTime) -> io::Result<()> {
         fs::set_times(&self.path, FileTimes::new().set_modified(time))
     }

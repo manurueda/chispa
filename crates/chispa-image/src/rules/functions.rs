@@ -11,12 +11,14 @@ use crate::symbols::{Symbol, Symbols};
 
 /// The list ends, and each of its functions starts in code.
 ///
-/// Source: [`FunctionStarts::valid`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/FunctionStarts.cpp#L41).
+/// Source:
+/// [`FunctionStarts::valid`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/FunctionStarts.cpp#L41).
 pub const LIST: Rule = "functions/list";
 
 /// Every function with a name is in the list.
 ///
-/// Source: LLVM's linker, which [adds each of them](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/SyntheticSections.cpp#L1408).
+/// Source: LLVM's linker, which [adds each of
+/// them](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/SyntheticSections.cpp#L1408).
 pub const COMPLETE: Rule = "functions/complete";
 
 /// Sections of code that only a linker writes.

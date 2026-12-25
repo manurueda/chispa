@@ -1,13 +1,15 @@
 //! Directories for what we have about a worktree: one for each, and they go away with it.
 
 use std::ffi::OsStr;
-use std::fs::{self, DirBuilder, File};
+use std::fs::{self, DirBuilder, File, Permissions};
 use std::io::{self, ErrorKind, Read, Seek, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use chispa_process::files::{disk, if_there, is_at, is_free};
 
 use crate::Error;
 
@@ -61,15 +63,10 @@ impl Claim {
     /// Takes a directory that is there already, unless somebody has it.
     pub fn of_nobody(dir: &Path) -> Result<Option<Self>, Error> {
         let marker = dir.join("worktree");
-        let file = match File::options().read(true).write(true).open(&marker) {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            file => file.map_err(Error::io(&marker))?,
-        };
-        match file.try_lock() {
-            Ok(()) => Ok(is_at(&file, &marker).then(|| Self { dir: dir.into(), marker: file })),
-            Err(fs::TryLockError::WouldBlock) => Ok(None),
-            Err(fs::TryLockError::Error(error)) => Err(Error::io(&marker)(error)),
-        }
+        let file = if_there(File::options().read(true).write(true).open(&marker)).map_err(Error::io(&marker))?;
+        let Some(file) = file else { return Ok(None) };
+        let is_ours = is_free(&file).map_err(Error::io(&marker))? && is_at(&file, &marker);
+        Ok(is_ours.then(|| Self { dir: dir.into(), marker: file }))
     }
 
     /// The directories in `home`, whoever has them.
@@ -135,13 +132,8 @@ pub(crate) fn place(home: &Path, root: &Path) -> Result<PathBuf, Error> {
 
 /// What there is in `home`, ours or not.
 fn directories(home: &Path) -> Result<Vec<PathBuf>, Error> {
-    match fs::read_dir(home) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-        dirs => {
-            let dirs = dirs.map_err(Error::io(home))?.map(|it| it.map(|it| it.path()));
-            dirs.collect::<io::Result<_>>().map_err(Error::io(home))
-        }
-    }
+    let dirs = if_there(fs::read_dir(home)).map_err(Error::io(home))?.into_iter().flatten();
+    dirs.map(|it| Ok(it?.path())).collect::<io::Result<_>>().map_err(Error::io(home))
 }
 
 /// Removes the directories of worktrees that no longer exist, and says which worktrees they were. If one cannot be
@@ -214,10 +206,7 @@ fn name(root: &Path) -> String {
 /// Locks a file, which may have to be created. Nothing, if somebody removed it at the same moment.
 fn lock(how: How, path: &Path, create: bool) -> Result<Option<File>, Error> {
     let file = File::options().read(true).write(true).create(create).truncate(false).mode(0o600).open(path);
-    let file = match file {
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        file => file.map_err(Error::io(path))?,
-    };
+    let Some(file) = if_there(file).map_err(Error::io(path))? else { return Ok(None) };
     let start = Instant::now();
     while let Err(error) = how(&file) {
         match error {
@@ -230,11 +219,6 @@ fn lock(how: How, path: &Path, create: bool) -> Result<Option<File>, Error> {
         }
     }
     Ok(is_at(&file, path).then_some(file))
-}
-
-/// Whether a file is still the one with this name.
-fn is_at(file: &File, path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|it| file.metadata().is_ok_and(|ours| ours.ino() == it.ino()))
 }
 
 /// Writes down which worktree a directory is for, and the disk where that is.
@@ -250,27 +234,46 @@ fn note(mut file: &File, root: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The top directory of the disk where something is.
-fn disk(path: &Path) -> &Path {
-    let device = |it: &Path| fs::metadata(it).map(|it| it.dev()).ok();
-    let here = device(path);
-    path.ancestors().take_while(|it| device(it) == here).last().unwrap_or(path)
-}
-
 /// Makes sure that something does not exist.
 pub(crate) fn remove(path: &Path) -> io::Result<()> {
     let result = match fs::symlink_metadata(path) {
-        Ok(it) if it.is_dir() => fs::remove_dir_all(path),
+        Ok(it) if it.is_dir() => match fs::remove_dir_all(path) {
+            Err(error) if is_closed(&error, path) => fs::remove_dir_all(path),
+            result => result,
+        },
         Ok(_) => fs::remove_file(path),
         Err(error) => Err(error),
     };
-    result.or_else(|error| if error.kind() == ErrorKind::NotFound { Ok(()) } else { Err(error) })
+    if_there(result).map(drop)
+}
+
+/// Whether we could not do something because somebody has closed one of our directories, which is open now.
+///
+/// A test takes the permissions of a directory away to see what a program says then. If somebody stops the test there,
+/// nobody gives them back.
+pub(crate) fn is_closed(error: &io::Error, dir: &Path) -> bool {
+    error.kind() == ErrorKind::PermissionDenied && open_all(dir).unwrap_or(false)
+}
+
+/// Opens a directory of ours and all those below it, and says whether one was closed.
+pub(crate) fn open_all(dir: &Path) -> io::Result<bool> {
+    let mode = fs::symlink_metadata(dir)?.permissions().mode();
+    let mut was_closed = mode & 0o700 != 0o700;
+    if was_closed {
+        fs::set_permissions(dir, Permissions::from_mode(mode | 0o700))?;
+    }
+    for child in fs::read_dir(dir)? {
+        let child = child?;
+        if child.file_type()?.is_dir() {
+            was_closed |= open_all(&child.path())?;
+        }
+    }
+    Ok(was_closed)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::fs::Permissions;
-    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use tempfile::TempDir;
@@ -337,14 +340,36 @@ mod tests {
             fs::write(dir.join("answers/one"), "").unwrap();
             fs::write(dir.join("diary"), "").unwrap();
         }
-        let locked = |mode| fs::set_permissions(dirs[1].join("answers"), Permissions::from_mode(mode)).unwrap();
-        locked(0o500);
+        // On a Mac, somebody can say that one of the things in it stays, whatever its permissions are.
+        let is_mac = cfg!(target_os = "macos");
+        let lock = |is_locked| {
+            let (flag, mode) = if is_locked { ("uchg", 0o500) } else { ("nouchg", 0o700) };
+            if is_mac {
+                assert!(Command::new("chflags").arg(flag).arg(dirs[1].join("answers")).status().unwrap().success());
+            } else {
+                fs::set_permissions(&dirs[1], Permissions::from_mode(mode)).unwrap();
+            }
+        };
+        lock(true);
         let said = clean_up(home.path()).unwrap_err().to_string();
-        assert!(said.contains(&name(roots[1].path())) && said.contains("denied"), "{said}");
+        assert!(said.contains(&name(roots[1].path())) && said.contains("not permitted") == is_mac, "{said}");
         assert_eq!(dirs.each_ref().map(|it| it.exists()), [false, true, false]);
-        assert!(dirs[1].join("worktree").exists() && !dirs[1].join("diary").exists());
-        locked(0o700);
+        assert!(dirs[1].join("worktree").exists() && dirs[1].join("diary").exists() != is_mac);
+        lock(false);
         assert_eq!(clean_up(home.path()).unwrap(), [roots[1].path()]);
+    }
+
+    #[test]
+    fn what_a_test_has_closed_goes_away_too() {
+        let (home, root) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        let closed = place(&home, &root).join("made/target/tmp/closed");
+        fs::create_dir_all(closed.join("more")).unwrap();
+        fs::write(closed.join("more/file"), "").unwrap();
+        for (dir, mode) in [(closed.join("more"), 0), (closed, 0o500)] {
+            fs::set_permissions(dir, Permissions::from_mode(mode)).unwrap();
+        }
+        assert_eq!(clean_up(home.path()).unwrap(), [root.path()]);
+        assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
     }
 
     #[test]

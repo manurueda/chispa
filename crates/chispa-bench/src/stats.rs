@@ -88,7 +88,8 @@ fn ratio_from(blocks: &[(Vec<f64>, Vec<f64>)], resamples: usize, random: &mut Ra
         }
         Some(quantile(&one, 0.5)? / quantile(&other, 0.5)?)
     };
-    let value = ratio_in(&mut blocks.iter().copied())?;
+    // Nothing is so many times as much as nothing.
+    let value = ratio_in(&mut blocks.iter().copied()).filter(|it| it.is_finite())?;
     let mut drawn: Vec<f64> = (0..resamples)
         .filter_map(|_| ratio_in(&mut (0..blocks.len()).map(|_| blocks[random.below(blocks.len())])))
         .collect();
@@ -170,6 +171,13 @@ mod tests {
         let blocks = [(vec![1.0], vec![2.0]), (vec![], vec![9.0]), (vec![9.0], vec![])];
         assert_eq!((ratio(&blocks).value, ratio(&blocks).blocks), (0.5, 1));
         assert_eq!(ratio_of_medians(&blocks[1..], &mut Random::new(1)), None);
+    }
+
+    #[test]
+    fn nobody_can_say_how_many_times_nothing_something_is() {
+        for ours in [0.0, 1.0] {
+            assert_eq!(ratio_of_medians(&vec![(vec![ours], vec![0.0]); 12], &mut Random::new(1)), None);
+        }
     }
 
     /// The known answer: two setups that really are 1.25 times apart, measured 200 times over.

@@ -49,6 +49,28 @@ pub(crate) fn definitions(code: TokenStream) -> Option<Vec<(Ident, Group)>> {
     (found.is_empty() || !is_handed).then_some(found)
 }
 
+/// The rules of a macro without their patterns. It writes nothing of a pattern by itself: what it receives and writes
+/// again is where somebody calls it, and we look there.
+pub(crate) fn what_it_writes(rules: TokenStream) -> TokenStream {
+    let trees: Vec<_> = rules.into_iter().collect();
+    let is_sign = |at: usize, sign: char| matches!(trees.get(at), Some(TokenTree::Punct(it)) if it.as_char() == sign);
+    let is_pattern = |at: usize| is_sign(at + 1, '=') && is_sign(at + 2, '>');
+    trees.iter().enumerate().filter(|it| !is_pattern(it.0)).map(|it| it.1.clone()).collect()
+}
+
+/// What a macro writes, if it is always the same: `macro_rules! m { () => { ... } }`.
+pub(crate) fn always_writes(rules: TokenStream) -> Option<Group> {
+    let trees: Vec<_> = rules.into_iter().collect();
+    match trees.as_slice() {
+        [TokenTree::Group(nothing), TokenTree::Punct(_), TokenTree::Punct(_), TokenTree::Group(all), end @ ..]
+            if nothing.stream().is_empty() && end.len() < 2 =>
+        {
+            Some(all.clone())
+        }
+        _ => None,
+    }
+}
+
 /// The macros that have a definition between their brackets, one inside another. Nothing if one is of another crate.
 pub(crate) fn receivers(code: &[&Token]) -> Option<Vec<Name>> {
     let (mut open, mut found) = (Vec::new(), Vec::new());

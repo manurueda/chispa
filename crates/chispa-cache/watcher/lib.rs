@@ -9,8 +9,8 @@
 //!
 //! What this does not see: scripts that call the kernel by themselves, and what a script learns from chance, from the
 //! size or the date of a file, or from what the system functions that it calls read on their own. Nor what the loader
-//! tells it: where its program is (`dladdr`, which is also how a panic finds its symbols), and its arguments, if it takes
-//! them when it is loaded and not with `std::env::args`.
+//! tells it: where its program is (`dladdr`, which is also how a panic finds its symbols), and its arguments, if it
+//! takes them when it is loaded and not with `std::env::args`.
 
 #![no_std]
 
@@ -593,8 +593,8 @@ replace! {
 
 mod script;
 
-/// Nothing here panics, but the language wants an answer. A program that ends like this can run again without us, and one
-/// that never ends cannot.
+/// Nothing here panics, but the language wants an answer. A program that ends like this can run again without us, and
+/// one that never ends cannot.
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
     // SAFETY: it ends the program, whatever there is in memory.

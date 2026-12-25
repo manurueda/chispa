@@ -22,15 +22,13 @@ use crate::secret::Secret;
 /// and then waiting would look like a hang. Compiling it twice is only slower.
 const PATIENCE: Duration = Duration::from_secs(120);
 
-/// The most urgent one first.
-const PRIORITIES: [Priority; 4] = [Priority::Answer, Priority::Awaited, Priority::Background, Priority::Idle];
-
 pub(crate) struct Cache {
     pub root: PathBuf,
     /// What every worktree needs when it is new.
     pub store: Arc<Store>,
     edits: OnceCell<Option<Store>>,
-    /// The cache of everybody, if this is the one of a worktree under review. It takes what is there, and leaves nothing.
+    /// The cache of everybody, if this is the one of a worktree under review. It takes what is there, and leaves
+    /// nothing.
     others: Option<Box<Cache>>,
     pub secret: Secret,
     pub journal: Journal,
@@ -77,15 +75,19 @@ impl Cache {
     /// Every priority has its own. We wait for whoever is more urgent too, but do not keep them waiting: our
     /// turn may be the last one of all.
     pub fn flight(&self, result: Digest, priority: Priority) -> Option<Flight> {
+        self.flight_within(PATIENCE, result, priority)
+    }
+
+    fn flight_within(&self, patience: Duration, result: Digest, priority: Priority) -> Option<Flight> {
         let (sender, receiver) = mpsc::channel();
         let store = Arc::clone(&self.store);
         thread::spawn(move || {
-            for more_urgent in PRIORITIES.into_iter().take_while(|it| *it < priority) {
+            for more_urgent in Priority::ALL.into_iter().take_while(|it| *it < priority) {
                 drop(store.flight(&flight_key(result, more_urgent)));
             }
             sender.send(store.flight(&flight_key(result, priority)))
         });
-        receiver.recv_timeout(PATIENCE).ok()?.ok()
+        receiver.recv_timeout(patience).ok()?.ok()
     }
 }
 
@@ -94,4 +96,25 @@ fn flight_key(result: Digest, priority: Priority) -> Digest {
     key.add("result", &result.to_string());
     key.add("priority", &format!("{priority:?}"));
     key.digest()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nobody_waits_forever_for_who_makes_the_same() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Cache::open(dir.path(), dir.path()).unwrap();
+        let flight = |result: &str, priority: Priority, patience: u64| {
+            cache.flight_within(Duration::from_millis(patience), Digest::of(result.as_bytes()), priority)
+        };
+        let first = flight("one", Priority::Awaited, 60_000).unwrap();
+        assert!(flight("one", Priority::Awaited, 50).is_none());
+        assert!(flight("one", Priority::Background, 50).is_none(), "that one is more urgent");
+        assert!(flight("one", Priority::Answer, 60_000).is_some(), "and this one even more");
+        assert!(flight("another", Priority::Awaited, 60_000).is_some());
+        drop(first);
+        assert!(flight("one", Priority::Background, 60_000).is_some());
+    }
 }

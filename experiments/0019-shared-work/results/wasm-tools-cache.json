@@ -1,0 +1,1082 @@
+[
+ {
+  "after": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 67,
+    "Failed": 4,
+    "Reused": 280
+   },
+   "resumed": 43,
+   "saved": 240802,
+   "spent": 148668,
+   "unshared": [
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     75806,
+     11
+    ],
+    [
+     "we cannot see what its macros do here",
+     72617,
+     47
+    ],
+    [
+     "it does not say what it writes",
+     122,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     70,
+     4
+    ],
+    [
+     "unknown option -o",
+     53,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     148423,
+     58
+    ]
+   ]
+  },
+  "after_store": 2752.9,
+  "after_took": {
+   "cpu": 168.8,
+   "wall": 51.31
+  },
+  "before": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 67,
+    "Failed": 4,
+    "Kept": 280
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 493956,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     168683,
+     47
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     84204,
+     11
+    ],
+    [
+     "it does not say what it writes",
+     132,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     77,
+     4
+    ],
+    [
+     "unknown option -o",
+     58,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     493689,
+     338
+    ]
+   ]
+  },
+  "before_store": 2752.8,
+  "before_took": {
+   "cpu": 527.15,
+   "wall": 137.78
+  },
+  "kind": "the same"
+ },
+ {
+  "after": "a99a7e15066b310988f7bfcf780b6b20e78bc6d9",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 65,
+    "Failed": 4,
+    "Reused": 255
+   },
+   "resumed": 42,
+   "saved": 198212,
+   "spent": 144125,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     76680,
+     48
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     67184,
+     8
+    ],
+    [
+     "it does not say what it writes",
+     125,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     81,
+     4
+    ],
+    [
+     "unknown option -o",
+     55,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     143864,
+     56
+    ]
+   ]
+  },
+  "after_store": 2545.7,
+  "after_took": {
+   "cpu": 163.87,
+   "wall": 43.78
+  },
+  "at": "2026-08-10",
+  "before": "114be5245f143a8acf858aa236f6fd8ba7496dc2",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 65,
+    "Failed": 4,
+    "Kept": 255
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 433646,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     164920,
+     48
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     70252,
+     8
+    ],
+    [
+     "it does not say what it writes",
+     128,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     75,
+     4
+    ],
+    [
+     "unknown option -o",
+     59,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     433384,
+     311
+    ]
+   ]
+  },
+  "before_store": 2475.0,
+  "before_took": {
+   "cpu": 463.31,
+   "wall": 118.59
+  },
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 4
+ },
+ {
+  "after": "3505209492e7ded0b4fc1580beb35cf655868bfc",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 68,
+    "Failed": 4,
+    "Reused": 278
+   },
+   "resumed": 43,
+   "saved": 234366,
+   "spent": 152277,
+   "unshared": [
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     77137,
+     12
+    ],
+    [
+     "we cannot see what its macros do here",
+     74887,
+     47
+    ],
+    [
+     "it does not say what it writes",
+     126,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     72,
+     4
+    ],
+    [
+     "unknown option -o",
+     55,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     152024,
+     59
+    ]
+   ]
+  },
+  "after_store": 2750.1,
+  "after_took": {
+   "cpu": 172.45,
+   "wall": 51.13
+  },
+  "at": "2026-10-09",
+  "before": "1c27a832234b13ee566d18e5b87aaa1078862bb0",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 68,
+    "Failed": 4,
+    "Kept": 278
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 485269,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     166939,
+     47
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     83704,
+     12
+    ],
+    [
+     "it does not say what it writes",
+     126,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     74,
+     4
+    ],
+    [
+     "unknown option -o",
+     60,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     485009,
+     337
+    ]
+   ]
+  },
+  "before_store": 2711.1,
+  "before_took": {
+   "cpu": 516.8,
+   "wall": 131.79
+  },
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 19
+ },
+ {
+  "after": "085e7fe89e1f183db9475bfc46d5f6d1a220dcf5",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 68,
+    "Failed": 4,
+    "Reused": 278
+   },
+   "resumed": 43,
+   "saved": 239033,
+   "spent": 150833,
+   "unshared": [
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     76758,
+     12
+    ],
+    [
+     "we cannot see what its macros do here",
+     73812,
+     47
+    ],
+    [
+     "it does not say what it writes",
+     130,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     78,
+     4
+    ],
+    [
+     "unknown option -o",
+     55,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     150570,
+     59
+    ]
+   ]
+  },
+  "after_store": 2744.5,
+  "after_took": {
+   "cpu": 169.31,
+   "wall": 51.19
+  },
+  "at": "2026-10-12",
+  "before": "e3623d998bfc2a35506892e0714c9f5d06ad1d98",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 68,
+    "Failed": 4,
+    "Kept": 278
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 495955,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     170640,
+     47
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     86016,
+     12
+    ],
+    [
+     "it does not say what it writes",
+     132,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     75,
+     4
+    ],
+    [
+     "unknown option -o",
+     59,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     495689,
+     337
+    ]
+   ]
+  },
+  "before_store": 2709.6,
+  "before_took": {
+   "cpu": 529.51,
+   "wall": 134.32
+  },
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 53
+ },
+ {
+  "after": "e987387a72e59e5f474b658ccf2ef45a31535f96",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 68,
+    "Failed": 4,
+    "Reused": 278
+   },
+   "resumed": 43,
+   "saved": 235312,
+   "spent": 153592,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     77150,
+     47
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     76185,
+     12
+    ],
+    [
+     "it does not say what it writes",
+     125,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     76,
+     4
+    ],
+    [
+     "unknown option -o",
+     56,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     153335,
+     59
+    ]
+   ]
+  },
+  "after_store": 2771.9,
+  "after_took": {
+   "cpu": 173.89,
+   "wall": 50.29
+  },
+  "at": "2026-11-12",
+  "before": "3738acc554512a656a326bfb5519d05e4be6d917",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 68,
+    "Failed": 4,
+    "Kept": 278
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 486476,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     166477,
+     47
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     84411,
+     12
+    ],
+    [
+     "it does not say what it writes",
+     135,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     78,
+     4
+    ],
+    [
+     "unknown option -o",
+     63,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     486200,
+     337
+    ]
+   ]
+  },
+  "before_store": 2732.4,
+  "before_took": {
+   "cpu": 520.35,
+   "wall": 132.59
+  },
+  "files": 15,
+  "kind": "a pull request",
+  "rust_lines": 142
+ },
+ {
+  "after": "5032b710add3dd703625dae637986ad2a10b607f",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 61,
+    "Failed": 3,
+    "Kept": 4,
+    "Reused": 246
+   },
+   "resumed": 21,
+   "saved": 172998,
+   "spent": 167149,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     94224,
+     46
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     66699,
+     9
+    ],
+    [
+     "the source comes from standard input",
+     79,
+     4
+    ],
+    [
+     "it does not say what it writes",
+     64,
+     3
+    ],
+    [
+     "unknown option -o",
+     38,
+     2
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     166968,
+     59
+    ]
+   ]
+  },
+  "after_store": 2938.7,
+  "after_took": {
+   "cpu": 185.0,
+   "wall": 47.8
+  },
+  "at": "2026-01-15",
+  "before": "d4e317f22c3bace76cb3205003bcc34b4929037d",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 61,
+    "Failed": 3,
+    "Kept": 249
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 402863,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     156392,
+     46
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     67199,
+     9
+    ],
+    [
+     "the source comes from standard input",
+     77,
+     4
+    ],
+    [
+     "it does not say what it writes",
+     64,
+     3
+    ],
+    [
+     "unknown option -o",
+     41,
+     2
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     402681,
+     304
+    ]
+   ]
+  },
+  "before_store": 2383.7,
+  "before_took": {
+   "cpu": 427.94,
+   "wall": 109.25
+  },
+  "files": 23,
+  "kind": "a pull request",
+  "rust_lines": 553
+ },
+ {
+  "after": "2a2236b67cc0fcdc7573476fd09a15748877ec92",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 68,
+    "Failed": 4,
+    "Reused": 280
+   },
+   "resumed": 42,
+   "saved": 232116,
+   "spent": 200697,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     118660,
+     47
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     81792,
+     12
+    ],
+    [
+     "it does not say what it writes",
+     120,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     72,
+     4
+    ],
+    [
+     "unknown option -o",
+     53,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     200452,
+     59
+    ]
+   ]
+  },
+  "after_store": 2783.6,
+  "after_took": {
+   "cpu": 223.3,
+   "wall": 57.84
+  },
+  "at": "2026-09-28",
+  "before": "cd232f104fc56953029fe8937f6664c790d226db",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 68,
+    "Failed": 4,
+    "Kept": 280
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 479539,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     163730,
+     47
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     83435,
+     12
+    ],
+    [
+     "it does not say what it writes",
+     125,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     75,
+     4
+    ],
+    [
+     "unknown option -o",
+     58,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     479281,
+     339
+    ]
+   ]
+  },
+  "before_store": 2727.9,
+  "before_took": {
+   "cpu": 514.41,
+   "wall": 131.39
+  },
+  "files": 6,
+  "kind": "a pull request",
+  "rust_lines": 2589
+ },
+ {
+  "after": "165430b58081113ea288cd438aa57bdf09de50da",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 61,
+    "Failed": 3,
+    "Reused": 249
+   },
+   "resumed": 40,
+   "saved": 178575,
+   "spent": 206113,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     139300,
+     46
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     66641,
+     9
+    ],
+    [
+     "the source comes from standard input",
+     72,
+     4
+    ],
+    [
+     "it does not say what it writes",
+     64,
+     3
+    ],
+    [
+     "unknown option -o",
+     36,
+     2
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     205941,
+     55
+    ]
+   ]
+  },
+  "after_store": 2445.0,
+  "after_took": {
+   "cpu": 222.99,
+   "wall": 57.38
+  },
+  "at": "2025-12-22",
+  "before": "ba826b896e2d13999d955cab6ccedf9e9ed88829",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 61,
+    "Failed": 3,
+    "Kept": 249
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 401385,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     155061,
+     46
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     67564,
+     9
+    ],
+    [
+     "the source comes from standard input",
+     79,
+     4
+    ],
+    [
+     "it does not say what it writes",
+     66,
+     3
+    ],
+    [
+     "unknown option -o",
+     40,
+     2
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     401200,
+     304
+    ]
+   ]
+  },
+  "before_store": 2375.5,
+  "before_took": {
+   "cpu": 426.22,
+   "wall": 108.81
+  },
+  "files": 118,
+  "kind": "a week",
+  "rust_lines": 1620
+ },
+ {
+  "after": "626a870acd81cd71173cd78c6804d900de5072cb",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 66,
+    "Failed": 4,
+    "Kept": 75,
+    "Reused": 201
+   },
+   "resumed": 4,
+   "saved": 116856,
+   "spent": 352860,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     156727,
+     48
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     77037,
+     9
+    ],
+    [
+     "it does not say what it writes",
+     130,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     82,
+     4
+    ],
+    [
+     "unknown option -o",
+     53,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     352595,
+     132
+    ]
+   ]
+  },
+  "after_store": 4207.8,
+  "after_took": {
+   "cpu": 380.09,
+   "wall": 97.36
+  },
+  "at": "2026-09-01",
+  "before": "5c6d31c78f8bd503f558441ef9c732950a141d1a",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 65,
+    "Failed": 4,
+    "Kept": 262
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 431022,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     162707,
+     48
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     68578,
+     8
+    ],
+    [
+     "it does not say what it writes",
+     134,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     75,
+     4
+    ],
+    [
+     "unknown option -o",
+     58,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     430755,
+     318
+    ]
+   ]
+  },
+  "before_store": 2502.4,
+  "before_took": {
+   "cpu": 458.34,
+   "wall": 116.57
+  },
+  "files": 682,
+  "kind": "a week",
+  "rust_lines": 2928
+ },
+ {
+  "after": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 67,
+    "Failed": 4,
+    "Kept": 18,
+    "Reused": 262
+   },
+   "resumed": 0,
+   "saved": 172849,
+   "spent": 313832,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     165560,
+     47
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     82860,
+     11
+    ],
+    [
+     "it does not say what it writes",
+     127,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     79,
+     4
+    ],
+    [
+     "unknown option -o",
+     52,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     313574,
+     76
+    ]
+   ]
+  },
+  "after_store": 4490.5,
+  "after_took": {
+   "cpu": 340.9,
+   "wall": 87.49
+  },
+  "at": "2026-12-18",
+  "before": "eb221e8f91677ae78f6ca29b83c258794b5905bf",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 67,
+    "Failed": 4,
+    "Kept": 280
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 488732,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     167761,
+     47
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     83035,
+     11
+    ],
+    [
+     "it does not say what it writes",
+     129,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     73,
+     4
+    ],
+    [
+     "unknown option -o",
+     58,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     488472,
+     338
+    ]
+   ]
+  },
+  "before_store": 2753.4,
+  "before_took": {
+   "cpu": 521.48,
+   "wall": 132.57
+  },
+  "files": 113,
+  "kind": "a week",
+  "rust_lines": 779
+ }
+]

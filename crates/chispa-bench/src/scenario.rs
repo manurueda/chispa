@@ -66,6 +66,9 @@ pub struct Scenario {
     /// The changes to build after, in `incremental` mode.
     #[serde(default, rename = "edit")]
     pub edits: Vec<Edit>,
+    /// What happens in a `life`, in this order.
+    #[serde(default, rename = "step")]
+    pub steps: Vec<Step>,
     /// The ways of building that are compared.
     #[serde(default, rename = "setup")]
     pub setups: Vec<Setup>,
@@ -95,6 +98,12 @@ pub enum Mode {
     Noop,
     /// Everything built, and one edit.
     Incremental,
+    /// An empty store and no worktree, and then one step after another. Each one finds what the last one left.
+    ///
+    /// Every edit happens once in a life, on top of those before it, so real commits can follow each other as they
+    /// are. Answers are compared with those that the baseline gave in the first block. If one is not the same, or stock
+    /// Rust does not confirm it, the run ends there and leaves everything as it was.
+    Life,
 }
 
 impl fmt::Display for Mode {
@@ -104,6 +113,7 @@ impl fmt::Display for Mode {
             Self::Fresh => "fresh worktree",
             Self::Noop => "nothing changed",
             Self::Incremental => "incremental",
+            Self::Life => "one step after another",
         })
     }
 }
@@ -136,6 +146,19 @@ pub struct Edit {
     pub back: bool,
 }
 
+/// Something that happens in a life: somebody runs the command, or several people at once, each in their own worktree.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    /// What to call it.
+    pub name: String,
+    /// Where. A worktree that no step had before is new, and nothing has been built there.
+    pub worktrees: Vec<String>,
+    /// What each of them changes before. Nothing, if the source stays as it is.
+    #[serde(default)]
+    pub edits: Vec<String>,
+}
+
 /// One way of building.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -144,6 +167,13 @@ pub struct Setup {
     pub name: String,
     /// What is timed.
     pub command: Vec<String>,
+    /// Builds everything there before it is timed, if the command does not do it by itself. When an edit is taken back,
+    /// `chispa test` says again what it knows of the source of before, and builds nothing. Then whatever is timed next
+    /// would pay for two edits, and only with this setup.
+    pub build: Option<Vec<String>>,
+    /// Ends when stock Rust has the last word about the answer, if the command gives one before that. It starts as soon
+    /// as the command ends, and it is timed too. It has to end like the command, or the answer was wrong.
+    pub confirm: Option<Vec<String>>,
     /// Variables for it. Only a few basic ones are inherited from whoever runs the harness.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
@@ -151,6 +181,10 @@ pub struct Setup {
     pub daemon: Option<String>,
     /// Ends whatever the setup left running.
     pub stop: Option<Vec<String>>,
+    /// Files in which it writes why it did what it did, such as `{store}/journal`. After each step of a life, what they
+    /// have gained is copied next to the results, as it is: with paths, so look before you publish it.
+    #[serde(default)]
+    pub keep: Vec<String>,
 }
 
 /// How to tell whether a result is right: build it clean, and ask both the same.
@@ -168,15 +202,13 @@ pub struct Correct {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Clients {
-    /// How many at once. Each number is measured in every block. A `replay` has those of its trace.
-    #[serde(default)]
+    /// How many at once. Each number is measured in every block.
     pub counts: Vec<usize>,
-    /// Builds of each client in each block. A `replay` has those of its trace.
-    #[serde(default)]
+    /// Builds of each client in each block.
     pub builds: usize,
     /// When they build again.
     pub arrival: Arrival,
-    /// Where the waits of `closed` come from, and everything that `replay` does.
+    /// Where the waits of `closed` come from.
     pub trace: Option<PathBuf>,
     /// How often each client builds, with `open`.
     pub every_seconds: Option<f64>,
@@ -190,8 +222,6 @@ pub enum Arrival {
     Closed,
     /// When the clock says, even if the last one has not ended.
     Open,
-    /// As in a recorded trace: the same edits, the same waits and the same builds that nobody waited for.
-    Replay,
 }
 
 fn one() -> usize {
@@ -225,14 +255,6 @@ impl Scenario {
         scenario.checked()
     }
 
-    /// The same, with clients that repeat a recorded session instead of whatever it says that they do.
-    pub fn repeating(mut self, trace: PathBuf) -> Result<Self, String> {
-        let arrival = Arrival::Replay;
-        self.clients =
-            Some(Clients { counts: Vec::new(), builds: 0, arrival, trace: Some(trace), every_seconds: None });
-        self.checked()
-    }
-
     fn checked(self) -> Result<Self, String> {
         match self.problem() {
             Some(problem) => Err(problem),
@@ -256,8 +278,14 @@ impl Scenario {
         if self.setups.is_empty() {
             return Some("there is no [[setup]] to measure".into());
         }
-        if (self.mode == Mode::Incremental) == self.edits.is_empty() {
-            return Some("`mode = \"incremental\"` needs an [[edit]], and only that mode takes one".into());
+        if self.mode != Mode::Life && (self.mode == Mode::Incremental) == self.edits.is_empty() {
+            return Some("`mode = \"incremental\"` needs an [[edit]], and besides it only `life` takes one".into());
+        }
+        if (self.mode == Mode::Life) == self.steps.is_empty() {
+            return Some("`mode = \"life\"` needs a [[step]], and only that mode takes one".into());
+        }
+        if let Some(setup) = self.setups.iter().find(|it| self.mode != Mode::Life && !it.keep.is_empty()) {
+            return Some(format!("`keep` in {} needs `mode = \"life\"`, because it is for each step", setup.name));
         }
         if self.workload.commit.len() != 40 || !self.workload.commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Some("`commit` must be a full commit, 40 hexadecimal digits: a branch moves".into());
@@ -269,10 +297,34 @@ impl Scenario {
             .or_else(|| self.launch.as_ref().and_then(|command| empty("launch", command)))
             .or_else(|| self.edits.iter().find_map(Edit::problem))
             .or_else(|| self.clients.as_ref().and_then(|clients| clients.problem(self)))
+            .or_else(|| (self.mode == Mode::Life).then(|| self.problem_of_a_life())?)
             .or_else(|| {
                 let known = self.setups.iter().any(|it| it.name == self.baseline());
                 (!known).then(|| format!("the baseline `{}` is not one of the setups", self.baseline()))
             })
+    }
+
+    fn problem_of_a_life(&self) -> Option<String> {
+        if self.clients.is_some() || self.launch.is_some() || self.correct.is_some() {
+            let why = "its steps say who builds, and its answers are compared with those of the baseline";
+            return Some(format!("a life takes no `clients`, no `launch` and no `correct`: {why}"));
+        }
+        if let Some(edit) = self.edits.iter().find(|it| it.back || it.vary.is_some()) {
+            return Some(format!("{} happens once in a life, so it takes no `vary` and no `back`", edit.name));
+        }
+        let made = || self.steps.iter().flat_map(|it| &it.edits);
+        let once = |edit: &&Edit| made().filter(|name| **name == edit.name).count() == 1;
+        if let Some(edit) = self.edits.iter().find(|it| !once(it)) {
+            return Some(format!("{} has to happen in one step, once", edit.name));
+        }
+        if let Some(name) = made().find(|name| !self.edits.iter().any(|edit| edit.name == **name)) {
+            return Some(format!("there is no [[edit]] called `{name}`"));
+        }
+        let names: BTreeSet<&str> = self.steps.iter().map(|it| it.name.as_str()).collect();
+        if names.len() < self.steps.len() {
+            return Some("two steps have the same name".into());
+        }
+        self.steps.iter().find_map(Step::problem)
     }
 
     /// The setup to beat.
@@ -281,9 +333,19 @@ impl Scenario {
     }
 }
 
+impl Step {
+    fn problem(&self) -> Option<String> {
+        let fits = !self.worktrees.is_empty() && [0, self.worktrees.len()].contains(&self.edits.len());
+        let problem = || format!("`{}` needs `worktrees`, and an edit for each of them or none", self.name);
+        (!fits).then(problem).or_else(|| repeated_or_unusable(self.worktrees.iter()))
+    }
+}
+
 impl Setup {
     fn problem(&self) -> Option<String> {
-        empty("command", &self.command).or_else(|| self.stop.as_ref().and_then(|command| empty("stop", command)))
+        let more = [("build", &self.build), ("confirm", &self.confirm), ("stop", &self.stop)];
+        let more = more.iter().filter_map(|(name, command)| empty(name, command.as_ref()?));
+        empty("command", &self.command).or_else(|| more.into_iter().next())
     }
 }
 
@@ -305,13 +367,6 @@ impl Clients {
     fn problem(&self, scenario: &Scenario) -> Option<String> {
         if scenario.edits.iter().any(|edit| edit.back) {
             return Some("an edit with `back` is measured one build at a time, not with `clients`".into());
-        }
-        if self.arrival == Arrival::Replay {
-            if self.trace.is_none() || scenario.mode != Mode::Incremental {
-                return Some("`replay` needs a `trace` and `mode = \"incremental\"`".into());
-            }
-            let twice = !self.counts.is_empty() || self.builds != 0;
-            return twice.then(|| "the trace of a `replay` already has its `counts` and `builds`".into());
         }
         if self.counts.is_empty() || self.counts.contains(&0) {
             return Some("`counts` must say how many clients, each number at least 1".into());
@@ -423,6 +478,7 @@ env = { CARGO_PROFILE_DEV_DEBUG = "line-tables-only" }
             ("name = \"S1\"", "name = \"S0\"", "S0"),
             ("name = \"S1\"", "name = \"../S1\"", "../S1"),
             ("command = [\"cargo\", \"build\"]", "command = []", "command"),
+            ("command = [\"cargo\", \"build\"]", "command = [\"x\"]\nconfirm = []", "confirm"),
             ("4649aa9700619f94cf9c66876e9549d83420e16c", "main", "commit"),
             (
                 "mode = \"incremental\"",
@@ -441,8 +497,6 @@ env = { CARGO_PROFILE_DEV_DEBUG = "line-tables-only" }
             ),
             ("mode = \"incremental\"", &clients("counts = [2], builds = 1, arrival = \"open\""), "every_seconds"),
             ("mode = \"incremental\"", &clients("counts = [2], builds = 1, arrival = \"closed\""), "trace"),
-            ("mode = \"incremental\"", &clients("arrival = \"replay\""), "trace"),
-            ("mode = \"incremental\"", &clients("arrival = \"replay\", trace = \"x\", builds = 3"), "builds"),
             ("patch =", "vary = \"x1\"\npatch =", "vary"),
             ("patch =", "vary = \"012\"\npatch =", "vary"),
         ] {
@@ -450,6 +504,44 @@ env = { CARGO_PROFILE_DEV_DEBUG = "line-tables-only" }
             assert!(error.contains(because), "{to:?} gave {error:?}");
         }
         assert!(parse(&GOOD[..GOOD.find("[[setup]]").unwrap()]).unwrap_err().contains("setup"));
+    }
+
+    #[test]
+    fn a_life_makes_each_edit_once_and_every_step_says_where() {
+        let life = |steps: &str| {
+            parse(&GOOD.replace("mode = \"incremental\"", "mode = \"life\"").replacen(
+                "[[setup]]",
+                &format!("{steps}\n[[setup]]"),
+                1,
+            ))
+        };
+        let step = |name: &str, more: &str| format!("[[step]]\nname = '{name}'\n{more}\n");
+        let (first, edit) = (step("first", "worktrees = ['a']"), step("edit", "worktrees = ['a']\nedits = ['E1']"));
+        let scenario = life(&format!("{first}{edit}")).unwrap();
+        assert_eq!((scenario.steps.len(), scenario.steps[1].edits.as_slice()), (2, &["E1".to_owned()][..]));
+        for (steps, because) in [
+            (String::new(), "[[step]]"),
+            (first.clone(), "E1 has to happen"),
+            (format!("{edit}{}", edit.replace("'edit'", "'again'")), "E1 has to happen"),
+            (format!("{edit}{first}{first}"), "same name"),
+            (edit.replace("['E1']", "['E1', 'E2']"), "E2"),
+            (edit.replace("['a']", "['a', 'b']"), "an edit for each"),
+            (edit.replace("['a']", "['a', 'a']").replace("['E1']", "[]") + &edit.replace("'edit'", "'x'"), "`a`"),
+            (format!("{edit}{}", step("nowhere", "worktrees = []")), "nowhere"),
+        ] {
+            let error = life(&steps).expect_err(&steps);
+            assert!(error.contains(because), "{steps} gave {error:?}");
+        }
+        for more in ["patch = \"E1.patch\"\nback = true", "patch = \"E1.patch\"\nvary = \"42\""] {
+            let text = GOOD.replace("patch = \"E1.patch\"", more).replace("\"incremental\"", "\"life\"") + &edit;
+            assert!(parse(&text).unwrap_err().contains("once in a life"), "{more}");
+        }
+        let checked = GOOD.replace("\"incremental\"", "\"life\"") + &edit + "[correct]\nclean = ['x']\nanswer = ['x']";
+        assert!(parse(&checked).unwrap_err().contains("correct"));
+        assert!(parse(&format!("{GOOD}{first}")).unwrap_err().contains("only that mode"));
+        let keeps = GOOD.replacen("[[setup]]", "[[setup]]\nkeep = ['{store}/journal']", 1);
+        assert!(parse(&keeps).unwrap_err().contains("`keep`"));
+        assert!(parse(&(keeps.replace("\"incremental\"", "\"life\"") + &edit)).is_ok());
     }
 
     #[test]
@@ -465,15 +557,6 @@ env = { CARGO_PROFILE_DEV_DEBUG = "line-tables-only" }
         assert!(parse(&back).is_ok());
         let error = parse(&back.replace("mode = \"incremental\"", &format!("mode = \"incremental\"{clients}")));
         assert!(error.unwrap_err().contains("back"));
-    }
-
-    #[test]
-    fn any_scenario_with_edits_can_repeat_a_trace() {
-        let clients = parse(GOOD).unwrap().repeating("day.jsonl".into()).unwrap().clients.unwrap();
-        assert_eq!((clients.arrival, clients.trace), (Arrival::Replay, Some("day.jsonl".into())));
-        let edit = &GOOD[GOOD.find("[[edit]]").unwrap()..GOOD.find("[[setup]]").unwrap()];
-        let noop = parse(&GOOD.replace(edit, "").replace("incremental", "noop")).unwrap();
-        assert!(noop.repeating("day.jsonl".into()).unwrap_err().contains("incremental"));
     }
 
     /// It is the first thing that people copy.

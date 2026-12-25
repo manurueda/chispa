@@ -1,4 +1,4 @@
-//! Counts how often each engine was right about each crate, and what that is worth.
+//! Counts how often each engine was right about each repository, and what that is worth.
 //!
 //! After *n* comparisons without a contradiction, the true rate of wrong answers can still be about 3/*n*: that is
 //! the [upper limit](Trust::error_limit) with 95% confidence. It chooses the engine, instead of a preference in a
@@ -8,12 +8,12 @@
 //! independent experiments, so the real limit is higher than this one.
 //!
 //! - A new version of an engine is another engine: it starts from zero.
-//! - After a contradiction the engine is not used for that crate until somebody [resolves](Ledger::resolve) it, or
-//!   until there is a new version. And then it starts being confirmed always, as at the beginning.
+//! - After a contradiction the engine is not used for that repository until somebody [resolves](Ledger::resolve) it,
+//!   or until there is a new version. And then it starts being confirmed always, as at the beginning.
 //! - Confirmations that prove nothing (see [`Comparison::SameConclusion`]) are not counted.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -30,18 +30,19 @@ const AT_LEAST_ONE_IN: u32 = 5;
 /// as bad as its upper limit.
 const CONFIDENCE_BETWEEN: f64 = 0.9;
 
-/// One engine, in one version, for one crate.
+/// One engine, in one version, for one repository.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Candidate {
     /// Its name.
     pub engine: String,
     /// The version that really runs.
     pub version: String,
-    /// The crate, or whatever the caller wants to trust it with.
-    pub package: String,
+    /// What it is trusted with. On the disk it has the name that it had at first.
+    #[serde(rename = "package")]
+    pub repository: String,
 }
 
-/// What an engine has earned with one crate.
+/// What an engine has earned with one repository.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Trust {
     /// How many answers were compared with those of stock Rust.
@@ -127,7 +128,7 @@ impl Ledger {
     }
 
     /// Counts a verdict that has just been settled. Do it once for each one.
-    pub fn record(&self, package: &str, verdict: &Verdict) -> io::Result<()> {
+    pub fn record(&self, repository: &str, verdict: &Verdict) -> io::Result<()> {
         let what = match verdict.comparison() {
             Some(Comparison::Agreement) => What::Agreement,
             Some(Comparison::TooPermissive { .. }) => What::TooPermissive,
@@ -138,7 +139,7 @@ impl Ledger {
         let engine = verdict.engine().and_then(|it| it.engine.as_ref());
         let (Some(at), Some(engine)) = (verdict.settled_at(), engine) else { return Ok(()) };
         let (engine, version) = (engine.engine.clone(), engine.version.clone());
-        self.add(&Line { at, who: Candidate { engine, version, package: package.into() }, what })
+        self.add(&Line { at, who: Candidate { engine, version, repository: repository.into() }, what })
     }
 
     /// Somebody has understood the last contradiction, and wants to use this engine again.
@@ -146,10 +147,21 @@ impl Ledger {
         self.add(&Line { at: now, who: who.clone(), what: What::Resolved })
     }
 
+    /// Forgets the engines and the versions of which nobody has heard since then. A mistake that nobody has explained
+    /// stays, because it keeps its engine from answering.
+    pub fn forget(&self, before: Time) -> io::Result<()> {
+        journal::forget(&self.dir, before, |file| Self::trust_in(file).is_ok_and(|it| !it.unresolved))
+    }
+
     /// What it has earned.
     pub fn trust(&self, who: &Candidate) -> io::Result<Trust> {
+        Self::trust_in(&self.file(who))
+    }
+
+    /// The same, from its file.
+    fn trust_in(file: &Path) -> io::Result<Trust> {
         let mut trust = Trust::default();
-        for Line { what, .. } in journal::read(&self.file(who))? {
+        for Line { what, .. } in journal::read(file)? {
             match what {
                 What::Resolved => trust.unresolved = false,
                 What::Agreement => {
@@ -188,7 +200,7 @@ impl Ledger {
     /// Versions may have any character in them, so the name is a hash. What it is about is in every line.
     fn file(&self, who: &Candidate) -> PathBuf {
         let mut hasher = blake3::Hasher::new();
-        for part in [&who.engine, &who.version, &who.package] {
+        for part in [&who.engine, &who.version, &who.repository] {
             hasher.update(&(part.len() as u64).to_le_bytes()).update(part.as_bytes());
         }
         self.dir.join(hasher.finalize().to_hex().as_str())
@@ -197,27 +209,19 @@ impl Ledger {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-    use std::fs;
+    use std::fs::{self, File};
 
     use chispa_vandal::read_damaged;
 
     use super::*;
-    use crate::examples::{about, at, says};
-    use crate::trial::{Ruling, judge};
-    use crate::verdict::{STOCK, Stock};
+    use crate::examples::{about, at, says, settle};
 
     fn who(engine: &str, version: &str) -> Candidate {
-        Candidate { engine: engine.into(), version: version.into(), package: "leaf".into() }
+        Candidate { engine: engine.into(), version: version.into(), repository: "leaf".into() }
     }
 
     fn settled(engine: &str, says_engine: &str, says_stock: &str) -> Verdict {
-        let verdict = Verdict::answered(about("test"), says(engine, says_engine), at(1));
-        let stock = Stock::new(about("test"), says(STOCK, says_stock), "1.0").unwrap();
-        match judge(&verdict, &stock, &[], &BTreeSet::new(), at(2)).unwrap() {
-            Ruling::Settled { verdict, .. } => verdict,
-            other => panic!("{other:?}"),
-        }
+        settle(&Verdict::answered(about("test"), says(engine, says_engine), at(1)), says_stock)
     }
 
     fn trust(compared: u32, contradicted: u32) -> Trust {
@@ -292,13 +296,14 @@ mod tests {
     }
 
     #[test]
-    fn trust_is_for_one_version_and_one_crate() {
+    fn trust_is_for_one_version_and_one_repository() {
         let dir = tempfile::tempdir().unwrap();
         let ledger = Ledger::open(dir.path());
         ledger.record("leaf", &settled("ohm", "a+", "a+")).unwrap();
         assert_eq!(ledger.trust(&who("ohm", "1.0")).unwrap().compared, 1);
         assert_eq!(ledger.trust(&who("ohm", "1.1")).unwrap(), Trust::default());
-        assert_eq!(ledger.trust(&Candidate { package: "root".into(), ..who("ohm", "1.0") }).unwrap(), Trust::default());
+        let elsewhere = Candidate { repository: "root".into(), ..who("ohm", "1.0") };
+        assert_eq!(ledger.trust(&elsewhere).unwrap(), Trust::default());
     }
 
     /// These words are on the disks of people, so writing others does not make them go away.
@@ -330,6 +335,26 @@ mod tests {
         ledger.resolve(&both[1], at(3)).unwrap();
         assert_eq!(chosen(), Some("forge"));
         assert_eq!(ledger.choose(&[]).unwrap(), None);
+    }
+
+    #[test]
+    fn an_engine_that_nobody_uses_is_forgotten_unless_nobody_knows_why_it_was_wrong() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = Ledger::open(dir.path());
+        for (engine, stock) in [("right", "a+"), ("wrong", "E0502@lib.rs:9"), ("explained", "E0502@lib.rs:9")] {
+            ledger.record("leaf", &settled(engine, "a+", stock)).unwrap();
+        }
+        ledger.resolve(&who("explained", "1.0"), at(3)).unwrap();
+        // Somebody has a newer version of us too, and nobody here knows what this means.
+        fs::write(ledger.file(&who("newer", "1.0")), "{\"what\":\"something else\"}\n").unwrap();
+        let files = ["right", "wrong", "explained", "newer"].map(|it| ledger.file(&who(it, "1.0")));
+        files.iter().for_each(|it| File::open(it).unwrap().set_modified(at(1000).into()).unwrap());
+        let are_there = || files.each_ref().map(|it| it.exists());
+        ledger.forget(at(1000)).unwrap();
+        assert_eq!(are_there(), [true; 4], "it has been that long only from now on");
+        ledger.forget(at(1001)).unwrap();
+        assert_eq!(are_there(), [false, true, false, true]);
+        assert!(ledger.trust(&who("wrong", "1.0")).unwrap().unresolved);
     }
 
     #[test]

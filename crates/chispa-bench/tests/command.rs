@@ -56,7 +56,7 @@ impl Desk {
 
     fn git(&self, arguments: &[&str]) -> String {
         let who = ["-c", "user.name=Nobody", "-c", "user.email=nobody@example.com"];
-        let mut git = Command::new("git");
+        let mut git = chispa_process::command("git");
         let output = git.current_dir(self.path("repository")).args(who).args(arguments).output().unwrap();
         assert!(output.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
         String::from_utf8(output.stdout).unwrap().trim().to_owned()
@@ -152,22 +152,6 @@ fn what_a_dead_run_left_is_deleted_by_the_next() {
     assert!(report.status.success() && said(&report).contains("It stopped early"), "{}", said(&report));
     desk.interrupt("next", "-TERM");
     assert_eq!((desk.left(), desk.git(&["status", "--porcelain"])), (Vec::new(), String::new()));
-}
-
-#[test]
-fn a_trace_is_described_and_repeated() {
-    let desk = Desk::new(1);
-    let trace = r#"{"trace": 1}
-{"at": 0, "client": 0, "edit": "E1", "lines": 1, "crate": 0, "command": "test", "result": "passed", "seconds": 0.1}
-{"at": 0.3, "client": 0, "edit": null, "lines": 0, "crate": null, "command": "test", "result": "passed", "seconds": 0.1}
-"#;
-    fs::write(desk.path("day.jsonl"), trace).unwrap();
-    let described = desk.command(&["trace", "day.jsonl"]).output().unwrap();
-    assert!(said(&described).starts_with("1 client asked for 2 builds"), "{}", said(&described));
-    let repeat = ["trace", "day.jsonl", "scenario.toml", "--noisy", "--work", "work", "--out", "again.jsonl"];
-    let repeated = desk.command(&repeat).output().unwrap();
-    assert!(repeated.status.success(), "{}", said(&repeated));
-    assert_eq!(desk.lines("again").len(), 1 + 2 * 2 * 2);
 }
 
 #[test]

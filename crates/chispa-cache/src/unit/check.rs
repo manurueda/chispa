@@ -1,16 +1,17 @@
 //! Compiles something that is in the cache once more, to see whether the cache is right.
 //!
 //! Nobody waits for whoever confirms an answer, so there one in a hundred results is compiled again before it is used
-//! ([`CHECKS_VARIABLE`]). The compiler writes where Cargo wants its outputs, so that they have in them what they would have
-//! without us, and Cargo does not hear of it. rustc remembers nothing then, and our library is not in it either: this is
-//! what anybody would get from a new clone.
+//! ([`CHECKS_VARIABLE`]). The compiler writes where Cargo wants its outputs, so that they have in them what they would
+//! have without us, and Cargo does not hear of it. rustc remembers nothing then, and our library is not in it either:
+//! this is what anybody would get from a new clone.
 //!
-//! If something else comes out, we compile it a second time. If that is something else again, the crate is like that. If
-//! both are the same, the cache is wrong: somebody has compiled this with something that counts and that we do not see.
-//! Then nothing of that package is [shared any more](mod@crate::wrong), and both results stay for whoever wants to know why.
+//! If something else comes out, we compile it a second time. If that is something else again, the crate is like that.
+//! If both are the same, the cache is wrong: somebody has compiled this with something that counts and that we do not
+//! see. Then nothing of that package is [shared any more](mod@crate::wrong), and both results stay for whoever wants to
+//! know why.
 //!
-//! What a crate of the workspace shows to others can only be compared if rustc remembered nothing of it when it made what
-//! is in the cache.
+//! What a crate of the workspace shows to others can only be compared if rustc remembered nothing of it when it made
+//! what is in the cache.
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::PathBuf;
@@ -20,17 +21,18 @@ use chispa_permits::Priority;
 use chispa_store::{Digest, Store};
 
 use super::Unit;
-use crate::arguments::{Product, with_sessions_in};
+use crate::arguments::with_sessions_in;
 use crate::compiler::{self, has_crashed};
 use crate::dep_info::DepInfo;
-use crate::inputs::Inputs;
+use crate::inputs::{Environment, Inputs};
 use crate::message::Message;
 use crate::queue::{Build, Turn};
 use crate::record::Record;
 use crate::versions::{Version, Words};
 use crate::{mach, room, wrong};
 
-/// The variable that says how many of each hundred results are checked when nobody waits.
+/// The variable that says how many of each hundred results are checked when nobody waits. And how many of each hundred
+/// confirmations begin from nothing, because Cargo can take something old for new, and nobody sees that here.
 const CHECKS_VARIABLE: &str = "CHISPA_CHECKS";
 
 /// That many if nobody says it.
@@ -61,7 +63,7 @@ struct Candidate<'a> {
     record: Record,
 }
 
-/// Where we put things while we compare. It is gone when this is, and if we are killed whoever makes room deletes it.
+/// Where we put things while we compare. It is gone when this is, and an hour later if we are killed.
 struct Aside(PathBuf);
 
 impl Aside {
@@ -87,20 +89,22 @@ impl Drop for Aside {
     }
 }
 
+/// Whether this is one of those few of each hundred that are done again only to compare. The others are believed.
+pub fn is_one_to_check(environment: &Environment) -> bool {
+    let chosen = environment.get(CHECKS_VARIABLE).and_then(|it| it.parse().ok());
+    // The standard library starts each of these with something random.
+    RandomState::new().hash_one(()) % 100 < chosen.unwrap_or(CHECKS)
+}
+
 impl Unit<'_> {
-    /// Checks what somebody would use now, if it is the turn of this one. Nothing if it is not, if there is nothing to use,
-    /// or if nobody could compare.
+    /// Checks what somebody would use now, if it is the turn of this one. Nothing if it is not, if there is nothing to
+    /// use, or if nobody could compare.
     pub fn check(&self, args: &[String], build: &Build) -> Option<Checked> {
-        let candidate = self.candidate().filter(|_| self.is_chosen(build))?;
+        // Looking for one is as much work as using it, and hardly anybody is chosen.
+        let is_chosen = build.priority == Priority::Background && is_one_to_check(self.here.environment);
+        let candidate = is_chosen.then(|| self.candidate()).flatten()?;
         // If there is no room for this, for example, the cache is as good as it was.
         self.check_one(&candidate, args, build).ok().flatten()
-    }
-
-    fn is_chosen(&self, build: &Build) -> bool {
-        let chosen = self.here.environment.get(CHECKS_VARIABLE).and_then(|it| it.parse().ok());
-        // The standard library starts each of these with something random.
-        let chance = RandomState::new().hash_one(()) % 100;
-        build.priority == Priority::Background && chance < chosen.unwrap_or(CHECKS)
     }
 
     fn candidate(&self) -> Option<Candidate<'_>> {
@@ -115,7 +119,7 @@ impl Unit<'_> {
         let aside = Aside(self.cache.root.join(format!("{}check-{}", room::CLEARED, process::id())));
         let Some(kept) = self.kept(it, aside.kept())? else { return Ok(None) };
         let args = self.args_for_this(args, &aside, &kept)?;
-        let (turn, mut cost) = (build.turn(&self.compile.crate_name), 0);
+        let (turn, mut cost) = (build.turn(&self.compiler.program, &args), 0);
         let mut make = || {
             let _ = fs::remove_dir_all(aside.sessions());
             self.make_again(&args, build, turn.as_ref(), &mut cost)
@@ -130,8 +134,8 @@ impl Unit<'_> {
         let Some(again) = make()? else { return Ok(None) };
         let how = if !made.differences(&again, true, self.here.roots)?.is_empty() {
             How::Restless(differences.join(", "))
-        } else if self.result(it.inputs.state(&self.here)) != it.result {
-            // Somebody has edited it in the meantime.
+        } else if !self.is_given_the_same() || self.result(it.inputs.state(&self.here)) != it.result {
+            // Somebody has edited it in the meantime, or installed something.
             return Ok(None);
         } else {
             fs::write(aside.0.join(wrong::REPORT), self.report(it, &differences))?;
@@ -146,7 +150,7 @@ impl Unit<'_> {
     fn kept(&self, it: &Candidate, folder: PathBuf) -> io::Result<Option<Version>> {
         let (said, roots) = (&it.record.said, self.here.roots);
         let words = Words::new(&said.messages, &said.stdout, &said.list.1.with_paths(|it| roots.local(it)), roots);
-        fs::create_dir_all(&folder)?;
+        wrong::make(&folder)?;
         for (name, blob) in it.record.outputs.iter().filter(|(name, _)| words.outputs.contains(name)) {
             if !it.store.restore(blob, &folder.join(name))? {
                 return Ok(None);
@@ -159,7 +163,7 @@ impl Unit<'_> {
     fn args_for_this(&self, args: &[String], aside: &Aside, kept: &Version) -> io::Result<Vec<String>> {
         let mut args = with_sessions_in(args, &aside.sessions()).map_err(io::Error::other)?;
         // The linker writes where a library is before its code. With a longer name the code could start somewhere else.
-        for name in kept.said.iter().flat_map(|it| &it.outputs).filter(|_| self.compile.makes == Product::Macro) {
+        for name in kept.said.iter().flat_map(|it| &it.outputs).filter(|_| self.compile.makes.is_linked()) {
             let name = mach::own_name(&kept.folder.join(name))?;
             let words = name.iter().flat_map(|it| ["-install_name", it]).flat_map(|it| ["-Xlinker", it]);
             args.extend(words.flat_map(|it| ["-C".into(), format!("link-arg={it}")]));
@@ -167,8 +171,8 @@ impl Unit<'_> {
         Ok(args)
     }
 
-    /// What the compiler makes now. Nothing if that says nothing about the code, because somebody killed it or there is no
-    /// room.
+    /// What the compiler makes now. Nothing if that says nothing about the code, because somebody killed it or there is
+    /// no room.
     fn make_again(
         &self,
         args: &[String],
@@ -224,11 +228,26 @@ impl Unit<'_> {
 
 /// Moves the outputs of a version to another folder, which may be on another disk.
 fn put_aside(version: &mut Version, folder: PathBuf) -> io::Result<()> {
-    fs::create_dir_all(&folder)?;
+    wrong::make(&folder)?;
     for name in version.said.iter().flat_map(|it| &it.outputs) {
         let (from, to) = (version.folder.join(name), folder.join(name));
         fs::rename(&from, &to).or_else(|_| fs::copy(&from, &to).map(drop))?;
     }
     version.folder = folder;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whoever_wants_all_or_none_of_them_gets_that() {
+        let chosen = |many: &str| {
+            let environment: Environment = [(CHECKS_VARIABLE.to_owned(), many.to_owned())].into();
+            (0..1000).filter(|_| is_one_to_check(&environment)).count()
+        };
+        assert_eq!([chosen("0"), chosen("100")], [0, 1000]);
+        assert!(chosen("nobody can tell") < 100, "one in a hundred, if chance is not very unkind");
+    }
 }

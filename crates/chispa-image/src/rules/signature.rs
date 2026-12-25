@@ -10,29 +10,34 @@ use crate::signature::Signature;
 
 /// It is signed. On Apple silicon the kernel runs nothing without a signature, though it can be one of nobody.
 ///
-/// Source: [`parse_machfile`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/mach_loader.c#L1745).
+/// Source:
+/// [`parse_machfile`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/mach_loader.c#L1745).
 pub const PRESENT: Rule = "signature/present";
 
 /// Each part of the signature is inside of it and is what it says, and one of them has the hashes.
 ///
-/// Source: [`cs_validate_csblob`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/ubc_subr.c#L504).
+/// Source:
+/// [`cs_validate_csblob`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/ubc_subr.c#L504).
 pub const FORMAT: Rule = "signature/format";
 
 /// It covers everything before itself, with one hash for each page.
 ///
-/// Source: [`hashes`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/ubc_subr.c#L252).
+/// Source:
+/// [`hashes`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/ubc_subr.c#L252).
 /// The kernel finds no hash for a page beyond that, so it was not signed.
 pub const LIMIT: Rule = "signature/limit";
 
 /// Each page has the hash that the signature says. The kernel ends a program as soon as it touches one that does
 /// not.
 ///
-/// Source: [`cs_validate_hash`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/ubc_subr.c#L5773).
+/// Source:
+/// [`cs_validate_hash`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/ubc_subr.c#L5773).
 pub const PAGES: Rule = "signature/pages";
 
 /// What was signed with the pages, such as permissions, has the hash that the signature says.
 ///
-/// Source: [`csblob_find_special_slot_blob`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/ubc_subr.c#L751).
+/// Source:
+/// [`csblob_find_special_slot_blob`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/ubc_subr.c#L751).
 pub const PARTS: Rule = "signature/parts";
 
 /// Who signed it. Never broken: only the system knows whom it trusts.
@@ -83,8 +88,7 @@ fn pages(image: &Image, signature: &Signature, report: &mut Report) {
 
 fn parts(image: &Image, signature: &Signature, report: &mut Report) {
     // Programs without a folder of their own carry this one inside.
-    let information = image.section("__TEXT", "__info_plist");
-    let information = information.and_then(|it| image.content(it.address.start, it.address.end - it.address.start));
+    let information = image.section("__TEXT", "__info_plist").and_then(|it| image.content_of(&it.address));
     for slot in (1..=LAST_SLOT).map(CsSlot) {
         let signed = signature.hashes.special_hash(slot).ok().filter(|it| it.iter().any(|it| *it != 0));
         let part = signature.parts.get(&slot.0).copied();
@@ -226,6 +230,8 @@ mod tests {
             // Itself: what it is, its length, how many parts, and where the only one is.
             (0, CSMAGIC_DETACHED_SIGNATURE),
             (4, 537),
+            (4, 532),
+            (4, 12),
             (8, 0),
             (8, 67),
             (12, 77),

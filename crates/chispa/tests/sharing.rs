@@ -2,18 +2,29 @@
 
 mod common;
 
-use std::fs;
+use std::fs::{self, File};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, SystemTime};
 
-use chispa_engine::kit::LEAF;
+use chispa_engine::kit::{LEAF, is_before};
 use common::Desk;
 
-/// Elsewhere we do not know the linker, so each worktree makes its own programs.
-const SHARES_PROGRAMS: bool = cfg!(target_os = "macos");
+/// Whether a program of one worktree is good for the others. On Linux nobody can see which libraries it has if Cargo
+/// keeps them all together.
+fn shares_programs() -> bool {
+    cfg!(target_os = "macos") || !is_before(100)
+}
 
 /// Elsewhere nobody can look at what tests do, so they run again after any edit in their package.
 const WATCHES_TESTS: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+
+/// Since 1.102 Cargo empties the folder of a program each time that it asks for it. So the same program is another file
+/// then, and its tests run again.
+fn cargo_empties_folders() -> bool {
+    !is_before(102)
+}
 
 /// How many compiles went each way so far, of what can be shared.
 #[derive(Debug, PartialEq)]
@@ -25,7 +36,8 @@ struct Compiles {
 fn compiles(desk: &Desk) -> Compiles {
     let said = desk.json(&["cache"]);
     let mut all = said["compiles"].as_object().unwrap().clone();
-    all.retain(|outcome, _| SHARES_PROGRAMS || outcome != "alone");
+    let shares_programs = shares_programs();
+    all.retain(|outcome, _| shares_programs || outcome != "alone");
     let reused = all.remove("reused").map_or(0, |it| it.as_u64().unwrap());
     Compiles { reused, done: all.values().map(|it| it.as_u64().unwrap()).sum() }
 }
@@ -51,6 +63,38 @@ fn another_worktree_reuses_what_this_one_compiled() {
     let after = compiles(&desk);
     assert!(after.reused > before.reused, "{before:?} {after:?}\n{}", desk.chispa(&["cache"]).out);
     assert_eq!(after.done, before.done, "it compiled something again\n{}", desk.chispa(&["cache"]).out);
+}
+
+/// Some give a new worktree the files of another one with other names (`cp -l`). A build script writes in those that
+/// are there, so what it leaves in one worktree is in the other one too.
+#[test]
+fn what_a_build_script_leaves_is_only_for_its_worktree() {
+    let desk = Desk::new();
+    let script = "fn main() {\n    println!(\"cargo::rerun-if-changed=words.txt\");\n    \
+        let out = std::path::PathBuf::from(std::env::var_os(\"OUT_DIR\").unwrap()).join(\"words.txt\");\n    \
+        std::fs::write(out, std::fs::read(\"words.txt\").unwrap()).unwrap();\n}\n";
+    let library = "pub const WORDS: &str = include_str!(concat!(env!(\"OUT_DIR\"), \"/words.txt\"));\n\n\
+        #[test]\nfn they_are_those_of_here() {\n    \
+        assert_eq!(WORDS, std::fs::read_to_string(\"words.txt\").unwrap());\n}\n";
+    let library = format!("{LEAF}\n{library}");
+    for (file, text) in [("build.rs", script), ("words.txt", "one"), ("src/lib.rs", &library)] {
+        desk.project.write(&format!("leaf/{file}"), text);
+    }
+    desk.commit("words");
+    let (one, two) = (desk.project.root(), another_worktree(&desk));
+    let tests_pass = || {
+        let cargo = desk.command("cargo").args(["test", "-p", "leaf", "--offline"]).output().unwrap();
+        assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stdout));
+    };
+    tests_pass();
+    let copied = Command::new("cp").arg("-Rpl").args([one.join("target"), two.join("target")]).status().unwrap();
+    assert!(copied.success());
+    fs::write(two.join("leaf/words.txt"), "two").unwrap();
+    let there = desk.chispa_in(&two, &["build"]);
+    assert_eq!(there.code, Some(0), "{}{}", there.out, there.err);
+    // Cargo does not know who has been there, and compiles only this.
+    desk.project.write("leaf/src/lib.rs", &format!("{library}\npub fn edit() {{}}\n"));
+    tests_pass();
 }
 
 /// Whoever builds wants the program, and not only to know that it can be built.
@@ -88,6 +132,38 @@ fn whoever_uses_cargo_in_between_does_not_start_again() {
     let cargo = desk.command("cargo").args(["test", "--no-run"]).output().unwrap();
     let said = String::from_utf8(cargo.stderr).unwrap();
     assert!(cargo.status.success() && !said.contains("Compiling"), "{said}");
+}
+
+/// Many people only have us between Cargo and rustc. Then nobody confirms anything, and nobody else would do it.
+#[test]
+fn whoever_only_uses_it_with_cargo_gets_rid_of_what_nobody_needs_too() {
+    let desk = Desk::new();
+    let ours = |name: &str| desk.home.path().join("chispa").join(name);
+    let build = |code: &str| {
+        desk.project.write("leaf/src/lib.rs", &format!("{LEAF}{code}"));
+        let cargo = desk.command("cargo").args(["build", "--offline"]).env("RUSTC_WRAPPER", "chispa").output().unwrap();
+        assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
+    };
+    build("");
+    // Another worktree, which is gone by now, and what somebody was deleting when they were killed.
+    let other = another_worktree(&desk);
+    assert_eq!(desk.chispa_in(&other, &["explain"]).code, Some(0));
+    fs::remove_dir_all(&other).unwrap();
+    let cleared = ours("cache/cleared-1-store");
+    fs::create_dir(&cleared).unwrap();
+    let an_hour_ago = SystemTime::now() - Duration::from_secs(60 * 60);
+    let set_back = |it: &Path| File::open(it).unwrap().set_modified(an_hour_ago).unwrap();
+    set_back(&cleared);
+    let are_there = || [fs::read_dir(ours("state/worktrees")).unwrap().next().is_some(), cleared.exists()];
+
+    build("\npub fn once() {}\n");
+    desk.until("nobody of ours is running", || desk.processes().is_empty());
+    assert_eq!(are_there(), [true; 2], "somebody has just looked");
+    // Nobody looks at that date more than once an hour either.
+    let notes = fs::read_dir(ours("state/targets")).unwrap().map(|it| it.unwrap().path());
+    notes.chain([ours("state/cleaned")]).for_each(|it| set_back(&it));
+    build("\npub fn twice() {}\n");
+    desk.until("both are gone", || are_there() == [false; 2]);
 }
 
 /// What our engine leaves is not what stock Cargo would have left, so nobody else may take it for that.
@@ -144,12 +220,17 @@ fn what_we_build_goes_when_there_is_no_room_and_is_built_again() {
         let count = |it: &str| fs::read_dir(desk.home.path().join("chispa/cache").join(it)).unwrap().count();
         [count("copies"), count("quick"), usize::from(desk.project.root().join("target/chispa").exists())]
     };
-    desk.until("it is gone", || built() == [0; 3]);
+    assert_eq!(built(), [1; 3], "it was the first compile, so nobody cleans up in this hour");
+    // Whoever compiles something after that starts this. What the one who confirms still has stays.
+    desk.until("it is gone", || {
+        ask(&["_tidy"]);
+        built() == [0; 3]
+    });
     assert_eq!(desk.git(&["status", "--porcelain"]).stdout, b"");
     desk.project.write("leaf/notes.txt", "another source");
     assert!(ask(&["test"]).contains("PROVISIONAL  passed"));
     assert!(ask(&["wait"]).contains("CONFIRMED  passed"));
-    assert_eq!(built(), [1; 3], "and it stays for the next hour");
+    assert_eq!(built(), [1; 3]);
 }
 
 /// How many crates there are of which the cache has what the compiler remembers.
@@ -163,14 +244,14 @@ fn sessions(desk: &Desk) -> usize {
 
 #[test]
 fn the_first_edit_in_another_worktree_starts_from_what_the_compiler_remembers_here() {
+    if is_before(88) {
+        // What it remembers there is only good where it was.
+        return;
+    }
     let desk = Desk::new();
-    add_mid(&desk, "leaf::add(1, 2)");
-    assert!(desk.commit("one above it").status.success());
-    // What is only for one worktree remembers nothing, so there it has to be a library: the one that `mid` uses.
-    let package = if SHARES_PROGRAMS { "leaf" } else { "mid" };
     let ask = |dir: &Path| {
         let mut chispa = desk.command("chispa");
-        chispa.args(["test", "--lib", "-p", package, "--engine", "quick"]).current_dir(dir);
+        chispa.args(["test", "--lib", "-p", "leaf", "--engine", "quick"]).current_dir(dir);
         let output = chispa.env("CHISPA_SESSION_COST", "0").output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     };
@@ -188,15 +269,33 @@ fn the_first_edit_in_another_worktree_starts_from_what_the_compiler_remembers_he
 fn who_is_already_there_stays() {
     let desk = Desk::new();
     let log = desk.home.path().join("log");
-    desk.add_program("other-wrapper", &format!("#!/bin/sh\necho \"$2\" >> {}\nexec \"$@\"\n", log.display()));
+    let script = format!("#!/bin/sh\necho \"$2 $CHISPA_PRIORITY\" >> {}\nexec \"$@\"\n", log.display());
+    desk.add_program("other-wrapper", &script);
     let wrapper = desk.home.path().join("bin/other-wrapper").display().to_string();
     desk.project.write(".cargo/config.toml", &format!("[build]\nrustc-wrapper = {wrapper:?}\n"));
     assert_eq!(desk.chispa(&["test"]).code, Some(0));
     assert_eq!(desk.chispa(&["wait"]).code, Some(0));
-    assert!(fs::read_to_string(log).unwrap().lines().count() > 2);
+    let seen = fs::read_to_string(log).unwrap();
+    assert!(seen.lines().count() > 2);
+    let is_no_answer = |line: &str| line.ends_with(" awaited") || line.ends_with(" background");
+    assert!(seen.lines().any(is_no_answer) && !seen.lines().all(is_no_answer), "it hears what is urgent: {seen}");
     assert_eq!(compiles(&desk), Compiles { reused: 0, done: 0 });
     let said = desk.chispa(&["cache"]).out;
     assert!(said.contains(&wrapper) && said.contains("not used"), "{said}");
+}
+
+/// If nobody said it, all that a person would see is that everything takes long.
+#[test]
+fn whoever_has_something_in_front_of_the_compiler_hears_that_nothing_is_shared() {
+    let desk = Desk::new();
+    let real = Path::new(env!("CARGO")).with_file_name("rustc");
+    desk.add_program("rustc", &format!("#!/bin/sh\nexec '{}' \"$@\"\n", real.display()));
+    let doctor = || desk.chispa(&["doctor"]).out;
+    let says = |said: &str| said.contains("because of how Rust is installed");
+    assert!(!says(&doctor()), "nobody has compiled anything yet");
+    let said = desk.chispa(&["build"]);
+    assert_eq!(said.code, Some(0), "{}{}", said.out, said.err);
+    assert!(says(&doctor()), "{}{}", doctor(), desk.chispa(&["cache"]).out);
 }
 
 #[test]
@@ -231,7 +330,8 @@ fn compiled(desk: &Desk) -> Vec<String> {
     let text = fs::read_to_string(&journal).unwrap();
     fs::remove_file(journal).unwrap();
     let lines = text.lines().map(|it| serde_json::from_str::<serde_json::Value>(it).unwrap());
-    let real = lines.filter(|it| it["outcome"] != "Reused" && (SHARES_PROGRAMS || it["outcome"] != "Alone"));
+    let shares_programs = shares_programs();
+    let real = lines.filter(|it| it["outcome"] != "Reused" && (shares_programs || it["outcome"] != "Alone"));
     let mut real: Vec<_> = real.map(|it| it["what"].as_str().unwrap().to_owned()).collect();
     real.sort_unstable();
     real
@@ -248,7 +348,7 @@ fn what_an_edit_does_not_change_for_others_is_not_compiled_for_them() {
     desk.project.write("leaf/src/lib.rs", &LEAF.replace("a + b", "a + b + 1 - 1"));
     assert_eq!(ask().code, Some(0));
     // Of `mid`, only the program with its own tests, because there is `leaf` in it.
-    assert_eq!(compiled(&desk), if SHARES_PROGRAMS { &["leaf", "mid", "outside"][..] } else { &["leaf"] });
+    assert_eq!(compiled(&desk), if shares_programs() { &["leaf", "mid", "outside"][..] } else { &["leaf"] });
     assert_eq!(desk.chispa(&["wait"]).code, Some(0), "and stock Rust says the same");
 
     desk.project.write("leaf/src/lib.rs", &LEAF.replace("a + b", "a + b + 1"));
@@ -280,11 +380,13 @@ fn nothing_above_starts_when_only_the_tests_of_a_library_change() {
         assert_eq!(said.code, Some(0), "{}", said.err);
         assert_eq!(said.err.contains("Doc-tests"), !WATCHES_TESTS, "the examples are the same: {}", said.err);
         // With its tests, and not without them.
-        let expected = if SHARES_PROGRAMS { &["leaf"][..] } else { &[] };
+        let expected = if shares_programs() { &["leaf"][..] } else { &[] };
         assert_eq!(compiled(&desk), expected, "{script:?} {}", said.err);
-        // Stock Rust runs it too, in another place. If Cargo asks for it and it is not shared, it is made again.
+        // Stock Rust runs it too, in another place. If Cargo asks for it and it is not shared, it is made again. An
+        // older Cargo is always asked.
         let has_run = fs::read_to_string(&mark).is_ok_and(|it| it.contains(desk.project.root().to_str().unwrap()));
-        assert_eq!(has_run, script.is_some() && !SHARES_PROGRAMS, "{script:?} {}", said.err);
+        let is_made_again = !shares_programs() || cargo_empties_folders();
+        assert_eq!(has_run, (script.is_some() || is_before(100)) && is_made_again, "{script:?} {}", said.err);
     }
 }
 
@@ -305,6 +407,7 @@ fn nobody_hears_of_an_error_that_is_ours() {
     leaf("2");
     let said = ask();
     assert!(said.code == Some(0) && said.err.contains("Building again"), "{}", said.err);
+    assert!(!desk.project.root().join("target/debug").exists(), "that is where Cargo builds, and nobody asked it");
     assert!(!said.err.contains("linking"), "{}", said.err);
     leaf("1 + 1");
     let said = ask();

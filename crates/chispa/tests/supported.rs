@@ -4,12 +4,28 @@ use chispa_cache::{NEWEST_RUST, OLDEST_RUST};
 use chispa_engine::{NEWEST_CARGO, OLDEST_CARGO};
 use chispa_snapshot::NEWEST_RUSTUP;
 
-/// The versions in the row about a program: the first one, and the last.
-fn versions(program: &str) -> [&'static str; 2] {
+/// What the row about a program begins with: the first version, the last one, and when somebody looked at that.
+fn row(program: &str) -> [&'static str; 3] {
     let table = include_str!("../../../docs/supported.md");
     let row = table.lines().find_map(|it| it.strip_prefix(&format!("| `{program}` | ")));
     let cells: Vec<_> = row.unwrap_or_else(|| panic!("there is no row about {program}")).split(" | ").collect();
-    [cells[0], cells[1]]
+    [cells[0], cells[1], cells[2]]
+}
+
+fn versions(program: &str) -> [&'static str; 2] {
+    let [oldest, newest, _] = row(program);
+    [oldest, newest]
+}
+
+/// Whoever raises our numbers has written down what they found, and when.
+#[test]
+fn the_dates_are_those_of_what_somebody_found() {
+    for (program, newest) in [("rustc", NEWEST_RUST), ("cargo", NEWEST_CARGO)] {
+        let found = include_str!("../../../docs/new-rust.md");
+        let read = found.split_once(&format!("\n### 1.{newest}\n\nRead on ")).map(|it| it.1);
+        let date = row(program)[2];
+        assert!(read.is_some_and(|it| it.starts_with(&format!("{date},"))), "{program}: nobody read it on {date}");
+    }
 }
 
 #[test]
@@ -26,7 +42,14 @@ fn the_documents_have_the_versions_that_the_code_goes_by() {
 #[test]
 fn the_tests_run_with_the_oldest_and_with_the_newest() {
     let ours = include_str!("../../../rust-toolchain.toml");
-    assert!(ours.contains(&format!("\nchannel = \"1.{NEWEST_RUST}.")));
-    let every_change = include_str!("../../../.github/workflows/rust.yml");
+    let every_change = include_str!("../../../.github/workflows/tests.yml");
+    let is_ours = |minor: u32| ours.contains(&format!("\nchannel = \"1.{minor}."));
+    let takes_its_place = |minor: u32| every_change.contains(&format!(" rust: 1.{minor}."));
+    for minor in [OLDEST_CARGO, NEWEST_CARGO, NEWEST_RUST] {
+        assert!(is_ours(minor) || takes_its_place(minor), "nobody runs all the tests with 1.{minor}");
+    }
+    // With an older Cargo nothing of `quick` works, and what is left are the tests of the cache.
     assert!(every_change.contains(&format!("older: 1.{OLDEST_RUST}.")));
+    let every_night = include_str!("../../../.github/workflows/referee.yml");
+    assert!(every_night.contains(&format!("NEWEST_RUST: 1.{NEWEST_RUST}.")), "the referee hunts with another one");
 }

@@ -99,9 +99,9 @@ pub(super) const OTHER: &str = "target/debug/build/other/0123456789abcdef/out";
 /// A script that has just ended well, after doing this.
 pub(super) fn ran(acts: Acts) -> Ran {
     let (stdout, stderr) = (Vec::new(), Vec::new());
-    let (status, started) = (ExitStatus::default(), Moment::now());
+    let (status, started, took) = (ExitStatus::default(), Moment::now(), Duration::from_millis(100));
     let (included, library) = (String::new(), PathBuf::new());
-    Ran { status, cost: 100, stdout, stderr, started, acts: Ok(acts), included, tools: None, library }
+    Ran { status, cost: 100, took, stdout, stderr, started, acts: Ok(acts), included, tools: None, library }
 }
 
 /// A program of the system that a script starts with some words. There is nothing odd in what it compiles.

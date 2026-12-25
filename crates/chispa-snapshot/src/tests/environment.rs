@@ -5,7 +5,10 @@ use std::os::unix::fs::MetadataExt;
 use std::thread;
 
 use super::*;
-use crate::{Environment, Id, Key, Shadow, tells_rustc};
+use crate::arguments::chosen_in;
+use crate::environment::wrapper_in;
+use crate::shell::Shell;
+use crate::{Environment, Id, Key, Shadow, told_to_rustc};
 
 /// A machine with tools that only say their version, so that nothing depends on the real one.
 struct Machine {
@@ -28,10 +31,9 @@ impl Machine {
     }
 
     fn tool(&self, name: &str, script: &str) {
-        let name = format!("../{name}");
         // Whoever only asks for a version does not want that rustup installs anything.
-        self.repo.write(&name, &format!("#!/bin/sh\n[ \"$RUSTUP_AUTO_INSTALL\" = 0 ] || exit 1\n{script}\n"));
-        self.repo.mode(&name, 0o755);
+        let script = format!("#!/bin/sh\n[ \"$RUSTUP_AUTO_INSTALL\" = 0 ] || exit 1\n{script}\n");
+        self.repo.program(&format!("../{name}"), &script);
     }
 
     fn rustc(&self, version: &str) {
@@ -49,6 +51,10 @@ impl Machine {
     fn set(&mut self, name: &str, value: impl AsRef<OsStr>) {
         self.variables.retain(|it| it.0 != name);
         self.variables.push((name.into(), value.as_ref().into()));
+    }
+
+    fn shell(&self) -> Shell<'_> {
+        Shell { variables: &self.variables, dir: &self.repo.dir }
     }
 
     fn observe(&self) -> Environment {
@@ -83,6 +89,41 @@ fn configurations_do_not_include_others_forever() {
     let observed = Environment::observe_with(&machine.variables, &repo.dir, &machine.key, true);
     let said = observed.unwrap_err().to_string();
     assert!(said.ends_with("it includes too many files"), "{said}");
+}
+
+/// Agents have their worktrees inside of the first one. What Git ignores there is not in the new one, and whoever goes
+/// up finds it.
+#[test]
+fn what_is_found_by_going_up_from_a_worktree_counts() {
+    let machine = Machine::new();
+    let repo = &machine.repo;
+    repo.write("Cargo.toml", "[workspace]\n");
+    repo.commit();
+    repo.git(["worktree", "add", "-q", "--detach", "trees/new"]);
+    let tree = repo.dir.join("trees/new");
+    let id = || Environment::observe_with(&machine.variables, &tree, &machine.key, true).unwrap().id();
+    let nothing = id();
+    for name in [".env", ".clippy.toml", "clippy.toml"] {
+        repo.write(name, "one");
+        let one = id();
+        repo.write(name, "two");
+        let two = id();
+        assert!(one != nothing && two != nothing && one != two, "{name}");
+        let nearer = format!("trees/{name}");
+        repo.write(&nearer, "one");
+        assert_eq!(id(), one, "{name}: the nearest one counts");
+        repo.remove(name);
+        assert_eq!(id(), one, "{name}: and no other one");
+        // Projects have the one of Clippy in Git, and then every worktree has it. An answer is still for all of them.
+        let own = format!("trees/new/{name}");
+        repo.write(&own, "two");
+        assert_eq!(id(), nothing, "{name}: nobody goes any further");
+        repo.remove(&own);
+        repo.remove(&nearer);
+        fs::create_dir(repo.dir.join(name)).unwrap();
+        assert_eq!(id(), nothing, "{name}: a folder is something else");
+        fs::remove_dir(repo.dir.join(name)).unwrap();
+    }
 }
 
 #[test]
@@ -152,6 +193,120 @@ fn it_is_the_same_until_something_that_matters_changes() {
     assert_eq!(machine.note("rustc").unwrap(), "1.101.0-nightly");
 }
 
+/// Cargo looks at the files of that crate each time, and they are in no name. It is the same as if the project said it.
+#[test]
+fn a_crate_that_a_configuration_from_outside_names_is_refused() {
+    let machine = Machine::new();
+    let ask = || {
+        let observed = Environment::observe_with(&machine.variables, &machine.repo.dir, &machine.key, true);
+        observed.map(|_| ()).map_err(|error| error.to_string())
+    };
+    let top = fs::canonicalize(machine.repo.beside("")).unwrap();
+    let patch = |to: &str| format!("[patch.crates-io]\nother = {{ path = \"{to}\" }}\n");
+    let paths = |to: &str| format!("paths = [\"nowhere\", \"{to}\"]\n");
+    let whole = top.join("other").display().to_string();
+    machine.repo.write("../home/.cargo/config.toml", "include = [\"more.toml\"]\n");
+    for (file, text, to) in [
+        (".cargo/config.toml", patch("other"), "other"),
+        (".cargo/config.toml", paths(&whole), whole.as_str()),
+        ("home/.cargo/more.toml", patch("../other"), "../other"),
+        ("home/.cargo/more.toml", paths("../other"), "../other"),
+    ] {
+        machine.repo.write(&format!("../{file}"), &text);
+        assert_eq!(ask(), Ok(()), "{file}: there is none, so Cargo says that");
+        machine.repo.write("../other/Cargo.toml", "[package]\nname = \"other\"\n");
+        let expected = format!("{} needs {to}, which is outside the worktree", top.join(file).display());
+        assert_eq!(ask(), Err(expected));
+        // Cargo takes what is in one of these for what it was when it was published.
+        let source = format!("[source.crates-io]\nreplace-with = \"ours\"\n[source.ours]\ndirectory = \"{whole}\"\n");
+        machine.repo.write(&format!("../{file}"), &source);
+        assert_eq!(ask(), Ok(()));
+        fs::remove_dir_all(top.join("other")).unwrap();
+    }
+}
+
+#[test]
+fn a_tool_that_we_cannot_look_at_now_is_an_error_and_no_other_name() {
+    let mut machine = Machine::new();
+    machine.repo.close("../sdk/SDKSettings.json");
+    machine.set("SDKROOT", machine.repo.beside("sdk"));
+    let observed = Environment::observe_with(&machine.variables, &machine.repo.dir, &machine.key, true);
+    let said = observed.unwrap_err().to_string();
+    assert!(said.contains("SDKSettings.json"), "{said}");
+}
+
+/// Each shell leaves them in an order of its own. So a script, a hook or an agent would not have the name of whoever
+/// started it.
+#[test]
+fn the_order_of_the_variables_is_not_in_the_name() {
+    let mut machine = Machine::new();
+    for (name, program) in [("CC", "one"), ("CXX", "another"), ("LD", "the-last")] {
+        machine.tool(&format!("bin/{program}"), "");
+        machine.set(name, program);
+    }
+    let usual = machine.observe();
+    machine.variables.reverse();
+    let other = machine.observe();
+    assert_eq!((usual.id(), usual.notes()), (other.id(), other.notes()));
+}
+
+/// To know the system, Cargo starts other programs. That takes longer than all the rest that it says, and if the
+/// machine is too busy for them, it ends well all the same.
+#[test]
+fn nobody_asks_cargo_which_system_this_is() {
+    let machine = Machine::new();
+    let named = ["Ubuntu 26.4.0 (resolute) [64-bit]", "Ubuntu 26.4.0 [unknown bitness]"].map(|system| {
+        let script = format!("echo 'cargo 1.100.1'\n[ $1 = -V ] || echo 'os: {system}' | tee -a ../started");
+        machine.tool("bin/cargo", &script);
+        machine.id()
+    });
+    assert_eq!(named[0], named[1]);
+    assert!(!machine.repo.beside("started").exists(), "it has started another program");
+}
+
+/// As after an update, or `nvm use`. fnm gives each terminal a link of its own to the version that somebody uses there.
+#[test]
+fn a_program_that_tests_start_is_the_file_that_it_really_is_and_not_the_way_to_it() {
+    let mut machine = Machine::new();
+    let without = machine.id();
+    ["20", "22"].iter().for_each(|it| machine.tool(&format!("versions/{it}/bin/node"), "echo hello"));
+    fs::create_dir(machine.repo.beside("terminals")).unwrap();
+    let mut in_a_terminal = |terminal: &str, version: &str| {
+        machine.repo.link(&format!("../terminals/{terminal}"), &format!("../versions/{version}"));
+        machine.set("PATH", machine.path(&[&format!("terminals/{terminal}/bin"), "bin"]));
+        machine.id()
+    };
+    let known = in_a_terminal("one", "20");
+    assert_ne!(known, without);
+    assert_eq!(in_a_terminal("two", "20"), known);
+    assert_ne!(in_a_terminal("three", "22"), known);
+}
+
+/// Somebody builds a server elsewhere, and a variable tells the tests where it is.
+#[test]
+fn a_program_counts_whatever_the_variable_is_called_that_leads_to_it() {
+    let mut machine = Machine::new();
+    ["server", "client", "editor"].iter().for_each(|it| machine.tool(&format!("elsewhere/{it}"), "echo one"));
+    machine.tool("work/target/debug/leaf", "echo one");
+    machine.repo.write("../elsewhere/data", "one");
+    for (name, path) in [("SERVER", "server"), ("EDITOR", "editor"), ("DATA", "data"), ("ALL", "")] {
+        machine.set(name, machine.repo.beside("elsewhere").join(path));
+    }
+    let of_files = [("CLIENT", "../elsewhere/client"), ("LEAF", "target/debug/leaf")];
+    let of_files = of_files.map(|(name, path)| format!("{name} = {{ value = \"{path}\", relative = true }}\n"));
+    machine.repo.write(".cargo/config.toml", &format!("[env]\n{}", of_files.concat()));
+    let counts = |path: &str| {
+        let before = machine.id();
+        assert_eq!(machine.id(), before);
+        machine.repo.write(&format!("../{path}"), "another one");
+        machine.id() != before
+    };
+    assert!(counts("elsewhere/server") && counts("elsewhere/client"));
+    assert!(!counts("work/target/debug/leaf"), "it is another one after each question");
+    assert!(!counts("elsewhere/editor"), "it is only for the terminal");
+    assert!(!counts("elsewhere/data"), "it may be a log, and then nothing would ever be known");
+}
+
 /// What rustup does with a toolchain: it looks for the one that somebody chose, and starts its program.
 const RUSTUP: &str = r#"
 [ "${0##*/}" = rustup ] && echo "rustup ${RUSTUP_SAYS:-1.29.3} (edbc831ce 2026-11-02)" && exit
@@ -187,6 +342,15 @@ impl Machine {
 
     fn settings(&self, text: &str) {
         self.repo.write("../rustup/settings.toml", text);
+    }
+
+    /// The script that Homebrew puts in front of a name of rustup. It says which settings are those of everybody.
+    fn script(&self, name: &str, settings: &str) {
+        let [settings, program] =
+            [settings, &format!("bin/{name}")].map(|it| self.repo.beside(it).display().to_string());
+        let script =
+            format!("#!/bin/bash\nRUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS=\"{settings}\" exec \"{program}\"  \"$@\"\n");
+        self.repo.program(&format!("../homebrew/{name}"), &script);
     }
 
     /// Its programs write down that somebody asks them. If there is something to do meanwhile, they do it.
@@ -238,8 +402,8 @@ fn the_tools_are_asked_again_only_when_they_may_say_something_else() {
     assert_eq!(machine.asked(), new("1.100.1"));
     machine.repo.write("../rustup/toolchains/1.100.1/lib/rustlib/wasm32-unknown-unknown/lib/libcore.rlib", "");
     assert_eq!(machine.asked(), new("1.100.1"), "another target");
-    let cargo = machine.repo.beside("rustup/toolchains/1.100.1/bin/cargo");
-    fs::write(&cargo, fs::read(&cargo).unwrap()).unwrap();
+    let cargo = "../rustup/toolchains/1.100.1/bin/cargo";
+    machine.repo.program(cargo, &fs::read_to_string(machine.repo.dir.join(cargo)).unwrap());
     assert_eq!(machine.asked(), new("1.100.1"), "its programs");
     let toolchains = machine.repo.beside("rustup/toolchains");
     fs::rename(toolchains.join("1.100.1"), toolchains.join("old")).unwrap();
@@ -258,6 +422,37 @@ fn the_tools_are_asked_again_only_when_they_may_say_something_else() {
     machine.tool("bin/rustup", "exit 1");
     let observed = Environment::observe_with(&machine.variables, &machine.repo.dir, &machine.key, true);
     assert!(observed.is_err(), "another rustup");
+}
+
+/// Homebrew and the distributions of Linux have one LLVM for everybody, and update it without touching the compiler.
+#[test]
+fn a_library_that_the_compiler_loads_from_elsewhere_is_one_of_its_files() {
+    let machine = Machine::with_rustup();
+    let path = |name: &str| machine.repo.beside(name).display().to_string();
+    let link = |file: &str, code: &str, more: &[&str]| {
+        machine.repo.write("../source.c", code);
+        let mut cc = Command::new("cc");
+        assert!(cc.arg(path("source.c")).args(more).args(["-o", &path(file)]).status().unwrap().success(), "{file}");
+    };
+    let update = |version: &str| {
+        let code = format!("int more(void) {{ return 0; }}\nint {version};\n");
+        link("opt/libLLVM.dylib", &code, &["-shared", "-fPIC"]);
+    };
+    fs::create_dir(machine.repo.beside("opt")).unwrap();
+    update("one");
+    let (toolchain, asked) = ("rustup/toolchains/1.100.1", path("asked"));
+    let rustc = format!(
+        "#include <stdio.h>\n#include <string.h>\nint more(void);\nint main(int count, char **words) {{\n\
+         FILE *asked = fopen(\"{asked}\", \"a\");\nfputs(\"rustc\\n\", asked);\nfclose(asked);\n\
+         puts(strcmp(words[1], \"--print\") ? \"rustc 1.100.1\" : \"{}\");\nreturn more();\n}}\n",
+        path(toolchain)
+    );
+    link(&format!("{toolchain}/bin/rustc"), &rustc, &[&path("opt/libLLVM.dylib")]);
+    assert_eq!([machine.asked(), machine.asked()], [new("1.100.1"), known("1.100.1")]);
+    let before = machine.id();
+    update("two");
+    assert_eq!([machine.asked(), machine.asked()], [new("1.100.1"), known("1.100.1")]);
+    assert_ne!(machine.id(), before, "it says the same, and it may not make the same");
 }
 
 #[test]
@@ -307,6 +502,34 @@ fn it_is_known_which_toolchain_somebody_has_chosen() {
 }
 
 #[test]
+fn it_is_known_what_rustup_does_behind_the_scripts_of_homebrew() {
+    let mut machine = Machine::with_rustup();
+    machine.settings("");
+    let everybody = |machine: &Machine, file: &str, version: &str| {
+        machine.repo.write(&format!("../{file}"), &format!("default_toolchain = \"{version}\"\n"));
+    };
+    everybody(&machine, "everybody.toml", "1.100.1");
+    ["rustc", "cargo"].iter().for_each(|it| machine.script(it, "everybody.toml"));
+    machine.set("PATH", machine.path(&["homebrew"]));
+    assert_eq!([machine.asked(), machine.asked()], [new("1.100.1"), known("1.100.1")]);
+    everybody(&machine, "everybody.toml", "1.100.2");
+    assert_eq!([machine.asked(), machine.asked()], [new("1.100.2"), known("1.100.2")]);
+
+    // Whatever the person says in the variable, the script says it after them.
+    everybody(&machine, "mine.toml", "1.100.1");
+    machine.set("RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS", machine.repo.beside("mine.toml"));
+    assert_eq!([machine.asked(), machine.asked()], [new("1.100.2"), known("1.100.2")]);
+    everybody(&machine, "everybody.toml", "1.100.1");
+    assert_eq!([machine.asked(), machine.asked()], [new("1.100.1"), known("1.100.1")]);
+
+    machine.tool("bin/rustup", &format!("{RUSTUP}# A newer one is in its place.\n"));
+    assert_eq!([machine.asked(), machine.asked()], [new("1.100.1"), known("1.100.1")]);
+    everybody(&machine, "others.toml", "1.100.1");
+    machine.script("cargo", "others.toml");
+    assert_eq!([machine.asked(), machine.asked()], [new("1.100.1"), new("1.100.1")], "each one goes by its own");
+}
+
+#[test]
 fn whoever_is_not_known_is_asked_each_time() {
     let assert_unknown = |machine: &Machine, version: &str, why: &str| {
         assert_eq!([machine.asked(), machine.asked()], [new(version), new(version)], "{why}");
@@ -334,6 +557,16 @@ fn whoever_is_not_known_is_asked_each_time() {
     machine.tool("mine/rustc", "exec \"${0%/*}/../bin/rustc\" \"$@\"");
     machine.set("PATH", machine.path(&["mine", "bin"]));
     assert_unknown(&machine, "1.100.1", "nobody knows what that script looks at");
+    let choose = "export RUSTUP_TOOLCHAIN=$(cat \"$HOME/mise.toml\")";
+    machine.tool("mise/mise", &format!("{choose}\nexec \"${{0%/*}}/../bin/${{0##*/}}\" \"$@\""));
+    for name in ["rustup", "rustc", "cargo"].map(|it| machine.repo.beside("mise").join(it)) {
+        symlink("mise", name).unwrap();
+    }
+    machine.set("PATH", machine.path(&["mise"]));
+    for version in ["1.100.1", "1.100.2"] {
+        machine.repo.write("../home/mise.toml", version);
+        assert_unknown(&machine, version, "its names are one file too, and it goes by what rustup never reads");
+    }
     // With nobody in between, only the files of the toolchain count.
     machine.set("PATH", machine.path(&["rustup/toolchains/1.100.2/bin"]));
     assert_eq!([machine.asked(), machine.asked()], [new("1.100.2"), known("1.100.2")]);
@@ -346,7 +579,7 @@ fn whoever_asks_again_is_never_told_what_they_said_before() {
     let before = machine.id();
     assert_eq!(again().id(), before);
     // This is nowhere where we look, so we would never know.
-    machine.repo.write("../meanwhile", "[ $1 = -vV ] && echo \"${0##*/} 9.9.9\" && exit\n");
+    machine.repo.write("../meanwhile", "case $1 in -V | -vV) echo \"${0##*/} 9.9.9\"; exit ;; esac\n");
     assert_eq!(machine.asked(), known("1.100.1"));
     assert_ne!(again().id(), before);
     assert_eq!(machine.asked(), known("9.9.9"), "and it is remembered for the others");
@@ -361,7 +594,9 @@ fn what_changes_while_the_tools_answer_is_not_remembered() {
         let file = machine.repo.beside("rustup").join(&changed);
         let (text, time) = (fs::read(&file).unwrap(), fs::metadata(&file).unwrap().modified().unwrap());
         let change = format!("echo '# more' >> '{}'", file.display());
-        machine.repo.write("../meanwhile", &format!("[ $1 = -vV ] && {change} && echo \"${{0##*/}} 9.9.9\" && exit"));
+        machine
+            .repo
+            .write("../meanwhile", &format!("case $1 in -V | -vV) {change}; echo \"${{0##*/}} 9.9.9\"; exit ;; esac"));
         assert_eq!(machine.asked(), new("9.9.9"));
         fs::remove_file(machine.repo.beside("meanwhile")).unwrap();
         // Somebody puts it back, so it is again as it was when they were asked.
@@ -384,18 +619,23 @@ fn what_the_source_says_is_in_the_name_of_the_source() {
 #[test]
 fn it_says_whether_every_build_tells_rustc_something() {
     let machine = Machine::new();
-    let words = "-Cllvm-args=-something-that-nobody-says";
-    let tells = |dir: &str| tells_rustc(&machine.repo.dir.join(dir), words).unwrap();
-    assert!(!tells(""));
-    machine.repo.write("deep/.cargo/config.toml", &format!("[build]\nrustflags = [{words:?}]\n"));
-    assert!(tells("deep") && !tells(""), "only those below hear it");
+    let told = |dir: &str| {
+        let all = told_to_rustc(&machine.repo.dir.join(dir)).unwrap();
+        all.into_iter().filter(|it| it.contains("nobody-says")).collect::<Vec<_>>()
+    };
+    assert_eq!(told(""), [""; 0]);
+    let text = "[build]\n# rustflags = ['--cfg=nobody-says-this']\nrustflags = ['-Z', 'nobody-says=1', '-g']\n\
+                [target.'cfg(unix)']\nrustflags = '-C nobody-says=2'\n[env]\nOTHER = '-C nobody-says=3'\n";
+    machine.repo.write("deep/.cargo/config.toml", text);
+    assert_eq!(told("deep"), ["-Z nobody-says=1 -g", "-C nobody-says=2"]);
+    assert_eq!(told(""), [""; 0], "only those below hear it");
 }
 
 /// What a real Cargo does about it is in `cargo.rs`.
 #[test]
 fn it_says_who_is_already_in_front_of_rustc() {
     let mut machine = Machine::new();
-    let wrapper = |machine: &Machine| machine.observe().wrapper().map(Path::to_path_buf);
+    let wrapper = |machine: &Machine| wrapper_in(machine.shell()).unwrap();
     let settings = "[build]\nrustc-workspace-wrapper = \"another\"\n[env]\nrustc-wrapper = \"no\"\n";
     machine.repo.write("../home/.cargo/config.toml", settings);
     machine.set("RUSTC_WORKSPACE_WRAPPER", "another");
@@ -409,6 +649,43 @@ fn it_says_who_is_already_in_front_of_rustc() {
     assert_eq!(wrapper(&machine), Some("/whole/nowhere".into()));
     machine.set("RUSTC_WRAPPER", "");
     assert_eq!(wrapper(&machine), None, "somebody wants none");
+}
+
+/// What a real Cargo does about it is in the tests of the command.
+#[test]
+fn it_says_whether_nobody_wants_warnings() {
+    let mut machine = Machine::new();
+    let with = |machine: &Machine, args: &str| {
+        let args: Vec<_> = args.split_whitespace().map(Into::into).collect();
+        chosen_in(machine.shell(), &args, "warnings").unwrap().is_some_and(|it| it == "deny")
+    };
+    let denies = |machine: &Machine| with(machine, "");
+    assert!(!denies(&machine));
+    machine.repo.write("../home/.cargo/config.toml", "build.warnings = \"deny\"\n");
+    assert!(denies(&machine));
+    machine.repo.write(".cargo/config.toml", "[build]\nwarnings = \"warn\"\n");
+    assert!(!denies(&machine), "the nearest one is right");
+    machine.set("CARGO_BUILD_WARNINGS", "deny");
+    assert!(denies(&machine));
+    let (deny, warn) = ("build.warnings='deny'", "build.warnings='warn'");
+    assert!(!with(&machine, &format!("--config {warn}")), "what somebody types counts more");
+    machine.set("CARGO_BUILD_WARNINGS", "warn");
+    for (args, expected) in [
+        (format!("-p leaf --config {deny}"), true),
+        (format!("--config={deny} --config net.offline=true"), true),
+        (format!("--config {deny} --config={warn}"), false),
+        (format!("-- --config {deny}"), false),
+        ("--config near.toml".into(), true),
+        ("--config far.toml".into(), true),
+        ("--config".into(), false),
+    ] {
+        machine.repo.write("near.toml", deny);
+        machine.repo.write("far.toml", "include = ['near.toml']");
+        assert_eq!(with(&machine, &args), expected, "{args}");
+    }
+    assert!(machine.observe().knows_warnings());
+    machine.tool("bin/cargo", "echo cargo 1.96.0");
+    assert!(!machine.observe().knows_warnings(), "that one does nothing about it");
 }
 
 #[test]
@@ -433,7 +710,10 @@ fn the_terminal_and_the_session_do_not_matter() {
         "GIT_DIR",
         "GIT_INDEX_FILE",
         "GIT_AUTHOR_DATE",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_KEY_0",
         "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_VALUE_0",
         "GIT_EDITOR",
         "GIT_EXEC_PATH",
         "GIT_PREFIX",
@@ -453,12 +733,17 @@ fn the_terminal_and_the_session_do_not_matter() {
         "XPC_SERVICE_NAME",
         "__CFBundleIdentifier",
         "TRACEPARENT",
+        "FNM_MULTISHELL_PATH",
+        "MISE_SHELL",
+        "PYENV_SHELL",
+        "TERM_PROGRAM_VERSION",
+        "__MISE_SESSION",
     ] {
         machine.set(name, "something");
         assert_eq!(machine.id(), before, "{name}");
     }
-    // Git puts its own programs first when it runs a hook.
-    fs::create_dir_all(machine.repo.beside("libexec/git-core")).unwrap();
+    // Git puts its own programs first when it runs a hook, and one of them is another `git`.
+    machine.tool("libexec/git-core/git", "");
     machine.set("PATH", machine.path(&["libexec/git-core", "bin", "bin"]));
     assert_eq!(machine.id(), before);
     // Nor does it matter which worktree it is, or where in it.
@@ -467,7 +752,8 @@ fn the_terminal_and_the_session_do_not_matter() {
     assert_eq!((observe(machine.repo.dir.join("src")), observe(machine.repo.beside("bin"))), (before, before));
 }
 
-/// A script writes some of these into the program, and others say to a test what it has to do.
+/// A script writes some of these into the program, and others say to a test what it has to do, or which version of a
+/// program it gets by its name.
 #[test]
 fn what_a_project_calls_like_the_terminal_or_like_git_matters() {
     let mut machine = Machine::new();
@@ -482,6 +768,12 @@ fn what_a_project_calls_like_the_terminal_or_like_git_matters() {
         "LESSONS",
         "OTEL_SERVICE_NAME",
         "SSH_TEST_HOST",
+        "ASDF_NODEJS_VERSION",
+        "MISE_ENV",
+        "MISE_NODE_VERSION",
+        "NODENV_VERSION",
+        "PYENV_VERSION",
+        "RBENV_VERSION",
     ] {
         let before = machine.id();
         machine.set(name, "something");
@@ -587,6 +879,10 @@ fn without_tools_it_says_why() {
     // It does not say where, because that is the value of a variable.
     machine.set("RUSTC", "/nowhere/rustc");
     assert_eq!(observe(&machine), "cannot name rustc: it does not start: No such file or directory (os error 2)");
+
+    let machine = Machine::new();
+    machine.repo.write("../toolchain/bin/rustc", "neither a program nor a script");
+    assert_eq!(observe(&machine), "cannot name rustc: we cannot tell which libraries it loads");
 }
 
 #[test]
@@ -624,6 +920,13 @@ fn a_key_is_made_once_and_only_for_us() {
     fs::remove_file(home.join("key")).unwrap();
     symlink("nowhere", home.join("key")).unwrap();
     assert!(Key::open(&home).is_err());
+
+    // Whoever cannot write there hears why, and where.
+    let closed = repo.beside("closed");
+    fs::create_dir(&closed).unwrap();
+    repo.mode("../closed", 0o500);
+    let why = Key::open(&closed).err().unwrap().to_string();
+    assert!(why.contains("closed/key") && why.to_lowercase().contains("permission denied"), "{why}");
 
     let home = repo.beside("together");
     let keys: Vec<_> = thread::scope(|scope| {

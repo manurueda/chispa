@@ -10,18 +10,20 @@ publish.workspace = true
 
 [dependencies]
 blake3.workspace = true
+chispa-process.workspace = true
+chispa-toolchain.workspace = true
 # Calls relative to an open directory, without which a link could take a write out of the shadow, and copy-on-write
 # clones.
-rustix = { version = "1.1.7", features = ["fs"] }
+rustix = { workspace = true, features = ["fs"] }
 # Git names content with these two, and a name of ours is made of its names.
 sha1 = "0.11.0"
-sha2 = "0.11.3"
+sha2.workspace = true
 # Manifests and Cargo's configuration are written in it.
 toml.workspace = true
 
 # Files get their times there from a clock that the standard library does not read.
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "1.1.7", features = ["time"] }
+rustix = { workspace = true, features = ["time"] }
 
 # On a Mac, Git writes accents in one part though the disk may have them in two. The tables of Unicode are not in the
 # standard library.

@@ -1,0 +1,37 @@
+name: workloads
+
+# Whether the projects and the edits of workloads/ are still what they say. Nothing else depends on them, so this only runs
+# when something there changes, or the Rust that builds them.
+on:
+  pull_request:
+    paths: &paths
+      - workloads/**
+      - scripts/workloads.py
+      - rust-toolchain.toml
+      - .github/workflows/workloads.yml
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  edits:
+    name: edits of ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [hexyl, ripgrep, wasm-tools]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Versions
+        run: rustup show active-toolchain || rustup toolchain install; rustc -vV; cargo -V
+      - name: Fetch
+        run: python3 scripts/workloads.py fetch "$RUNNER_TEMP/workloads" ${{ matrix.project }}
+      - name: Check
+        run: python3 scripts/workloads.py check "$RUNNER_TEMP/workloads" ${{ matrix.project }}

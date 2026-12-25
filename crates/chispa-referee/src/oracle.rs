@@ -64,15 +64,15 @@ impl<'a, P: Project> Oracle<'a, P> {
     }
 
     fn build_here(&self, place: &Place, version: &P::Version, errand: Option<Errand>) -> Result<Answer, CannotJudge> {
-        tree::change(&place.root, &Tree::new(), &self.project.tree(version)?, Times::New)?;
+        tree::change(&place.root, &Tree::new(), &self.project.tree(version), Times::New)?;
         let given = self.project.given(version);
-        let site = Site { lab: self.lab, system: self.system, place, given: &given };
+        let site = Site { lab: self.lab, system: self.system, place: place.clone(), given };
         let work = match errand {
-            None => Some(site.work(&|time| self.lab.is_too_long(time))?),
+            None => Some(site.work()?),
             Some(errand) => site.errand_twice(errand)?,
         };
         let work = work.ok_or_else(|| CannotJudge::Unclear(format!("{} cannot do that", self.system.name)))?;
-        Ok(site.look(&work, self.project.is_safe_to_run())?)
+        Ok(site.look(&work)?)
     }
 }
 

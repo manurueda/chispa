@@ -16,7 +16,7 @@ pub fn seconds(stop: &AtomicBool) -> Result<f64, String> {
     let nothing = || Command::new("true");
     let (mut with_us, mut without) = (Vec::new(), Vec::new());
     for _ in 0..TIMES {
-        let (cost, _) = memory.peak_during(|| measure(nothing(), Duration::from_secs(60), stop));
+        let (cost, _) = memory.seen_during(|| measure(nothing(), Duration::from_secs(60), stop));
         with_us.push(cost?.wall.as_secs_f64());
         let started = Instant::now();
         nothing().status().map_err(|error| format!("`true` cannot be started: {error}"))?;

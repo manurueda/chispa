@@ -6,17 +6,11 @@
 //! program asks for everything by its distance from it. That is the same at each launch, because the system puts the
 //! whole image in one piece.
 
+use chispa_ld::Place;
+
 use crate::Reason;
 use crate::image::Definition;
 use crate::table::{Table, number};
-
-/// Where something is, seen from the anchor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Place {
-    pub distance: i32,
-    /// Whether each thread has its own. Code uses those in another way.
-    pub is_of_thread: bool,
-}
 
 /// The place of each name.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -30,7 +24,7 @@ impl Places {
         let place = |it: &&Definition| {
             let distance = i64::try_from(it.address).ok()? - i64::try_from(anchor.address).ok()?;
             let place = Place { distance: distance.try_into().ok()?, is_of_thread: it.is_of_thread };
-            Some((number(it.name), place.value(it.name)))
+            Some((number(it.name), value(it.name, place)))
         };
         let table: Option<Table> = definitions.iter().map(place).collect();
         let table = table.ok_or("the shared part is too large")?;
@@ -42,21 +36,19 @@ impl Places {
     }
 
     pub fn get(&self, name: &str) -> Option<Place> {
-        Place::from_value(name, self.0.get(name)?)
+        from_value(name, self.0.get(name)?)
     }
 }
 
-impl Place {
-    /// The place in the low half. The rest is one more number for the name: somebody who asks for a name that the
-    /// library does not have must not get the place of another.
-    fn value(self, name: &str) -> u64 {
-        u64::from(self.distance as u32) | u64::from(self.is_of_thread) << 32 | other_number(name) << 33
-    }
+/// The place in the low half. The rest is one more number for the name: somebody who asks for a name that the library
+/// does not have must not get the place of another.
+fn value(name: &str, place: Place) -> u64 {
+    u64::from(place.distance as u32) | u64::from(place.is_of_thread) << 32 | other_number(name) << 33
+}
 
-    fn from_value(name: &str, value: u64) -> Option<Self> {
-        let place = Self { distance: value as u32 as i32, is_of_thread: value >> 32 & 1 != 0 };
-        (value >> 33 == other_number(name)).then_some(place)
-    }
+fn from_value(name: &str, value: u64) -> Option<Place> {
+    let place = Place { distance: value as u32 as i32, is_of_thread: value >> 32 & 1 != 0 };
+    (value >> 33 == other_number(name)).then_some(place)
 }
 
 /// Thirty-one bits that have nothing to do with [`number`].
@@ -86,9 +78,9 @@ mod tests {
 
     #[test]
     fn a_name_never_gets_the_place_of_another() {
-        let value = Place { distance: 1, is_of_thread: false }.value("one");
-        assert!(Place::from_value("one", value).is_some());
-        assert!(Place::from_value("two", value).is_none(), "even if both had the same number");
+        let value = value("one", Place { distance: 1, is_of_thread: false });
+        assert!(from_value("one", value).is_some());
+        assert!(from_value("two", value).is_none(), "even if both had the same number");
     }
 
     #[test]

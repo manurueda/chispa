@@ -17,6 +17,9 @@ use std::iter;
 
 use crate::{Test, TestResult};
 
+/// How Cargo ends the line about a program that it could not start.
+const NEVER_RAN: &str = " (never executed)";
+
 /// One test program, while it runs.
 #[derive(Default)]
 pub(crate) struct Program {
@@ -37,6 +40,8 @@ pub(crate) struct Program {
     before: Vec<Test>,
     /// Somebody has said that it failed. Cargo does when it is over, and what a test prints can look like that.
     pub is_broken: bool,
+    /// Why Cargo could not start it, if it says so. Then no test has failed.
+    pub never_ran: Option<String>,
 }
 
 impl Program {
@@ -66,6 +71,9 @@ impl Program {
 
     /// Takes one line.
     pub fn line(&mut self, line: &str) {
+        if self.is_broken && self.announced.is_none() {
+            self.start_failed(line);
+        }
         let Some(count) = self.announced.filter(|_| self.tests.is_none() || !self.has_groups) else {
             return self.begin(line);
         };
@@ -81,6 +89,18 @@ impl Program {
         // Those of another program, which a test can print, seldom have as many. And ours come later.
         if let Some(totals) = totals(line).filter(|it| it.iter().sum::<usize>() == count) {
             (self.tests, self.is_broken) = (Some(self.counted(totals)), false);
+        }
+    }
+
+    /// Reads what Cargo says below its complaint: that it could not start the program, and below that the reason.
+    fn start_failed(&mut self, line: &str) {
+        let Some(cause) = line.strip_prefix("  ") else { return };
+        match &mut self.never_ran {
+            Some(why) if why.ends_with(NEVER_RAN) => *why = format!("{why}: {cause}"),
+            None if cause.starts_with("could not execute process `") && cause.ends_with(NEVER_RAN) => {
+                self.never_ran = Some(cause.into());
+            }
+            _ => {}
         }
     }
 

@@ -1,9 +1,10 @@
 //! Which registers a function saves, according to its code.
 //!
-//! Source: LLVM's compiler, which [writes the encoding](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/llvm/lib/Target/AArch64/MCTargetDesc/AArch64AsmBackend.cpp#L553)
+//! Source: LLVM's compiler, which [writes the
+//! encoding](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/llvm/lib/Target/AArch64/MCTargetDesc/AArch64AsmBackend.cpp#L553)
 //! from the same registers.
 
-use super::Encoding;
+use super::compact::{Encoding, Way};
 use crate::arm64::{Operation, decode, words};
 
 /// The two registers with the frame and the place to return to.
@@ -30,12 +31,12 @@ pub(crate) fn difference<'a>(encoding: Encoding, start: u64, code: impl Fn(u64) 
     let own = Saved::by(code(start));
     let help = || Saved::by_help(start, &code);
     let (said, done) = (encoding.0 & PAIRS, own.pairs);
-    match encoding.0 & 0x0f00_0000 {
-        0x0400_0000 if !own.has_frame && !help().has_frame => Some("has a frame, and its code makes none"),
+    match encoding.way() {
+        Way::WithFrame if !own.has_frame && !help().has_frame => Some("has a frame, and its code makes none"),
         // Without a frame, a piece of code that the compiler shares between functions stores registers of theirs.
-        0x0400_0000 if done & !said != 0 => Some("saves some registers, and its code saves more"),
-        0x0200_0000 if own.has_frame => Some("has no frame, and its code makes one"),
-        0x0200_0000 | 0x0400_0000 if said & !done != 0 && said & !done & !help().pairs != 0 => {
+        Way::WithFrame if done & !said != 0 => Some("saves some registers, and its code saves more"),
+        Way::WithoutFrame if own.has_frame => Some("has no frame, and its code makes one"),
+        Way::WithFrame | Way::WithoutFrame if said & !done != 0 && said & !done & !help().pairs != 0 => {
             Some("saves some registers, and its code does not")
         }
         _ => None,

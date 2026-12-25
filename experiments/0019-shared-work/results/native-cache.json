@@ -1,0 +1,95 @@
+[
+ {
+  "after": "4ba6a6e8bc11e1136c4ea4395f0619b9a4378492",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 1,
+    "Kept": 1,
+    "Reused": 77,
+    "Tied": 5
+   },
+   "resumed": 0,
+   "saved": 34323,
+   "spent": 1061,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     767,
+     5
+    ],
+    [
+     "here/src/lib.rs may have the assembler read a file that nobody names",
+     221,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     51,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     789,
+     6
+    ],
+    [
+     "nobody had compiled this yet",
+     221,
+     2
+    ]
+   ]
+  },
+  "after_store": 660.5,
+  "after_took": {
+   "cpu": 458.25,
+   "wall": 121.59
+  },
+  "before": "4ba6a6e8bc11e1136c4ea4395f0619b9a4378492",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 1,
+    "Kept": 78,
+    "Tied": 5
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 35402,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     769,
+     5
+    ],
+    [
+     "here/src/lib.rs may have the assembler read a file that nobody names",
+     234,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     53,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     35349,
+     85
+    ]
+   ]
+  },
+  "before_store": 504.2,
+  "before_took": {
+   "cpu": 494.65,
+   "wall": 134.54
+  },
+  "kind": "the same"
+ }
+]

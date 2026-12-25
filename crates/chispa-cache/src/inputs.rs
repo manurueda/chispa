@@ -8,7 +8,9 @@ use std::fmt;
 use std::fs::{self, DirEntry, Metadata};
 use std::io;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use chispa_store::Digest;
 use serde::{Deserialize, Serialize};
@@ -19,7 +21,7 @@ use crate::key::Key;
 use crate::notes::Notes;
 use crate::roots::{PROFILE, Roots, WORKSPACE};
 use crate::secret::Secret;
-use crate::stamp::{Moment, Stamp};
+use crate::stamp::{Moment, Stamp, has_same_links};
 use crate::watched::Watched;
 
 /// The variables that a compile can see.
@@ -57,7 +59,8 @@ enum Input {
     Date,
     /// The folder that the worktree is in, for whoever finds something near it.
     Above,
-    /// Whether something has this name in any of the folders that the worktree is in, for whoever finds nothing near it.
+    /// Whether something has this name in any of the folders that the worktree is in, for whoever finds nothing near
+    /// it.
     Nowhere(String),
     /// Where this directory of the worktree is in the others, for whoever may have gone from it to them, or the other
     /// way.
@@ -65,6 +68,8 @@ enum Input {
     /// Where a folder with this name is on the way to the worktree, for whoever looks at something outside that is
     /// called like that.
     Called(String),
+    /// When a file was changed and made, for whoever writes that down.
+    Dates(String),
 }
 
 /// Where a compile happens.
@@ -73,17 +78,19 @@ pub(crate) struct Here<'a> {
     pub environment: &'a Environment,
     /// Whether a variable says something to whoever goes through all of them.
     pub matters: fn(&str) -> bool,
-    /// The day that it is, as [`Moment::day`] says it.
-    pub today: i64,
+    /// Whether it counts who can read a file, write in it or run it. A test can ask for that, and rustc does not.
+    pub counts_permissions: bool,
+    /// When this is, for whoever goes by the date.
+    pub now: Moment,
     pub secret: &'a Secret,
-    pub digests: Digests,
+    pub digests: Arc<Digests>,
     pub notes: Notes,
 }
 
 impl<'a> Here<'a> {
     pub fn new(roots: &'a Roots, environment: &'a Environment, secret: &'a Secret, notes: Notes) -> Self {
-        let (digests, today) = (Digests::default(), Moment::now().day());
-        Self { roots, environment, matters: |_| true, today, secret, digests, notes }
+        let (digests, now) = (Arc::default(), Moment::now());
+        Self { roots, environment, matters: |_| true, counts_permissions: false, now, secret, digests, notes }
     }
 }
 
@@ -113,15 +120,17 @@ impl Inputs {
         add(&watched.variables, Input::Variable);
         add(&watched.programs, Input::Program);
         add(&watched.sizes, Input::Size);
+        add(&watched.dates, Input::Dates);
         add(&watched.shows, Input::Shows);
         add(&watched.libraries, Input::Libraries);
         list.extend(watched.all_variables.then_some(Input::Variables));
         list.extend(watched.date.then_some(Input::Date));
         list.extend(here.around(&list, &watched));
-        let is_older = |file: &Path| Stamp::of(file).is_ok_and(|it| it.is_older_than(since));
+        let is_older =
+            |file: &Path| Stamp::of(file).is_ok_and(|it| it.is_older_than(since)) && has_same_links(file, since);
         let is_old_link = |name: &String| {
-            fs::symlink_metadata(here.roots.path(name))
-                .is_ok_and(|it| !it.is_symlink() || Stamp::new(&it).is_older_than(since))
+            let link = here.roots.path(name);
+            fs::symlink_metadata(&link).is_ok() && has_same_links(&link, since)
         };
         let (mut inputs, mut state) = (Vec::new(), Key::new("state"));
         for input in list {
@@ -134,14 +143,17 @@ impl Inputs {
                 Input::File(name) | Input::Folder(name) | Input::Program(name) | Input::Shows(name) => {
                     is_older(&here.roots.path(name))
                 }
+                Input::Dates(name) => is_older(&here.roots.path(name)),
                 // We leave things there ourselves, so the date of the folder says nothing. If somebody has taken away a
                 // library that was used, that one cannot be read.
                 Input::Libraries(name) => entries(&here.roots.path(name), is_library)
                     .is_ok_and(|all| all.iter().all(|it| is_older(&it.path()))),
-                Input::Size(name) => fs::metadata(here.roots.path(name))
-                    .is_ok_and(|it| !it.is_file() || Stamp::new(&it).is_older_than(since)),
+                Input::Size(name) => {
+                    let place = here.roots.path(name);
+                    fs::metadata(&place).is_ok_and(|it| !it.is_file() || is_older(&place))
+                }
                 Input::Link(name) => is_old_link(name),
-                Input::Date => since.day() == here.today,
+                Input::Date => since.dates() == here.now.dates(),
                 Input::Shared(..) | Input::Variable(_) | Input::Variables => true,
                 Input::Above | Input::Nowhere(_) | Input::WayUp(_) | Input::Called(_) => true,
             };
@@ -172,10 +184,16 @@ impl Inputs {
         state.digest()
     }
 
-    /// The rest of the list, without the contents of these files.
+    /// The rest of the list for quick answers, without the contents of these files.
     pub fn without(&self, files: &BTreeSet<String>) -> Self {
         let is_one = |it: &Input| matches!(it, Input::File(name) | Input::Shared(name, ..) if files.contains(name));
-        Self(self.0.iter().filter(|it| !is_one(it)).cloned().collect())
+        Self(self.without_dates().filter(|it| !is_one(it)).cloned().collect())
+    }
+
+    /// What counts for a quick answer. A program with the dates of before does the same, and whoever has the answer
+    /// confirmed gets the right ones.
+    fn without_dates(&self) -> impl Iterator<Item = &Input> {
+        self.0.iter().filter(|it| !matches!(it, Input::Dates(_)))
     }
 
     /// The files whose contents count.
@@ -191,13 +209,13 @@ impl Inputs {
         self.0.iter().map(Input::to_string)
     }
 
-    /// The same list with other files in the place of these.
+    /// The same list for quick answers, with other files in the place of these.
     pub fn with_files(&self, instead: impl Fn(&str) -> String) -> Self {
         let change = |it: &Input| match it {
             Input::File(name) => Input::File(instead(name)),
             other => other.clone(),
         };
-        Self(self.0.iter().map(change).collect())
+        Self(self.without_dates().map(change).collect())
     }
 
     /// The same list, if we had to read a file that every worktree shares and the next ones do not have to.
@@ -212,7 +230,7 @@ impl Input {
     fn place(&self) -> Option<&str> {
         match self {
             Self::File(name) | Self::Shared(name, ..) | Self::Folder(name) | Self::Place(name) => Some(name),
-            Self::Link(name) | Self::Program(name) | Self::Size(name) => Some(name),
+            Self::Link(name) | Self::Program(name) | Self::Size(name) | Self::Dates(name) => Some(name),
             Self::Shows(name) | Self::Libraries(name) => Some(name),
             Self::Variable(_) | Self::Variables | Self::Date => None,
             Self::Above | Self::Nowhere(_) | Self::WayUp(_) | Self::Called(_) => None,
@@ -240,6 +258,7 @@ impl fmt::Display for Input {
             Self::Variable(name) => write!(f, "the variable {name}"),
             Self::Program(name) => write!(f, "the program {name}"),
             Self::Size(name) => write!(f, "the size of {name}"),
+            Self::Dates(name) => write!(f, "the date of {name}"),
             Self::Shows(name) => write!(f, "what {name} shows"),
             Self::Libraries(name) => write!(f, "the list of libraries in ./{name}"),
             Self::Variables => f.write_str("some variable"),
@@ -253,10 +272,10 @@ impl fmt::Display for Input {
 }
 
 impl Here<'_> {
-    /// What else counts if somebody has looked at something [near](Roots::is_near) the worktree. We see where they got, and
-    /// not how. If they went up from the worktree, the same steps lead somewhere else from another folder. What they did
-    /// not find there may be there too. And anywhere outside, near or not, they can have looked for something with the
-    /// name of the worktree.
+    /// What else counts if somebody has looked at something [near](Roots::is_near) the worktree. We see where they got,
+    /// and not how. If they went up from the worktree, the same steps lead somewhere else from another folder. What
+    /// they did not find there may be there too. And anywhere outside, near or not, they can have looked for something
+    /// with the name of the worktree.
     fn around(&self, list: &[Input], watched: &Watched) -> Vec<Input> {
         let near = list.iter().filter_map(Input::place).filter(|it| self.roots.is_near(it));
         let (missing, found): (Vec<_>, Vec<_>) = near.partition(|it| watched.absent.contains(*it));
@@ -283,8 +302,8 @@ impl Here<'_> {
         ways.into_iter().filter(|it| it.0).map(|it| Input::WayUp(it.1.into()))
     }
 
-    /// Whether a variable that somebody asked for leads to a place, as `PATH` does to a program. If the worktree is in that
-    /// place too, as it is in `HOME`, nobody knows whether it was the variable.
+    /// Whether a variable that somebody asked for leads to a place, as `PATH` does to a program. If the worktree is in
+    /// that place too, as it is in `HOME`, nobody knows whether it was the variable.
     fn is_told(&self, place: &str, watched: &Watched) -> bool {
         let leads = |it: &str| {
             let is_above = || self.roots.folders().any(|folder| folder == Path::new(it));
@@ -302,10 +321,8 @@ impl Here<'_> {
     /// How something is here. Different states never have the same text.
     fn look_at(&self, input: &Input) -> io::Result<String> {
         let how = match input {
-            Input::Shared(name, stamp, digest) if Stamp::of(Path::new(name)).is_ok_and(|it| it == *stamp) => {
-                return Ok(digest.to_string());
-            }
-            Input::File(name) | Input::Shared(name, ..) => return Ok(self.content(name)?.to_string()),
+            Input::File(name) => return self.file(name, None),
+            Input::Shared(name, stamp, digest) => return self.file(name, Some((*stamp, *digest))),
             Input::Folder(name) => return self.names(input, name, |_| true),
             Input::Libraries(name) => return self.names(input, name, is_library),
             Input::Place(name) => kind(&self.roots.path(name)).into(),
@@ -326,15 +343,21 @@ impl Here<'_> {
             Input::Shows(name) => self.digests.of_what_shows(&self.roots.path(name))?.to_string(),
             Input::Size(name) => {
                 let place = self.roots.path(name);
-                let size = fs::metadata(&place).ok().filter(Metadata::is_file).map(|it| it.len());
-                format!("{} {size:?}", kind(&place))
+                let about = fs::metadata(&place).ok();
+                let size = about.as_ref().filter(|it| it.is_file()).map(Metadata::len);
+                let permissions = about.map_or_else(String::new, |it| self.permissions(&it));
+                format!("{} {size:?}{permissions}", kind(&place))
+            }
+            Input::Dates(name) => {
+                let about = fs::metadata(self.roots.path(name))?;
+                format!("{:?}", [about.modified().ok(), about.created().ok()])
             }
             Input::Variables => {
                 let all = self.environment.iter().filter(|(name, _)| (self.matters)(name));
                 let all: Vec<_> = all.map(|(name, value)| (name, self.roots.neutral(value))).collect();
                 self.secret.digest(&format!("{all:?}"))?.to_string()
             }
-            Input::Date => self.today.to_string(),
+            Input::Date => format!("{:?}", self.now.dates()),
             Input::Nowhere(name) if self.roots.folders().all(|it| kind(&it.join(name)) == EMPTY) => EMPTY.into(),
             Input::Above | Input::Nowhere(_) => format!("{:?}", self.roots.parents().collect::<Vec<_>>()),
             Input::WayUp(name) => format!("{:?}", self.roots.way_up(name)),
@@ -344,9 +367,9 @@ impl Here<'_> {
         Ok(how)
     }
 
-    /// A folder that may have taken the place of another one since a moment, of those that lead to these. The files in such
-    /// a one keep their times. It has a new one itself, and so does the folder that it is in. Whoever saves a file changes
-    /// only the folder where that is.
+    /// A folder that may have taken the place of another one since a moment, of those that lead to these. The files in
+    /// such a one keep their times. It has a new one itself, and so does the folder that it is in. Whoever saves a file
+    /// changes only the folder where that is.
     fn moved(&self, inputs: &[Input], since: Moment) -> Option<String> {
         let is_new = |it: io::Result<Metadata>| it.is_ok_and(|it| !Stamp::new(&it).is_older_than(since));
         let is_moved = |it: &PathBuf| {
@@ -374,12 +397,31 @@ impl Here<'_> {
 
     /// What is in a file.
     pub fn content(&self, name: &str) -> io::Result<Digest> {
-        let file = self.roots.path(name);
-        let metadata = of_a_file(&file)?;
+        let place = self.roots.path(name);
+        self.content_at(name, &place, &of_a_file(&place)?)
+    }
+
+    /// The same, if we know already where it is and how.
+    fn content_at(&self, name: &str, place: &Path, about: &Metadata) -> io::Result<Digest> {
         // Many crates ask for what Cargo makes. For a source only its own does, and that one has its notes.
         let is_made = name.starts_with(PROFILE);
-        let read = || if is_made { self.digests.of(&file) } else { Digest::of_file(&file) };
-        self.notes.digest(name, Stamp::new(&metadata), read)
+        let read = || if is_made { self.digests.of(place) } else { Digest::of_file(place) };
+        self.notes.digest(name, Stamp::new(about), read)
+    }
+
+    /// What is in a file, and who can use it if that counts. `known` is how one that every worktree shares was before,
+    /// and what was in it. The name of such a one is its path.
+    fn file(&self, name: &str, known: Option<(Stamp, Digest)>) -> io::Result<String> {
+        let place = if known.is_some() { name.into() } else { self.roots.path(name) };
+        let about = of_a_file(&place)?;
+        let same = known.filter(|it| it.0 == Stamp::new(&about)).map(|it| it.1);
+        let digest = same.map_or_else(|| self.content_at(name, &place, &about), Ok)?;
+        Ok(format!("{digest}{}", self.permissions(&about)))
+    }
+
+    /// Who can use something, if that counts. An editor that writes a file again can forget who could run it.
+    fn permissions(&self, about: &Metadata) -> String {
+        if self.counts_permissions { format!(" {:o}", about.mode() & 0o7777) } else { String::new() }
     }
 }
 
@@ -405,8 +447,8 @@ fn kind(place: &Path) -> &'static str {
     }
 }
 
-/// The digest of the names in a folder that somebody wants. Whoever reads the names also hears which ones are folders and
-/// links.
+/// The digest of the names in a folder that somebody wants. Whoever reads the names also hears which ones are folders
+/// and links.
 fn names(folder: &Path, is_wanted: fn(&[u8]) -> bool) -> io::Result<Digest> {
     let name = |it: DirEntry| {
         let (mut name, kind) = (it.file_name().into_vec(), it.file_type()?);
@@ -434,9 +476,10 @@ fn is_library(name: &[u8]) -> bool {
 mod tests {
     use std::cell::Cell;
     use std::ffi::OsStr;
-    use std::os::unix::fs::symlink;
+    use std::fs::File;
+    use std::os::unix::fs::{PermissionsExt, symlink};
     use std::thread::sleep;
-    use std::time::Duration;
+    use std::time::{Duration, UNIX_EPOCH};
 
     use tempfile::TempDir;
 
@@ -449,7 +492,8 @@ mod tests {
     struct Desk {
         dir: TempDir,
         secret: Secret,
-        days_later: Cell<i64>,
+        is_tomorrow: Cell<bool>,
+        counts_permissions: Cell<bool>,
     }
 
     impl Desk {
@@ -470,7 +514,7 @@ mod tests {
             fs::write(dir.path().join("shared.rs"), "for both").unwrap();
             sleep(Duration::from_millis(20));
             let secret = Secret::new(dir.path().join("secret"));
-            Self { dir, secret, days_later: Cell::new(0) }
+            Self { dir, secret, is_tomorrow: Cell::new(false), counts_permissions: Cell::new(false) }
         }
 
         fn path(&self, worktree: &str, file: &str) -> PathBuf {
@@ -488,7 +532,10 @@ mod tests {
             let notes = Notes::new(here.join("notes"));
             let mut here = Here::new(&roots, &environment, &self.secret, notes);
             here.matters = |it| it != "SESSION";
-            here.today += self.days_later.get();
+            here.counts_permissions = self.counts_permissions.get();
+            if self.is_tomorrow.get() {
+                here.now = here.now.a_day_later();
+            }
             then(&here)
         }
 
@@ -526,7 +573,7 @@ mod tests {
     #[test]
     fn every_kind_of_change_is_seen_and_has_a_name() {
         type Change = fn(&Desk);
-        let changes: [(&str, Change); 12] = [
+        let changes: [(&str, Change); 13] = [
             ("leaf/src/parser.rs", |desk| fs::write(desk.path("two", "parser.rs"), "fn y() {}").unwrap()),
             ("leaf/src/parser.rs", |desk| fs::remove_file(desk.path("two", "parser.rs")).unwrap()),
             ("the existence of leaf/src/parser/mod.rs", |desk| {
@@ -552,6 +599,10 @@ mod tests {
             ("the list of files in ./leaf/src", |desk| {
                 fs::remove_file(desk.path("two", "TODO")).unwrap();
                 symlink("../docs", desk.path("two", "TODO")).unwrap();
+            }),
+            ("the list of files in ./leaf/src", |desk| {
+                fs::remove_file(desk.path("two", "TODO")).unwrap();
+                fs::create_dir(desk.path("two", "TODO")).unwrap();
             }),
             ("the place where leaf/now leads", |desk| {
                 fs::remove_file(desk.path("two", "../now")).unwrap();
@@ -626,7 +677,7 @@ mod tests {
             }),
             ("some variable", &[("VERSION", "2")], |_| ()),
             ("some variable", &[("VERSION", "1"), ("ANOTHER", "")], |_| ()),
-            ("the date", same, |desk| desk.days_later.set(1)),
+            ("the date", same, |desk| desk.is_tomorrow.set(true)),
         ];
         for (what, variables, change) in changes {
             let desk = Desk::new();
@@ -659,6 +710,43 @@ mod tests {
                 assert_eq!(here.notes.difference().unwrap_or_default(), what);
             });
         }
+    }
+
+    /// A test can ask who can run a script. rustc never does, and nobody wants to compile something again for that.
+    #[test]
+    fn who_can_use_something_counts_only_where_somebody_says_so() {
+        for counts in [false, true] {
+            let desk = Desk::new();
+            desk.counts_permissions.set(counts);
+            let watched = Watched {
+                files: ["leaf/src/lib.rs".into(), desk.shared()].into(),
+                sizes: ["leaf/src/TODO".into(), "leaf/docs".into()].into(),
+                ..Watched::default()
+            };
+            let (inputs, state) = desk.at("one", &[], |here| Inputs::take(watched, here, Moment::now()).unwrap());
+            let places = ["lib.rs", "TODO", "../docs"].map(|it| desk.path("two", it));
+            for place in places.into_iter().chain([desk.shared().into()]) {
+                let before = fs::metadata(&place).unwrap().permissions();
+                fs::set_permissions(&place, fs::Permissions::from_mode(0o700)).unwrap();
+                assert_eq!(desk.state(&inputs, "two", &[]) == state, !counts, "{}", place.display());
+                fs::set_permissions(&place, before).unwrap();
+                assert_eq!(desk.state(&inputs, "two", &[]), state, "{} is as it was", place.display());
+            }
+        }
+    }
+
+    /// If there is one more, rustc may take that one, or not know which.
+    #[test]
+    fn a_library_of_any_kind_that_appears_is_seen() {
+        let desk = Desk::new();
+        let watched = Watched { libraries: ["leaf/src".into()].into(), ..Watched::default() };
+        let (inputs, state) = desk.at("one", &[], |here| Inputs::take(watched, here, Moment::now()).unwrap());
+        for library in ["libz.a", "libz.dylib", "libz.rlib", "libz.rmeta", "libz.so"] {
+            fs::write(desk.path("two", library), "").unwrap();
+            assert_ne!(desk.state(&inputs, "two", &[]), state, "{library}");
+            fs::remove_file(desk.path("two", library)).unwrap();
+        }
+        assert_eq!(desk.state(&inputs, "two", &[]), state);
     }
 
     /// Moves the second worktree to another folder, a deeper one.
@@ -698,7 +786,7 @@ mod tests {
         move_away(&desk);
         let path = format!("/usr/bin:{}", place("tools/bin"));
         let home = place("");
-        let variables = [("PATH", &*path), ("HOME", home.trim_end_matches('/')), ("SESSION", &path)];
+        let variables = [("PATH", &*path), ("HOME", home.trim_end_matches('/')), ("SESSION", &path), ("EMPTY", "")];
         let is_same = |asked: &[&str], all_variables: bool| {
             let variables = &variables[usize::from(all_variables && asked == ["HOME"])..];
             let watched = Watched {
@@ -714,6 +802,7 @@ mod tests {
         assert!(!is_same(&[], false), "nobody asked for it");
         assert!(!is_same(&["HOME"], false), "the worktree is there too");
         assert!(!is_same(&["HOME"], true), "the variable that would say it does not count");
+        assert!(!is_same(&["EMPTY"], false), "it leads nowhere");
     }
 
     /// Whoever takes the name of the worktree from its path looks for another one from another worktree.
@@ -741,6 +830,9 @@ mod tests {
         assert!(is_same(lists("data"), "two"));
         assert!(!is_same(lists("listed"), "two"), "it is there for this one");
         assert!(is_same(lists("listed"), "three"), "and not for this one");
+        let (inputs, state) = desk.at("one", &[], |here| Inputs::take(lists("data"), here, Moment::now()).unwrap());
+        fs::write(place("data/more.txt"), "").unwrap();
+        assert_ne!(desk.state(&inputs, "two", &[]), state, "there is one more for everybody");
     }
 
     /// Cargo does not build in the same place of every worktree.
@@ -787,6 +879,27 @@ mod tests {
         assert_eq!(is_same("HOME", &[made], false), [false, false], "it came from the worktree");
     }
 
+    /// A workspace can be only a part of its repository, and not in the same folder of every worktree.
+    #[test]
+    fn whoever_goes_up_from_the_workspace_to_its_repository_finds_the_same_by_the_same_way() {
+        let desk = Desk::new();
+        let write = |file: &str| {
+            let file = desk.dir.path().join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "").unwrap();
+        };
+        let files =
+            [".git", "words.txt", "rust/lib.rs"].map(|it| ["one", "two"].map(|worktree| format!("{worktree}/{it}")));
+        files.iter().flatten().for_each(|it| write(it));
+        write("two/deep/rust/lib.rs");
+        sleep(Duration::from_millis(20));
+        let words = "<repository>/words.txt".to_owned();
+        let watched = Watched { files: ["lib.rs".into()].into(), present: [words].into(), ..Watched::default() };
+        let (inputs, state) = desk.at("one/rust", &[], |here| Inputs::take(watched, here, Moment::now()).unwrap());
+        assert_eq!(desk.state(&inputs, "two/rust", &[]), state);
+        assert_ne!(desk.state(&inputs, "two/deep/rust", &[]), state, "there is one more folder on the way");
+    }
+
     /// Whoever looks for something from the worktree upwards may find another one there.
     #[test]
     fn what_is_above_a_worktree_is_only_the_same_in_its_folder() {
@@ -826,8 +939,29 @@ mod tests {
     }
 
     #[test]
+    fn a_file_with_a_new_time_is_another_one_for_whoever_writes_it_down() {
+        let desk = Desk::new();
+        let name = || BTreeSet::from(["leaf/src/sql/1.sql".to_owned()]);
+        let set = |seconds| {
+            let date = UNIX_EPOCH + Duration::from_secs(seconds);
+            File::open(desk.path("one", "sql/1.sql")).unwrap().set_modified(date).unwrap();
+        };
+        set(1_000_000_000);
+        sleep(Duration::from_millis(20));
+        let watched = Watched { files: name(), dates: name(), ..Watched::default() };
+        let (inputs, state) = desk.at("one", &[], |here| Inputs::take(watched, here, Moment::now())).unwrap();
+        let for_quick_answers = [inputs.without(&BTreeSet::new()), inputs.with_files(str::to_owned)];
+        let before = for_quick_answers.clone().map(|it| desk.state(&it, "one", &[]));
+        for (date, is_same) in [(1_000_000_000, true), (1_100_000_000, false), (1_000_000_000, true)] {
+            set(date);
+            assert_eq!(desk.state(&inputs, "one", &[]) == state, is_same, "{date}");
+            assert_eq!(for_quick_answers.clone().map(|it| desk.state(&it, "one", &[])), before, "{date}");
+        }
+    }
+
+    #[test]
     fn what_changed_while_compiling_is_not_taken() {
-        for change in ["lib.rs", "sql/new.sql"] {
+        for change in ["lib.rs", "sql/new.sql", "libz.a"] {
             let desk = Desk::new();
             let started = Moment::now();
             sleep(Duration::from_millis(20));
@@ -835,6 +969,7 @@ mod tests {
             let watched = Watched {
                 files: ["leaf/src/lib.rs".into()].into(),
                 folders: ["leaf/src/sql".into()].into(),
+                libraries: ["leaf/src".into()].into(),
                 ..Watched::default()
             };
             let taken = desk.at("one", &[], |here| Inputs::take(watched, here, started));
@@ -843,6 +978,35 @@ mod tests {
         let desk = Desk::new();
         let watched = Watched { absent: ["leaf/docs".into()].into(), ..Watched::default() };
         assert!(desk.at("one", &[], |here| Inputs::take(watched, here, Moment::now())).is_err(), "it appeared");
+        desk.is_tomorrow.set(true);
+        let watched = Watched { date: true, ..Watched::default() };
+        assert!(desk.at("one", &[], |here| Inputs::take(watched, here, Moment::now())).is_err(), "it was midnight");
+    }
+
+    /// As when somebody goes to another branch, where a link leads to another file that has always been there.
+    #[test]
+    fn a_link_that_leads_to_another_old_file_since_then_is_not_taken() {
+        let link = |desk: &Desk, to: &str| {
+            let _ = fs::remove_file(desk.path("one", "words.txt"));
+            symlink(to, desk.path("one", "words.txt")).unwrap();
+        };
+        let name = || BTreeSet::from(["leaf/src/words.txt".to_owned()]);
+        let kinds: [fn(BTreeSet<String>) -> Watched; 3] = [
+            |files| Watched { files, ..Watched::default() },
+            |sizes| Watched { sizes, ..Watched::default() },
+            |links| Watched { links, ..Watched::default() },
+        ];
+        for watched in kinds {
+            let desk = Desk::new();
+            link(&desk, "sql/1.sql");
+            sleep(Duration::from_millis(20));
+            let started = Moment::now();
+            sleep(Duration::from_millis(20));
+            let take = || desk.at("one", &[], |here| Inputs::take(watched(name()), here, started));
+            assert!(take().is_ok());
+            link(&desk, "parser.rs");
+            assert!(take().unwrap_err().ends_with("changed while compiling"));
+        }
     }
 
     /// What is in a folder keeps its times when the folder gets another name.
@@ -854,11 +1018,13 @@ mod tests {
                 (desk.dir.path().join("one"), desk.dir.path().join("old"), desk.dir.path().join("new"));
             fs::create_dir_all(new.join(file).parent().unwrap()).unwrap();
             fs::write(new.join(file), "changed").unwrap();
+            // One that nobody moves comes first.
+            fs::write(one.join("first.rs"), "").unwrap();
             sleep(Duration::from_millis(20));
             let started = Moment::now();
             sleep(Duration::from_millis(20));
             let take = || {
-                let watched = Watched { files: [file.into()].into(), ..Watched::default() };
+                let watched = Watched { files: ["first.rs".into(), file.into()].into(), ..Watched::default() };
                 desk.at("one", &[], |here| Inputs::take(watched, here, started))
             };
             // Whoever saves a file changes the time of its folder too.

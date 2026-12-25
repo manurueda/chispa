@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod book;
+mod command;
 pub mod compare;
 pub mod costs;
 mod disk;
@@ -20,7 +21,6 @@ pub mod message;
 pub mod policy;
 pub mod report;
 pub mod secrets;
-pub mod smaller;
 pub mod time;
 pub mod trial;
 pub mod verdict;

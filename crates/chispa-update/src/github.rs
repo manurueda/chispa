@@ -33,27 +33,35 @@ impl Web for Curl {
     }
 }
 
-/// Follows nothing by itself, and does not go by what the person has chosen for their own use of it.
+/// Follows nothing by itself, and does not go by what the person has chosen for their own use of it. An address is one
+/// address: `curl` would take one with `[1-9]` in it for nine.
 fn ask(protocol: &[&str], address: &str, to: &Path) -> Result<Option<String>, String> {
     let mut curl = Command::new(CURL);
-    curl.args(["--disable", "--silent", "--show-error", "--fail", "--user-agent", "chispa"]);
+    curl.args(["--disable", "--globoff", "--silent", "--show-error", "--fail", "--user-agent", "chispa"]);
     curl.args(protocol).args(PATIENCE).args(LARGEST).args(["--write-out", "%{redirect_url}", "--output"]).arg(to);
-    let sent_to = run(curl.args(["--", address])).map_err(|why| format!("GitHub does not answer: {why}"))?;
+    let sent_to = run(curl.args(["--", address]))?;
     Ok(Some(sent_to).filter(|it| !it.is_empty()))
 }
 
-/// The latest release, if there is one that we can read.
+/// The latest release, if there is one. If we cannot read the answer nobody knows, and that is an error: whoever hears
+/// that they have the newest one stops looking.
 pub(crate) fn latest(web: &dyn Web, releases: &Releases) -> Result<Option<Release>, String> {
     let mut at = releases.latest().to_owned();
     for _ in 0..TIMES {
-        let Some(sent_to) = web.get(&at, Path::new("/dev/null"))? else { break };
-        match Latest::read(sent_to) {
-            Latest::Is(release) => return Ok(Some(release)),
-            Latest::Ask(moved) => at = moved,
-            Latest::Unknown => break,
+        let sent_to = web.get(&at, Path::new("/dev/null")).map_err(|why| format!("GitHub does not answer: {why}"))?;
+        match sent_to.map(Latest::read) {
+            Some(Latest::Is(release)) => return Ok(Some(release)),
+            Some(Latest::Nothing) => return Ok(None),
+            Some(Latest::Ask(moved)) => at = moved,
+            Some(Latest::Unknown(elsewhere)) => return Err(unreadable(&elsewhere)),
+            None => break,
         }
     }
-    Ok(None)
+    Err(unreadable(&at))
+}
+
+fn unreadable(at: &str) -> String {
+    format!("GitHub does not say which version is the latest. It leads to {at}")
 }
 
 /// Puts a file of a release in a place. Nobody but GitHub is asked for it.
@@ -109,13 +117,22 @@ mod tests {
             "https://github.com/somebody/small/releases/tag/v1.2.4",
         );
         assert_eq!(found(&map(&[(LATEST, moved), (moved, page)])).unwrap().version.to_string(), "1.2.4");
-        for nothing in ["https://github.com/somebody/tiny/releases", "https://example.org/releases/tag/v1.2.3", LATEST]
+        assert_eq!(found(&map(&[(LATEST, "https://github.com/somebody/tiny/releases")])), None);
+    }
+
+    #[test]
+    fn an_answer_that_we_cannot_read_does_not_mean_that_there_is_nothing_newer() {
+        let why = |map: &Map| latest(map, &Releases::of("https://github.com/somebody/tiny")).unwrap_err();
+        let expected = |at: &str| format!("GitHub does not say which version is the latest. It leads to {at}");
+        // The last one leads to itself, for ever.
+        for other in
+            ["https://github.com/somebody/tiny/releases/tag/v1.2", "https://example.org/releases/tag/v1.2.3", LATEST]
         {
-            let map = map(&[(LATEST, nothing)]);
-            assert_eq!(found(&map), None, "{nothing}");
+            let map = map(&[(LATEST, other)]);
+            assert_eq!(why(&map), expected(other));
             assert!(map.1.borrow().iter().all(|it| it == LATEST), "nobody else was asked");
         }
-        assert_eq!(found(&map(&[])), None);
+        assert_eq!(why(&map(&[])), expected(LATEST), "it leads nowhere");
     }
 
     #[test]
@@ -174,8 +191,15 @@ mod tests {
             "",
         ] {
             let (address, _) = answer(trouble);
-            assert!(ask_here(&address, &file).unwrap_err().starts_with("GitHub does not answer: "), "{trouble}");
+            assert!(ask_here(&address, &file).unwrap_err().starts_with("curl: ("), "{trouble}");
         }
+    }
+
+    #[test]
+    fn whoever_sends_us_somewhere_cannot_send_us_to_a_thousand_places() {
+        let (address, asked) = answer("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        ask_here(&format!("{address}/[1-999]"), Path::new("/dev/null")).unwrap();
+        assert_eq!(asked.join().unwrap()[0], "GET /there/[1-999] HTTP/1.1");
     }
 
     #[test]

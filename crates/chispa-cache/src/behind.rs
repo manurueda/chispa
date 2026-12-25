@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 /// To delete what was used longest ago.
 pub(crate) const MAKE_ROOM: &str = "--make-room";
-/// To keep what rustc remembers of a crate. The command line of the compiler comes after it.
+/// To keep what rustc remembers of a crate. When the compiler started and its command line come after it.
 pub(crate) const KEEP_SESSION: &str = "--keep-session";
 /// To make the part that a program can share with others. The program comes after it.
 pub(crate) const PREPARE_PART: &str = "--prepare-part";
@@ -20,8 +20,12 @@ pub(crate) fn is_ours(word: &OsStr) -> bool {
 /// Starts this program again with these words.
 pub(crate) fn start(words: impl IntoIterator<Item = impl AsRef<OsStr>>) -> io::Result<()> {
     // By its own name, and not by the one that rustc may have given us.
-    let mut command = Command::new(std::env::current_exe()?.canonicalize()?);
-    command.args(words).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    leave(Command::new(std::env::current_exe()?.canonicalize()?).args(words))
+}
+
+/// Starts a program of ours that nobody waits for.
+pub(crate) fn leave(program: &mut Command) -> io::Result<()> {
+    program.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // It goes on when Cargo ends, or when somebody presses Ctrl-C.
-    command.process_group(0).spawn().map(drop)
+    program.process_group(0).spawn().map(drop)
 }

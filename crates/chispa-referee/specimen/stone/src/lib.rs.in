@@ -1,0 +1,9 @@
+//! A downloaded package without a script, so a cache can have it ready before Cargo looks. What can be stale is a variable.
+
+pub const VARIABLE: Option<&str> = option_env!("REFEREE_FETCHED");
+
+/// Whoever uses it compiles a copy.
+#[inline]
+pub fn variable() -> &'static str {
+    VARIABLE.unwrap_or("unset")
+}

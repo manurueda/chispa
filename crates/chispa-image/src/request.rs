@@ -1,7 +1,7 @@
 //! What runs the first time that a program calls a function of another library, in the older format: a bit of code
 //! that asks the loader for it.
 
-use crate::arm64::{Operation, decode};
+use crate::arm64::Operation;
 use crate::image::Image;
 use crate::jumps::Jump;
 
@@ -22,16 +22,13 @@ const LEAVE_BOTH: u32 = 0xa9bf_47f0;
 impl Request {
     /// The one at an address, if there is one.
     ///
-    /// Source: LLVM's linker, which writes [the same code](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/Arch/ARM64.cpp#L102)
+    /// Source: LLVM's linker, which writes [the same
+    /// code](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/lld/MachO/Arch/ARM64.cpp#L102)
     /// as Apple's.
     pub fn read(image: &Image, address: u64) -> Option<Self> {
-        let word = |address| Some(u32::from_le_bytes(image.content(address, 4)?.try_into().ok()?));
-        let at = |start: u64, place: u64| {
-            let address = start.checked_add(place * 4)?;
-            Some(decode(word(address)?, address))
-        };
+        let at = |start: u64, place: u64| image.instruction(start.checked_add(place * 4)?);
         // `ldr w16`, of 32 bits.
-        let is_short = word(address)? >> 24 == 0x18;
+        let is_short = image.word(address)? >> 24 == 0x18;
         let (Operation::LoadNear { register: 16, address: record }, true) = (at(address, 0)?, is_short) else {
             return None;
         };
@@ -44,10 +41,10 @@ impl Request {
             (Operation::Address { register: 17, address }, Operation::Other) => address,
             _ => return None,
         };
-        if word(to.checked_add(2 * 4)?)? != LEAVE_BOTH {
+        if image.word(to.checked_add(2 * 4)?)? != LEAVE_BOTH {
             return None;
         }
         let Jump::Through(loader) = Jump::read(image, to.checked_add(3 * 4)?)? else { return None };
-        Some(Self { record: word(record)?, notes, loader })
+        Some(Self { record: image.word(record)?, notes, loader })
     }
 }

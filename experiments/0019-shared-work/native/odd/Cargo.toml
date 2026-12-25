@@ -1,0 +1,21 @@
+[package]
+name = "odd"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+aws-lc-sys = "0.32"                                          # C and assembly, a very large script
+blake3 = "1.8"                                               # assembly for the compiler of C
+bzip2-sys = "0.1"                                            # C, through pkg-config or its own
+libgit2-sys = { version = "0.18", features = ["vendored"] }  # C with headers that the script makes
+libsqlite3-sys = { version = "0.35", features = ["bundled"] }  # one very large file of C
+libz-ng-sys = "1.1"                                          # cmake
+onig_sys = "69"                                              # C, with a configuration that the script writes
+openssl-sys = { version = "0.9", features = ["vendored"] }   # Perl and make
+psm = "0.1"                                                  # assembly
+ring = "0.17"                                                # C and assembly that was made before
+tikv-jemalloc-sys = "0.6"                                    # configure and make
+zstd-sys = "2"                                               # much C and some assembly
+
+[build-dependencies]
+built = "0.8"                                                # writes down the machine, the time and the versions

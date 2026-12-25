@@ -2,6 +2,8 @@
 //!
 //! Source of the encodings: Arm's Architecture Reference Manual, section C4.1.
 
+use crate::arm64::is_to_register;
+
 /// What an instruction does with the registers, one bit for each. The stack has none, because no linker writes an
 /// address there. What a call does to them is for whoever calls to know.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,8 +67,8 @@ fn jump_or_system(word: u32, Named { low, base, .. }: Named) -> (u32, u32) {
     if word & 0x7c00_0000 == 0x3400_0000 {
         // `cbz`, `tbz` and their opposites.
         (low, 0)
-    } else if word & 0xfe00_0000 == 0xd600_0000 {
-        // `br`, `blr` and `ret`. Some check a signature with another register.
+    } else if is_to_register(word) {
+        // Some check a signature with another register.
         (if bit(word, 11) { base | low } else { base }, 0)
     } else if word & 0xff00_0000 == 0xd500_0000 {
         // `mrs`, or `msr` and the rest.

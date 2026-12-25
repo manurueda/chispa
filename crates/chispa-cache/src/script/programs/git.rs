@@ -1,7 +1,7 @@
 //! Git, where there is nothing for it.
 //!
-//! Some scripts bring their sources with it when they are in a repository. In what comes from a registry there is none, and
-//! there all that Git does is say so.
+//! Some scripts bring their sources with it when they are in a repository. In what comes from a registry there is none,
+//! and there all that Git does is say so.
 
 use std::path::Path;
 
@@ -48,7 +48,7 @@ mod tests {
         let looked = follow(&bench, "submodule update --init", &[], &[]).unwrap();
         let state = |more: &[(&str, &str)]| bench.at("two", more, |places, here| looked.state(places, here));
         let before = state(&[]);
-        for variable in [("GIT_DIR", "/w/.git"), ("LANG", "es_ES.UTF-8")] {
+        for variable in [("GIT_DIR", "/w/.git"), ("GIT_WORK_TREE", "/w"), ("LANG", "es_ES.UTF-8")] {
             assert_ne!(state(&[variable]), before, "{variable:?}");
         }
         for repository in [PACKAGE, "cargo"] {
@@ -66,7 +66,7 @@ mod tests {
         for words in ["clone https://example.invalid/a", "init", "--version", "", "-C /w log"] {
             assert!(follow(&bench, words, &[], &[]).unwrap_err().contains("it runs git"), "{words}");
         }
-        assert!(follow(&bench, "log", &["GIT_DIR=/w/.git"], &[]).is_err());
+        assert!(follow(&bench, "log", &["LANG=C", "GIT_DIR=/a=b/.git"], &[]).is_err());
         assert!(follow(&bench, "log", &[], &[("GIT_WORK_TREE", "/w")]).is_err());
         let there = Start { folder: Some(bench.text(&format!("one/{OUT}"))), ..start("git", "log") };
         bench.write("one/.git", "gitdir: /w/.git/worktrees/one");

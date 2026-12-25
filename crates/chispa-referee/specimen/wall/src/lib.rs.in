@@ -1,0 +1,8 @@
+//! A downloaded package that uses another one, and has what that one said inside.
+
+/// How long it is depends on the other package too.
+pub static COPIED: [u8; stone::VARIABLE.is_some() as usize + 1] = [1; stone::VARIABLE.is_some() as usize + 1];
+
+pub fn variable() -> String {
+    format!("{} {}", stone::variable(), COPIED.len())
+}

@@ -3,11 +3,12 @@
 //! If it needs something else, a change in that would not change the name, and a copy would not find it.
 
 use std::ffi::OsStr;
+use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
-use std::{fs, io};
 
 use crate::Error;
+use crate::error::there;
 use crate::needs::{Need, Needs, Says};
 use crate::paths::plain;
 use crate::pattern::Pattern;
@@ -52,7 +53,8 @@ fn check_place(root: &Path, tree: &Tree, needs: &Needs, need: &Need, place: &Pat
         return outside();
     }
     // What is not there cannot change what a build does. One day it may be, so we always look.
-    let Ok(real) = fs::canonicalize(root.join(place)) else { return Ok(()) };
+    let whole = root.join(place);
+    let Some(real) = there(&whole, fs::canonicalize(&whole))? else { return Ok(()) };
     let is_for_cargo = needs.says != Says::Link || Says::by_name(needs.from.as_os_str().as_bytes()).is_some();
     match real.strip_prefix(root) {
         Ok(_) if place.is_absolute() => outside(),
@@ -75,7 +77,7 @@ fn check_crates(root: &Path, needs: &Needs, apart: &[&Path]) -> Result<(), Error
             let parts: Vec<_> = path.iter().collect();
             let Some((above, below)) = names.split_at_checked(parts.len()) else { continue };
             if above.iter().zip(parts).all(|(name, it)| is_called(it, name.as_ref()))
-                && let Some(found) = find_crate(root, path, below, &needs.no_crates).map_err(Error::io(path))?
+                && let Some(found) = find_crate(root, path, below, &needs.no_crates)?
             {
                 return Err(does_not_count(needs, &found));
             }
@@ -85,10 +87,16 @@ fn check_crates(root: &Path, needs: &Needs, apart: &[&Path]) -> Result<(), Error
 }
 
 /// The first crate in a directory, or in those below it with the names that are left of a pattern.
-fn find_crate(root: &Path, dir: &Path, names: &[Option<Pattern>], except: &[PathBuf]) -> io::Result<Option<PathBuf>> {
+fn find_crate(
+    root: &Path,
+    dir: &Path,
+    names: &[Option<Pattern>],
+    except: &[PathBuf],
+) -> Result<Option<PathBuf>, Error> {
     let Some((name, names)) = names.split_first() else {
-        let is_one = root.join(dir).join("Cargo.toml").exists() && !except.iter().any(|it| dir.starts_with(it));
-        return Ok(is_one.then(|| dir.into()));
+        let manifest = root.join(dir).join("Cargo.toml");
+        let is_there = there(&manifest, fs::metadata(&manifest))?.is_some();
+        return Ok((is_there && !except.iter().any(|it| dir.starts_with(it))).then(|| dir.into()));
     };
     let below = tools::names(&root.join(dir))?;
     let below = below.iter().filter_map(|it| it.file_name()).filter(|it| is_called(it, name.as_ref()));
@@ -109,7 +117,7 @@ fn check_above(root: &Path, all: &[Needs]) -> Result<(), Error> {
     let looks_above = |it: &&Needs| !it.has_workspace && !workspaces.iter().any(|dir| it.from.starts_with(dir));
     let Some(alone) = manifests().find(looks_above) else { return Ok(()) };
     for above in root.ancestors().skip(1).map(|it| it.join("Cargo.toml")) {
-        let Ok(text) = whole(&above) else { continue };
+        let Some(text) = there(&above, whole(&above))? else { continue };
         if Needs::read(Path::new("Cargo.toml"), Says::Manifest, &text).has_workspace {
             return Err(Error::Outside { from: alone.from.clone(), to: above });
         }

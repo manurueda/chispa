@@ -3,17 +3,17 @@
 //! Lines are only ever added, each in one piece and written to the disk before the next build starts.
 //! Whatever happens to a run, the samples it had are still there.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::machine::Thermal;
 use crate::privacy::Private;
-use crate::scenario::{Arrival, Mode};
+use crate::scenario::{Arrival, Mode, Step};
 use crate::stats::Spread;
 
 /// The version of both kinds of line. We refuse to read any other.
@@ -42,6 +42,9 @@ pub struct Header {
     pub baseline: String,
     /// The edits, in the order of the scenario.
     pub edits: Vec<EditUsed>,
+    /// The steps of a life, in their order.
+    #[serde(default)]
+    pub steps: Vec<Step>,
     /// Blocks that were planned, without the warm-up.
     pub blocks: usize,
     /// Warm-up blocks before those.
@@ -50,7 +53,7 @@ pub struct Header {
     pub seed: u64,
     /// Commands that took longer were stopped.
     pub timeout_s: f64,
-    /// Whether results were compared with those of a clean build.
+    /// Whether results were compared with those of a clean build, or in a life with those of the baseline.
     pub checked: bool,
     /// Why the machine was not quiet, if it was told to measure anyway.
     pub noise: Vec<String>,
@@ -69,6 +72,12 @@ pub struct SetupUsed {
     pub name: String,
     /// What was timed.
     pub command: Vec<String>,
+    /// What built everything before that, if it was not the same.
+    #[serde(default)]
+    pub build: Option<Vec<String>>,
+    /// What ended when stock Rust had confirmed the answer, if the setup answers before that.
+    #[serde(default)]
+    pub confirm: Option<Vec<String>>,
     /// The variables it had, besides the basic ones.
     pub env: BTreeMap<String, String>,
     /// What `rustc -vV` said there.
@@ -105,6 +114,9 @@ pub struct Sample {
     pub edit: Option<String>,
     /// The state from which it started.
     pub mode: Mode,
+    /// The step, in a life.
+    #[serde(default)]
+    pub step: Option<String>,
     /// How many clients were building at once.
     pub clients: usize,
     /// Which of them asked for this one, from 0.
@@ -125,13 +137,32 @@ pub struct Sample {
     pub daemon_s: Option<f64>,
     /// How long it kept working in the background after the command ended.
     pub settled_after_s: Option<f64>,
+    /// From the moment it was due until stock Rust had said the last word, if the setup answers before that.
+    pub confirmed_s: Option<f64>,
+    /// The exit code of whoever waited for that word.
+    pub confirmed_exit: Option<i32>,
+    /// Processor time of the whole machine since the last sample ended until everything was quiet. What nobody can put
+    /// down to one process is here too, and so is the harness.
+    pub machine_s: Option<f64>,
+    /// How much more of the disk was in use then than before the life began, or before its case began in this block.
+    pub disk_delta_bytes: Option<i64>,
+    /// What the command said about its tests, if it said anything.
+    pub tests: Option<Tests>,
     /// The highest sum of the memory of everything that was running for us, when the command lasted enough to see it.
     pub peak_footprint_bytes: Option<u64>,
+    /// How many threads of all that wanted to run at once, whether or not there was a processor for each: the average
+    /// while the command ran.
+    #[serde(default)]
+    pub threads: Option<f64>,
+    /// The same, when they were the most.
+    #[serde(default)]
+    pub most_threads: Option<u64>,
     /// How it ended.
     pub ended: Ended,
     /// Its exit code, if it ended by itself.
     pub exit: Option<i32>,
-    /// Whether it did the same as a clean build. Unknown if nobody checked.
+    /// Whether stock Rust says the same: in a clean build, in the baseline, or when it confirmed it. Unknown if nobody
+    /// checked.
     pub correct: Option<bool>,
     /// It does not count.
     pub warmup: bool,
@@ -161,6 +192,84 @@ pub struct Sample {
     pub harness_cpu_s: f64,
 }
 
+/// What a command said about its tests.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tests {
+    /// How many have a result, reused ones included.
+    pub ran: usize,
+    /// How many of those have a result from before.
+    #[serde(default)]
+    pub reused: usize,
+    /// How many did not run because their author asked for that.
+    pub ignored: usize,
+    /// The ones that failed.
+    #[serde(deserialize_with = "names")]
+    pub failed: Vec<String>,
+}
+
+/// Chispa also says in which program each one is.
+fn names<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Failed {
+        Name(String),
+        Of { name: String },
+    }
+    let name = |it| match it {
+        Failed::Name(name) | Failed::Of { name } => name,
+    };
+    Ok(Vec::<Failed>::deserialize(from)?.into_iter().map(name).collect())
+}
+
+impl Tests {
+    /// Hears one line of `cargo test`.
+    fn count(&mut self, line: &str) {
+        let Some((name, result)) = line.strip_prefix("test ").and_then(|it| it.rsplit_once(" ... ")) else { return };
+        // Some say why they are ignored, after a comma.
+        match result.split([',', ' ']).next() {
+            Some("ok") => self.ran += 1,
+            Some("ignored") => self.ignored += 1,
+            Some("FAILED") => {
+                self.ran += 1;
+                self.failed.push(name.to_owned());
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether another one is about as many tests, with the same ones failing.
+    pub fn say_the_same_as(&self, other: &Self) -> bool {
+        let failed = |it: &Self| it.failed.iter().cloned().collect::<BTreeSet<_>>();
+        (self.ran, self.ignored, failed(self)) == (other.ran, other.ignored, failed(other))
+    }
+}
+
+/// Listens to a command that runs tests, line by line.
+#[derive(Debug, Default)]
+pub struct Listener {
+    counted: Tests,
+    said: Option<Tests>,
+}
+
+impl Listener {
+    /// Hears a line. If it is JSON with a summary of the tests, that counts and not the lines.
+    pub fn hear(&mut self, line: &str) {
+        #[derive(Deserialize)]
+        struct Message {
+            tests: Tests,
+        }
+        match line.starts_with('{').then(|| serde_json::from_str::<Message>(line)) {
+            Some(Ok(message)) => self.said = Some(message.tests),
+            _ => self.counted.count(line),
+        }
+    }
+
+    /// What it knows, if anybody said anything.
+    pub fn tests(self) -> Option<Tests> {
+        self.said.or_else(|| (self.counted != Tests::default()).then_some(self.counted))
+    }
+}
+
 /// How a command ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -171,8 +280,6 @@ pub enum Ended {
     Killed,
     /// It took too long and we stopped it.
     TimedOut,
-    /// We stopped it because the trace says that something newer mattered more.
-    Superseded,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -276,6 +383,8 @@ pub(crate) mod tests {
         let setup = |name: &str| SetupUsed {
             name: name.into(),
             command: vec!["cargo".into(), "build".into()],
+            build: None,
+            confirm: None,
             env: BTreeMap::new(),
             rustc: "rustc 1.100.1".into(),
             cargo: "cargo 1.100.1".into(),
@@ -292,6 +401,7 @@ pub(crate) mod tests {
             setups: vec![setup("S0"), setup("S1")],
             baseline: "S0".into(),
             edits: vec![EditUsed { name: "E1".into(), back: false, varied: true }],
+            steps: Vec::new(),
             blocks: 10,
             warmup: 1,
             seed: 1,
@@ -312,6 +422,7 @@ pub(crate) mod tests {
             workload: "tiny@0123".into(),
             edit: Some("E1".into()),
             mode: Mode::Incremental,
+            step: None,
             clients: 1,
             client: 0,
             arrival: None,
@@ -322,7 +433,14 @@ pub(crate) mod tests {
             system_s: 0.0,
             daemon_s: None,
             settled_after_s: None,
+            confirmed_s: None,
+            confirmed_exit: None,
+            machine_s: Some(wall_s),
+            disk_delta_bytes: Some(0),
+            tests: None,
             peak_footprint_bytes: Some(1 << 20),
+            threads: Some(1.0),
+            most_threads: Some(2),
             ended: Ended::Exited,
             exit: Some(0),
             correct: Some(true),
@@ -380,6 +498,7 @@ pub(crate) mod tests {
             "user_s",
             "system_s",
             "peak_footprint_bytes",
+            "threads",
             "exit",
             "correct",
             "warmup",
@@ -391,6 +510,57 @@ pub(crate) mod tests {
             assert!(lines[1].get(name).is_some(), "{name}");
         }
         assert_eq!((&lines[1]["mode"], &lines[1]["thermal_state"]), (&"incremental".into(), &"nominal".into()));
+    }
+
+    fn heard(said: &str) -> Option<Tests> {
+        let mut listener = Listener::default();
+        said.lines().for_each(|line| listener.hear(line));
+        listener.tests()
+    }
+
+    const CARGO: &str = "\
+     Running unittests src/lib.rs (target/debug/deps/leaf-0a1b)
+
+running 5 tests
+test adds ... ok
+test net::slow ... ignored, it needs the network
+test net::old ... ignored
+test never - should panic ... ok
+test src/lib.rs - two (line 3) ... FAILED
+test result: FAILED. 2 passed; 1 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `--doc`
+test that nobody runs
+";
+
+    #[test]
+    fn the_tests_of_cargo_are_counted() {
+        let failed = vec!["src/lib.rs - two (line 3)".to_owned()];
+        assert_eq!(heard(CARGO), Some(Tests { ran: 3, reused: 0, ignored: 2, failed }));
+        assert_eq!(heard("running 0 tests\ntest result: ok. 0 passed\n{\"tests\""), None);
+    }
+
+    /// Chispa may answer about tests that it did not have to run, and then it prints nothing about each one.
+    #[test]
+    fn whoever_sums_up_the_tests_is_believed_wherever_the_summary_comes() {
+        let summary = r#"{"schema":1,"verdict":"provisional_fail","tests":{"ran":9,"reused":4,"ignored":2,"failed":[{"program":"src/lib.rs","name":"net::one"}],"unstable":[]}}"#;
+        let tests = Some(Tests { ran: 9, reused: 4, ignored: 2, failed: vec!["net::one".into()] });
+        assert_eq!(
+            [heard(&format!("{CARGO}{summary}")), heard(&format!("{summary}\n{CARGO}"))],
+            [tests.clone(), tests]
+        );
+    }
+
+    #[test]
+    fn it_does_not_matter_who_ran_a_test_but_it_does_which_one_failed() {
+        let tests = |ran, reused, failed: &[&str]| Tests {
+            ran,
+            reused,
+            ignored: 1,
+            failed: failed.iter().map(|it| (*it).to_owned()).collect(),
+        };
+        assert!(tests(9, 0, &["a", "b"]).say_the_same_as(&tests(9, 7, &["b", "a"])));
+        assert!(!tests(9, 0, &["a"]).say_the_same_as(&tests(9, 0, &["b"])));
+        assert!(!tests(9, 0, &[]).say_the_same_as(&tests(8, 0, &[])));
     }
 
     #[test]

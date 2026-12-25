@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use std::{fs, io, thread};
 
-use crate::{Action, Answer, Engine, Outcome, Question, TestResult};
+use crate::{Action, Answer, Cargo, Engine, Outcome, Question, Test, TestResult};
 
 /// Something that every engine must do.
 pub struct Rule {
@@ -27,6 +27,28 @@ impl Rule {
     }
 }
 
+/// Asks an engine, and says too what whoever waits has read.
+pub fn ask(engine: &dyn Engine, question: &Question) -> (Answer, String) {
+    let mut said = String::new();
+    let answer = engine.answer(question, &AtomicBool::new(false), &mut |line| said += &format!("{line}\n"));
+    (answer, said)
+}
+
+/// Each test of an answer as `program name result`, sorted, with `*` for a whole program.
+pub fn tests(answer: &Answer) -> Vec<String> {
+    let show = |it: &Test| {
+        format!("{} {} {:?}", it.program.as_deref().unwrap_or("?"), it.name.as_deref().unwrap_or("*"), it.result)
+    };
+    let mut tests: Vec<_> = answer.tests.iter().map(show).collect();
+    tests.sort();
+    tests
+}
+
+/// Whether the Rust of whoever runs this is older than 1.`minor`. A test about what that version brought stands aside.
+pub fn is_before(minor: u32) -> bool {
+    Cargo::stock().release(Path::new(".")).is_some_and(|it| it < minor)
+}
+
 /// Every rule.
 pub const RULES: &[Rule] = &[
     Rule { name: "says who it is", check: says_who_it_is },
@@ -37,6 +59,7 @@ pub const RULES: &[Rule] = &[
     Rule { name: "answers about the source as it is now", check: answers_about_now },
     Rule { name: "runs everything again if asked", check: runs_everything_again_if_asked },
     Rule { name: "does not pass what it could not do", check: does_not_pass_what_it_could_not_do },
+    Rule { name: "does not blame the program for what it lacks", check: does_not_blame_the_program },
     Rule { name: "leaves the source alone", check: leaves_the_source_alone },
     Rule { name: "builds where it is told", check: builds_where_it_is_told },
     Rule { name: "tells the tests where to put what they need for a moment", check: tells_the_tests_where },
@@ -119,6 +142,13 @@ fn does_not_pass_what_it_could_not_do(engine: &dyn Engine, project: &Project) ->
     ensure(matches!(answer.outcome, Outcome::Unanswered(_)), || format!("no such package: {:?}", answer.outcome))
 }
 
+fn does_not_blame_the_program(engine: &dyn Engine, project: &Project) -> Result<(), String> {
+    project.write("leaf/tests/hard.rs", HARD);
+    let action = if engine.describe(project.root())?.runs_tests { Action::Test } else { Action::Check };
+    let outcome = project.ask(engine, action, &["-p", "leaf", "--test", "hard"]).outcome;
+    ensure(outcome != Outcome::Failed, || "there is nothing wrong in the program, and it says that it fails".into())
+}
+
 fn leaves_the_source_alone(engine: &dyn Engine, project: &Project) -> Result<(), String> {
     let before = project.files();
     for action in [Action::Check, Action::Build, Action::Test] {
@@ -138,6 +168,8 @@ fn builds_where_it_is_told(engine: &dyn Engine, project: &Project) -> Result<(),
 
 fn tells_the_tests_where(engine: &dyn Engine, project: &Project) -> Result<(), String> {
     let place = project.root().join("target/only for this");
+    // Whoever asks has made it already, and an older rustc puts there what it needs to link.
+    fs::create_dir_all(&place).map_err(|error| format!("could not make the directory: {error}"))?;
     let test =
         format!("#[test]\nfn is_there() {{\n    assert_eq!(std::env::temp_dir().to_str(), Some({place:?}));\n}}\n");
     project.write("leaf/tests/outside.rs", &test);
@@ -268,6 +300,54 @@ mod tests {
 }
 "#;
 
+/// Right, and hard for a young compiler: what a panic leaves clean behind it, assembly, and instructions that only some
+/// processors have.
+const HARD: &str = r#"use std::arch::asm;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+static CLEANED: AtomicU32 = AtomicU32::new(0);
+
+struct Cleans;
+
+impl Drop for Cleans {
+    fn drop(&mut self) {
+        CLEANED.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+#[test]
+fn a_panic_can_be_caught_and_cleans_up() {
+    let caught = std::panic::catch_unwind(|| {
+        let _cleans = Cleans;
+        panic!("on purpose");
+    });
+    assert!(caught.is_err());
+    assert_eq!(CLEANED.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn there_is_assembly() {
+    let copy: u64;
+    // Both processors call it that.
+    unsafe { asm!("mov {0}, {1}", out(reg) copy, in(reg) 7_u64) };
+    assert_eq!(copy, 7);
+}
+
+#[test]
+#[cfg(target_arch = "aarch64")]
+fn many_are_added_at_once() {
+    use std::arch::aarch64::{vaddvq_u8, vdupq_n_u8};
+    assert_eq!(unsafe { vaddvq_u8(vdupq_n_u8(3)) }, 48);
+}
+
+#[test]
+#[cfg(target_arch = "x86_64")]
+fn many_are_added_at_once() {
+    use std::arch::x86_64::{_mm_cvtsi128_si64, _mm_sad_epu8, _mm_set1_epi8, _mm_setzero_si128};
+    assert_eq!(unsafe { _mm_cvtsi128_si64(_mm_sad_epu8(_mm_set1_epi8(3), _mm_setzero_si128())) }, 24);
+}
+"#;
+
 impl Project {
     /// Writes the project.
     pub fn new() -> io::Result<Self> {
@@ -293,20 +373,7 @@ impl Project {
 
     /// A question about the whole of it.
     pub fn question(&self, action: Action, args: &[&str]) -> Question {
-        Question {
-            root: self.root.clone(),
-            dir: self.root.clone(),
-            action,
-            args: args.iter().map(Into::into).collect(),
-            target_dir: Some(self.root.join("target")),
-            again: false,
-            doubtful: Vec::new(),
-            color: false,
-            rustc_wrapper: None,
-            temporary: None,
-            variables: Vec::new(),
-            around: None,
-        }
+        Question { target_dir: Some(self.root.join("target")), ..Question::new(&self.root, action, args) }
     }
 
     /// Asks an engine and waits.

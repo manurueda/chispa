@@ -17,6 +17,11 @@
 //! [provisional answers](https://github.com/manurueda/chispa/blob/main/docs/architecture/verdicts.md), with rustc
 //! behind to confirm them. Whenever we are not sure the digest changes, which only costs time.
 //!
+//! Only the compiler runs the macros of a crate, and it does not say in which line one fails. So there `placed` does
+//! not count the numbers ([`Compile::has_macros`]), unless somebody can hear of them: there is an example in the
+//! documentation, which is a test with the line in its name, or the code asks where it is, as `Location::caller()`
+//! does.
+//!
 //! ```
 //! use chispa_edge::{Compile, File, Summary, edge};
 //!
@@ -52,7 +57,7 @@
 //!   same;
 //! - with the same `interface`, the crates that depend on this one get the *old* `.rmeta`, also inside of the
 //!   `.rlib`, and everything that has this crate inside is linked again: programs, dynamic libraries and macros;
-//! - [`Compile::shows_everything`] is set when it has to be;
+//! - [`Compile::has_macros`] and [`Compile::shows_everything`] are set when they have to be;
 //! - it is rustc who compiles. Clippy also reads the comments, and rustdoc the documentation. What rustdoc tests is the
 //!   same with the same `placed`.
 //!
@@ -63,8 +68,13 @@
 //!
 //! - **The body of a function**, if others can only call it. They compile it themselves if it has type or constant
 //!   parameters, or is in an `impl` that has them; if it is in a trait; if it is `#[inline]`, `const` or `async`; if
-//!   it takes or returns `impl Trait`; or if it has an attribute that we do not know, which can be a macro. And a
-//!   body counts if there is something for others in it, such as an `impl` or `#[no_mangle]`.
+//!   it takes or returns `impl Trait`, or a type that a macro writes, which can be one; or if it has an attribute that
+//!   we do not know, which can be a macro. And a body counts if there is something for others in it, such as an `impl`
+//!   or `#[no_mangle]`.
+//!
+//!   A macro of the crate can also write something like that where somebody calls it, and we do not see what it is. All
+//!   that a file says counts if it calls one inside of a function. That can mention anything, so of the other files
+//!   only the bodies do not count then.
 //! - **Private things that nobody mentions.** We start with what is public and follow the names. If something that
 //!   counts mentions a name, everything that has it counts too, wherever it can be seen from there. What macros
 //!   mention can be anywhere. Some things count without a name:
@@ -77,12 +87,12 @@
 //!
 //! The interface is the whole code when we cannot tell them apart:
 //!
-//! - with [`Compile::shows_everything`], and in tests;
+//! - with [`Compile::has_macros`] or [`Compile::shows_everything`], and in tests;
 //! - with parts of the language that are not finished, if the compiler takes them ([`Compile::is_stable`]);
 //! - if there is a `line!` or a `column!` anywhere but in the bodies that others do not need;
-//! - if a macro of the crate that can write something for others, such as an `impl`, is called inside of a function;
 //! - if we do not see what a macro is, because another one writes it. In `when! { macro_rules! m { ... } }` we do see
-//!   it, if the rules of `when` say that it can only pass what it receives. We know that `cfg_if!` does;
+//!   it, if the rules of `when` say that it can only pass what it receives. We know that `cfg_if!` does. And so we do
+//!   in `macro_rules! parts { () => { ... } }`, which always writes the same, also if it is a `mod name;`;
 //! - if a file that is included, and that can be code, is one that we cannot read.
 //!
 //! There are no digests, and [`edge()`] says why, if a module cannot be read, or if it is so long or has so many things
@@ -94,6 +104,8 @@
 //!
 //! - The documentation in the `.rmeta`, and the hash of the source in what debuggers read. Some debuggers say that the
 //!   source has changed, and rustc does not show the lines of this crate in a message about another one.
+//! - In a crate with macros, the numbers of the lines. A debugger shows them, and rustc if somebody asks it where a
+//!   macro fails or if a message about another crate shows where one is.
 //! - What rustc says about code that it does not compile. If it does not accept something in a unit test, or a `cfg`
 //!   has a name that nobody knows, whoever compiles the tests hears it and whoever compiles the library does not.
 //!
@@ -122,7 +134,8 @@
 //! - A name that is a type with one `cfg` and a trait with another, if the trait comes with a `*`.
 //! - Code that uses the number of a line for more than a message, and gets it from `Location::caller()` or from the
 //!   `Span` of a macro. We do see `line!` and `column!`, but not inside of the macros of other crates, such as
-//!   those that write the result of a test back in its source. Only `placed` is right about those.
+//!   those that write the result of a test back in its source. Only `placed` is right about those, and not in a crate
+//!   with macros.
 //! - A macro that reads the comments and the empty lines between the words that it receives, or that takes names from
 //!   the documentation.
 //!
@@ -164,7 +177,7 @@ pub use summary::Summary;
 
 /// The name of the rules of this version. What we say of a file or of a crate can only be compared with what the same
 /// rules say, so whoever keeps it for later keeps this name with it. When a rule changes, a test says the new one.
-pub const RULES: &str = "106596dcf345a9c4";
+pub const RULES: &str = "b781f06aa70fb2b3";
 
 /// Why there is no answer, in words for the person who asks.
 pub type Reason = String;

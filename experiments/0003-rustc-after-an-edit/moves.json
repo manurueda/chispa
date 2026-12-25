@@ -1,0 +1,58 @@
+{
+ "hexyl": {
+  "pieces": {
+   "all": 1494,
+   "move": 840
+  },
+  "files": {
+   "all": 312,
+   "move": 224
+  },
+  "commits": {
+   "all": 246,
+   "move": 191
+  }
+ },
+ "ripgrep": {
+  "pieces": {
+   "all": 5381,
+   "move": 3395
+  },
+  "files": {
+   "all": 1149,
+   "move": 814
+  },
+  "commits": {
+   "all": 500,
+   "move": 405
+  }
+ },
+ "wasm-tools": {
+  "pieces": {
+   "all": 13169,
+   "move": 6913
+  },
+  "files": {
+   "all": 2500,
+   "move": 1725
+  },
+  "commits": {
+   "all": 500,
+   "move": 437
+  }
+ },
+ "helix": {
+  "pieces": {
+   "all": 4297,
+   "move": 2824
+  },
+  "files": {
+   "all": 1061,
+   "move": 863
+  },
+  "commits": {
+   "all": 500,
+   "move": 436
+  }
+ }
+}

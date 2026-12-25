@@ -5,7 +5,6 @@
 //!
 //! There is one file for each month, so that old ones can go away as a whole.
 
-use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -93,7 +92,7 @@ impl Costs {
     pub fn forget(&self, now: Time) -> io::Result<()> {
         let recent = self.recent(now);
         let old = disk::list(&self.dir)?.into_iter().filter(|it| !recent.contains(it));
-        old.into_iter().try_for_each(fs::remove_file)
+        old.into_iter().try_for_each(|it| disk::remove(&it))
     }
 
     /// The files where something may still count.
@@ -109,6 +108,8 @@ impl Costs {
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, thread};
+
     use super::*;
     use crate::examples::{about, at, says};
 
@@ -161,5 +162,17 @@ mod tests {
         costs.forget(day(150)).unwrap();
         assert_eq!(settled(150), 26, "nothing that counts is gone");
         assert_eq!(fs::read_dir(dir.path().join("costs")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn several_can_forget_the_same_at_the_same_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let costs = Costs::open(dir.path());
+        (0..300).for_each(|month| costs.add("here", &answered("ohm"), None, 1.0, day(30 * month)).unwrap());
+        thread::scope(|scope| {
+            let all: Vec<_> = (0..4).map(|_| scope.spawn(|| costs.forget(day(30 * 300)))).collect();
+            all.into_iter().for_each(|it| it.join().unwrap().unwrap());
+        });
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

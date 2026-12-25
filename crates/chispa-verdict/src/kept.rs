@@ -30,8 +30,8 @@ impl From<Kept> for Vec<Event> {
         }
         events.extend(answer.errors.into_iter().map(Event::Error));
         events.extend(answer.tests.into_iter().map(Event::Test));
-        let Answer { cpu_seconds, exit_code, warnings, .. } = answer;
-        events.push(Event::Done(Done { result, tests, cpu_seconds, exit_code, warnings }));
+        let Answer { cpu_seconds, exit_code, warnings, note, .. } = answer;
+        events.push(Event::Done(Done { result, tests, cpu_seconds, exit_code, warnings, note }));
         events
     }
 }
@@ -44,7 +44,8 @@ mod tests {
     #[test]
     fn an_answer_comes_back_as_it_was() {
         for words in ["", "a+ lib/b= c~", "a+ b-", "E0308@lib.rs:3 @", "a+ !", "?killed", "a+ ?killed"] {
-            let answer = Answer { exit_code: Some(101), warnings: 2, ..says("fast", words) };
+            let answer = says("fast", words);
+            let answer = Answer { exit_code: Some(101), warnings: 2, note: Some("It was the first.".into()), ..answer };
             let text = serde_json::to_string(&Kept(answer.clone())).unwrap();
             assert_eq!(serde_json::from_str::<Kept>(&text).unwrap().0, answer, "{words}: {text}");
         }

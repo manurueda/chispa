@@ -1,0 +1,289 @@
+{
+ "busiest": {
+  "commits": [
+   "4680030024e905fd2ec397a5e36ed5841e59b217",
+   "3db87e63600155bab03bb5a143f6af839fa15455",
+   "1a78b09b92547dd35ac397b1795e89fff86fd298",
+   "a6d3ac62805ec1e697c2e7735f93390e1258851a",
+   "8240dc5dbd385dfb51b32676dfc8dd4843d218c3",
+   "1e37de8defbf820025bf61cb1a1ff7659a00bacd",
+   "7aa828ac5f2679a9143692fa229599650fa1b787",
+   "b552a4f4d22afff22aac28cc9736d221495ce421",
+   "cd721ad7e48ced7f7fabf2fa7fa16438a7813406",
+   "3290780853244fcb6a7189d299a00993744e86f4",
+   "3c92a0566d136333757e7c6da680178ae1d91dca",
+   "2684fd042f5329391ff4eef84f66411d22406b29",
+   "3a64e42c7e09ea1dca09e5656360a640cda71ffb",
+   "a153dee89d77877d20efe9f866bedab586df4bad",
+   "ab5f24a9b1a0def5ff6f3b7610388662d40a1915",
+   "40374b43a386fcdf4cc8feb8a8ff2f2c39416f00",
+   "ccacc243a0047c2c4d34c17559a76a446f4fdc83",
+   "d2d492d4793143bd2cc651f4e9a150c6cb8ce197",
+   "65d480abad54094ab39242fa5f35ee2c54f87f10",
+   "7385c089cecb0f6a2fe9f95d6a302cf0100bcfc1",
+   "d4903a18e540cf1cc747a8e3a2aebcac7ad602f5",
+   "d129fe42f9764d35c3a9d5dacac1f6fd1d3f1ea2",
+   "ade02824ce01545c0b2a48451e7b362f3f7074e7",
+   "45eb6b6481b7699a42d4f901593b73e3155194fc",
+   "de1811cf001af4deb0a15288435340bbb4c711fa",
+   "5793351e3190a178d0dbdd509d183b6da896090a",
+   "45e45075ea443e848fcbd40e124d91197319e0ac",
+   "a649497ebf6fc374c5ac74e1078df2bfaaa2c8eb",
+   "86f74cc68efbbc8bb1001156fee6b77fd9a954c0",
+   "61072ce2999693c8566666bb378d1f1b66047970",
+   "577ae0bdf46909d9b8af01c48790eb844b17ff7a",
+   "7d30fb841ca42d90d04c1cd9fb48905d318398f6",
+   "db607324e98f53cdd7738c761efbce62041428dd",
+   "9e3a53fd6cfc59bbd5d56781f66e58c768bbaf1b",
+   "d767bea9281ef137aaff75f0932d46518d04eefc",
+   "82719ab9b2560a3220d02107406a1b03e9631d57",
+   "d2fedb988a8da668639846890610ded291ed1e98",
+   "042b9e6c004ccefdf5470c18920630b3121917ba",
+   "33288b2adb0461b844f80a44e3cb4ecf86e69b37"
+  ],
+  "from": "2026-09-29",
+  "to": "2026-10-06"
+ },
+ "commit": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+ "commits": 369,
+ "dependencies": {
+  "changes": [
+   {
+    "at": 1768451801,
+    "changed": 1,
+    "commit": "5032b710add3dd703625dae637986ad2a10b607f",
+    "day": "2026-01-15",
+    "of": 220,
+    "only_features": false
+   },
+   {
+    "at": 1770747261,
+    "changed": 3,
+    "commit": "9501a056c108cf0f5390bbe3f2c27239f484ffbd",
+    "day": "2026-02-10",
+    "of": 222,
+    "only_features": false
+   },
+   {
+    "at": 1773094841,
+    "changed": 7,
+    "commit": "ea10d4f70f37ac5ecf2123ed07296d00f89c85e4",
+    "day": "2026-03-09",
+    "of": 215,
+    "only_features": false
+   },
+   {
+    "at": 1774972948,
+    "changed": 11,
+    "commit": "25b84900d4f210b058099239970a63b24eedd71e",
+    "day": "2026-03-31",
+    "of": 222,
+    "only_features": false
+   },
+   {
+    "at": 1775774260,
+    "changed": 64,
+    "commit": "3339c60ef24eeef442ab062d7f83ccc77b36563d",
+    "day": "2026-04-09",
+    "of": 224,
+    "only_features": false
+   },
+   {
+    "at": 1776190870,
+    "changed": 2,
+    "commit": "52d55f5082e5ae686228a4458fb18e5b5b2031c3",
+    "day": "2026-04-14",
+    "of": 224,
+    "only_features": false
+   },
+   {
+    "at": 1776265363,
+    "changed": 24,
+    "commit": "99a4c68c8a8c893f96078714df96071fc3a87f2e",
+    "day": "2026-04-15",
+    "of": 222,
+    "only_features": false
+   },
+   {
+    "at": 1780185200,
+    "changed": 1,
+    "commit": "74145d2038c70d984eaf55cac17b7a05f2326523",
+    "day": "2026-05-30",
+    "of": 222,
+    "only_features": false
+   },
+   {
+    "at": 1786576495,
+    "changed": 6,
+    "commit": "7fa75a557ca909650f7e5f62dfc405410b98cf32",
+    "day": "2026-08-12",
+    "of": 229,
+    "only_features": false
+   },
+   {
+    "at": 1788191766,
+    "changed": 56,
+    "commit": "b52f16c5ed902ad08772cfe3fe1bff9367124777",
+    "day": "2026-08-31",
+    "of": 241,
+    "only_features": false
+   },
+   {
+    "at": 1789060555,
+    "changed": 133,
+    "commit": "329e23e6e0ad0296842766a34caf03f354f1e30b",
+    "day": "2026-09-10",
+    "of": 246,
+    "only_features": false
+   },
+   {
+    "at": 1790789459,
+    "changed": 32,
+    "commit": "3290780853244fcb6a7189d299a00993744e86f4",
+    "day": "2026-09-30",
+    "of": 245,
+    "only_features": false
+   },
+   {
+    "at": 1792074499,
+    "changed": 2,
+    "commit": "dcac6c30353afa6e851ef0bbd4ca14d8f5493731",
+    "day": "2026-10-15",
+    "of": 245,
+    "only_features": false
+   },
+   {
+    "at": 1793283502,
+    "changed": 31,
+    "commit": "6860dc1222ecbc374b8bc12efcbc980bfcc9001f",
+    "day": "2026-10-29",
+    "of": 245,
+    "only_features": false
+   },
+   {
+    "at": 1794497381,
+    "changed": 5,
+    "commit": "65c13051e4924b4cfd08bf0f0c4100d161971621",
+    "day": "2026-11-12",
+    "of": 245,
+    "only_features": false
+   },
+   {
+    "at": 1795107726,
+    "changed": 1,
+    "commit": "29d0cf2e03b58bbd04b1806f3047c585f5fad275",
+    "day": "2026-11-19",
+    "of": 246,
+    "only_features": false
+   },
+   {
+    "at": 1796052398,
+    "changed": 32,
+    "commit": "63cf827ed9513b5ab29e7cb642047f33bc53f9ae",
+    "day": "2026-11-30",
+    "of": 246,
+    "only_features": false
+   },
+   {
+    "at": 1797519766,
+    "changed": 1,
+    "commit": "7d4a4c676dfbd90896853a24216920f2169afeff",
+    "day": "2026-12-17",
+    "of": 246,
+    "only_features": false
+   },
+   {
+    "at": 1797544859,
+    "changed": 1,
+    "commit": "30e1e31913387509a34771f300741453fb9c1af4",
+    "day": "2026-12-17",
+    "of": 246,
+    "only_features": false
+   }
+  ],
+  "from": "2025-12-13",
+  "looked": 66,
+  "packages": 246,
+  "to": "2026-12-18"
+ },
+ "pairs": [
+  {
+   "after": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+   "before": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+   "kind": "the same"
+  },
+  {
+   "after": "a99a7e15066b310988f7bfcf780b6b20e78bc6d9",
+   "at": "2026-08-10",
+   "before": "114be5245f143a8acf858aa236f6fd8ba7496dc2",
+   "files": 1,
+   "kind": "a pull request",
+   "rust_lines": 4
+  },
+  {
+   "after": "3505209492e7ded0b4fc1580beb35cf655868bfc",
+   "at": "2026-10-09",
+   "before": "1c27a832234b13ee566d18e5b87aaa1078862bb0",
+   "files": 1,
+   "kind": "a pull request",
+   "rust_lines": 19
+  },
+  {
+   "after": "085e7fe89e1f183db9475bfc46d5f6d1a220dcf5",
+   "at": "2026-10-12",
+   "before": "e3623d998bfc2a35506892e0714c9f5d06ad1d98",
+   "files": 1,
+   "kind": "a pull request",
+   "rust_lines": 53
+  },
+  {
+   "after": "e987387a72e59e5f474b658ccf2ef45a31535f96",
+   "at": "2026-11-12",
+   "before": "3738acc554512a656a326bfb5519d05e4be6d917",
+   "files": 15,
+   "kind": "a pull request",
+   "rust_lines": 142
+  },
+  {
+   "after": "5032b710add3dd703625dae637986ad2a10b607f",
+   "at": "2026-01-15",
+   "before": "d4e317f22c3bace76cb3205003bcc34b4929037d",
+   "files": 23,
+   "kind": "a pull request",
+   "rust_lines": 553
+  },
+  {
+   "after": "2a2236b67cc0fcdc7573476fd09a15748877ec92",
+   "at": "2026-09-28",
+   "before": "cd232f104fc56953029fe8937f6664c790d226db",
+   "files": 6,
+   "kind": "a pull request",
+   "rust_lines": 2589
+  },
+  {
+   "after": "165430b58081113ea288cd438aa57bdf09de50da",
+   "at": "2025-12-22",
+   "before": "ba826b896e2d13999d955cab6ccedf9e9ed88829",
+   "files": 118,
+   "kind": "a week",
+   "rust_lines": 1620
+  },
+  {
+   "after": "626a870acd81cd71173cd78c6804d900de5072cb",
+   "at": "2026-09-01",
+   "before": "5c6d31c78f8bd503f558441ef9c732950a141d1a",
+   "files": 682,
+   "kind": "a week",
+   "rust_lines": 2928
+  },
+  {
+   "after": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+   "at": "2026-12-18",
+   "before": "eb221e8f91677ae78f6ca29b83c258794b5905bf",
+   "files": 113,
+   "kind": "a week",
+   "rust_lines": 779
+  }
+ ],
+ "pulls": 304
+}

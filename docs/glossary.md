@@ -10,7 +10,7 @@ Words this project uses with a precise meaning. If a document uses one different
 | **Provisional** | A verdict given by a fast engine and not yet confirmed. Enough to go on working, not enough to commit. |
 | **Confirmed** | A verdict that stock rustc agrees with, on the same snapshot. |
 | **Contradicted** | A verdict that stock rustc disagrees with. |
-| **Engine** | Anything that can turn a snapshot into an answer: stock Cargo, our own `quick`, Ohm, Forge, Blaze or rustc with Cranelift. |
+| **Engine** | Anything that can turn a snapshot into an answer: stock Cargo, our own `quick`, Ohm, Forge or rustc with Cranelift. |
 | **Adapter** | What lets Chispa talk to one engine: a few lines inside Chispa, or [a small program](adding-an-engine.md) beside it. |
 | **Ledger** | The record of how often each engine agreed with rustc, for each repository. |
 | **Referee** | The tool that replays edits through an engine or a cache, looking for answers that differ from a clean build. |

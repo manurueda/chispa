@@ -1,0 +1,11 @@
+[package]
+name = "wall"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+stone = "1.0"

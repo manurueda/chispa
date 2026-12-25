@@ -1,38 +1,37 @@
 //! The tools and settings around the source.
 
 use std::ffi::{OsStr, OsString};
-use std::fmt;
+use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::thread;
 
+use crate::above::{Along, nearest};
 use crate::asked::{Before, Said, said};
-use crate::configurations::{Configuration, configurations};
+use crate::configurations::{Configuration, configurations, worktree};
+use crate::error::there;
+use crate::needs::{Needs, Role, Says};
 use crate::shell::Shell;
 use crate::tools::{Fact, Named, is_from_apple, may_be_from_apple, numbers, sdk, system, usual, version};
 use crate::variables::{is_of_a_package, matters};
 use crate::{Error, Id, Key};
 
+/// The first Cargo that does something about `build.warnings`.
+const KNOWS_WARNINGS: (u32, u32) = (1, 97);
+
 /// What a result depends on besides the source: toolchain, linker, SDK, system, Cargo's configuration outside the
-/// worktree, and variables such as the oldest macOS supported.
-#[derive(Clone)]
+/// worktree, what Clippy and the tests find above it, and variables such as the oldest macOS supported.
+#[derive(Debug, Clone)]
 pub struct Environment {
     id: Id,
     notes: Vec<(String, String)>,
     cargo: Option<(u32, u32)>,
-    wrapper: Option<PathBuf>,
-}
-
-impl fmt::Debug for Environment {
-    /// Leaves out the program in front of rustc, because that may be the value of a variable.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Environment").field("id", &self.id).field("notes", &self.notes).finish_non_exhaustive()
-    }
 }
 
 impl Environment {
-    /// Looks at what a build started in this directory would use. If nothing says that rustc and Cargo are others now, it
-    /// believes what they said before, which is remembered next to the key.
+    /// Looks at what a build started in this directory would use. If nothing says that rustc and Cargo are others now,
+    /// it believes what they said before, which is remembered next to the key. It fails with [`Error::Outside`] if a
+    /// configuration that is not in the worktree puts a crate from the disk in the place of another one.
     pub fn observe(dir: &Path, key: &Key) -> Result<Self, Error> {
         Self::observe_with(&mine(), dir, key, true)
     }
@@ -49,19 +48,19 @@ impl Environment {
         believes: bool,
     ) -> Result<Self, Error> {
         let around = Around::look(Shell { variables, dir }, key)?;
+        around.configurations.iter().filter(|it| !it.is_source).try_for_each(names_no_crate)?;
         let (said, seen) = thread::scope(|scope| {
             let seen = scope.spawn(|| around.programs());
             (around.said(key, believes), seen.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
         });
-        let said = said?;
+        let (said, seen) = (said?, seen?);
         let numbers = numbers(&said.cargo);
         let files = Fact { name: "files of the toolchain".into(), words: None, value: said.files };
         let mut facts = vec![version("rustc", said.rustc), version("cargo", said.cargo), files];
-        let wrapper = around.wrapper();
         facts.extend(seen.into_iter().chain(around.system));
         let outside = around.configurations.into_iter().filter(|it| !it.is_source);
         facts.extend(outside.map(|it| Fact { name: "configuration of Cargo".into(), words: None, value: it.text }));
-        facts.extend(around.variables);
+        facts.extend(around.above.into_iter().chain(around.variables));
 
         let mut whole = blake3::Hasher::new_derive_key("chispa-snapshot: what is around a build, version 1");
         for part in facts.iter().flat_map(|it| [it.name.as_bytes(), &it.value]) {
@@ -69,7 +68,7 @@ impl Environment {
         }
         let short = |it: &Fact| Id::from(key.hash(&it.value)).short();
         let notes = facts.iter().map(|it| (it.name.clone(), it.words.clone().unwrap_or_else(|| short(it)))).collect();
-        Ok(Self { id: whole.finalize().into(), notes, cargo: numbers, wrapper })
+        Ok(Self { id: whole.finalize().into(), notes, cargo: numbers })
     }
 
     /// Its name.
@@ -94,11 +93,9 @@ impl Environment {
         self.cargo
     }
 
-    /// The program that somebody has put between Cargo and rustc with `RUSTC_WRAPPER`, `CARGO_BUILD_RUSTC_WRAPPER` or
-    /// `build.rustc-wrapper`, whether it is there or not. A name alone has to be looked for in `PATH`. One that is only
-    /// for the crates of the workspace is something else. This is the only value of a variable that anybody gets.
-    pub fn wrapper(&self) -> Option<&Path> {
-        self.wrapper.as_deref()
+    /// Whether its Cargo does something about `build.warnings`.
+    pub fn knows_warnings(&self) -> bool {
+        self.cargo.is_none_or(|it| it >= KNOWS_WARNINGS)
     }
 }
 
@@ -109,15 +106,53 @@ pub fn rustc(dir: &Path, key: &Key) -> Result<String, Error> {
     Ok(String::from_utf8_lossy(&said.rustc).into())
 }
 
-/// Whether somebody tells rustc this for every build in this directory, in a variable or in the configuration of Cargo.
-/// It only looks for the words, so they may be for another kind of machine.
-pub fn tells_rustc(dir: &Path, words: &str) -> Result<bool, Error> {
+/// The options that somebody gives to rustc for every build in this directory, with spaces between them: one text for
+/// each variable and for each place in the configuration of Cargo. Some may be for another kind of machine, and Cargo
+/// may go by only one of them.
+pub fn told_to_rustc(dir: &Path) -> Result<Vec<String>, Error> {
     let variables = mine();
-    let shell = Shell { variables: &variables, dir };
-    let is_there = |text: &[u8]| String::from_utf8_lossy(text).contains(words);
-    let of_rustc = |name: &OsStr| name.as_bytes().ends_with(b"RUSTFLAGS");
-    Ok(variables.iter().any(|(name, value)| of_rustc(name) && is_there(value.as_bytes()))
-        || configurations(shell)?.iter().any(|it| is_there(&it.text)))
+    let of_rustc = variables.iter().filter(|(name, _)| name.as_bytes().ends_with(b"RUSTFLAGS"));
+    // In `CARGO_ENCODED_RUSTFLAGS` this character is between them.
+    let mut told: Vec<_> = of_rustc.map(|(_, value)| value.to_string_lossy().replace('\x1f', " ")).collect();
+    for it in configurations(Shell { variables: &variables, dir })? {
+        told.extend(it.told_to_rustc());
+    }
+    Ok(told)
+}
+
+/// The program that somebody has put between Cargo and rustc for every build in this directory, with `RUSTC_WRAPPER`,
+/// `CARGO_BUILD_RUSTC_WRAPPER` or `build.rustc-wrapper`, whether it is there or not. A name alone has to be looked for
+/// in `PATH`. One that is only for the crates of the workspace is something else.
+pub fn wrapper(dir: &Path) -> Result<Option<PathBuf>, Error> {
+    wrapper_in(Shell { variables: &mine(), dir })
+}
+
+/// Finds it as Cargo does. If the first one that says something is empty, there is none.
+pub(crate) fn wrapper_in(shell: Shell) -> Result<Option<PathBuf>, Error> {
+    let variable = |name: &str| shell.variables.iter().find(|it| it.0 == name).map(|it| it.1.clone());
+    let (dir, program) = match variable("RUSTC_WRAPPER").or_else(|| variable("CARGO_BUILD_RUSTC_WRAPPER")) {
+        Some(program) => (shell.dir.into(), program),
+        None => {
+            let said = |it: Configuration| Some((it.build("rustc-wrapper")?.into(), it.base));
+            let Some((program, dir)) = configurations(shell)?.into_iter().find_map(said) else { return Ok(None) };
+            (dir, program)
+        }
+    };
+    let is_name = !program.as_bytes().contains(&b'/');
+    Ok((!program.is_empty()).then(|| if is_name { program.into() } else { dir.join(program) }))
+}
+
+/// Fails if a configuration from outside of the source names a crate that is there. Cargo looks at the files of that
+/// one each time, and they are in no name. What is in a registry, or in a folder that takes the place of one, is always
+/// the same for Cargo too.
+fn names_no_crate(it: &Configuration) -> Result<(), Error> {
+    let needs = Needs::read(&it.path, Says::Configuration, &it.text);
+    for need in needs.paths.into_iter().filter(|it| it.role == Role::Crate) {
+        if there(&need.place, fs::metadata(&need.place))?.is_some() {
+            return Err(Error::Outside { from: needs.from, to: need.written });
+        }
+    }
+    Ok(())
 }
 
 /// The variables of this process.
@@ -131,6 +166,8 @@ struct Around<'a> {
     configurations: Vec<Configuration>,
     /// The programs that variables and configurations name.
     named: Vec<Named>,
+    /// What else is found by going up from the worktree.
+    above: Vec<Fact>,
     /// The variables that count.
     variables: Vec<Fact>,
     system: Option<Fact>,
@@ -138,16 +175,22 @@ struct Around<'a> {
 
 impl<'a> Around<'a> {
     fn look(shell: Shell<'a>, key: &Key) -> Result<Self, Error> {
-        let configurations = configurations(shell)?;
-        let of_variables = shell.variables.iter().filter_map(|(key, text)| Named::find(shell, key.to_str()?, text));
+        let (configurations, linker) = (configurations(shell)?, shell.find("cc")?);
+        let worktree = worktree(shell.dir)?;
+        let find = |dir, key: &str, text: &OsStr| Named::find(Shell { dir, ..shell }, &worktree, key, text).transpose();
+        // Each shell leaves them in an order of its own, and what they name is in the name of all this in order too.
+        let mut variables: Vec<_> = shell.variables.iter().collect();
+        variables.sort_unstable();
+        let of_variables = variables.into_iter().filter_map(|(key, text)| find(shell.dir, key.to_str()?, text));
         let texts = configurations.iter().flat_map(|it| it.texts().into_iter().map(|text| (&*it.base, text)));
-        let of_files = texts.filter_map(|(dir, (key, text))| Named::find(Shell { dir, ..shell }, &key, text));
-        let named: Vec<_> = of_variables.chain(of_files).collect();
+        let of_files = texts.filter_map(|(dir, (key, text))| find(dir, &key, text.as_ref()));
+        let named = of_variables.chain(of_files).collect::<Result<Vec<_>, _>>()?;
         let counts = |name: &str, value: &OsStr| {
-            matters(name) && !is_of_a_package(name) && !is_from_apple(shell, &named, name.as_ref(), value)
+            matters(name) && !is_of_a_package(name) && !is_from_apple(linker.as_deref(), &named, name.as_ref(), value)
         };
         let variables = hashed(shell, key, counts);
-        Ok(Self { shell, configurations, named, variables, system: system() })
+        let above = found_above(&worktree, key)?;
+        Ok(Self { shell, configurations, named, above, variables, system: system()? })
     }
 
     /// What rustc and Cargo say of themselves.
@@ -162,22 +205,26 @@ impl<'a> Around<'a> {
     }
 
     /// The programs and the files of others that a build finds.
-    fn programs(&self) -> Vec<Fact> {
-        let usual = usual(self.shell).into_iter().chain(sdk(self.shell));
-        usual.chain(self.named.iter().filter_map(Named::fact)).collect()
+    fn programs(&self) -> Result<Vec<Fact>, Error> {
+        let mut all = usual(self.shell)?;
+        all.extend(sdk(self.shell)?);
+        for named in &self.named {
+            all.extend(named.fact()?);
+        }
+        Ok(all)
     }
+}
 
-    /// Finds it as Cargo does. If the first one that says something is empty, there is none.
-    fn wrapper(&self) -> Option<PathBuf> {
-        let variable =
-            |name: &str| Some((self.shell.dir, self.shell.variables.iter().find(|it| it.0 == name)?.1.clone()));
-        let of_variables = ["RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"].into_iter().find_map(variable);
-        let of_files =
-            || self.configurations.iter().find_map(|it| Some((&*it.base, it.build("rustc-wrapper")?.into())));
-        let (dir, program) = of_variables.or_else(of_files)?;
-        let is_name = !program.as_bytes().contains(&b'/');
-        (!program.is_empty()).then(|| if is_name { program.into() } else { dir.join(program) })
-    }
+/// What Clippy and the tests find above a worktree. If it has one of its own they look no further, and that one counts
+/// already. There can be a password in it, so only its hash goes any further.
+fn found_above(worktree: &Path, key: &Key) -> Result<Vec<Fact>, Error> {
+    let found = nearest(&worktree.ancestors().collect::<Vec<_>>())?;
+    let fact = |(_, (name, text)): (&Path, Along)| Fact {
+        name: format!("{name} above the worktree"),
+        words: None,
+        value: key.hash(&text).as_bytes().to_vec(),
+    };
+    Ok(found.into_iter().filter(|it| it.0 != worktree).map(fact).collect())
 }
 
 /// Some variables. Only the hash of a value goes any further.

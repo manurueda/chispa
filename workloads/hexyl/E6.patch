@@ -1,0 +1,52 @@
+E6 of hexyl: the generic function that prints everything says something else when there is nothing.
+
+Exercises: the body of a generic function, which each crate that calls it compiles again for its own types.
+Noticed by: --lib tests::empty_file_passes
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/src/lib.rs b/src/lib.rs
+index e52e182..73c7bbc 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -724,7 +724,7 @@ impl<'a, Writer: Write> Printer<'a, Writer> {
+                 self.writer,
+                 "{0:2}{1:2$}{0}{0:>3$}",
+                 "│",
+-                "No content",
++                "No content (4242)",
+                 self.panel_sz() - 1,
+                 self.panel_sz() + 1,
+             )?;
+@@ -794,7 +794,7 @@ mod tests {
+         let input = io::empty();
+         let expected_string = "\
+ ┌────────┬─────────────────────────┬─────────────────────────┬────────┬────────┐
+-│        │ No content              │                         │        │        │
++│        │ No content (4242)       │                         │        │        │
+ └────────┴─────────────────────────┴─────────────────────────┴────────┴────────┘
+ "
+         .to_owned();
+diff --git a/tests/integration_tests.rs b/tests/integration_tests.rs
+index fc10dfa..b465bb7 100644
+--- a/tests/integration_tests.rs
++++ b/tests/integration_tests.rs
+@@ -71,7 +71,7 @@ mod basic {
+         .success()
+         .stdout(
+             "┌────────┬─────────────────────────┬─────────────────────────┬────────┬────────┐\n\
+-             │        │ No content              │                         │        │        │\n\
++             │        │ No content (4242)       │                         │        │        │\n\
+              └────────┴─────────────────────────┴─────────────────────────┴────────┴────────┘\n",
+         );
+     }
+@@ -160,7 +160,7 @@ mod skip {
+         .success()
+         .stdout(
+             "┌────────┬─────────────────────────┬─────────────────────────┬────────┬────────┐\n\
+-             │        │ No content              │                         │        │        │\n\
++             │        │ No content (4242)       │                         │        │        │\n\
+              └────────┴─────────────────────────┴─────────────────────────┴────────┴────────┘\n",
+         );
+     }

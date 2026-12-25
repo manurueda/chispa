@@ -8,10 +8,11 @@
 //! | Provisional | Confirmed | Stock Rust agrees |
 //! | Provisional | Contradicted | It does not |
 //! | Provisional | Superseded | A newer version of the source matters more |
+//! | Superseded | Provisional | Somebody [asks](crate::book::Book::ask) about that source again |
 //! | Unanswered | Confirmed | Stock Rust answered alone |
 //!
-//! Everything else is [refused](Refused), and nothing leaves the last three. If stock Rust is asked again about the
-//! same source, that is a new verdict. The rules behind the types:
+//! Everything else is [refused](Refused), so nothing leaves *confirmed* and *contradicted*. If stock Rust is asked
+//! again about the same source, that is a new verdict. The rules behind the types:
 //!
 //! - Only a [`Stock`] answer confirms. An [`Answer`] is not one, so confirming with it does not compile.
 //! - From provisional to confirmed or contradicted there is one way, [`judge`](crate::trial::judge), because a test
@@ -28,9 +29,10 @@
 use std::fmt;
 use std::str::FromStr;
 
-use chispa_engine::{Action, Answer, Outcome, TestResult};
+use chispa_engine::{Answer, Outcome, TestResult};
 use serde::{Deserialize, Serialize};
 
+pub use crate::command::Command;
 use crate::compare::{Comparison, TestName, says_nothing};
 use crate::kept::Kept;
 use crate::time::Time;
@@ -42,6 +44,12 @@ pub const STOCK: &str = "stock";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Digest(blake3::Hash);
+
+impl From<blake3::Hash> for Digest {
+    fn from(hash: blake3::Hash) -> Self {
+        Self(hash)
+    }
+}
 
 impl FromStr for Digest {
     type Err = String;
@@ -78,98 +86,10 @@ pub struct Subject {
     pub snapshot: Digest,
     /// The tools and settings around it.
     pub environment: Digest,
+    /// The name of what tests have left around it since, if there is anything. Those of another command can read it.
+    pub left: Option<Digest>,
     /// What was asked about it.
     pub command: Command,
-}
-
-/// A command as somebody typed it, and where.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct Command {
-    /// The directory inside the worktree, and nothing for its root. Cargo chooses packages by it.
-    pub dir: String,
-    /// The words, from `test` on.
-    pub args: Vec<String>,
-}
-
-/// Options of `cargo test` that take the next word, if it is not another option.
-///
-/// If one is missing here, what follows it looks like the name of a test. Then something is confirmed that did not
-/// have to be, and nothing worse.
-pub(crate) const WITH_A_VALUE: [&str; 17] = [
-    "-F",
-    "-Z",
-    "-j",
-    "-p",
-    "--bench",
-    "--bin",
-    "--color",
-    "--config",
-    "--example",
-    "--exclude",
-    "--features",
-    "--jobs",
-    "--manifest-path",
-    "--package",
-    "--profile",
-    "--target",
-    "--test",
-];
-/// The same for the test programs, which get what comes after `--`.
-const OF_THE_PROGRAMS: [&str; 7] =
-    ["-Z", "--color", "--format", "--logfile", "--shuffle-seed", "--skip", "--test-threads"];
-
-impl Command {
-    /// Whether this is about running tests, and not only about compiling.
-    pub fn is_test(&self) -> bool {
-        self.args.first().is_some_and(|it| it == Action::Test.name())
-    }
-
-    /// Whether it runs every test of the programs that it is about. If somebody chooses them by name, perhaps none
-    /// has that name.
-    pub fn runs_every_test(&self) -> bool {
-        let words = self.args.get(1..).unwrap_or_default();
-        let (cargo, programs) = words.split_at(words.iter().position(|it| it == "--").unwrap_or(words.len()));
-        let is_a_part = |it: &String| matches!(it.as_str(), "--no-run" | "--list" | "--ignored" | "--help" | "-h");
-        self.is_test()
-            && !words.iter().any(is_a_part)
-            // Before `--` this is the name of a program.
-            && !programs.iter().any(|it| it == "--bench")
-            && !has_names(cargo, &WITH_A_VALUE)
-            && !has_names(programs.get(1..).unwrap_or_default(), &OF_THE_PROGRAMS)
-    }
-
-    /// The same command, only with these tests and as few others as possible. Whole programs do not have a name to
-    /// choose them by.
-    pub fn only(&self, tests: &[TestName]) -> Self {
-        let mut command = self.clone();
-        let Some(names) = tests.iter().map(|it| it.name.as_deref()).collect::<Option<Vec<_>>>() else { return command };
-        if !command.args.iter().any(|it| it == "--") {
-            command.args.push("--".into());
-        }
-        // The names of doc tests have spaces, and rustdoc cuts them there. Their first word is the file where they are.
-        let are_whole = names.iter().all(|it| !it.contains(' '));
-        // Test programs do not take it twice.
-        if are_whole && !command.args.iter().any(|it| it == "--exact") {
-            command.args.push("--exact".into());
-        }
-        command.args.extend(names.iter().filter_map(|it| it.split(' ').next()).map(Into::into));
-        command
-    }
-}
-
-/// Whether there is a word that is neither an option nor the value of one.
-fn has_names(words: &[String], with_a_value: &[&str]) -> bool {
-    let is_option = |it: &String| it.starts_with('-');
-    let before = std::iter::once(None).chain(words.iter().map(Some));
-    let is_value = |before: Option<&String>| before.is_some_and(|it| with_a_value.contains(&it.as_str()));
-    words.iter().zip(before).any(|(word, before)| !is_option(word) && !is_value(before))
-}
-
-impl fmt::Display for Command {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.args.join(" "))?;
-        if self.dir.is_empty() { Ok(()) } else { write!(f, " (in {})", self.dir) }
-    }
 }
 
 /// What stock Rust said about something. Only this confirms.
@@ -218,7 +138,7 @@ pub enum Word {
 
 impl Word {
     /// What it means for whoever asked: what they may do now, and what they may not.
-    pub fn advice(self) -> &'static str {
+    pub(crate) fn advice(self) -> &'static str {
         match self {
             Self::ProvisionalPass => "Keep working. Do not commit, push or release until it is confirmed.",
             Self::ProvisionalFail => "Look at what fails. Stock Rust has not confirmed it yet.",
@@ -226,7 +146,7 @@ impl Word {
             Self::ConfirmedFail => "Fix what fails: stock Rust says so.",
             Self::Contradicted => "Stop: the first answer was wrong. Go by what stock Rust says here.",
             Self::Superseded => "Ask again: the source has changed since.",
-            Self::Unanswered => "Nothing is known yet. Ask stock Rust here, with `--engine stock`.",
+            Self::Unanswered => "Nothing is known yet. Ask again, or ask stock Rust here with `--engine stock`.",
         }
     }
 }
@@ -276,6 +196,8 @@ pub(crate) struct Record {
     /// When somebody answered first.
     pub at: Time,
     pub state: State,
+    /// Whether [nobody has asked](Verdict::unasked).
+    pub is_unasked: bool,
 }
 
 /// How sure it is, with what each state needs to exist.
@@ -293,7 +215,6 @@ pub(crate) enum State {
         stock: Kept,
         comparison: Option<Comparison>,
         unstable: Vec<TestName>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         failed_only_in_copy: Vec<TestName>,
         at: Time,
     },
@@ -325,13 +246,12 @@ impl Verdict {
     }
 
     /// What an engine answered.
-    pub fn answered(subject: Subject, answer: Answer, at: Time) -> Self {
-        let mut answer = answer;
+    pub fn answered(subject: Subject, mut answer: Answer, at: Time) -> Self {
         if answer.engine.as_ref().is_some_and(|it| it.engine == STOCK) {
             let reason = format!("an engine that is not stock Rust calls itself `{STOCK}`");
             answer.outcome = Outcome::Unanswered(reason);
         }
-        Self::new(Record { subject, at, state: State::waiting(answer) })
+        Self::new(Record { subject, at, state: State::waiting(answer), is_unasked: false })
     }
 
     /// What stock Rust answered when nobody else had. There is nothing to confirm.
@@ -344,15 +264,41 @@ impl Verdict {
             let (unstable, failed_only_in_copy) = (Vec::new(), Vec::new());
             State::Confirmed { engine: None, stock: Kept(answer), comparison: None, unstable, failed_only_in_copy, at }
         };
-        Self::new(Record { subject, at, state })
+        Self::new(Record { subject, at, state, is_unasked: false })
+    }
+
+    /// The same about a source where tests have [left](Subject::left) something else.
+    pub fn with_left(mut self, left: Option<Digest>) -> Self {
+        self.0.subject.left = left;
+        self
+    }
+
+    /// The same, but nobody has asked about this source: we have repeated the last question after an edit, and it is
+    /// only about a part of the project. Whoever edits a package and has only the tests of another one behind them
+    /// would commit what they never tried, so this is not [enough](Self::allows_commit) until somebody
+    /// [asks](crate::book::Book::asked).
+    pub fn unasked(mut self) -> Self {
+        self.0.is_unasked = true;
+        self
+    }
+
+    /// The same, asked by somebody or not as that other one.
+    pub fn asked_like(mut self, other: &Self) -> Self {
+        self.0.is_unasked = other.0.is_unasked;
+        self
+    }
+
+    /// Whether [nobody has asked](Self::unasked) for this yet.
+    pub fn is_unasked(&self) -> bool {
+        self.0.is_unasked
     }
 
     /// A newer version of the source matters more.
-    pub fn superseded(self, by: Digest, at: Time) -> Result<Self, Refused> {
+    pub(crate) fn superseded(self, by: Digest, at: Time) -> Result<Self, Refused> {
         let word = self.word();
-        let Record { subject, at: first, state } = *self.0;
+        let Record { subject, at: first, state, is_unasked } = *self.0;
         let State::Provisional { engine } = state else { return Err(Refused::NotFrom(word)) };
-        Ok(Self::new(Record { subject, at: first, state: State::Superseded { engine, by, at } }))
+        Ok(Self::new(Record { subject, at: first, state: State::Superseded { engine, by, at }, is_unasked }))
     }
 
     /// All of it in one word.
@@ -372,8 +318,12 @@ impl Verdict {
     /// Whether this is enough to commit that source, or to push or release it. That it compiles is not, and neither
     /// is that some of the tests pass.
     pub fn allows_commit(&self, source: &Digest) -> bool {
-        let Subject { snapshot, command, .. } = &self.0.subject;
-        self.belief() == Word::ConfirmedPass && snapshot == source && command.runs_every_test()
+        self.belief() == Word::ConfirmedPass && self.0.subject.snapshot == *source && self.has_every_test()
+    }
+
+    /// Whether it is about every test that a commit needs: all of each package that somebody has asked about.
+    pub fn has_every_test(&self) -> bool {
+        self.0.subject.command.runs_every_test() && !self.0.is_unasked
     }
 
     /// What whoever hears this believes from then on: whether it passes, and who says so.
@@ -461,8 +411,8 @@ impl Verdict {
         if let State::Confirmed { unstable, .. } = &self.0.state { unstable } else { &[] }
     }
 
-    /// Tests that passed where somebody asked, and that stock Rust has only seen fail in a copy of the source. They fail,
-    /// and whoever looks for the reason has to know where.
+    /// Tests that passed where somebody asked, and that stock Rust has only seen fail in a copy of the source. They
+    /// fail, and whoever looks for the reason has to know where.
     pub fn failed_only_in_copy(&self) -> &[TestName] {
         if let State::Confirmed { failed_only_in_copy, .. } = &self.0.state { failed_only_in_copy } else { &[] }
     }
@@ -513,55 +463,6 @@ mod tests {
     }
 
     #[test]
-    fn some_of_the_tests_are_not_all_of_them() {
-        let runs_all = |words: &str| {
-            let args = words.split(' ').map(Into::into).collect();
-            Command { dir: String::new(), args }.runs_every_test()
-        };
-        for words in [
-            "test",
-            "test --workspace --exclude leaf -j 4 --features a,b",
-            "test -p leaf --lib --package=other --test outside",
-            "test -- --skip network --test-threads 1 --include-ignored",
-            "test --bench speed",
-        ] {
-            assert!(runs_all(words), "{words}");
-        }
-        for words in [
-            "test adds",
-            "test -p leaf adds",
-            "test --lib adds",
-            "test --no-run",
-            "test -- adds",
-            "test -- --exact adds",
-            "test -- --ignored",
-            "test -p leaf -- --list",
-            "test -- --help",
-            "test -- -h",
-            "test -- --bench",
-            "test --unknown value",
-            "check",
-        ] {
-            assert!(!runs_all(words), "{words}");
-        }
-    }
-
-    #[test]
-    fn only_the_tests_in_doubt_run_again() {
-        let command = |words: &str| Command { dir: "leaf".into(), args: words.split(' ').map(Into::into).collect() };
-        let test =
-            |name: Option<&str>| TestName { program: Some("leaf/src/lib.rs".into()), name: name.map(Into::into) };
-        let two = [test(Some("one")), test(Some("two"))];
-        assert_eq!(command("test -p leaf").only(&two), command("test -p leaf -- --exact one two"));
-        assert_eq!(command("test -- --nocapture").only(&two), command("test -- --nocapture --exact one two"));
-        assert_eq!(command("test -- --exact one").only(&two[..1]), command("test -- --exact one one"));
-        let doc = [test(Some("one")), test(Some("leaf/src/lib.rs - add (line 3)"))];
-        assert_eq!(command("test").only(&doc), command("test -- one leaf/src/lib.rs"));
-        let program = [test(Some("one")), test(None)];
-        assert_eq!(command("test").only(&program), command("test"), "nobody knows how to choose a whole program");
-    }
-
-    #[test]
     fn an_engine_can_only_say_something_provisional() {
         assert_eq!(word("a+"), Word::ProvisionalPass);
         assert_eq!(word("a+ b-"), Word::ProvisionalFail);
@@ -607,6 +508,7 @@ mod tests {
         let verdict = |words| Verdict::answered(about("test"), says("fast", words), at(1));
         let superseded = verdict("a+").superseded(newer, at(2)).unwrap();
         assert_eq!(superseded.word(), Word::Superseded);
+        assert!(!superseded.is_unasked() && verdict("a+").unasked().superseded(newer, at(2)).unwrap().is_unasked());
         assert_eq!(superseded.settled_at(), Some(at(2)));
         assert_eq!(superseded.superseded(newer, at(3)), Err(Refused::NotFrom(Word::Superseded)));
         assert_eq!(verdict("?killed").superseded(newer, at(2)), Err(Refused::NotFrom(Word::Unanswered)));
@@ -624,6 +526,8 @@ mod tests {
         }
         let elsewhere = about("test").environment;
         assert!(!Verdict::by_stock(stock("a+"), at(1)).allows_commit(&elsewhere), "another source");
+        assert!(!allows(Verdict::by_stock(stock("a+"), at(1)).unasked()), "nobody has asked");
+        assert!(!allows(settle(&answered("a+").unasked(), "a+")), "nor has whoever makes sure of it");
 
         let too_strict = settle(&answered("E0308@lib.rs:3"), "a+");
         assert_eq!(too_strict.word(), Word::Contradicted);

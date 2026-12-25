@@ -2,6 +2,9 @@
 /target
 **/*.rs.bk
 
+# What scripts/hunt.sh finds
+/reports/
+
 # Python
 __pycache__/
 

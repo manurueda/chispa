@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use chispa_engine::Answer;
+use chispa_engine::{Answer, Outcome};
 use chispa_verdict::ledger::Trust;
 use chispa_verdict::policy::{Decision, Event};
 use chispa_verdict::time::Time;
@@ -16,12 +16,15 @@ use crate::ask::candidate;
 use crate::desk::{Desk, now};
 use crate::diary::{Line, decide, is_open};
 use crate::guard::{Unconfirmed, unconfirmed};
-use crate::show::ago;
+use crate::show::{ago, capital};
 
 /// All that can be said about the source as it is now.
 #[derive(Debug, Serialize)]
 pub struct Explanation {
     schema: u32,
+    /// Why there are no answers, if there are none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why: Option<String>,
     /// What was asked about it, the newest first.
     answers: Vec<Reasons>,
     /// What stock Rust is doing about it.
@@ -46,6 +49,7 @@ pub fn explain(desk: &Desk) -> Result<Explanation, String> {
     let (source, now) = (desk.look_back()?, now());
     let mut known = desk.known(&source)?;
     known.sort_by_key(|it| Reverse(it.answered_at()));
+    let why = known.is_empty().then(|| desk.why_unknown(&source));
     let trust = |verdict: &Verdict| match verdict.engine().and_then(|it| it.engine.as_ref()) {
         Some(who) => desk.ledger.trust(&candidate(desk, who)).map(Some).map_err(text),
         None => Ok(None),
@@ -54,16 +58,15 @@ pub fn explain(desk: &Desk) -> Result<Explanation, String> {
     let confirmation = confirmation(&desk.diary.read().map_err(text)?, &source.tools(), now);
     let mut unconfirmed_commits = unconfirmed(desk)?;
     unconfirmed_commits.reverse();
-    Ok(Explanation { schema: 1, answers, confirmation, unconfirmed_commits, now })
+    Ok(Explanation { schema: 1, why, answers, confirmation, unconfirmed_commits, now })
 }
 
 fn reasons(verdict: &Verdict, trust: Option<Trust>, now: Time) -> Reasons {
     let mut because = Vec::new();
     let answered = ago(now.since(verdict.answered_at()));
-    let spent = |it: &Answer| format!("{:.1} s of processor", it.cpu_seconds);
     if let Some(engine) = verdict.engine() {
-        let name = engine.engine.as_ref().map_or("nobody", |it| &it.engine);
-        because.push(format!("{name} answered {answered}, with {}. {}", spent(engine), record(trust)));
+        because.push(first(engine, &answered, trust));
+        because.extend(engine.note.as_ref().map(|it| format!("{it}.")));
         because.extend(reused(engine));
     }
     if let Some(stock) = verdict.stock() {
@@ -77,6 +80,22 @@ fn reasons(verdict: &Verdict, trust: Option<Trust>, now: Time) -> Reasons {
     let changes = |it| format!("{it} changes its mind on this source, so it says nothing about the engine.");
     because.extend(verdict.unstable().iter().map(changes));
     Reasons { command: verdict.subject().command.clone(), verdict: verdict.word(), because }
+}
+
+/// What whoever was asked first said. That they cannot tell is not an answer, and nobody has compared it.
+fn first(answer: &Answer, answered: &str, trust: Option<Trust>) -> String {
+    let name = answer.engine.as_ref().map(|it| it.engine.as_str());
+    match (&answer.outcome, name) {
+        (Outcome::Unanswered(why), Some(name)) => format!("{name} cannot tell: {why}. That took {}.", spent(answer)),
+        (Outcome::Unanswered(why), None) => format!("No engine answered: {why}."),
+        (_, name) => {
+            format!("{} answered {answered}, with {}. {}", name.unwrap_or("nobody"), spent(answer), record(trust))
+        }
+    }
+}
+
+fn spent(answer: &Answer) -> String {
+    format!("{:.1} s of processor", answer.cpu_seconds)
 }
 
 /// What an engine has earned, which is why it was chosen.
@@ -96,7 +115,7 @@ fn reused(answer: &Answer) -> Option<String> {
         *programs.entry(test.program.as_deref().unwrap_or("some program")).or_default() += 1;
     }
     let list: Vec<_> = programs.iter().map(|(program, tests)| format!("{program} ({tests})")).collect();
-    let why = "These tests did not run again, because the same program passed them before";
+    let why = "These tests did not run again, because nothing that they can reach has changed since they passed";
     (!list.is_empty()).then(|| format!("{why}: {}.", list.join(", ")))
 }
 
@@ -114,6 +133,12 @@ fn confirmation(lines: &[Line], tools: &Digest, now: Time) -> String {
     }
     let failure = ours().next().and_then(|it| it.why.as_deref());
     let failure = failure.map(|why| format!(" The last time it could not: {why}.")).unwrap_or_default();
+    // After it ended somebody else can have written a line.
+    let changed =
+        ours().take_while(|it| !matches!(it.event, Event::Started { .. })).find_map(|it| it.changed.as_deref());
+    let changed = changed.map(|report| {
+        format!(" The last time it changed its mind when it began from nothing. What happened: {report}")
+    });
     let next = match decide(lines, tools, now) {
         Decision::Confirm(_, why) => format!("Stock Rust goes next, because {why}."),
         Decision::Wait(Some(when)) => {
@@ -122,7 +147,7 @@ fn confirmation(lines: &[Line], tools: &Digest, now: Time) -> String {
         }
         Decision::Wait(None) | Decision::Stop => "Nothing is waiting for stock Rust.".into(),
     };
-    next + &failure
+    next + &failure + &changed.unwrap_or_default()
 }
 
 /// How a command went, as a sentence about it.
@@ -140,8 +165,8 @@ fn in_words(word: Word) -> &'static str {
 
 impl fmt::Display for Explanation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.answers.is_empty() {
-            writeln!(f, "Nobody has asked about this source yet.")?;
+        if let Some(why) = &self.why {
+            writeln!(f, "{}.", capital(why))?;
         }
         for Reasons { command, verdict, because } in &self.answers {
             writeln!(f, "`{command}` {}", in_words(*verdict))?;
@@ -188,5 +213,19 @@ mod tests {
         assert_eq!(said(&running, 21), "Stock Rust started 20 seconds ago. The last time it took 7 seconds.");
         let failed = [answered(1), started(None), (2, Event::Failed, Some("no disk"))];
         assert!(said(&failed, 3).ends_with("The last time it could not: no disk."), "{}", said(&failed, 3));
+    }
+
+    #[test]
+    fn it_says_for_how_long_we_know_that_stock_rust_has_changed_its_mind() {
+        let tools = digest("a");
+        let settled = Line::new(tools, Event::Settled { snapshot: digest("1") });
+        let changed = Line { changed: Some("/reports/1.stock.txt".into()), ..settled.clone() };
+        let started = Line::new(tools, Event::Started { snapshot: digest("2"), expected: None });
+        let said = |lines: &[&Line]| confirmation(&lines.iter().copied().cloned().collect::<Vec<_>>(), &tools, now());
+        let news = "Nothing is waiting for stock Rust. The last time it changed its mind when it began from nothing. \
+                    What happened: /reports/1.stock.txt";
+        assert_eq!(said(&[&started, &changed]), news);
+        assert_eq!(said(&[&started, &changed, &settled]), news, "whoever was behind has seen that it is over");
+        assert_eq!(said(&[&started, &changed, &started, &settled]), "Nothing is waiting for stock Rust.");
     }
 }

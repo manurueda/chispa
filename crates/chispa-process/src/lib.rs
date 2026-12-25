@@ -1,20 +1,32 @@
-//! Runs a program to its end, or stops it with everything it started.
+//! Runs a program to its end, or stops it with everything it started. And what several crates do with [files], and with
+//! programs that macOS has not seen yet ([`Looks`]).
 
 #![deny(unsafe_code)]
 
+pub mod files;
+mod first_launch;
+mod hook;
+mod keeper;
 mod signals;
 mod sys;
 
+pub use first_launch::Looks;
+pub use hook::{command, is_of_one_command, variables};
 pub use signals::stop_when_asked;
+pub use sys::{cpu_of_children, largest_child};
 
 use std::io::{self, PipeReader, PipeWriter, Read};
-use std::os::unix::process::{CommandExt, parent_id};
+use std::os::unix::process::{CommandExt, ExitStatusExt, parent_id};
+use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Mutex, PoisonError};
-use std::thread;
 use std::time::{Duration, Instant};
+use std::{iter, thread};
+
+use keeper::Group;
+use sys::Now;
 
 /// How often we look whether somebody asked to stop, when the program says nothing.
 const TICK: Duration = Duration::from_millis(20);
@@ -42,38 +54,75 @@ impl Ended {
 /// Runs a program and hands over what it prints, line by line, standard output and error together
 /// and in order. It gets no input.
 ///
-/// It runs in a process group of its own. Once `stop` is set, the whole group is killed. If it ends
-/// normally, what it left running stays, as it would from a shell, and we do not wait for it.
-pub fn run(mut command: Command, stop: &AtomicBool, line: &mut dyn FnMut(&str)) -> io::Result<Ended> {
-    let (group, output) = start(&mut command, |command, input| {
-        command.stdout(input.try_clone()?).stderr(input);
-        Ok(())
-    })?;
-    // It holds our copies of the writing end, and the output only ends when every copy is closed.
-    drop(command);
-    follow(&mut Group(group), output, stop, line)
+/// It runs in a process group of its own. Once `stop` is set, the whole group is killed, and also if somebody kills
+/// us. If it ends normally, what it left running stays, as it would from a shell, and we do not wait for it.
+///
+/// So it cannot use the terminal, which is for the group of whoever typed the command. If it tries, as `ssh` does to
+/// ask for a password, that is an error.
+pub fn run(command: Command, stop: &AtomicBool, line: &mut dyn FnMut(&str)) -> io::Result<Ended> {
+    run_with_pauses(command, stop, &mut only_lines(line))
+}
+
+/// Like [`run`], but whoever hears the lines also gets a turn every now and then while there are none, to look after
+/// something else.
+pub fn run_with_pauses(command: Command, stop: &AtomicBool, hear: &mut dyn FnMut(Option<&str>)) -> io::Result<Ended> {
+    run_connected(command, stop, hear, |command, input| Ok(command.stdout(input.try_clone()?).stderr(input)))
 }
 
 /// Like [`run`], for a program that keeps its standard output for us. Its standard error goes where the
 /// command says, which is wherever ours goes if it says nothing.
-pub fn run_and_read(mut command: Command, stop: &AtomicBool, line: &mut dyn FnMut(&str)) -> io::Result<Ended> {
-    let (group, output) = start(&mut command, |command, input| {
-        command.stdout(input);
-        Ok(())
-    })?;
-    drop(command);
-    follow(&mut Group(group), output, stop, line)
+pub fn run_and_read(command: Command, stop: &AtomicBool, line: &mut dyn FnMut(&str)) -> io::Result<Ended> {
+    run_connected(command, stop, &mut only_lines(line), |command, input| Ok(command.stdout(input)))
 }
 
 /// Like [`run`], but it hands over only the standard error. The standard output goes where the command says, which is
 /// wherever ours goes if it says nothing.
-pub fn run_and_listen(mut command: Command, stop: &AtomicBool, line: &mut dyn FnMut(&str)) -> io::Result<Ended> {
-    let (group, output) = start(&mut command, |command, input| {
-        command.stderr(input);
-        Ok(())
-    })?;
+pub fn run_and_listen(command: Command, stop: &AtomicBool, line: &mut dyn FnMut(&str)) -> io::Result<Ended> {
+    run_connected(command, stop, &mut only_lines(line), |command, input| Ok(command.stderr(input)))
+}
+
+/// For whoever has nothing else to do while there are none.
+fn only_lines(line: &mut dyn FnMut(&str)) -> impl FnMut(Option<&str>) {
+    move |it: Option<&str>| it.into_iter().for_each(&mut *line)
+}
+
+/// Runs it and hands over what it writes where `connect` puts our pipe.
+fn run_connected(
+    mut command: Command,
+    stop: &AtomicBool,
+    hear: &mut dyn FnMut(Option<&str>),
+    connect: impl FnOnce(&mut Command, PipeWriter) -> io::Result<&mut Command>,
+) -> io::Result<Ended> {
+    let (mut group, output) = start(&mut command, connect)?;
+    // It holds our copies of the writing end, and the output only ends when every copy is closed.
     drop(command);
-    follow(&mut Group(group), output, stop, line)
+    follow(&mut group, output, stop, hear)
+}
+
+/// What a program says to a question. If it fails, the error is what it complains about.
+///
+/// Nobody can stop it, so it is for those that take a moment.
+pub fn ask(command: &mut Command) -> io::Result<Vec<u8>> {
+    let output = command.output()?;
+    if output.status.success() {
+        return Ok(output.stdout);
+    }
+    Err(io::Error::other(String::from_utf8_lossy(&output.stderr).trim()))
+}
+
+/// Writes a script that can be started at once, as tests do that have a program of their own.
+///
+/// A shell writes it. What another thread starts while we have a file open to write in it has it open too, until it
+/// runs, and Linux starts no program that somebody has open to write in it.
+pub fn write_script(path: &Path, text: &str) -> io::Result<()> {
+    let write = "printf %s \"$1\" > \"$0\" && chmod 755 \"$0\"";
+    ask(Command::new("/bin/sh").args(["-c", write]).arg(path).arg(text)).map(drop)
+}
+
+/// What a shell says of a program that ended: its own code, or one for the signal that killed it.
+pub fn code(status: ExitStatus) -> u8 {
+    let code = status.code().or_else(|| status.signal().map(|it| 128 + it));
+    code.and_then(|it| u8::try_from(it).ok()).unwrap_or(1)
 }
 
 /// Whether what started this process leads our group, as every program that we [`run`] leads its own. What such a
@@ -97,7 +146,7 @@ pub fn unless_silent<T>(patience: Duration, stop: &AtomicBool, work: impl FnOnce
 
 /// Does something that can be stopped, and stops it when `is_over` says so, which is asked again and again after this
 /// time.
-pub fn until<T>(after: Duration, is_over: impl Fn() -> bool + Send, work: impl FnOnce(&AtomicBool) -> T) -> T {
+pub fn until<T>(after: Duration, mut is_over: impl FnMut() -> bool + Send, work: impl FnOnce(&AtomicBool) -> T) -> T {
     let enough = &AtomicBool::new(false);
     let (working, worked) = mpsc::channel::<()>();
     thread::scope(|scope| {
@@ -114,28 +163,18 @@ pub fn until<T>(after: Duration, is_over: impl Fn() -> bool + Send, work: impl F
     })
 }
 
-/// Memory of the largest process that this one has started and waited for, or that those did, at its peak and in bytes.
-pub fn largest_child() -> u64 {
-    sys::largest_child()
-}
-
-/// Processor time of everything that this one has started and waited for, with what those waited for.
-pub fn cpu_of_children() -> Duration {
-    sys::cpu_of_children()
-}
-
-/// Starts it in a group of its own, and gives the group and the other end of what `connect` connects.
+/// Starts it in a group of its own, and gives the group and our end of the pipe.
 fn start(
     command: &mut Command,
-    connect: impl FnOnce(&mut Command, PipeWriter) -> io::Result<()>,
-) -> io::Result<(u32, PipeReader)> {
+    connect: impl FnOnce(&mut Command, PipeWriter) -> io::Result<&mut Command>,
+) -> io::Result<(Group, PipeReader)> {
     /// macOS cannot create a pipe that is closed to other programs from the first moment. One that starts
     /// in between would keep the pipe of its neighbour open for as long as it lives.
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let (output, input) = io::pipe()?;
-    connect(command, input)?;
-    Ok((command.stdin(Stdio::null()).process_group(0).spawn()?.id(), output))
+    let program = connect(command, input)?.stdin(Stdio::null()).process_group(0).spawn()?;
+    Ok((Group::new(program.id()), output))
 }
 
 /// A program that is running.
@@ -146,12 +185,17 @@ trait Running {
     fn kill(&mut self);
 }
 
-/// The one that leads this process group.
-struct Group(u32);
-
 impl Running for Group {
     fn ended(&mut self) -> io::Result<Option<Ended>> {
-        sys::wait(self.0, false)
+        match sys::look(self.0)? {
+            Now::Running => Ok(None),
+            Now::Over(ended) => Ok(Some(ended)),
+            Now::WaitingForTerminal => {
+                self.kill();
+                sys::wait(self.0)?;
+                Err(io::Error::other("it asks something in the terminal, and only what you start there yourself can"))
+            }
+        }
     }
 
     fn kill(&mut self) {
@@ -159,11 +203,12 @@ impl Running for Group {
     }
 }
 
+/// Hands over each line, and says too when there is nothing to hear.
 fn follow(
     program: &mut dyn Running,
     mut output: PipeReader,
     stop: &AtomicBool,
-    line: &mut dyn FnMut(&str),
+    hear: &mut dyn FnMut(Option<&str>),
 ) -> io::Result<Ended> {
     let (mut ended, mut killed) = (None, false);
     let mut stop_if_asked = |program: &mut dyn Running| {
@@ -175,7 +220,9 @@ fn follow(
     while ended.is_none() {
         stop_if_asked(program);
         let is_silent = !sys::is_readable(&output, TICK)?;
-        if !is_silent && lines.read(&mut output, usize::MAX, line)? == 0 {
+        if is_silent {
+            hear(None);
+        } else if lines.read(&mut output, usize::MAX, &mut |it| hear(Some(it)))? == 0 {
             break;
         }
         // Something that it left may print so much that there is never a silence.
@@ -188,15 +235,16 @@ fn follow(
         // something that it left, and what that prints from now on is not ours.
         let mut left = sys::unread(&output)?;
         while left > 0 {
-            left = match lines.read(&mut output, left, line)? {
+            left = match lines.read(&mut output, left, &mut |it| hear(Some(it)))? {
                 0 => break,
                 size => left - size,
             };
         }
     }
     if !lines.open.is_empty() {
-        lines.end(line);
+        lines.end(&mut |it| hear(Some(it)));
     }
+    let mut pauses = pauses();
     loop {
         if let Some(ended) = ended {
             return Ok(ended);
@@ -204,9 +252,15 @@ fn follow(
         stop_if_asked(program);
         ended = program.ended()?;
         if ended.is_none() {
-            thread::sleep(Duration::from_millis(1));
+            thread::sleep(pauses.next().unwrap_or(TICK));
         }
     }
+}
+
+/// How long we wait before each look at a program that has closed its output. Nearly always it ends a few microseconds
+/// later. It can also go on, so we cannot just wait for its end.
+fn pauses() -> impl Iterator<Item = Duration> {
+    iter::successors(Some(Duration::from_micros(20)), |last| Some((2 * *last).min(Duration::from_millis(1))))
 }
 
 /// Cuts what it reads into lines.
@@ -245,7 +299,7 @@ impl Lines {
 
 /// Waits for a program that somebody else started and is reading from.
 pub fn wait(child: Child) -> io::Result<Ended> {
-    sys::wait(child.id(), true)?.ok_or_else(|| io::ErrorKind::WouldBlock.into())
+    sys::wait(child.id())
 }
 
 #[cfg(test)]
@@ -294,6 +348,34 @@ mod tests {
     }
 
     #[test]
+    fn whoever_listens_gets_a_turn_while_nobody_says_anything() {
+        let dir = tempfile::tempdir().unwrap();
+        let (turn, mut lines) = (dir.path().join("turn"), Vec::new());
+        let script = format!(
+            "echo one; for i in $(seq 500); do [ -e '{}' ] && echo two && exit; sleep 0.01; done",
+            turn.display()
+        );
+        let hear = &mut |it: Option<&str>| match it {
+            Some(line) => lines.push(line.to_owned()),
+            None => std::fs::write(&turn, "").unwrap(),
+        };
+        run_with_pauses(sh(&script), &AtomicBool::new(false), hear).unwrap();
+        assert_eq!(lines, ["one", "two"]);
+    }
+
+    #[test]
+    fn what_a_program_complains_about_is_the_error() {
+        assert_eq!(ask(&mut sh("echo yes; echo by the way >&2")).unwrap(), b"yes\n");
+        assert_eq!(ask(&mut sh("echo yes; echo but no >&2; exit 1")).unwrap_err().to_string(), "but no");
+        assert_eq!(ask(&mut Command::new("/nowhere")).unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn how_a_program_ended_is_said_as_a_shell_says_it() {
+        assert_eq!(["exit 0", "exit 7", "kill -9 $$"].map(|it| code(lines(it).0.status)), [0, 7, 137]);
+    }
+
+    #[test]
     fn who_started_us_leads_our_group_or_not() {
         const ASKED: &str = "CHISPA_PROCESS_ASKED";
         if std::env::var_os(ASKED).is_some() {
@@ -338,6 +420,60 @@ mod tests {
             assert!(started.elapsed() < Duration::from_secs(10), "{grandchild} is still running");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn who_is_starting_another_one_when_we_stop_it_leaves_no_orphan() {
+        let dir = tempfile::tempdir().unwrap();
+        let relay = dir.path().join("relay");
+        // Each one starts the next and ends, so there is always one that is doing it. They end when the file goes.
+        std::fs::write(&relay, "sh \"$0\" &\n").unwrap();
+        let script = format!("echo $$; sh '{}'; sleep 60", relay.display());
+        let leaves_one = |turn: &u64| {
+            let stop = AtomicBool::new(false);
+            let mut group = String::new();
+            run(sh(&script), &stop, &mut |line| {
+                group = line.into();
+                thread::sleep(Duration::from_millis(20) + Duration::from_micros(turn * 100));
+                stop.store(true, Ordering::Relaxed);
+            })
+            .unwrap();
+            let is_there = || sh(&format!("kill -s 0 -- -{group} 2>/dev/null")).status().unwrap().success();
+            // Whoever has just been killed needs a moment to go.
+            (0..50).all(|_| {
+                thread::sleep(Duration::from_millis(5));
+                is_there()
+            })
+        };
+        let turns = 50;
+        let orphans = (0..turns).filter(leaves_one).count();
+        assert_eq!(orphans, 0, "of {turns}");
+    }
+
+    /// The system stops whoever does it, and nobody would ever let them go on.
+    #[test]
+    fn who_asks_something_in_the_terminal_does_not_wait_for_ever() {
+        const ASKED: &str = "CHISPA_PROCESS_TERMINAL";
+        if std::env::var_os(ASKED).is_some() {
+            // The second one hides what somebody types, as for a password.
+            for ask in ["read answer < /dev/tty", "stty -echo < /dev/tty"] {
+                let run = |stop: &AtomicBool| run(sh(&format!("{ask}; sleep 60")), stop, &mut |_| ());
+                println!("\nsays: {:?}", within(Duration::from_secs(10), &AtomicBool::new(false), run));
+            }
+            return;
+        }
+        let us = std::env::current_exe().unwrap();
+        let test = "tests::who_asks_something_in_the_terminal_does_not_wait_for_ever";
+        let ask = format!("{ASKED}=1 '{}' --exact {test} --nocapture", us.display());
+        // This gives a terminal to what it runs.
+        let script = if cfg!(target_os = "macos") {
+            format!("script -q /dev/null sh -c \"{ask}\"")
+        } else {
+            format!("script -qec \"{ask}\" /dev/null")
+        };
+        let (_, lines) = lines(&script);
+        let said: Vec<_> = lines.iter().filter(|it| it.contains("says: ")).collect();
+        assert!(said.len() == 2 && said.iter().all(|it| it.contains("terminal")), "{lines:?}");
     }
 
     #[test]
@@ -421,8 +557,23 @@ mod tests {
         let mut lines = Vec::new();
         // Something that it left still holds the output, so waiting for its end would take for ever.
         let program = &mut Sudden(input);
-        let ended = follow(program, output, &AtomicBool::new(false), &mut |line| lines.push(line.to_owned())).unwrap();
+        let hear = &mut |it: Option<&str>| lines.extend(it.map(str::to_owned));
+        let ended = follow(program, output, &AtomicBool::new(false), hear).unwrap();
         assert_eq!((ended.status.code(), lines), (Some(3), vec!["last".into(), "words".into()]));
+    }
+
+    #[test]
+    fn nobody_waits_for_long_once_it_has_closed_its_output() {
+        // How long the system really makes us wait is another matter: with a low priority, on a busy Mac, it was more
+        // than 3 ms.
+        assert!(pauses().take(5).sum::<Duration>() < Duration::from_millis(1));
+        assert_eq!(pauses().take(1000).max(), Some(Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn whoever_goes_on_for_a_while_after_closing_its_output_is_waited_for() {
+        let (ended, _) = lines("exec > /dev/null 2>&1; sleep 0.05; exit 3");
+        assert_eq!(ended.status.code(), Some(3));
     }
 
     #[test]
@@ -440,9 +591,35 @@ mod tests {
         // To print a line costs less than to read it, so there is always another one.
         thread::spawn(move || while input.write_all(&[b'\n'; 4096]).is_ok() {});
         let started = Instant::now();
-        let mut line = |_: &str| assert!(started.elapsed() < Duration::from_secs(30), "it waits for a silence");
-        let ended = follow(&mut Gone, output, &AtomicBool::new(false), &mut line).unwrap();
+        let hear = &mut |_: Option<&str>| {
+            assert!(started.elapsed() < Duration::from_secs(30), "it waits for a silence");
+        };
+        let ended = follow(&mut Gone, output, &AtomicBool::new(false), hear).unwrap();
         assert_eq!(ended.status.code(), Some(3));
+    }
+
+    #[test]
+    fn a_script_can_be_started_as_soon_as_it_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, is_over) = (dir.path().join("it's a \"script\""), AtomicBool::new(false));
+        let start_others = || {
+            while !is_over.load(Ordering::Relaxed) {
+                assert!(Command::new("/usr/bin/true").status().unwrap().success());
+            }
+        };
+        thread::scope(|scope| {
+            (0..4).for_each(|_| drop(scope.spawn(start_others)));
+            let run = |number: usize| {
+                write_script(&script, &format!("#!/bin/sh\necho '{number} $1 %s'\n"))?;
+                ask(&mut Command::new(&script))
+            };
+            let said: Vec<_> = (0..200).map(run).collect();
+            is_over.store(true, Ordering::Relaxed);
+            for (number, said) in said.into_iter().enumerate() {
+                assert_eq!(String::from_utf8(said.unwrap()).unwrap(), format!("{number} $1 %s\n"));
+            }
+        });
+        assert!(write_script(&dir.path().join("nowhere/script"), "").is_err());
     }
 
     #[test]

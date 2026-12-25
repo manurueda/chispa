@@ -12,6 +12,7 @@ use chispa_witness::Seen;
 use crate::arguments::Reason;
 use crate::digests::Digests;
 use crate::inputs::Environment;
+use crate::installed::Eyes;
 use crate::key::Key;
 use crate::roots::Roots;
 use crate::{libraries, linker, toolchain};
@@ -38,7 +39,7 @@ impl Rustdoc {
         Ok(Self {
             folders: folders().ok_or_else(|| format!("{} is in no toolchain", program.display()))?,
             toolchain: toolchain::of(program, None, store)?.identity,
-            linker: links_with(args, roots, environment),
+            linker: links_with(args, roots, environment, store),
         })
     }
 
@@ -67,9 +68,9 @@ impl Rustdoc {
 }
 
 /// The linker, and the libraries that it finds by itself.
-fn links_with(args: &[OsString], roots: &Roots, environment: &Environment) -> Result<Digest, Reason> {
+fn links_with(args: &[OsString], roots: &Roots, environment: &Environment, store: &Store) -> Result<Digest, Reason> {
     let mut key = Key::new("links with");
-    key.add("linker", &linker::identity(environment)?.to_string());
+    key.add("linker", &linker::identity(environment, &Eyes::of_ones_own(store))?.identity.to_string());
     let digests = Digests::default();
     for folder in searched(args)? {
         key.add("searched", &libraries::digest(&folder, roots, &digests)?.to_string());
@@ -130,20 +131,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("target/debug/build/z-6e94a2ccab7367b4/out");
         fs::create_dir_all(&out).unwrap();
-        fs::write(out.join("libz.a"), "code").unwrap();
+        fs::write(out.join("libz.a"), "!<arch>\ncode").unwrap();
         let roots = Roots::of_member(dir.path());
         let tools = dir.path().join("apple");
         linker::testing::tools(&tools);
         let variables = [("PATH", "/usr/bin"), ("DEVELOPER_DIR", tools.to_str().unwrap())];
         let environment = variables.map(|(name, value)| (name.to_owned(), value.to_owned())).into();
-        let alone = links_with(&args("--test"), &roots, &environment).unwrap();
+        let store = Store::open(&dir.path().join("store")).unwrap();
+        let alone = links_with(&args("--test"), &roots, &environment, &store).unwrap();
         let all = args(&format!("--test -L native={}", out.display()));
-        let with = || links_with(&all, &roots, &environment).unwrap();
+        let with = || links_with(&all, &roots, &environment, &store).unwrap();
         let before = with();
         assert_ne!(before, alone);
-        fs::write(out.join("z.o"), "nobody looks for this").unwrap();
+        fs::write(out.join("6e94a2ccab7367b4-z.o"), "the library has it already").unwrap();
         assert_eq!(with(), before);
-        fs::write(out.join("libz.a"), "another").unwrap();
+        fs::write(out.join("libz.a"), "!<arch>\nanother").unwrap();
         assert_ne!(with(), before);
     }
 

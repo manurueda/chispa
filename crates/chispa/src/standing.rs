@@ -13,6 +13,7 @@ use crate::ask::candidate;
 use crate::desk::{Desk, now};
 use crate::engines::{Engines, STOCK};
 use crate::show::how_long;
+use crate::voice::text;
 
 /// One engine, seen from one repository.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -23,7 +24,8 @@ pub struct Standing {
     pub version: Option<String>,
     /// Why it cannot, if that is so.
     pub problem: Option<String>,
-    /// What stock Rust thinks of its answers here. Stock Rust itself does not have this.
+    /// What stock Rust thinks of its answers here. Stock Rust itself does not have this, and nobody has outside of a
+    /// repository.
     pub trust: Option<Record>,
     /// What it has cost lately to confirm them, in any of its versions. Stock Rust does not have this either.
     pub cost: Option<Cost>,
@@ -62,6 +64,9 @@ impl fmt::Display for Standing {
         write!(f, "{:<10} {what}\n           ", self.name)?;
         match self.trust {
             None if self.version.is_none() => f.write_str("It cannot answer here."),
+            None if self.name != STOCK => {
+                f.write_str("Only a repository remembers whether it was right, and this is none.")
+            }
             None => f.write_str("What it says is final."),
             Some(it) if it.is_out => write!(
                 f,
@@ -127,10 +132,6 @@ pub fn trust_again(desk: &Desk, engines: &Engines, name: &str) -> Result<(), Str
     desk.ledger.resolve(&who, now()).map_err(text)
 }
 
-fn text(error: std::io::Error) -> String {
-    error.to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,7 +143,9 @@ mod tests {
 
     #[test]
     fn it_says_what_was_seen_and_what_that_is_worth() {
-        assert!(said(None).ends_with("What it says is final."));
+        assert!(said(None).ends_with("Only a repository remembers whether it was right, and this is none."));
+        let stock = Standing { name: STOCK.into(), version: Some("1".into()), problem: None, trust: None, cost: None };
+        assert!(stock.to_string().ends_with("What it says is final."));
         assert!(said(Some(Trust::default())).contains("Nobody has compared it"));
         let good = Trust { compared: 58, contradicted: 0, streak: 58, unresolved: false };
         assert!(said(Some(good)).contains("Right 58 times of 58 here, so at most 5%"), "{}", said(Some(good)));

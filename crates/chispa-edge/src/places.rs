@@ -18,6 +18,7 @@ pub(crate) fn module(name: &str, is_public: bool, attributes: &[Attribute], head
         place: Place::Here(None),
         stars: Vec::new(),
         modules: Vec::new(),
+        calls: Vec::new(),
         pieces: Vec::new(),
     }
 }

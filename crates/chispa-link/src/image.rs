@@ -5,8 +5,9 @@ use std::io::{self, Read};
 use std::path::Path;
 
 use object::LittleEndian;
-use object::macho::{self, MachHeader64};
-use object::read::macho::{MachHeader, Nlist, Section, Segment};
+use object::macho::{self, MachHeader64, Nlist64, Section64, SectionType};
+use object::read::StringTable;
+use object::read::macho::{MachHeader, Nlist, Section, Segment, SymbolTable};
 
 use crate::Reason;
 
@@ -51,52 +52,62 @@ impl<'a> Image<'a> {
 
     fn parse(file: &'a [u8]) -> object::Result<Self> {
         let header = MachHeader64::<LittleEndian>::parse(file, 0)?;
-        let (mut image, mut table, mut kinds) = (Self::default(), None, Vec::new());
+        let (mut image, mut table, mut kinds) = (Self::default(), SymbolTable::default(), Vec::new());
         let mut commands = header.load_commands(ENDIAN, file, 0)?;
         while let Some(command) = commands.next()? {
             if let Some(library) = command.dylib()? {
                 image.libraries.push(text(command.string(ENDIAN, library.dylib.name)?));
             } else if let Some(it) = command.symtab()? {
-                table = Some(it.symbols::<MachHeader64<_>, _>(ENDIAN, file)?);
+                table = it.symbols::<MachHeader64<_>, _>(ENDIAN, file)?;
             } else if let Some((segment, sections)) = command.segment_64()? {
                 for section in segment.sections(ENDIAN, sections)? {
-                    let kind = section.section_type(ENDIAN);
-                    kinds.push(kind);
-                    // The newer format has offsets of half the size.
-                    let each = match kind {
-                        macho::S_MOD_INIT_FUNC_POINTERS => size_of::<u64>(),
-                        macho::S_INIT_FUNC_OFFSETS => size_of::<u32>(),
-                        _ => continue,
-                    };
-                    image.starts = image.starts.saturating_add(section.size(ENDIAN) as usize / each);
+                    kinds.push(section.section_type(ENDIAN));
+                    image.starts = image.starts.saturating_add(called_at_start(section));
                 }
             }
         }
-        for symbol in table.iter().flat_map(|it| it.iter().map(move |symbol| (it, symbol))) {
-            let (table, symbol) = symbol;
-            // The linker leaves this mark on what the object files hid, or the list of what to export left out.
-            let (is_exported, was_hidden) = (symbol.n_type().is_ext(), symbol.n_type().contains(macho::N_PEXT));
-            if symbol.is_stab() || !(is_exported || was_hidden) {
-                continue;
-            }
-            let name = text(symbol.name(ENDIAN, table.strings())?);
-            if symbol.is_undefined() {
-                let library = symbol.library_ordinal(ENDIAN).index().map(|it| usize::from(it) - 1);
-                let from = library.and_then(|it| image.libraries.get(it).copied());
-                image.imports.push(Import { name, from });
-            } else {
-                // The first section is number one, and zero is for what is in none.
-                let kind = usize::from(symbol.n_sect()).checked_sub(1).and_then(|it| kinds.get(it));
-                image.defined.push(Definition {
-                    name,
-                    address: symbol.n_value(ENDIAN),
-                    is_exported,
-                    is_of_thread: kind == Some(&macho::S_THREAD_LOCAL_VARIABLES),
-                });
-            }
+        for symbol in table.iter() {
+            image.learn(symbol, table.strings(), &kinds)?;
         }
         Ok(image)
     }
+
+    /// Adds what a symbol says, once the libraries are known. `kinds` are those of all the sections, in their order.
+    fn learn(
+        &mut self,
+        symbol: &Nlist64<LittleEndian>,
+        names: StringTable<'a>,
+        kinds: &[SectionType],
+    ) -> object::Result<()> {
+        // The linker leaves this mark on what the object files hid, or the list of what to export left out.
+        let (is_exported, was_hidden) = (symbol.n_type().is_ext(), symbol.n_type().contains(macho::N_PEXT));
+        if symbol.is_stab() || !(is_exported || was_hidden) {
+            return Ok(());
+        }
+        let name = text(symbol.name(ENDIAN, names)?);
+        if symbol.is_undefined() {
+            let library = symbol.library_ordinal(ENDIAN).index().map(|it| usize::from(it) - 1);
+            let from = library.and_then(|it| self.libraries.get(it).copied());
+            self.imports.push(Import { name, from });
+        } else {
+            // The first section is number one, and zero is for what is in none.
+            let kind = usize::from(symbol.n_sect()).checked_sub(1).and_then(|it| kinds.get(it));
+            let is_of_thread = kind == Some(&macho::S_THREAD_LOCAL_VARIABLES);
+            self.defined.push(Definition { name, address: symbol.n_value(ENDIAN), is_exported, is_of_thread });
+        }
+        Ok(())
+    }
+}
+
+/// How many functions the system calls because of this section, when it loads the image.
+fn called_at_start(section: &Section64<LittleEndian>) -> usize {
+    // The newer format has offsets of half the size.
+    let each = match section.section_type(ENDIAN) {
+        macho::S_MOD_INIT_FUNC_POINTERS => size_of::<u64>(),
+        macho::S_INIT_FUNC_OFFSETS => size_of::<u32>(),
+        _ => return 0,
+    };
+    section.size(ENDIAN) as usize / each
 }
 
 /// The start of a file of the linker. It says what the rest is, and the rest can be large.

@@ -1,16 +1,13 @@
 //! Sees what a build script does while it runs, which is more than what macros do (`script`).
 //!
-//! A small library goes into it and writes down which files, folders and variables it asks for, where it writes and which
-//! programs it starts (`watcher/lib.rs`). Today we only have it for Macs with Apple processors.
+//! A small library goes into it and writes down which files, folders and variables it asks for, where it writes and
+//! which programs it starts (`watcher/lib.rs`). Today we only have it for Macs with Apple processors.
 
 use std::collections::BTreeSet;
-use std::fs::{self, File};
-use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-use chispa_store::Digest;
 
 use crate::beside;
 use crate::inputs::Environment;
@@ -56,18 +53,13 @@ pub(crate) fn can_look_into(host: &str, environment: &Environment) -> bool {
 }
 
 impl Watcher {
-    /// Prepares to look into a program that runs on `host`. `folder` is where the library stays, and `log` is a file for
-    /// this time alone. Nothing if it cannot be done here.
+    /// Prepares to look into a program that runs on `host`. `folder` is where the library stays, and `log` is a file
+    /// for this time alone. Nothing if it cannot be done here.
     pub fn new(folder: &Path, log: PathBuf, host: &str, environment: &Environment) -> Option<Self> {
-        // A colon would separate two libraries.
-        if LIBRARY.is_empty() || folder.to_str()?.contains(':') || !can_look_into(host, environment) {
+        if LIBRARY.is_empty() || !can_look_into(host, environment) {
             return None;
         }
-        let library = folder.join(format!("watcher-{}.dylib", &Digest::of(LIBRARY).to_string()[..16]));
-        // A script that finds a damaged library does not start, or it dies when it has already said something to Cargo.
-        if !fs::read(&library).is_ok_and(|it| it == LIBRARY) {
-            write_whole(&library).ok()?;
-        }
+        let library = chispa_witness::install(folder, "watcher", LIBRARY)?;
         Some(Self { library, log })
     }
 
@@ -88,14 +80,6 @@ impl Watcher {
         }
         log
     }
-}
-
-/// Writes the library where nobody sees half of it.
-fn write_whole(library: &Path) -> io::Result<()> {
-    let unfinished = library.with_extension(std::process::id().to_string());
-    let mut file = File::options().write(true).create(true).truncate(true).mode(0o600).open(&unfinished)?;
-    file.write_all(LIBRARY)?;
-    fs::rename(unfinished, library)
 }
 
 impl Seen {
@@ -135,16 +119,11 @@ mod tests {
         assert_eq!(watcher(dir.path(), HOST, &[]).is_some(), !LIBRARY.is_empty());
     }
 
-    /// The system kills a script when it gets to the damage. If Cargo has heard something from it by then, the build fails.
+    /// Everybody could read it in our program.
     #[test]
-    fn a_damaged_library_goes_into_nobody() {
-        let (dir, environment) = (tempfile::tempdir().unwrap(), Environment::new());
-        let library = || Watcher::new(dir.path(), dir.path().join("log"), HOST, &environment).map(|it| it.library);
-        let Some(path) = library() else { return assert!(LIBRARY.is_empty()) };
-        let mut damaged = LIBRARY.to_vec();
-        damaged[LIBRARY.len() / 2] ^= 1;
-        fs::write(&path, damaged).unwrap();
-        assert!(library() == Some(path.clone()) && fs::read(path).unwrap() == LIBRARY);
+    fn it_does_not_say_where_it_was_built() {
+        let folder = env!("OUT_DIR").as_bytes();
+        assert!(!LIBRARY.windows(folder.len()).any(|it| it == folder));
     }
 
     /// Cargo tells only itself what is in that file, and this goes into the programs of others.

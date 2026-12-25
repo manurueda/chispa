@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use chispa_witness::{Blind, Closed, Compiled, Known, Seen, Witness, read_compiler};
 use tempfile::TempDir;
-use watched::{Trial, fill, set};
+use watched::{Trial, compile, fill, protect, set};
 
 /// What each macro does. It starts in a folder with a few files, see `fill`.
 const MACROS: &str = r#"
@@ -139,6 +139,12 @@ impl Desk {
         let mut compiler = Command::new(self.rustc());
         compiler.current_dir(self.path("folder")).args(self.words(acts, "--emit=metadata"));
         compiler
+    }
+
+    /// Leaves in a folder which compiler the programs of a test have to start, for `compiler_in`.
+    fn leave_a_compiler_in(&self, folder: &Path) {
+        let words = self.words(&["looks"], "--emit=metadata").join("\n");
+        fs::write(folder.join("words"), format!("{}\n{words}", self.rustc().display())).unwrap();
     }
 
     /// Runs something that starts a compiler, and says what its macros did.
@@ -277,21 +283,95 @@ fn what_a_compiler_does_to_link() {
     assert_eq!(compiled.macros.written, set([]));
 }
 
+/// Cargo gives it nothing else of those that a library uses, and their macros by example are in there.
+#[test]
+fn a_library_only_gets_the_metadata_of_the_others() {
+    let desk = Desk::new();
+    let compiler = |name: &str, source: &str| {
+        let file = desk.path(&format!("{name}.rs"));
+        fs::write(&file, source).unwrap();
+        let mut rustc = Command::new(desk.rustc());
+        rustc.args(["--edition=2024", "--crate-type=lib", "--emit=metadata,link", "--out-dir"]);
+        rustc.arg(desk.path("")).arg(file);
+        rustc
+    };
+    succeeds(&mut compiler("leaf", "pub fn one() -> u64 { 1 }"));
+    let leaf = desk.path("libleaf.rmeta");
+    let mut mid = compiler("mid", "pub use leaf::one;");
+    let compiled = desk.watch(mid.arg(format!("--extern=leaf={}", leaf.display())), &|_| None).unwrap();
+    assert!(compiled.opened.contains(&leaf), "{:?}", compiled.opened);
+    // It also opens its own ones, and for a moment they are somewhere else, under a name that no crate has.
+    assert!(compiled.opened.iter().all(|it| it.exists()), "{:?}", compiled.opened);
+}
+
+/// The compiler that a program of a test has to start.
+fn compiler_in(folder: &Path) -> Command {
+    let words = fs::read_to_string(folder.join("words")).unwrap();
+    let (rustc, words) = words.split_once('\n').unwrap();
+    let mut compiler = Command::new(rustc);
+    compiler.current_dir(folder).args(words.lines());
+    compiler
+}
+
 /// As rustup does, which chooses one.
 #[test]
 fn a_compiler_behind_another_program() {
-    let mut trial = Trial::new(&[|_| {
-        let words = fs::read_to_string("words").unwrap();
-        let (rustc, words) = words.split_once('\n').unwrap();
-        panic!("{}", Command::new(rustc).args(words.lines()).exec());
-    }]);
+    let mut trial = Trial::new(&[|here| panic!("{}", compiler_in(here).exec())]);
     let desk = Desk::with_macros();
     let folder = trial.folder();
-    let words = desk.words(&["looks"], "--emit=metadata").join("\n");
-    fs::write(folder.join("words"), format!("{}\n{words}", desk.rustc().display())).unwrap();
-    let seen = desk.watch(trial.program.current_dir(&folder), &|_| None).unwrap().macros;
+    desk.leave_a_compiler_in(&folder);
+    let seen = desk.watch(&mut trial.program, &|_| None).unwrap().macros;
     assert!(seen.files.contains(&folder.join("file")), "{seen:?}");
     assert!(!seen.files.contains(&folder.join("words")), "{seen:?}");
+}
+
+/// As those that people write, which can start anything before it. The system stops a program that gets our library and
+/// cannot take it.
+#[test]
+fn what_another_program_starts_besides_the_compiler() {
+    const SAYS_WHETHER_WE_ARE_THERE: &str = r#"
+        #include <stdlib.h>
+        int main(void) { return getenv("DYLD_INSERT_LIBRARIES") || getenv("DYLD_CHISPA_MACROS"); }"#;
+    let mut trial = Trial::new(&[|here| {
+        let mut shell = Command::new("/bin/sh");
+        shell.args(["-c", "true"]);
+        let others = ["protected", "for-intel", "open"].map(|it| here.join(it));
+        let others = others.iter().filter(|it| it.exists()).map(Command::new);
+        for mut program in others.chain([shell, compiler_in(here)]) {
+            let status = program.status().unwrap();
+            assert!(status.success(), "{program:?}: {status}");
+        }
+    }]);
+    let (desk, folder) = (Desk::with_macros(), trial.folder());
+    desk.leave_a_compiler_in(&folder);
+    let [protected, intel, open] = ["protected", "for-intel", "open"].map(|it| folder.join(it));
+    compile(SAYS_WHETHER_WE_ARE_THERE, &open, &[]);
+    fs::copy(&open, &protected).unwrap();
+    protect(&protected, "library");
+    compile(SAYS_WHETHER_WE_ARE_THERE, &intel, &["-arch", "x86_64"]);
+    // Not every Mac has what these need.
+    if !Command::new(&intel).status().is_ok_and(|it| it.success()) {
+        fs::remove_file(&intel).unwrap();
+    }
+    let seen = desk.watch(&mut trial.program, &|_| None).unwrap().macros;
+    assert!(seen.files.contains(&folder.join("file")), "{seen:?}");
+}
+
+/// Somebody may clean up in the meantime. Then the compiler starts without us, and whoever asks knows that nobody was
+/// watching.
+#[test]
+fn a_compiler_behind_another_program_when_our_library_is_gone() {
+    let mut trial = Trial::new(&[|here| {
+        fs::remove_dir_all(here.join("library")).unwrap();
+        panic!("{}", compiler_in(here).exec());
+    }]);
+    let (mut desk, library) = (Desk::with_macros(), trial.folder().join("library"));
+    desk.leave_a_compiler_in(&trial.folder());
+    fs::create_dir(&library).unwrap();
+    desk.witness = Witness::new(&library).unwrap();
+    desk.witness.enter_compiler(&mut trial.program, &desk.path("log")).unwrap();
+    succeeds(&mut trial.program);
+    assert_eq!(read_compiler(&desk.path("log"), &|_| None), Ok(None));
 }
 
 /// Then whoever asks knows that nobody was watching.

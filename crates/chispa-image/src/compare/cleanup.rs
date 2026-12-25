@@ -118,7 +118,8 @@ fn list<'a>(pairs: &Pairs<'_, 'a>, first: u64, second: u64) -> Option<Vec<(Targe
 
 /// Where the types that a function catches end, in its list. They go backwards from there.
 ///
-/// Source: LLVM's [`scan_eh_tab`](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libcxxabi/src/cxa_personality.cpp).
+/// Source: LLVM's
+/// [`scan_eh_tab`](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/libcxxabi/src/cxa_personality.cpp).
 fn types(list: &[u8]) -> Option<usize> {
     const NONE: u8 = 0xff;
     let mut rest = EndianSlice::new(list, LittleEndian);
@@ -132,8 +133,8 @@ mod tests {
     use object::macho;
 
     use super::*;
-    use crate::compare::compare;
-    use crate::compare::tests::after;
+    use crate::compare::tests::{after, says};
+    use crate::compare::{Conclusion, compare};
     use crate::samples::{MACOS_11, MACOS_12, Sample};
 
     /// Where the pointer to the first of those that know how to clean up is in the table, and how to leave
@@ -192,7 +193,7 @@ mod tests {
         assert_eq!(comparison.different, []);
         let message =
             "_guarded says how a panic leaves it in another format in each file, and we do not translate them";
-        assert_eq!((comparison.not_compared[0].rule, &*comparison.not_compared[0].message), (UNWIND, message));
+        assert_eq!(says(&comparison.not_compared), (UNWIND, message));
         assert_eq!(comparison.not_compared.len(), 1);
     }
 
@@ -208,7 +209,7 @@ mod tests {
             compare(MACOS_12, &sample.0)
         };
         let comparison = without(3);
-        assert_eq!((&comparison.different[..], &comparison.not_compared[..]), (&[][..], &[][..]));
+        assert_eq!(comparison.conclusion(), Conclusion::Equivalent, "{comparison:?}");
         let message = "says how a panic leaves it in one of the files only, but it calls nobody that can have one";
         assert_eq!(comparison.explained[0].rule, UNWIND);
         assert!(comparison.explained[0].message.ends_with(message), "{comparison:?}");

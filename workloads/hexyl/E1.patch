@@ -1,0 +1,36 @@
+E1 of hexyl: the message about a position that cannot be reached says where to read more.
+
+Exercises: one body of a private function in the last crate: borrow checking, code generation and one link.
+Noticed by: --test integration_tests skip::fails_if_negative_offset_is_too_large
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/src/main.rs b/src/main.rs
+index 7cee640..35614d8 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -308,7 +308,8 @@ fn run() -> Result<()> {
+                 anyhow!(
+                     "Failed to jump to the desired input position. \
+                      This could be caused by a negative offset that is too large or by \
+-                     an input that is not seek-able (e.g. if the input comes from a pipe)."
++                     an input that is not seek-able (e.g. if the input comes from a pipe). \
++                     See https://github.com/sharkdp/hexyl/issues/4242"
+                 )
+             })?
+     } else {
+diff --git a/tests/integration_tests.rs b/tests/integration_tests.rs
+index fc10dfa..f6a447b 100644
+--- a/tests/integration_tests.rs
++++ b/tests/integration_tests.rs
+@@ -189,7 +189,8 @@ mod skip {
+             .arg("--skip=-1MiB")
+             .assert()
+             .failure()
+-            .stderr(predicates::str::contains("Failed to jump"));
++            .stderr(predicates::str::contains("Failed to jump"))
++            .stderr(predicates::str::contains("issues/4242"));
+     }
+ }
+ 

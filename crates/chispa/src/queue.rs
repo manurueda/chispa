@@ -5,10 +5,11 @@
 //! at all, going by how large they were the last time.
 
 use std::io;
-use std::path::Path;
 use std::time::Duration;
 
-use chispa_permits::{Capacity, Peaks, Permits, Priority, Request, Turn};
+use chispa_permits::{Capacity, Peaks, Permit, Permits, Priority, Request, Turn};
+
+use crate::home::Home;
 
 /// One at a time for so many cores. A guess: a build keeps all of them busy at first, and only one or two at the end.
 const CORES_EACH: u32 = 6;
@@ -24,11 +25,12 @@ pub struct Queue {
 }
 
 impl Queue {
-    /// The one that is kept in this directory. `machine` is what there is for all the builds together.
-    pub fn new(state: &Path, machine: Capacity) -> Self {
+    /// The one of everybody, also if this home is only for a worktree under review: it is the same machine. `machine`
+    /// is what there is for all the builds together.
+    pub fn new(home: &Home, machine: Capacity) -> Self {
         // The other half of the memory is for what somebody is waiting for.
         let room = Capacity { cores: machine.cores.div_ceil(CORES_EACH), bytes: machine.bytes / 2 };
-        let dir = state.join("confirmations");
+        let dir = home.of_everybody().state.join("confirmations");
         Self { peaks: Peaks::new(dir.join("peaks")), permits: Permits::new(dir, room) }
     }
 
@@ -38,10 +40,11 @@ impl Queue {
         self.permits.ask(Request { name: worktree.into(), client: BUILD, cores: 1, bytes, priority }, patience)
     }
 
-    /// Remembers for the next time how large the largest process of a confirmation was: a compiler, or a test.
-    pub fn learn(&self, repository: &str, largest_process: u64) {
+    /// Remembers for the next time how large the largest process of a confirmation was: a compiler, or a test. Somebody
+    /// may have stopped it before it was done.
+    pub fn learn(&self, permit: &Permit, repository: &str, largest_process: u64, is_done: bool) {
         // Not knowing it only makes the next time less exact.
-        _ = self.peaks.record(repository, largest_process);
+        _ = permit.remember(&self.peaks, repository, largest_process, is_done);
     }
 }
 
@@ -53,8 +56,8 @@ mod tests {
 
     fn queue(cores: u32) -> (tempfile::TempDir, Queue) {
         let dir = tempfile::tempdir().unwrap();
-        let queue = Queue::new(dir.path(), Capacity { cores, bytes: 24 * GB });
-        (dir, queue)
+        let home = Home::new(dir.path().join("state"), dir.path().join("cache"));
+        (dir, Queue::new(&home, Capacity { cores, bytes: 24 * GB }))
     }
 
     fn ask(queue: &Queue, worktree: &str) -> Turn {
@@ -85,14 +88,16 @@ mod tests {
     #[test]
     fn it_asks_for_the_memory_that_the_last_one_took_there() {
         let (_dir, queue) = queue(12);
-        let asked = |repository| {
-            let _turn = queue.ask("worktree", repository, Priority::Background, Duration::ZERO).unwrap();
-            queue.permits.claims().unwrap()[0].bytes
+        let turn = |repository| match queue.ask("worktree", repository, Priority::Background, Duration::ZERO).unwrap() {
+            Turn::Now(permit) => permit,
+            Turn::NotYet(_) => panic!("there is room"),
         };
+        let asked = |repository| turn(repository).bytes();
+        let learn = |bytes| queue.learn(&turn("repository"), "repository", bytes, true);
         let unknown = asked("repository");
-        queue.learn("repository", 4 * GB);
+        learn(4 * GB);
         assert_eq!((asked("repository"), asked("another")), (5 * GB, unknown));
-        queue.learn("repository", 40 * GB);
+        learn(40 * GB);
         assert_eq!(asked("repository"), 12 * GB, "nobody can ask for more than half of the machine");
     }
 }

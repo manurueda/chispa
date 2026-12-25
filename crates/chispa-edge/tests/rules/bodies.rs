@@ -40,6 +40,7 @@ fn others_compile_the_rest() {
         &[
             "pub fn f<T>() { 1 }",
             "pub fn f<const N: usize>() { 1 }",
+            "pub fn f<'a, T>(a: &'a T) { 1 }",
             "pub fn f(a: impl Copy) { 1 }",
             "pub fn f(a: &[impl Copy]) { 1 }",
             "pub fn f() -> impl Copy { 1 }",
@@ -54,6 +55,7 @@ fn others_compile_the_rest() {
             "#[cfg_attr(unix, tokio::main)] pub fn f() { 1 }",
             "impl<T> S<T> { pub fn f() { 1 } }",
             "impl<const N: usize> S<N> { pub fn f() { 1 } }",
+            "impl<T> S<T> { pub fn f() { impl A {} } pub fn g() { 1 } }",
             "impl<T> Clone for S<T> { fn f() { 1 } }",
             "impl S { #[inline] pub fn f() { 1 } }",
             "impl S { pub fn f<T>() { 1 } }",
@@ -116,6 +118,18 @@ fn a_macro_of_the_crate_can_write_something_for_others() {
     ] {
         assert_eq!(edit(&format!("macro_rules! make {{ ($a:expr) => {{ {loud} }} }}")), Same::Nothing, "{loud}");
     }
+    // It does not write the patterns of its rules. Whoever calls it with one of these words has it in the call.
+    for pattern in ["([impl]) => { 5 };", "(impl $b:ty) => { 5 };", "(#[$meta:meta] $b:ty) => { 5 };"] {
+        assert_eq!(
+            edit(&format!("macro_rules! make {{ {pattern} ($a:expr) => {{ $a }} }}")),
+            Same::Interface,
+            "{pattern}"
+        );
+    }
+    let given = |body: &str| format!("macro_rules! make {{ ($($a:tt)*) => {{ $($a)* }} }} pub fn f() {{ {body}; 1 }}");
+    assert_eq!(super::edit(&given("make!(3)"), &given("make!(3)").replace('1', "2")), Same::Interface);
+    let given = given("make!(impl A for B {})");
+    assert_eq!(super::edit(&given, &given.replace('1', "2")), Same::Nothing);
     // It is only important if it is called inside of something that others do not see.
     let make = "macro_rules! make { () => { impl A for B {} } }";
     check(
@@ -140,10 +154,11 @@ fn a_macro_of_the_crate_can_write_something_for_others() {
 #[test]
 fn when_others_see_everything_every_change_counts() {
     let text = "pub fn f() -> u8 { 1 }";
-    let everything = Compile { shows_everything: true, ..LIBRARY };
-    let digests = |text: &str| digests(&[("src/lib.rs", text)], &everything);
-    assert_eq!(compare(&digests(text), &digests(&text.replace('1', "2"))), Same::Nothing);
-    assert_eq!(compare(&digests(text), &digests("pub fn f() -> u8 { 1 } // One.")), Same::Code);
+    for compile in [Compile { shows_everything: true, ..LIBRARY }, Compile { has_macros: true, ..LIBRARY }] {
+        let digests = |text: &str| digests(&[("src/lib.rs", text)], &compile);
+        assert_eq!(compare(&digests(text), &digests(&text.replace('1', "2"))), Same::Nothing);
+        assert_eq!(compare(&digests(text), &digests("pub fn f() -> u8 { 1 } // One.")), Same::Code);
+    }
 }
 
 #[test]

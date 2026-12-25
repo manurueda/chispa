@@ -3,17 +3,19 @@
 //! There is a file for each question. Whoever answers it keeps the file locked, and the kernel unlocks it however they
 //! end. So the others can read along, and if nobody got to the end they answer it themselves.
 
-use std::fs::{self, File, TryLockError};
+use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Write};
-use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+use chispa_process::files::{if_there, is_at, is_free};
 use chispa_verdict::time::Time;
 use chispa_verdict::verdict::{Subject, Verdict, Word};
 use serde::{Deserialize, Serialize};
+
+use crate::cli::Ask;
 
 /// How often to look for more.
 const LOOK: Duration = Duration::from_millis(10);
@@ -27,8 +29,8 @@ pub struct Answers {
 pub enum Turn {
     /// It is for us to do.
     Ours(Pen),
-    /// Somebody else has done it meanwhile, and the verdict is in the book.
-    Theirs,
+    /// Somebody else has done it meanwhile, and the verdict that they gave at this moment is in the book.
+    Theirs(Time),
     /// We do not want to know any more.
     Stopped,
 }
@@ -67,16 +69,18 @@ impl Answers {
         fs::create_dir_all(&self.dir)?;
         let path = self.dir.join(name);
         while !stop.load(Ordering::Relaxed) {
-            if let Some(file) = open(&path)? {
-                if !is_free(&file)? && read_along(&file, stop, say)? {
-                    return Ok(Turn::Theirs);
+            if let Some(file) = if_there(File::open(&path))? {
+                if !is_free(&file)?
+                    && let Some(end) = read_along(&file, stop, say)?
+                {
+                    return Ok(Turn::Theirs(end.at));
                 }
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
                 // It is over, and whoever is here wants another one. Somebody quicker may have begun it already.
-                if is_there(&file, &path) {
-                    remove(&path)?;
+                if is_at(&file, &path) {
+                    if_there(fs::remove_file(&path))?;
                 }
             }
             let file = match File::create_new(&path) {
@@ -84,7 +88,7 @@ impl Answers {
                 file => file?,
             };
             // Somebody may have taken it for one that is over, before we could lock it.
-            if is_free(&file)? && is_there(&file, &path) {
+            if is_free(&file)? && is_at(&file, &path) {
                 return Ok(Turn::Ours(Pen(file)));
             }
         }
@@ -93,7 +97,7 @@ impl Answers {
 
     /// What was printed for this verdict, if nobody has read it.
     pub fn read(&self, name: &str, verdict: &Verdict) -> io::Result<Option<Vec<String>>> {
-        let Some(mut file) = open(&self.dir.join(name))? else { return Ok(None) };
+        let Some(mut file) = if_there(File::open(self.dir.join(name)))? else { return Ok(None) };
         let mut text = Vec::new();
         file.read_to_end(&mut text)?;
         let mut said = Vec::new();
@@ -103,28 +107,28 @@ impl Answers {
 
     /// Forgets an answer, because somebody has read it. Whoever is reading along can go on.
     pub fn forget(&self, name: &str) -> io::Result<()> {
-        remove(&self.dir.join(name))
+        if_there(fs::remove_file(self.dir.join(name))).map(drop)
     }
 
-    /// Forgets all those that nobody is giving now.
-    pub fn clear(&self) -> io::Result<()> {
-        let files = match fs::read_dir(&self.dir) {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-            files => files?,
-        };
-        for path in files.map(|it| it.map(|it| it.path())) {
-            let path = path?;
-            if open(&path)?.map(|it| is_free(&it)).transpose()? == Some(true) {
-                remove(&path)?;
+    /// Forgets all those that nobody is giving now and that are at least this old.
+    pub fn clear(&self, age: Duration) -> io::Result<()> {
+        for file in if_there(fs::read_dir(&self.dir))?.into_iter().flatten() {
+            let path = file?.path();
+            let Some(file) = if_there(File::open(&path))? else { continue };
+            let is_old = file.metadata()?.modified()?.elapsed().unwrap_or_default() >= age;
+            if is_old && is_free(&file)? && is_at(&file, &path) {
+                if_there(fs::remove_file(&path))?;
             }
         }
         Ok(())
     }
 }
 
-/// The name of a question, when the person chose this engine or none and wants colors or not.
-pub fn name(subject: &Subject, engine: Option<&str>, color: bool) -> String {
-    let words = (subject.snapshot, subject.environment, &subject.command, engine, color);
+/// The name of a question, when the person asks it like this and wants colors or not. Whoever asks for it again wants
+/// what is known already to run too. Somebody who has not asked for that may have begun before, or go by what a test
+/// said then.
+pub fn name(subject: &Subject, ask: &Ask, color: bool) -> String {
+    let words = (subject.snapshot, subject.environment, &subject.command, &ask.engine, ask.again, color);
     blake3::hash(format!("{words:?}").as_bytes()).to_hex().to_string()
 }
 
@@ -152,9 +156,9 @@ impl Drop for Pen {
     }
 }
 
-/// Says what somebody else writes until they end. Whether they got to the end of the answer. If they did not, and we
-/// were not stopped, the file is ours now.
-fn read_along(mut file: &File, stop: &AtomicBool, say: &mut dyn FnMut(&str)) -> io::Result<bool> {
+/// Says what somebody else writes until they end, and of which verdict it was. If they did not get to the end of the
+/// answer, and we were not stopped, the file is ours now.
+fn read_along(mut file: &File, stop: &AtomicBool, say: &mut dyn FnMut(&str)) -> io::Result<Option<Name>> {
     let mut unread = Vec::new();
     while !stop.load(Ordering::Relaxed) {
         // In this order, or we could miss what they wrote in between.
@@ -162,15 +166,13 @@ fn read_along(mut file: &File, stop: &AtomicBool, say: &mut dyn FnMut(&str)) -> 
         file.read_to_end(&mut unread)?;
         let whole = unread.iter().rposition(|it| *it == b'\n').map_or(0, |it| it + 1);
         let lines: Vec<_> = unread.drain(..whole).collect();
-        if say_lines(&String::from_utf8_lossy(&lines), say).is_some() {
-            return Ok(true);
-        }
-        if is_over {
-            return Ok(false);
+        let end = say_lines(&String::from_utf8_lossy(&lines), say);
+        if is_over || end.is_some() {
+            return Ok(end);
         }
         thread::sleep(LOOK);
     }
-    Ok(false)
+    Ok(None)
 }
 
 /// Says some lines. If they are all, says of which verdict.
@@ -185,38 +187,11 @@ fn say_lines(text: &str, say: &mut dyn FnMut(&str)) -> Option<Name> {
     })
 }
 
-fn open(path: &Path) -> io::Result<Option<File>> {
-    match File::open(path) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        file => file.map(Some),
-    }
-}
-
-fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        done => done,
-    }
-}
-
-/// Whether nobody else has it. If so, it is ours for as long as this file is open.
-fn is_free(file: &File) -> io::Result<bool> {
-    match file.try_lock() {
-        Ok(()) => Ok(true),
-        Err(TryLockError::WouldBlock) => Ok(false),
-        Err(TryLockError::Error(error)) => Err(error),
-    }
-}
-
-fn is_there(file: &File, path: &Path) -> bool {
-    let place = |it: fs::Metadata| (it.dev(), it.ino());
-    file.metadata().and_then(|ours| Ok(place(ours) == place(fs::metadata(path)?))).unwrap_or(false)
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicUsize;
     use std::sync::mpsc;
+    use std::time::SystemTime;
 
     use chispa_vandal::read_damaged;
     use chispa_verdict::verdict::Command;
@@ -239,13 +214,17 @@ mod tests {
     fn verdict_at(time: Time) -> Verdict {
         let name = "0".repeat(64).parse().unwrap();
         let command = Command { dir: String::new(), args: vec!["test".into()] };
-        Verdict::answered(Subject { snapshot: name, environment: name, command }, nobody("a test".into()), time)
+        Verdict::answered(
+            Subject { snapshot: name, environment: name, left: None, command },
+            nobody("a test".into()),
+            time,
+        )
     }
 
     fn turn(answers: &Answers) -> Option<Pen> {
         match answers.take_turn("one", &NEVER, &mut |_| ()).unwrap() {
             Turn::Ours(pen) => Some(pen),
-            Turn::Theirs | Turn::Stopped => None,
+            Turn::Theirs(_) | Turn::Stopped => None,
         }
     }
 
@@ -327,12 +306,25 @@ mod tests {
     #[test]
     fn only_what_nobody_is_answering_is_cleared() {
         let (_dir, answers) = answers();
-        answers.clear().unwrap();
+        let clear = |hours: u64| answers.clear(Duration::from_secs(hours * 60 * 60)).unwrap();
+        let left = || {
+            let mut left: Vec<_> = fs::read_dir(&answers.dir).unwrap().map(|it| it.unwrap().file_name()).collect();
+            left.sort_unstable();
+            left
+        };
+        clear(0);
         turn(&answers).unwrap().end(&verdict());
         let Turn::Ours(_other) = answers.take_turn("other", &NEVER, &mut |_| ()).unwrap() else { panic!() };
-        answers.clear().unwrap();
-        let left: Vec<_> = fs::read_dir(&answers.dir).unwrap().map(|it| it.unwrap().file_name()).collect();
-        assert_eq!(left, ["other"]);
+        for name in ["one", "other"] {
+            let an_hour_ago = SystemTime::now() - Duration::from_secs(60 * 60);
+            File::open(answers.dir.join(name)).unwrap().set_modified(an_hour_ago).unwrap();
+        }
+        clear(2);
+        assert_eq!(left(), ["one", "other"], "somebody may still read it");
+        clear(1);
+        assert_eq!(left(), ["other"], "somebody is giving it");
+        clear(0);
+        assert_eq!(left(), ["other"]);
     }
 
     #[test]
@@ -356,7 +348,7 @@ mod tests {
                 pen.end(&verdict());
                 true
             }
-            Ok(Turn::Theirs) => false,
+            Ok(Turn::Theirs(_)) => false,
             Ok(Turn::Stopped) | Err(_) => panic!("nobody stopped it"),
         };
         let turns = thread::scope(|scope| {

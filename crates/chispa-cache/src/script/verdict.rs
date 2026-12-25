@@ -1,7 +1,8 @@
 //! The scripts that run in every worktree, so that looking into them does not cost anything more.
 //!
-//! Some do what nobody else can use, and some take less time than we do. That can change, with what is on the machine for
-//! example, so from time to time we look again.
+//! Some do what nobody else can use, and some take less time than we do. But the same script can do something else for
+//! another target, or when a library is not on the machine, and nobody sees that without looking. So from time to time
+//! we look again. That is all that it costs if a verdict is wrong: the script runs, as it does without us.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Display;
-use std::fs;
 use std::path::{self, Path};
+use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 
@@ -44,6 +44,9 @@ pub struct System {
 /// The variable that says whether Cargo builds incrementally.
 const INCREMENTAL: &str = "CARGO_INCREMENTAL";
 
+/// The variable that says who takes the place of rustc.
+const WRAPPER: &str = "RUSTC_WRAPPER";
+
 fn words(line: &str) -> Vec<String> {
     line.split(' ').map(Into::into).collect()
 }
@@ -71,8 +74,9 @@ impl System {
         Self::cargo("stock", BTreeMap::new())
     }
 
-    /// The same for whoever is compared with somebody else, who is right when it starts from nothing. An incremental build
-    /// cuts the code in other pieces and gives other names to the files, so both of them build like that or none does.
+    /// The same for whoever is compared with somebody else, who is right when it starts from nothing. An incremental
+    /// build cuts the code in other pieces and gives other names to the files, so both of them build like that or none
+    /// does.
     pub fn stock_for(system: &Self) -> Self {
         let same = system.env.get_key_value(INCREMENTAL).map(|(name, value)| (name.clone(), value.clone()));
         Self::cargo("stock", same.into_iter().collect())
@@ -87,11 +91,24 @@ impl System {
     pub fn wrapper(program: &Path) -> Self {
         let path = program.to_string_lossy().into_owned();
         let name = program.file_name().unwrap_or_default().to_string_lossy();
-        let env = [("RUSTC_WRAPPER", path.as_str()), (INCREMENTAL, "0")];
+        let env = [(WRAPPER, path.as_str()), (INCREMENTAL, "0")];
         let env = env.map(|(name, value)| (name.into(), value.into()));
         // Two builds of a program that somebody is writing have the same number.
         let version = ["shasum", "-a", "256", &path].map(Into::into).to_vec();
         Self { version, ..Self::cargo(&name, env.into()) }
+    }
+
+    /// The same with another program in the place of rustc, wherever it names the one it has. That one can be of
+    /// another computer.
+    pub fn with_wrapper(mut self, program: &Path) -> io::Result<Self> {
+        let nothing = || io::Error::other(format!("{} has no {WRAPPER}, so there is nothing to change", self.name));
+        let old = self.env.get(WRAPPER).cloned().ok_or_else(nothing)?;
+        let new = path::absolute(program)?.to_string_lossy().into_owned();
+        let commands = [&mut self.build, &mut self.test, &mut self.clean, &mut self.cargo, &mut self.version];
+        for text in self.env.values_mut().chain(commands.into_iter().flatten()) {
+            *text = text.replace(&old, &new);
+        }
+        Ok(self)
     }
 
     fn cargo(name: &str, env: BTreeMap<String, String>) -> Self {
@@ -158,5 +175,15 @@ mod tests {
         assert_eq!(System::stock_for(&System::stock()), System::stock());
         assert_eq!(System::named("stock").unwrap(), System::stock());
         assert!(System::named("wrapper=/no/such/program").is_err());
+    }
+
+    #[test]
+    fn a_system_from_another_computer_gets_the_program_that_is_here() {
+        let mut theirs = System::wrapper(Path::new("/theirs/mine"));
+        theirs.env.insert("MORE".into(), "7".into());
+        let ours = theirs.with_wrapper(Path::new("/ours/mine")).unwrap();
+        assert_eq!((ours.env["RUSTC_WRAPPER"].as_str(), ours.env["MORE"].as_str()), ("/ours/mine", "7"));
+        assert_eq!(ours.version.last().unwrap(), "/ours/mine");
+        assert!(System::stock().with_wrapper(Path::new("/ours/mine")).is_err());
     }
 }

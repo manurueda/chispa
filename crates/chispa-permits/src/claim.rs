@@ -5,8 +5,6 @@ use std::num::ParseIntError;
 use std::str::FromStr;
 use std::time::Duration;
 
-use crate::sys;
-
 /// Who goes first. What a person is waiting for comes before what nobody is looking at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Priority {
@@ -16,18 +14,33 @@ pub enum Priority {
     Awaited = 2,
     /// A confirmation started by a pause or a checkpoint.
     Background = 3,
-    /// Checks that can wait for a quiet moment.
-    Idle = 4,
 }
 
 impl Priority {
+    /// The most urgent one first.
+    pub const ALL: [Self; 3] = [Self::Answer, Self::Awaited, Self::Background];
+
     pub(crate) fn from_number(number: u8) -> Option<Self> {
-        [Self::Answer, Self::Awaited, Self::Background, Self::Idle].into_iter().find(|it| *it as u8 == number)
+        Self::ALL.into_iter().find(|it| *it as u8 == number)
+    }
+
+    /// What it is called where one program tells another how urgent its work is.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Answer => "answer",
+            Self::Awaited => "awaited",
+            Self::Background => "background",
+        }
     }
 
     /// Whether a person is waiting for it.
     pub(crate) fn is_awaited(self) -> bool {
         matches!(self, Self::Answer | Self::Awaited)
+    }
+
+    /// Whether whoever does it runs it so that the system gives the processor to others first.
+    pub(crate) fn gives_way(self) -> bool {
+        !self.is_awaited()
     }
 
     /// How much older than an urgent request one of these has to be to go before it. Since it is
@@ -37,7 +50,6 @@ impl Priority {
             Self::Answer => 0,
             Self::Awaited => 5,
             Self::Background => 30,
-            Self::Idle => 120,
         })
     }
 }
@@ -97,14 +109,14 @@ pub(crate) enum State {
 }
 
 impl Claim {
+    /// It runs from now on. Without a limit, it counts for as many threads as cores.
+    pub(crate) fn start(&mut self, threads: Option<u32>) {
+        self.state = State::Held { threads: threads.unwrap_or(self.cores) };
+    }
+
     /// Whether it has started. If not, it is waiting for its turn.
     pub fn is_held(&self) -> bool {
         matches!(self.state, State::Held { .. })
-    }
-
-    /// How long ago it was asked for.
-    pub fn age(&self) -> Duration {
-        sys::now().saturating_sub(self.id.arrived)
     }
 
     /// Its place in the queue: the lowest goes first.

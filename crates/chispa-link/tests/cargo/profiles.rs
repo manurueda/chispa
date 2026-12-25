@@ -1,6 +1,8 @@
 //! What people ask of rustc in a profile or with flags. Each thing changes what it asks of the linker.
 
-use crate::project::{KNOWN, Project};
+#![cfg(all(target_os = "macos", target_arch = "aarch64"))]
+
+use crate::project::Project;
 
 const MAIN: &str = r#"
 fn main() {
@@ -56,27 +58,27 @@ fn reason(profile: &str, flags: &str) -> Option<String> {
 
 #[test]
 fn optimized_code_can_be_shared() {
-    assert_eq!(reason("opt-level = 3", "").is_none(), KNOWN);
+    assert_eq!(reason("opt-level = 3", ""), None);
 }
 
 #[test]
 fn a_program_that_ends_at_the_first_panic_can_be_shared() {
-    assert_eq!(reason("panic = 'abort'", "").is_none(), KNOWN);
+    assert_eq!(reason("panic = 'abort'", ""), None);
 }
 
 #[test]
 fn a_program_without_names_can_be_shared() {
-    assert_eq!(reason("strip = true\ndebug = 0", "").is_none(), KNOWN);
+    assert_eq!(reason("strip = true\ndebug = 0", ""), None);
 }
 
 #[test]
 fn a_program_without_debug_information_can_be_shared() {
-    assert_eq!(reason("debug = 0", "-Clink-arg=-Wl,-S").is_none(), KNOWN);
+    assert_eq!(reason("debug = 0", "-Clink-arg=-Wl,-S"), None);
 }
 
 #[test]
 fn a_program_with_its_debug_information_apart_can_be_shared() {
-    assert_eq!(reason("split-debuginfo = 'packed'", "").is_none(), KNOWN);
+    assert_eq!(reason("split-debuginfo = 'packed'", ""), None);
 }
 
 #[test]
@@ -87,6 +89,6 @@ fn what_we_do_not_know_is_linked_as_rustc_asks() {
         ("", "-Cinstrument-coverage", "__LLVM_COV"),
     ] {
         let reason = reason(profile, flags).unwrap();
-        assert!(!KNOWN || reason.contains(expected), "{reason}");
+        assert!(reason.contains(expected), "{reason}");
     }
 }

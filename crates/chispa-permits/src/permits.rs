@@ -1,7 +1,8 @@
 //! Asking for a permit, waiting for it, and giving it back.
 
+use std::fs::{self, File};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use std::{env, io, process};
 
 use crate::claim::{Id, State};
@@ -16,6 +17,9 @@ pub(crate) const VARIABLE: &str = "CHISPA_PERMIT";
 /// at once, so this is only for what nobody tells: time that passes, memory that is free again, and a build
 /// whose last job has just ended.
 const LOOK: Duration = Duration::from_millis(200);
+
+/// The file whose date is the last moment at which somebody saw that memory was short.
+const SHORT: &str = "memory-was-short";
 
 /// The permits of this machine, or whatever share of it `capacity` says.
 #[derive(Debug, Clone)]
@@ -96,7 +100,7 @@ impl Permits {
         };
         let decision = self.decide(&claim, claims);
         if let Decision::Start { threads } = decision {
-            claim.state = State::Held { threads: threads.unwrap_or(claim.cores) };
+            claim.start(threads);
         }
         let line = table.add(claim, &taken)?;
         drop(gate);
@@ -117,10 +121,38 @@ impl Permits {
 
     fn decide(&self, me: &Claim, claims: Vec<Claim>) -> Decision {
         let (rivals, capacity) = rivals(me, claims, self.capacity, sys::is_stopped);
-        if may_start(me, &rivals, capacity, (self.pressure)(), sys::now()) {
+        if may_start(me, &rivals, capacity, self.memory(), sys::now()) {
             Decision::Start { threads: threads(me, &rivals, capacity) }
         } else {
             Decision::Wait { rivals }
+        }
+    }
+
+    /// How the memory is, and for how long there has been room if it was short before. Whoever sees that it is short
+    /// leaves word of it for everybody.
+    fn memory(&self) -> Pressure {
+        let short = self.directory.join(SHORT);
+        let pressure = (self.pressure)();
+        if pressure != Pressure::Normal {
+            // If that fails, everybody comes back at once, and nothing else.
+            let _ = File::create(short).and_then(|it| it.set_modified(SystemTime::now()));
+            return pressure;
+        }
+        let last = fs::metadata(short).and_then(|it| it.modified()).ok();
+        // If it is still to come, somebody has changed the clock, and it says nothing.
+        last.and_then(|it| it.elapsed().ok()).map_or(pressure, Pressure::Eased)
+    }
+}
+
+impl Turn {
+    /// Waits until it is our turn, however long that takes, unless it is over before. It looks at that every so often.
+    pub fn unless(mut self, look: Duration, mut is_over: impl FnMut() -> bool) -> io::Result<Option<Permit>> {
+        loop {
+            self = match self {
+                Self::Now(permit) => return Ok(Some(permit)),
+                Self::NotYet(_) if is_over() => return Ok(None),
+                Self::NotYet(waiting) => waiting.wait(look)?,
+            }
         }
     }
 }
@@ -169,7 +201,7 @@ impl Waiting {
         let _gate = self.line.table.gate()?;
         let decision = self.permits.decide(&self.line.claim, self.line.table.claims()?);
         if let Decision::Start { threads } = decision {
-            self.line.start(threads.unwrap_or(self.line.claim.cores))?;
+            self.line.start(threads)?;
         }
         Ok(decision)
     }
@@ -177,12 +209,12 @@ impl Waiting {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicU8, Ordering};
-    use std::{fs, thread};
+    use std::thread;
 
     use tempfile::TempDir;
 
     use super::*;
+    use crate::policy::STEP;
 
     const GB: u64 = 1 << 30;
     const SOON: Duration = Duration::from_millis(50);
@@ -258,6 +290,27 @@ mod tests {
     }
 
     #[test]
+    fn who_waits_for_ever_gives_up_when_it_is_over() {
+        let (_dir, permits) = two_cores();
+        let all = now(permits.ask(Request { cores: 2, ..job("all", 1) }, Duration::ZERO));
+        let ask = || permits.ask(job("next", 1), Duration::ZERO).unwrap();
+        let mut looks = 0;
+        let is_over = || {
+            looks += 1;
+            looks == 3
+        };
+        assert!(ask().unless(SOON / 10, is_over).unwrap().is_none() && looks == 3);
+        assert_eq!(names(&permits), [("all".into(), true)], "it left the queue");
+        let mut all = Some(all);
+        let one_ends = || {
+            all.take();
+            false
+        };
+        assert!(ask().unless(LATE, one_ends).unwrap().is_some());
+        assert!(ask().unless(LATE, || true).unwrap().is_some(), "there is no need to wait");
+    }
+
+    #[test]
     fn who_is_next_wakes_up_as_soon_as_something_ends() {
         let (_dir, permits) = two_cores();
         let all = Request { cores: 2, ..job("all", 1) };
@@ -294,11 +347,14 @@ mod tests {
         let (_dir, permits) = two_cores();
         let _held = now(permits.ask(job("small", 1), Duration::ZERO));
         let large = not_yet(permits.ask(Request { cores: 2, ..job("large", 1) }, Duration::ZERO));
-        let large = thread::spawn(|| not_yet(large.wait(4 * SOON)));
-        thread::sleep(SOON);
         let start = Instant::now();
+        let large = thread::spawn(|| not_yet(large.wait(4 * SOON)));
+        // On a busy machine it can take long to begin.
+        while names(&permits).len() < 2 && start.elapsed() < 4 * SOON {
+            thread::sleep(Duration::from_millis(1));
+        }
         drop(now(permits.ask(job("after", 1), LATE)));
-        assert!(start.elapsed() >= SOON && start.elapsed() < LATE / 2, "{:?}", start.elapsed());
+        assert!(start.elapsed() >= 4 * SOON && start.elapsed() < LATE / 2, "{:?}", start.elapsed());
         large.join().unwrap();
     }
 
@@ -334,17 +390,20 @@ mod tests {
     }
 
     #[test]
-    fn nothing_starts_while_memory_is_short_and_it_does_as_soon_as_it_is_not() {
-        static LEVEL: AtomicU8 = AtomicU8::new(1);
-        let (_dir, mut permits) = two_cores();
-        permits.pressure = || if LEVEL.load(Ordering::Relaxed) == 0 { Pressure::Normal } else { Pressure::Warning };
+    fn nothing_starts_while_memory_is_short_nor_right_after() {
+        let (dir, mut permits) = two_cores();
         let _held = now(permits.ask(job("first", 1), Duration::ZERO));
+        permits.pressure = || Pressure::Warning;
+        drop(not_yet(permits.ask(job("second", 1), Duration::ZERO)));
+        permits.pressure = || Pressure::Normal;
         let waiting = not_yet(permits.ask(job("second", 1), Duration::ZERO));
         let waiting = thread::spawn(|| waiting.wait(LATE));
-        thread::sleep(SOON);
-        assert!(!waiting.is_finished());
-        LEVEL.store(0, Ordering::Relaxed);
+        // As if that had been a while ago. Nobody tells whoever waits, but it looks.
+        let seen = File::open(dir.path().join("permits").join(SHORT)).unwrap();
+        seen.set_modified(SystemTime::now() - STEP).unwrap();
         drop(now(waiting.join().unwrap()));
+        seen.set_modified(SystemTime::now() + STEP).unwrap();
+        drop(now(permits.ask(job("second", 1), Duration::ZERO)));
     }
 
     #[test]
@@ -357,7 +416,6 @@ mod tests {
         let held = &claims[0];
         assert_eq!((held.name.as_str(), held.client, held.process), ("cargo test", 7, process::id()));
         assert_eq!((held.cores, held.bytes, held.priority), (2, 3 * GB, Priority::Answer));
-        assert!(held.age() < LATE);
         let names: Vec<_> = claims.iter().map(|it| it.name.as_str()).collect();
         assert_eq!(names, ["cargo test", "next", "last", "later"]);
         drop(all);

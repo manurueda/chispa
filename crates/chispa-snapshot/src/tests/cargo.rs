@@ -7,8 +7,9 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use super::*;
+use crate::Shadow;
+use crate::environment::wrapper_in;
 use crate::shell::Shell;
-use crate::{Environment, Key, Shadow};
 
 /// A workspace of three crates, each one built on the one before, and one that is alone.
 struct Workspace {
@@ -152,8 +153,7 @@ fn check_wrapper(case: Case) {
     repo.write("Cargo.toml", "[package]\nname = \"leaf\"\nedition = \"2024\"\n[workspace]\n");
     repo.write("src/lib.rs", "");
     for place in ["../bin/one", "../bin/two", "../tools/below", "tools/below", ".cargo/tools/below"] {
-        repo.write(place, "#!/bin/sh\necho \"$0\" > \"$SEEN\"\nexec \"$@\"\n");
-        repo.mode(place, 0o755);
+        repo.program(place, "#!/bin/sh\necho \"$0\" > \"$SEEN\"\nexec \"$@\"\n");
     }
     let path = std::env::var_os("PATH").unwrap();
     let path = [repo.beside("bin"), tools()].into_iter().chain(std::env::split_paths(&path));
@@ -172,10 +172,8 @@ fn check_wrapper(case: Case) {
     assert!(output.status.success(), "{case:?}: {}", String::from_utf8_lossy(&output.stderr));
     let real = fs::read_to_string(seen).ok().map(|it| fs::canonicalize(it.trim_end()).unwrap());
 
-    let key = Key::open(&repo.beside("state")).unwrap();
-    let environment = Environment::observe_with(&repo.environment, &repo.dir, &key, true).unwrap();
     let shell = Shell { variables: &repo.environment, dir: &repo.dir };
-    let ours = environment.wrapper().map(|it| fs::canonicalize(shell.find(it).unwrap()).unwrap());
+    let ours = wrapper_in(shell).unwrap().map(|it| fs::canonicalize(shell.find(it).unwrap().unwrap()).unwrap());
     assert_eq!(ours, real, "{case:?}");
 }
 
@@ -190,6 +188,33 @@ fn cargo_puts_in_front_of_rustc_who_we_say() {
 
 fn names(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(ToString::to_string).collect()
+}
+
+/// By itself Cargo does not see it. What it remembers is where the link led, or for a file outside of the package and
+/// in older versions only its name, and nobody has written any of these files since then.
+#[test]
+fn it_builds_what_depends_on_a_link_that_leads_somewhere_else() {
+    for (folder, from_there) in [("crates/alone/shared", "../shared"), ("shared", "../../../shared")] {
+        let mut workspace = Workspace::new();
+        let library = "crates/alone/src/lib.rs";
+        for file in ["one", "two"] {
+            workspace.repo.write(&format!("{folder}/{file}.rs"), "pub fn number() {}\n");
+        }
+        workspace.repo.remove(library);
+        workspace.repo.link(library, &format!("{from_there}/one.rs"));
+        assert_eq!(workspace.build(), names(&NAMES));
+        workspace.repo.remove(library);
+        workspace.repo.link(library, &format!("{from_there}/two.rs"));
+        assert_eq!(workspace.build(), names(&["alone"]), "{folder}");
+        workspace.repo.write(&format!("{folder}/three.rs"), "pub fn number() {}\n");
+        workspace.repo.remove(library);
+        workspace.repo.link(library, &format!("{from_there}/three.rs"));
+        assert_eq!(workspace.build(), names(&["alone"]), "{folder}: the file is as new as the link to it");
+        workspace.repo.remove(library);
+        workspace.repo.write(library, "pub fn number() {}\n");
+        assert_eq!(workspace.build(), names(&["alone"]), "{folder}: a file has taken its place");
+        assert_eq!(workspace.build(), names(&[]));
+    }
 }
 
 #[test]
@@ -239,6 +264,37 @@ fn it_builds_what_depends_on_a_change_and_nothing_else() {
     workspace.repo.remove("crates/second/src/more.rs");
     edit(&workspace, "crates/second/src/lib.rs", one);
     assert_eq!(workspace.build(), names(&["second", "third"]));
+}
+
+/// As many do with a schema, or for another language. Whoever has built in the worktree has that file there, and Git
+/// ignores it.
+#[test]
+fn what_a_build_script_writes_next_to_the_source_is_as_in_the_worktree() {
+    let (made, text) = ("crates/second/src/made.rs", "pub fn number() -> u32 { 1 }\n");
+    let with_script = || {
+        let workspace = Workspace::with_rule(&format!("/target\n/{made}\n"));
+        let script = format!(
+            "fn main() {{\n    println!(\"cargo::rerun-if-changed=build.rs\");\n    \
+             std::fs::write(\"src/made.rs\", {text:?}).unwrap();\n}}\n"
+        );
+        workspace.repo.write("crates/second/build.rs", &script);
+        workspace.repo.write("crates/second/src/lib.rs", "mod made;\npub use made::number;\n");
+        workspace
+    };
+    let mut workspace = with_script();
+    workspace.repo.write(made, text);
+    assert_eq!(workspace.build(), names(&NAMES));
+    assert_eq!(workspace.build(), names(&[]), "no script runs again");
+    // There it has run again, and it says the same.
+    workspace.repo.write(made, text);
+    assert_eq!(workspace.build(), names(&[]));
+
+    // Nobody has built in this one. So what the script leaves in the copy goes, and it has to write it each time.
+    let mut workspace = with_script();
+    assert_eq!(workspace.build(), names(&NAMES));
+    for _ in 0..2 {
+        assert_eq!(workspace.build(), names(&["second", "third"]));
+    }
 }
 
 #[test]

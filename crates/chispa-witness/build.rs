@@ -22,6 +22,8 @@ fn main() {
     rustc.args(["--crate-name=witness", "--crate-type=cdylib", "--edition=2024", "library/lib.rs", "-Dwarnings"]);
     rustc.args(["-Copt-level=3", "-Cpanic=abort", "-Ccodegen-units=1", "-Cstrip=symbols", "--target", &target, "-o"]);
     rustc.arg(&library);
+    // Otherwise its name would be the folder where it was built, and it would be another library in every folder.
+    rustc.arg("-Clink-args=-install_name @rpath/witness.dylib");
     if let Ok(linker) = env::var("RUSTC_LINKER") {
         rustc.arg(format!("-Clinker={linker}"));
     }

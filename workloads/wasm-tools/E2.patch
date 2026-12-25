@@ -1,0 +1,39 @@
+E2 of wasm-tools: `objdump` ends with a line about the whole file.
+
+Exercises: type checking of one body in the program, which calls one method more.
+Noticed by: --test cli objdump-simple
+
+The code around the change is part of wasm-tools, https://github.com/bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, at c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c.
+LICENSE-MIT is next to this file.
+
+diff --git a/src/bin/wasm-tools/objdump.rs b/src/bin/wasm-tools/objdump.rs
+index 20b366a..a0a1dfb 100644
+--- a/src/bin/wasm-tools/objdump.rs
++++ b/src/bin/wasm-tools/objdump.rs
+@@ -111,6 +111,7 @@ impl Opts {
+                 _ => {}
+             }
+         }
++        printer.section_raw(0..input.len() as u64, 1, "total, see issue 4242")?;
+ 
+         Ok(())
+     }
+diff --git a/tests/cli/objdump-simple.wat.stdout b/tests/cli/objdump-simple.wat.stdout
+index f8efbd6..18361d2 100644
+--- a/tests/cli/objdump-simple.wat.stdout
++++ b/tests/cli/objdump-simple.wat.stdout
+@@ -2,3 +2,4 @@
+   functions                              |       0x10 -       0x12 |         2 bytes | 1 count
+   code                                   |       0x14 -       0x18 |         4 bytes | 1 count
+   custom "x"                             |       0x1c -       0x20 |         4 bytes | 1 count
++total, see issue 4242                    |        0x0 -       0x20 |        32 bytes | 1 count
+diff --git a/tests/cli/strip-then-objdump.wat.stdout b/tests/cli/strip-then-objdump.wat.stdout
+index d5df8f3..a3d8a16 100644
+--- a/tests/cli/strip-then-objdump.wat.stdout
++++ b/tests/cli/strip-then-objdump.wat.stdout
+@@ -2,3 +2,4 @@
+   functions                              |       0x10 -       0x12 |         2 bytes | 1 count
+   code                                   |       0x14 -       0x18 |         4 bytes | 1 count
+   custom "name"                          |       0x1f -       0x28 |         9 bytes | 1 count
++total, see issue 4242                    |        0x0 -       0x28 |        40 bytes | 1 count

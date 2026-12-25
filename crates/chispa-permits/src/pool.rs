@@ -15,6 +15,11 @@ impl Permit {
         self.threads
     }
 
+    /// The memory that it counts for, in bytes.
+    pub fn bytes(&self) -> u64 {
+        self.line.claim.bytes
+    }
+
     /// For one compiler: it may use the threads that its build still has, and not those of every core. If
     /// no other build is as urgent nothing changes, and it goes on sharing the threads of its own Cargo.
     pub fn limit(&self, command: &mut Command) -> io::Result<()> {

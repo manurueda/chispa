@@ -1,0 +1,21 @@
+E10 of wasm-tools: wasmparser keeps its things in trees and not in hash tables.
+
+Exercises: configuration: wasmparser has one feature more, so it and everything above it are compiled again.
+
+The code around the change is part of wasm-tools, https://github.com/bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, at c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c.
+LICENSE-MIT is next to this file.
+
+diff --git a/Cargo.toml b/Cargo.toml
+index e3ae1cb..1fa7721 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -166,7 +166,7 @@ env_logger = { workspace = true }
+ log = { workspace = true }
+ tempfile = { workspace = true, optional = true }
+ termcolor = { workspace = true }
+-wasmparser = { workspace = true, features = ['std', 'component-model', 'simd'] }
++wasmparser = { workspace = true, features = ['std', 'component-model', 'simd', 'prefer-btree-collections'] }
+ wat = { workspace = true, features = ['dwarf', 'component-model'] }
+ 
+ # Dependencies of `validate`

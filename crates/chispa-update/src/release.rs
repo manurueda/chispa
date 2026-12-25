@@ -26,8 +26,10 @@ pub(crate) enum Latest {
     Is(Release),
     /// The repository has another name now. The answer is there.
     Ask(String),
-    /// There is none yet, or none that this program can read.
-    Unknown,
+    /// There is none yet.
+    Nothing,
+    /// Nothing that this program can read, so there may be a newer one. It was sent there.
+    Unknown(String),
 }
 
 impl Releases {
@@ -43,12 +45,18 @@ impl Releases {
 
 impl Latest {
     pub fn read(sent_to: String) -> Self {
-        let Some((GITHUB, path)) = host_and_path(&sent_to) else { return Self::Unknown };
+        let Some((GITHUB, path)) = host_and_path(&sent_to) else { return Self::Unknown(sent_to) };
         if path.ends_with("/releases/latest") {
             return Self::Ask(sent_to);
         }
+        if path.ends_with("/releases") {
+            return Self::Nothing;
+        }
         let version = path.rsplit_once("/releases/tag/v").and_then(|(_, version)| Version::read(version));
-        version.map_or(Self::Unknown, |version| Self::Is(Release { version, page: sent_to }))
+        match version {
+            Some(version) => Self::Is(Release { version, page: sent_to }),
+            None => Self::Unknown(sent_to),
+        }
     }
 }
 
@@ -92,16 +100,16 @@ mod tests {
     }
 
     #[test]
-    fn a_repository_can_move_and_can_have_no_release() {
+    fn a_repository_can_move_and_can_have_no_release_or_one_that_we_cannot_read() {
         let moved = "https://github.com/manurueda/other/releases/latest";
         assert_eq!(says(moved), Latest::Ask(moved.into()));
-        for none in [
-            "https://github.com/manurueda/chispa/releases",
+        assert_eq!(says("https://github.com/manurueda/chispa/releases"), Latest::Nothing);
+        for other in [
             "https://github.com/manurueda/chispa/releases/tag/something-else",
             "https://github.com/manurueda/chispa/releases/tag/v1.2.3-beta",
             "https://github.com/login",
         ] {
-            assert_eq!(says(none), Latest::Unknown, "{none}");
+            assert_eq!(says(other), Latest::Unknown(other.into()));
         }
     }
 
@@ -116,7 +124,7 @@ mod tests {
             "https://example.org\\@github.com/manurueda/chispa/releases/tag/v1.2.3",
             "https://github.com",
         ] {
-            assert_eq!(says(away), Latest::Unknown, "{away}");
+            assert_eq!(says(away), Latest::Unknown(away.into()));
         }
     }
 

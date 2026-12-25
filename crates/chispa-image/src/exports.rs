@@ -48,21 +48,22 @@ pub(crate) fn read(image: &Image) -> Result<Vec<Export>, Report> {
             all.push(Export {
                 is_replaceable: export.flags().contains(macho::EXPORT_SYMBOL_FLAGS_WEAK_DEFINITION),
                 is_of_thread: export.flags().kind() == macho::EXPORT_SYMBOL_FLAGS_KIND_THREAD_LOCAL,
-                place: match export.data() {
-                    ExportData::Regular { address }
-                        if export.flags().kind() == macho::EXPORT_SYMBOL_FLAGS_KIND_ABSOLUTE =>
-                    {
-                        Place::Number(*address)
-                    }
-                    ExportData::Regular { address } => Place::Address(image.base().wrapping_add(*address)),
-                    ExportData::StubAndResolver { stub_address, .. } => {
-                        Place::Address(image.base().wrapping_add(*stub_address))
-                    }
-                    ExportData::Reexport { dylib_ordinal, .. } => Place::Library(*dylib_ordinal),
-                },
+                place: place(image, export.flags(), export.data()),
                 name: export.into_name(),
             });
         }
     }
     Ok(all)
+}
+
+fn place(image: &Image, flags: macho::ExportSymbolFlags, data: &ExportData) -> Place {
+    match *data {
+        ExportData::Regular { address } if flags.kind() == macho::EXPORT_SYMBOL_FLAGS_KIND_ABSOLUTE => {
+            Place::Number(address)
+        }
+        ExportData::Regular { address } | ExportData::StubAndResolver { stub_address: address, .. } => {
+            Place::Address(image.address(address))
+        }
+        ExportData::Reexport { dylib_ordinal, .. } => Place::Library(dylib_ordinal),
+    }
 }

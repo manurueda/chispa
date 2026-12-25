@@ -4,12 +4,14 @@
 
 use std::ffi::OsStr;
 use std::fs::{self, File};
+use std::io::ErrorKind;
 use std::os::unix::fs::symlink;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
-use chispa_link::{How, Stable};
+use chispa_link::{Environment, How, Shelf, Stable};
 use object::read::macho::MachOFile64;
 use object::{LittleEndian, Object, ObjectSection};
 
@@ -18,6 +20,9 @@ use crate::project::{Linker, Project};
 
 const MAIN: &str = "fn main() { println!(\"{} {}\", middle::name(), low::name()); }\n\n\
     #[test]\nfn it_has_a_name() { println!(\"{}\", middle::name()); }\n";
+
+/// What ends a process that writes more than it may in a file.
+const SIGXFSZ: i32 = 25;
 
 /// A program that is built, and what it says.
 fn built() -> (Project, &'static str) {
@@ -63,9 +68,14 @@ fn is_shared(project: &Project) -> bool {
 
 /// Has Cargo compile one library, and nothing above it.
 #[track_caller]
-fn compile(project: &Project, library: &str) {
+pub fn compile(project: &Project, library: &str) {
     let said = project.run(project.cargo(Linker::Ours, &format!("build --quiet -p {library}")));
     assert!(said.status.success(), "{said:?}");
+}
+
+/// The variables that rustc would have.
+pub fn environment() -> Environment {
+    std::env::vars().collect()
 }
 
 /// Links the program again, and says why not if it cannot.
@@ -129,16 +139,40 @@ fn a_program_that_somebody_else_links_is_theirs() {
     assert_eq!(fs::read(&program).unwrap(), other);
 }
 
+/// Whoever links runs Apple's linker, so they can also stop it. Ours stops if somebody kills the whole process.
+#[test]
+fn a_link_that_somebody_stops_leaves_the_program_that_was_there() {
+    let (project, before) = built();
+    let program = project.linked().path("app");
+    project.edit("middle/src/lib.rs", "\"middle {}\"", "\"another {}\"");
+    compile(&project, "middle");
+    let identity = |library: &Path| project.identity(library);
+    let (shared, environment, shelf) = (&project.shared(), &environment(), &Shelf::default());
+    let stable = Stable { shared, identity: &identity, environment, shelf, run: &|mut it| it.output() };
+    let theirs: Environment =
+        environment.clone().into_iter().chain([("CHISPA_LINKER".into(), "apple".into())]).collect();
+    let stopped = Stable { environment: &theirs, run: &|_| Err(ErrorKind::Interrupted.into()), ..stable };
+    assert!(chispa_link::repeat(&program, stopped).unwrap_err().contains("interrupted"));
+    assert_eq!(says(&project), before);
+
+    // Whoever writes more than this in a file is killed there, so there is half a program.
+    let mut link = Command::new("/bin/sh");
+    link.args(["-c", "ulimit -f 8 && exec \"$0\"", env!("CARGO_BIN_EXE_chispa-link")]);
+    link.envs(project.options()).env("CHISPA_LINK_REPEAT", &program);
+    assert_eq!(project.run(link).status.signal(), Some(SIGXFSZ));
+    assert_eq!(says(&project), before);
+    assert!(matches!(chispa_link::repeat(&program, stable), Ok(How::Shared(..))));
+    assert_eq!(says(&project), "another low low\n");
+}
+
 #[test]
 fn nobody_who_links_waits_for_the_shared_part() {
     let (project, before) = built();
     let program = project.linked().path("app");
     chispa_link::clean(&project.shared(), Duration::ZERO).unwrap();
-    let identity = |library: &Path| {
-        let changes = ["libapp-", "libmiddle-"].iter().any(|it| library.to_str().unwrap().contains(it));
-        (!changes).then(|| format!("{} {:?}", library.display(), fs::metadata(library).unwrap().modified()))
-    };
-    let stable = Stable { shared: &project.shared(), identity: &identity };
+    let identity = |library: &Path| project.identity(library);
+    let (shared, environment, shelf) = (&project.shared(), &environment(), &Shelf::default());
+    let stable = Stable { shared, identity: &identity, environment, shelf, run: &|mut it| it.output() };
     // Somebody is making something for as long as this is locked.
     let lock = File::create(project.shared().join("lock")).unwrap();
     lock.lock().unwrap();
@@ -166,11 +200,15 @@ fn nobody_who_links_waits_for_the_shared_part() {
     let How::Shared(library) = chispa_link::repeat(&program, stable).unwrap() else { panic!("it is there") };
     assert!(library.starts_with(project.shared()));
     assert_eq!(says(&project), before);
-    // The list of what is in the shared part can be there without its library.
     lock.unlock().unwrap();
-    fs::remove_file(library).unwrap();
-    assert_eq!(chispa_link::repeat(&program, stable), Ok(How::NotReady));
-    assert_eq!(says(&project), before);
+    // The list of what is in the shared part can be there without its library, or without what the system has.
+    for missing in [library.with_file_name("system"), library] {
+        fs::remove_file(missing).unwrap();
+        assert_eq!(chispa_link::repeat(&program, stable), Ok(How::NotReady));
+        assert_eq!(says(&project), before);
+        assert_eq!(chispa_link::prepare(&program, stable), Ok(()));
+        assert!(matches!(chispa_link::repeat(&program, stable), Ok(How::Shared(_))));
+    }
 }
 
 /// The crates of a program, those of the standard library too.
@@ -217,8 +255,8 @@ fn a_program_of_which_nothing_is_stable_can_share_it_later() {
     assert_eq!(says(&project), "middle low low\n");
 }
 
-/// A program that fails, below functions of the three crates and of the standard library, with a profile in which Cargo has
-/// rustc take the debug information out of what it links.
+/// A program that fails, below functions of the three crates and of the standard library, with a profile in which Cargo
+/// has rustc take the debug information out of what it links.
 fn without_debug_info(changing: &str) -> Project {
     let main = "fn main() { middle::call(&mut || panic!(\"on purpose\")) }\n";
     let mut files = files(main).to_vec();
@@ -260,7 +298,7 @@ fn what_rustc_takes_out_after_linking_is_not_put_in() {
     assert!(!has_debug_info(&program));
     assert_eq!(repeat(&project), Ok(()));
     assert!(has_debug_info(&program), "nobody has told us");
-    chispa_link::leave_out_debug_info(&program).unwrap();
+    chispa_link::leave_out_debug_info(&program, &environment()).unwrap();
     for _ in 0..2 {
         assert_eq!(repeat(&project), Ok(()));
         let ours = (names(&program), content(&program));
@@ -277,13 +315,13 @@ fn a_program_shares_nothing_that_has_debug_information_if_it_has_none() {
         app.env("RUST_BACKTRACE", "full");
         app
     };
-    let shared = || PathBuf::from(project.linked().how("app").strip_prefix("shared ").unwrap());
+    let shared = || project.linked().library("app");
     let before = shared();
     assert!(!has_debug_info(&program) && has_debug_info(&before), "rustc does not know that there is another file");
     // This is how one would notice.
     assert!(project.run(traced(Command::new(&program))).errors.contains("/library/std/src/rt.rs:"));
 
-    chispa_link::leave_out_debug_info(&program).unwrap();
+    chispa_link::leave_out_debug_info(&program, &environment()).unwrap();
     assert_eq!(repeat(&project), Ok(()));
     let after = shared();
     assert!(!has_debug_info(&program) && !has_debug_info(&after));
@@ -305,7 +343,7 @@ fn a_program_that_cargo_has_deleted_can_be_linked_again() {
 
 #[test]
 fn a_program_can_be_linked_again_many_times() {
-    // What it keeps for itself of the allocator is in a file that each link writes.
+    // rustc hides what a program chooses, and the shared part has to find it all the same.
     let allocator = "#[global_allocator]\nstatic SYSTEM: std::alloc::System = std::alloc::System;\n";
     let (project, _) = built_with(&format!("{MAIN}{allocator}"));
     for name in ["one", "two", "three"] {
@@ -328,7 +366,7 @@ fn a_program_can_be_linked_where_rustc_has_never_made_it() {
     here.edit("middle/src/lib.rs", "\"middle {}\"", "\"another {}\"");
     compile(&here, "middle");
     let program = there.linked().path("app");
-    let recipe = chispa_link::recipe(&program).unwrap();
+    let recipe = chispa_link::recipe(&program, &environment()).unwrap();
     let [from, to] = [&there, &here].map(|it| it.path("").to_str().unwrap().to_owned());
     let moved = recipe.moved(&|it| it.replace(&from, &to));
     let reason = chispa_link::adopt(&moved).unwrap_err();
@@ -358,7 +396,8 @@ fn a_program_can_be_linked_where_rustc_has_never_made_it() {
 
     // Whatever is there now, this one goes in its place.
     fs::copy(there.linked().path("app"), &program).unwrap();
-    assert!(chispa_link::recipe(&program).unwrap_err().contains("not the program that we linked"));
+    let reason = chispa_link::recipe(&program, &environment()).unwrap_err();
+    assert!(reason.contains("not the program that we linked"));
     assert_eq!(link(), "another low low\n");
 }
 
@@ -371,7 +410,7 @@ fn the_files_that_are_not_of_rust_are_named() {
     let project = Project::new("app", &files);
     let linked = project.build("build --quiet");
     assert_eq!(says(&project), "7\n");
-    let recipe = chispa_link::recipe(&linked.path("app")).unwrap();
+    let recipe = chispa_link::recipe(&linked.path("app"), &environment()).unwrap();
     let others: Vec<_> = recipe.others().map(|it| it.file_name().unwrap()).collect();
     assert_eq!(others, ["libapp_native.a"]);
     let mut libraries = recipe.libraries().map(|it| it.file_name().unwrap().to_string_lossy());

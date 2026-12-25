@@ -1,6 +1,7 @@
 //! A verdict in a few lines, for people and for programs.
 
 use std::fmt;
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -70,24 +71,15 @@ impl fmt::Display for News {
 
 /// How it went and how sure that is, always together, and then what fails.
 fn verdict(message: &Message) -> String {
+    let lines = iter::once(how_it_went(message)).chain(what_fails(message)).chain(what_passes_too(message));
+    lines.collect::<Vec<_>>().join("\n    ")
+}
+
+fn how_it_went(message: &Message) -> String {
+    let who = |it: &Option<Speaker>| it.as_ref().map_or("nobody".into(), |it| format!("{} {}", it.name, number(it)));
+    let (engine, stock, count) = (who(&message.engine), who(&message.stock), counted(message));
     let why = message.why.as_deref().unwrap_or("nobody knows why");
-    let tests = &message.tests;
-    let mut count = match tests.ran {
-        0 => String::new(),
-        1 => ", 1 test".into(),
-        many => format!(", {many} tests"),
-    };
-    if tests.reused > 0 {
-        count += &format!(" ({} from before)", tests.reused);
-    }
-    count += &match message.warnings {
-        0 => String::new(),
-        1 => ", 1 warning".into(),
-        many => format!(", {many} warnings"),
-    };
-    let who = |it: &Option<Speaker>| it.as_ref().map_or("nobody".into(), |it| format!("{} {}", it.name, it.version));
-    let (engine, stock) = (who(&message.engine), who(&message.stock));
-    let first = match message.verdict {
+    match message.verdict {
         Word::ProvisionalPass => format!("PROVISIONAL  passed{count}, says {engine}"),
         Word::ProvisionalFail => format!("PROVISIONAL  failed{count}, says {engine}"),
         Word::ConfirmedPass => format!("CONFIRMED  passed{count}, says {stock}"),
@@ -95,23 +87,75 @@ fn verdict(message: &Message) -> String {
         Word::Contradicted => format!("CONTRADICTED  {why}"),
         Word::Superseded => "SUPERSEDED  the source has changed since".into(),
         Word::Unanswered => format!("CANNOT TELL  {why}"),
+    }
+}
+
+/// The number of a version. Whoever needs the commit and the day has them in the JSON.
+fn number(it: &Speaker) -> &str {
+    it.version.split([' ', ',']).next().unwrap_or_default()
+}
+
+/// How much there was of everything: `, 3 tests (2 from before), 1 warning`.
+fn counted(message: &Message) -> String {
+    let tests = &message.tests;
+    let ran = match tests.ran {
+        // That passes too, and whoever wrote the name of a test in another way would take it for what they wanted.
+        0 if message.command.is_test() && has_passed(message.verdict) => ", and no test ran".into(),
+        0 => String::new(),
+        1 => ", 1 test".into(),
+        many => format!(", {many} tests"),
     };
+    let reused = if tests.reused > 0 { format!(" ({} from before)", tests.reused) } else { String::new() };
+    let warnings = match message.warnings {
+        0 => String::new(),
+        1 => ", 1 warning".into(),
+        many => format!(", {many} warnings"),
+    };
+    ran + &reused + &warnings
+}
+
+/// The tests and the errors, though not all of a long list.
+fn what_fails(message: &Message) -> Vec<String> {
     let errors = message.errors.iter().map(|it| format!("{} {}", it.at.as_deref().unwrap_or(""), it.message));
-    let wrong: Vec<_> = tests.failed.iter().map(ToString::to_string).chain(errors).collect();
-    let mut text = first;
-    wrong.iter().take(LISTED).for_each(|it| text += &format!("\n    {}", it.trim()));
-    if wrong.len() > LISTED {
-        text += &format!("\n    and {} more", wrong.len() - LISTED);
-    }
-    for it in &tests.unstable {
+    let all = message.tests.failed.iter().map(ToString::to_string).chain(errors);
+    let mut lines: Vec<_> = all.map(|it| it.trim().to_owned()).collect();
+    let more = lines.len().saturating_sub(LISTED);
+    lines.truncate(LISTED);
+    lines.extend((more > 0).then(|| format!("and {more} more")));
+    lines
+}
+
+/// The tests that do not always fail, or not everywhere.
+fn what_passes_too(message: &Message) -> impl Iterator<Item = String> {
+    let tests = &message.tests;
+    let unstable = tests.unstable.iter().map(|it| {
         let counted = if tests.failed.contains(it) { "and stock Rust never passed it" } else { "so it did not count" };
-        text += &format!("\n    {it} changes its mind, {counted}");
-    }
-    let only_there = tests.failed_only_in_copy.iter();
-    only_there.for_each(|it| {
-        text += &format!("\n    {it} passed where somebody asked, and failed in the copy for stock Rust")
+        format!("{it} changes its mind, {counted}")
     });
-    text
+    let only_there = tests.failed_only_in_copy.iter();
+    let only_there =
+        only_there.map(|it| format!("{it} passed where somebody asked, and failed in the copy for stock Rust"));
+    unstable.chain(only_there)
+}
+
+fn has_passed(word: Word) -> bool {
+    matches!(word, Word::ProvisionalPass | Word::ConfirmedPass)
+}
+
+/// What to read after a failure if somebody asked for little: all that was printed but the tests of each list that did
+/// not fail. The answer counts them.
+pub fn without_what_passed(lines: &[String]) -> impl Iterator<Item = &String> {
+    let mut is_list = false;
+    lines.iter().filter(move |line| {
+        if line.starts_with("running ") {
+            is_list = true;
+        } else if *line == "failures:" || line.starts_with("test result: ") {
+            // From here on it says why they failed, and what a test printed can look like a list too.
+            is_list = false;
+        }
+        let result = line.strip_prefix("test ").and_then(|it| it.rsplit_once(" ... ")).map(|it| it.1);
+        !(is_list && result.is_some_and(|it| it == "ok" || it.starts_with("ignored")))
+    })
 }
 
 /// How long ago something was, in the words of a person.
@@ -128,6 +172,12 @@ pub fn how_long(it: Duration) -> String {
         it @ 7200..=172_799 => format!("{} hours", it / 3600),
         it => format!("{} days", it / 86400),
     }
+}
+
+/// The same words, with a capital letter to begin a sentence.
+pub fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }
 
 /// A few of these files, and how many more there are.
@@ -157,11 +207,11 @@ mod tests {
     fn subject() -> Subject {
         let name = |digit: &str| digit.repeat(64).parse::<Digest>().unwrap();
         let command = Command { dir: String::new(), args: vec!["test".into(), "-p".into(), "leaf".into()] };
-        Subject { snapshot: name("a"), environment: name("b"), command }
+        Subject { snapshot: name("a"), environment: name("b"), left: None, command }
     }
 
     fn news(verdict: &Verdict, alarms: &[Verdict]) -> News {
-        let message = Message::new(verdict, &subject().snapshot, alarms);
+        let message = Message::new(verdict, &subject().snapshot, false, alarms);
         let (reports, mistakes) = (Vec::new(), Vec::new());
         News { message, names_command: false, under_review: false, output: None, reports, mistakes }
     }
@@ -196,6 +246,39 @@ mod tests {
     }
 
     #[test]
+    fn whoever_reads_this_does_not_need_the_whole_version() {
+        let known = stock(&PASSED.replace(r#","cached":true"#, ""));
+        let mut message = Message::new(&known, &subject().snapshot, false, &[]);
+        for (version, short) in
+            [("1.100.1 (20ddd0171 2026-11-25) with chispa 0.1.0", "1.100.1"), ("7-18, Rust 1.9", "7-18")]
+        {
+            message.stock.as_mut().unwrap().version = version.into();
+            assert_eq!(verdict(&message), format!("CONFIRMED  passed, 2 tests, says stock {short}"));
+        }
+    }
+
+    #[test]
+    fn after_a_failure_nobody_reads_the_list_of_what_passed() {
+        let said = "   Compiling leaf v0.1.0\nrunning 4 tests\ntest a ... ok\ntest b ... FAILED\ntest c ... ignored, slow\n\
+                    test d ... hello\nok\n\nfailures:\n\n---- b stdout ----\ntest of_another ... ok\n\nfailures:\n    b\n\n\
+                    test result: FAILED. 2 passed; 1 failed; 1 ignored\ntest of_mine ... ok\nrunning 1 test\ntest e ... ok";
+        let lines: Vec<_> = said.lines().map(str::to_owned).collect();
+        let left: Vec<_> = without_what_passed(&lines).map(String::as_str).collect();
+        let expected = said
+            .replace("test a ... ok\n", "")
+            .replace("test c ... ignored, slow\n", "")
+            .replace("\ntest e ... ok", "");
+        assert_eq!(left.join("\n"), expected);
+    }
+
+    #[test]
+    fn when_no_test_has_that_name_it_says_that_none_ran() {
+        let nothing = r#"{"done":{"result":"passed","tests":0,"cpu_seconds":0.1}}"#;
+        assert!(shown(&quick(nothing), &[]).starts_with("PROVISIONAL  passed, and no test ran, says quick 1.2\n"));
+        assert_eq!(shown(&stock(nothing), &[]), "CONFIRMED  passed, and no test ran, says stock 1.2");
+    }
+
+    #[test]
     fn a_failure_says_what_failed() {
         let test = r#"{"test":{"program":"a.rs","name":"two","result":"failed"}}
 {"done":{"result":"failed","tests":1,"cpu_seconds":0.1}}"#;
@@ -204,6 +287,15 @@ mod tests {
 {"done":{"result":"failed","tests":0,"cpu_seconds":0.1}}"#;
         let refused = shown(&stock(error), &[]);
         assert!(refused.starts_with("CONFIRMED  failed, says stock 1.2\n    a.rs:3 mismatched types\n"), "{refused}");
+    }
+
+    #[test]
+    fn a_long_list_of_failures_is_cut_and_says_so() {
+        let test = |it| format!(r#"{{"test":{{"program":"a.rs","name":"t{it}","result":"failed"}}}}"#);
+        let mut lines: Vec<_> = (10..22).map(test).collect();
+        lines.push(r#"{"done":{"result":"failed","tests":12,"cpu_seconds":0.1}}"#.into());
+        let shown = shown(&quick(&lines.join("\n")), &[]);
+        assert!(shown.contains("\n    a.rs: t10\n") && shown.contains("\n    a.rs: t19\n    and 2 more\n"), "{shown}");
     }
 
     #[test]
@@ -217,7 +309,7 @@ mod tests {
         let test = r#"{"test":{"program":"a.rs","name":"two","result":"failed"}}
 {"done":{"result":"failed","tests":1,"cpu_seconds":0.1}}"#;
         let known = stock(test);
-        let mut message = Message::new(&known, &known.subject().snapshot, &[]);
+        let mut message = Message::new(&known, &known.subject().snapshot, false, &[]);
         message.tests.unstable = message.tests.failed.clone();
         assert!(verdict(&message).ends_with("a.rs: two changes its mind, and stock Rust never passed it"));
         message.tests.failed.clear();

@@ -4,9 +4,11 @@ use std::ffi::OsString;
 use std::fs::{self, Permissions};
 use std::io::Write;
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use chispa_process::write_script;
 use tempfile::TempDir;
 
 use crate::git::Git;
@@ -14,6 +16,7 @@ use crate::{Error, Snapshot, Worktree};
 
 mod above;
 mod cargo;
+mod copies;
 mod damaged;
 mod edits;
 mod effort;
@@ -59,10 +62,12 @@ impl Repo {
         fs::create_dir(&dir).unwrap();
         fs::create_dir(&home).unwrap();
         let config = home.join("gitconfig");
+        // After a commit Git tidies up behind, and then what a test sees changes by itself.
         fs::write(
             &config,
             "[user]\nname = Test\nemail = test@example.invalid\n[commit]\ngpgsign = false\n\
-             [protocol \"file\"]\nallow = always\n[advice]\naddEmbeddedRepo = false\n",
+             [protocol \"file\"]\nallow = always\n[advice]\naddEmbeddedRepo = false\n\
+             [maintenance]\nauto = false\n",
         )
         .unwrap();
         let set = |name: &str, value: &Path| (name.into(), value.into());
@@ -129,6 +134,21 @@ impl Repo {
         let path = self.dir.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
+    }
+
+    /// Writes a script that can be started at once.
+    pub fn program(&self, path: &str, text: &str) {
+        let path = self.dir.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        write_script(&path, text).unwrap();
+    }
+
+    /// Leaves something there that nobody can open. A socket never can, and a file cannot either while the system has
+    /// too many open.
+    pub fn close(&self, path: &str) {
+        let path = self.dir.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        UnixListener::bind(path).unwrap();
     }
 
     pub fn remove(&self, path: &str) {

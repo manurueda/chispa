@@ -2,11 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use object::macho;
-
 use super::program::Program;
 use super::{DATA, Difference, TARGETS, UNWIND};
-use crate::fixups::{Import, Target};
+use crate::fixups::{Import, Target, mark, without_mark};
 use crate::image::Image;
 
 /// Who refers to two things, in the same place of each program.
@@ -130,11 +128,10 @@ impl<'p, 'a> Pairs<'p, 'a> {
     }
 
     fn add_own(&mut self, user: User<'p>, first: u64, second: u64) -> bool {
-        // The highest byte can be a mark.
-        let (marks, first, second) = ((first >> 56, second >> 56), first << 8 >> 8, second << 8 >> 8);
-        if marks.0 != marks.1 {
+        if mark(first) != mark(second) {
             return false;
         }
+        let (first, second) = (without_mark(first), without_mark(second));
         let functions = (self.first.functions.at(first), self.second.functions.at(second));
         let (first, second) = match functions {
             // Somewhere inside of a function is right if it is so in the other too.
@@ -147,7 +144,7 @@ impl<'p, 'a> Pairs<'p, 'a> {
             (None, None) => (first, second),
             _ => return false,
         };
-        if self.is_variable(first) && !self.is_same_variable(first, second) {
+        if self.first.image.is_variable(first) && !self.is_same_variable(first, second) {
             return false;
         }
         if self.known.insert((first, second)) {
@@ -173,12 +170,6 @@ impl<'p, 'a> Pairs<'p, 'a> {
         ends(&self.first.image, first).iter().any(|it| others.contains(it))
     }
 
-    fn is_variable(&self, address: u64) -> bool {
-        let segment = self.first.image.section_at(address).map(|it| &self.first.image.segments[it.segment]);
-        segment
-            .is_some_and(|it| it.protection.contains(macho::VM_PROT_WRITE) && !it.flags.contains(macho::SG_READ_ONLY))
-    }
-
     fn is_same_variable(&mut self, first: u64, second: u64) -> bool {
         let [one, other] = &mut self.variables;
         *one.entry(first).or_insert(second) == second && *other.entry(second).or_insert(first) == first
@@ -188,7 +179,7 @@ impl<'p, 'a> Pairs<'p, 'a> {
 #[cfg(test)]
 mod tests {
     use crate::compare::tests::{LLD, after, code};
-    use crate::compare::{TARGETS, compare};
+    use crate::compare::{Conclusion, TARGETS, compare};
     use crate::samples::{MACOS_12, Sample};
 
     /// A program where the last of `names` is for another address.
@@ -229,7 +220,7 @@ mod tests {
         for place in [|_: &[u8]| 0, end] {
             let programs = [MACOS_12, LLD].map(|it| with_pointer(it, place(it)).0);
             let comparison = compare(&programs[0], &programs[1]);
-            assert_eq!((&comparison.different[..], &comparison.not_compared[..]), (&[][..], &[][..]));
+            assert_eq!(comparison.conclusion(), Conclusion::Equivalent, "{comparison:?}");
         }
     }
 }

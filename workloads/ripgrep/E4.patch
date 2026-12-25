@@ -1,0 +1,143 @@
+E4 of ripgrep: the public functions that read patterns take the most that they may read, and the program says it.
+
+Exercises: propagation between crates: from grep-cli through grep to the program that calls them.
+Noticed by: --test integration misc::pattern_file_with_too_many
+
+The code around the change is part of ripgrep, https://github.com/BurntSushi/ripgrep, Unlicense OR MIT,
+at 6670aede458f62440fc8a9aab753230902860e0e. LICENSE-MIT is next to this file.
+
+diff --git a/crates/cli/src/pattern.rs b/crates/cli/src/pattern.rs
+index f246688..3dae0aa 100644
+--- a/crates/cli/src/pattern.rs
++++ b/crates/cli/src/pattern.rs
+@@ -78,8 +78,11 @@ pub fn pattern_from_bytes(
+ /// If there was a problem reading or if any of the patterns contain invalid
+ /// UTF-8, then an error is returned. If there was a problem with a specific
+ /// pattern, then the error message will include the line number and the file
+-/// path.
+-pub fn patterns_from_path<P: AsRef<Path>>(path: P) -> io::Result<Vec<String>> {
++/// path. It is also an error if there are more than `most` patterns.
++pub fn patterns_from_path<P: AsRef<Path>>(
++    path: P,
++    most: usize,
++) -> io::Result<Vec<String>> {
+     let path = path.as_ref();
+     let file = std::fs::File::open(path).map_err(|err| {
+         io::Error::new(
+@@ -87,7 +90,7 @@ pub fn patterns_from_path<P: AsRef<Path>>(path: P) -> io::Result<Vec<String>> {
+             format!("{}: {}", path.display(), err),
+         )
+     })?;
+-    patterns_from_reader(file).map_err(|err| {
++    patterns_from_reader(file, most).map_err(|err| {
+         io::Error::new(
+             io::ErrorKind::Other,
+             format!("{}:{}", path.display(), err),
+@@ -100,11 +103,12 @@ pub fn patterns_from_path<P: AsRef<Path>>(path: P) -> io::Result<Vec<String>> {
+ /// If there was a problem reading or if any of the patterns contain invalid
+ /// UTF-8, then an error is returned. If there was a problem with a specific
+ /// pattern, then the error message will include the line number and the fact
+-/// that it came from stdin.
+-pub fn patterns_from_stdin() -> io::Result<Vec<String>> {
++/// that it came from stdin. It is also an error if there are more than `most`
++/// patterns.
++pub fn patterns_from_stdin(most: usize) -> io::Result<Vec<String>> {
+     let stdin = io::stdin();
+     let locked = stdin.lock();
+-    patterns_from_reader(locked).map_err(|err| {
++    patterns_from_reader(locked, most).map_err(|err| {
+         io::Error::new(io::ErrorKind::Other, format!("<stdin>:{}", err))
+     })
+ }
+@@ -113,7 +117,8 @@ pub fn patterns_from_stdin() -> io::Result<Vec<String>> {
+ ///
+ /// If there was a problem reading or if any of the patterns contain invalid
+ /// UTF-8, then an error is returned. If there was a problem with a specific
+-/// pattern, then the error message will include the line number.
++/// pattern, then the error message will include the line number. It is also an
++/// error if there are more than `most` patterns.
+ ///
+ /// Note that this routine uses its own internal buffer, so the caller should
+ /// not provide their own buffered reader if possible.
+@@ -131,18 +136,27 @@ pub fn patterns_from_stdin() -> io::Result<Vec<String>> {
+ /// [a-z]{3}
+ /// ";
+ ///
+-/// assert_eq!(patterns_from_reader(patterns.as_bytes())?, vec![
++/// assert_eq!(patterns_from_reader(patterns.as_bytes(), 3)?, vec![
+ ///     r"foo",
+ ///     r"bar\s+foo",
+ ///     r"[a-z]{3}",
+ /// ]);
+ /// # Ok::<(), Box<dyn std::error::Error>>(())
+ /// ```
+-pub fn patterns_from_reader<R: io::Read>(rdr: R) -> io::Result<Vec<String>> {
++pub fn patterns_from_reader<R: io::Read>(
++    rdr: R,
++    most: usize,
++) -> io::Result<Vec<String>> {
+     let mut patterns = vec![];
+     let mut line_number = 0;
+     io::BufReader::new(rdr).for_byte_line(|line| {
+         line_number += 1;
++        if line_number > most {
++            return Err(io::Error::new(
++                io::ErrorKind::Other,
++                format!("{}: more than {} patterns", line_number, most),
++            ));
++        }
+         match pattern_from_bytes(line) {
+             Ok(pattern) => {
+                 patterns.push(pattern.to_string());
+diff --git a/crates/core/flags/hiargs.rs b/crates/core/flags/hiargs.rs
+index 3498b10..4ff5fc4 100644
+--- a/crates/core/flags/hiargs.rs
++++ b/crates/core/flags/hiargs.rs
+@@ -960,6 +960,9 @@ impl State {
+     }
+ }
+ 
++/// A file with more patterns than this was not meant to be a file of patterns.
++const MOST_PATTERNS: usize = 4242;
++
+ /// The disjunction of patterns to search for.
+ ///
+ /// The number of patterns can be empty, e.g., via `-f /dev/null`.
+@@ -1032,12 +1035,17 @@ impl Patterns {
+                             "error reading -f/--file from stdin: stdin \
+                              has already been consumed"
+                         );
+-                        for pat in grep::cli::patterns_from_stdin()? {
++                        for pat in
++                            grep::cli::patterns_from_stdin(MOST_PATTERNS)?
++                        {
+                             add(pat);
+                         }
+                         state.stdin_consumed = true;
+                     } else {
+-                        for pat in grep::cli::patterns_from_path(&path)? {
++                        for pat in grep::cli::patterns_from_path(
++                            &path,
++                            MOST_PATTERNS,
++                        )? {
+                             add(pat);
+                         }
+                     }
+diff --git a/tests/misc.rs b/tests/misc.rs
+index 268e464..7702791 100644
+--- a/tests/misc.rs
++++ b/tests/misc.rs
+@@ -28,6 +28,13 @@ sherlock:be, to a very large extent, the result of luck. Sherlock Holmes
+     eqnice!(expected, cmd.arg("Sherlock").stdout());
+ });
+ 
++rgtest!(pattern_file_with_too_many, |dir: Dir, mut cmd: TestCommand| {
++    dir.create("patterns", &"a\n".repeat(10_000));
++    let output = cmd.args(["-f", "patterns", "patterns"]).raw_output();
++    let stderr = String::from_utf8_lossy(&output.stderr);
++    assert!(stderr.contains("more than 4242 patterns"), "{stderr}");
++});
++
+ rgtest!(line_numbers, |dir: Dir, mut cmd: TestCommand| {
+     dir.create("sherlock", SHERLOCK);
+ 

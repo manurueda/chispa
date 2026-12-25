@@ -33,10 +33,12 @@ fn next(rest: &mut &[u8]) -> Option<Option<Vec<u8>>> {
     Some((kind == "blob").then(|| content.into()))
 }
 
-/// What Git would write on disk for a file that it converts.
+/// What Git would write on disk for a file that it converts. The filter of Git LFS would ask a server for what it does
+/// not have here, and for us it finds none.
 pub(crate) fn converted(git: &Git, root: &Path, path: &[u8], name: Oid, format: Format) -> Result<Vec<u8>, Error> {
     let path = OsString::from_vec([b"--path=", path].concat());
-    git.ask(root, ["cat-file".into(), "--filters".into(), path, name.to_hex(format).into()])
+    let words = ["-c", "lfs.url=file:///dev/null", "cat-file", "--filters"].map(OsString::from);
+    git.ask(root, words.into_iter().chain([path, name.to_hex(format).into()]))
 }
 
 #[cfg(test)]
@@ -82,5 +84,18 @@ mod tests {
         let name = Format::Sha1.name_bytes(b"x\ny\n");
         let read = |path: &[u8]| converted(&repo.asked([]), &repo.dir, path, name, Format::Sha1).unwrap();
         assert_eq!((read(b"a b.bat"), read(b"d/x")), (b"x\r\ny\r\n".to_vec(), b"x\ny\n".to_vec()));
+    }
+
+    #[test]
+    fn a_filter_finds_no_server() {
+        let repo = Repo::new();
+        repo.write(".gitattributes", "*.big filter=lfs\n");
+        repo.git(["config", "lfs.url", "https://example.invalid"]);
+        repo.git(["config", "filter.lfs.smudge", "cat && git config lfs.url"]);
+        repo.write("a.big", "here\n");
+        repo.git(["add", "-A"]);
+        let name = Format::Sha1.name_bytes(b"here\n");
+        let read = converted(&repo.asked([]), &repo.dir, b"a.big", name, Format::Sha1).unwrap();
+        assert_eq!(String::from_utf8(read).unwrap(), "here\nfile:///dev/null\n");
     }
 }

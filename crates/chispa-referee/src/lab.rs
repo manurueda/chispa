@@ -5,14 +5,14 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::os::unix::process::CommandExt;
-use std::path::{self, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use std::{env, fs, io, thread};
 
+use chispa_process::files::if_there;
 use tempfile::TempDir;
 
 use crate::disk::Disk;
@@ -60,14 +60,16 @@ pub fn place(name: &str) -> io::Result<TempDir> {
     named.prefix(name).rand_bytes(0).tempdir().or_else(|_| named.rand_bytes(6).tempdir())
 }
 
-/// Whether to kill a command that has been running for so long.
+/// Whether to kill a command that has been running for so long, though the time that any may take is not over.
 pub type Until<'a> = &'a (dyn Fn(Duration) -> bool + Sync);
+
+/// Nobody kills it.
+pub const NEVER: Until<'static> = &|_| false;
 
 /// Directories, and an environment with nothing in it that we did not put there.
 #[derive(Debug)]
 pub struct Lab {
     root: PathBuf,
-    cargo_home: PathBuf,
     /// The longest that any command may take.
     limit: Duration,
     /// Set when nobody wants to wait any more.
@@ -79,13 +81,11 @@ pub struct Lab {
 }
 
 impl Lab {
-    /// Uses an empty directory. The home of Cargo is another one inside, unless there is one with
-    /// what a project has to download.
-    pub fn new(root: &Path, cargo_home: Option<&Path>, limit: Duration) -> io::Result<Self> {
+    /// Uses an empty directory.
+    pub fn new(root: &Path, limit: Duration) -> io::Result<Self> {
         let root = fs::canonicalize(root)?;
-        let cargo_home = cargo_home.map_or(Ok(root.join("cargo")), path::absolute)?;
-        fs::create_dir_all(&cargo_home)?;
-        let lab = Self { root, cargo_home, limit, stop: Arc::default(), layout: Layout::default(), disk: None };
+        let lab = Self { root, limit, stop: Arc::default(), layout: Layout::default(), disk: None };
+        fs::create_dir_all(lab.cargo_home())?;
         lab.reset()?;
         Ok(lab)
     }
@@ -99,6 +99,11 @@ impl Lab {
     pub fn with_layout(self, layout: Layout) -> io::Result<Self> {
         let disk = (layout == Layout::OldDisk).then(|| Disk::large(&self.path(DISK))).transpose()?;
         Ok(Self { layout, disk, ..self })
+    }
+
+    /// The longest that any command may take.
+    pub fn limit(&self) -> Duration {
+        self.limit
     }
 
     /// Where the worktrees go.
@@ -115,7 +120,7 @@ impl Lab {
                 // What the system keeps on a disk has a name that starts with a dot.
                 let is_ours = !path.file_name().is_some_and(|it| it.as_bytes().starts_with(b"."));
                 match path.is_dir() {
-                    _ if path == self.cargo_home || has_the_disk || !is_ours => {}
+                    _ if path == self.cargo_home() || has_the_disk || !is_ours => {}
                     true => remove(&path)?,
                     false => fs::remove_file(&path)?,
                 }
@@ -124,17 +129,13 @@ impl Lab {
         [self.store(), self.path("tmp")].iter().try_for_each(fs::create_dir_all)
     }
 
-    /// Leaves in the home of Cargo what it would have downloaded. If that home is somebody else's, we do not write in it.
+    /// Leaves in the home of Cargo what it would have downloaded.
     pub fn download(&self, files: &Tree) -> io::Result<()> {
-        if files.is_empty() {
-            return Ok(());
-        }
-        if !self.cargo_home.starts_with(&self.root) {
-            return Err(io::Error::other(
-                "this project brings its own downloads, so it cannot use another home of Cargo",
-            ));
-        }
-        tree::change(&self.cargo_home, &Tree::new(), files, Times::New)
+        tree::change(&self.cargo_home(), &Tree::new(), files, Times::New)
+    }
+
+    fn cargo_home(&self) -> PathBuf {
+        self.root.join("cargo")
     }
 
     /// Everything a system can write to and should be empty when it starts, its store included.
@@ -168,7 +169,7 @@ impl Lab {
         let fixed = [
             ("HOME", self.home().into()),
             ("TMPDIR", self.path("tmp").into()),
-            ("CARGO_HOME", self.cargo_home.clone().into()),
+            ("CARGO_HOME", self.cargo_home().into()),
             ("CARGO_NET_OFFLINE", "true".into()),
             ("CARGO_BUILD_JOBS", "2".into()),
             ("RUSTUP_AUTO_INSTALL", "0".into()),
@@ -198,27 +199,21 @@ impl Lab {
         line: &mut dyn FnMut(&str),
     ) -> io::Result<End> {
         let command = self.command(system, command, directory, given)?;
-        let stop = &AtomicBool::new(false);
-        let (alive, silence) = mpsc::channel::<()>();
-        let ended = thread::scope(|scope| {
-            scope.spawn(move || {
-                let started = Instant::now();
-                while silence.recv_timeout(Duration::from_millis(2)) == Err(RecvTimeoutError::Timeout) {
-                    if until(started.elapsed()) || self.stop.load(Ordering::Relaxed) {
-                        return stop.store(true, Ordering::Relaxed);
-                    }
-                }
-            });
-            let ended = chispa_process::run(command, stop, &mut |text| line(&self.neutral(text)));
-            drop(alive);
-            ended
+        let started = Instant::now();
+        let is_over = || {
+            let time = started.elapsed();
+            until(time) || time >= self.limit || self.stop.load(Ordering::Relaxed)
+        };
+        let (passed, is_killed) = chispa_process::until(Duration::from_millis(2), is_over, |stop| {
+            let ended = chispa_process::run(command, stop, &mut |text| line(&self.neutral(text)))?;
+            Ok::<_, io::Error>((ended.status.success(), stop.load(Ordering::Relaxed)))
         })?;
         if self.stop.load(Ordering::Relaxed) {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        Ok(match ended.status.success() {
+        Ok(match passed {
             true => End::Passed,
-            false if stop.load(Ordering::Relaxed) => End::Killed,
+            false if is_killed => End::Killed,
             false => End::Failed,
         })
     }
@@ -248,11 +243,6 @@ impl Lab {
             thread::sleep(Duration::from_millis(1));
         }
         Ok(true)
-    }
-
-    /// Whether nobody would wait any longer for a command.
-    pub fn is_too_long(&self, time: Duration) -> bool {
-        time >= self.limit
     }
 
     /// How many files there are in the home, as far as we can see while others are working.
@@ -329,9 +319,9 @@ impl Lab {
 
 /// A process and those that it started, which are a group of their own. When this goes, so do they.
 ///
-/// A group has the number of the process that began it. When nobody is left there, the system gives the number to whoever
-/// comes next, which on a busy machine is within a minute, and then we would kill a stranger. So the one that begins it is
-/// ours, does nothing and is there until the end.
+/// A group has the number of the process that began it. When nobody is left there, the system gives the number to
+/// whoever comes next, which on a busy machine is within a minute, and then we would kill a stranger. So the one that
+/// begins it is ours, does nothing and is there until the end.
 #[derive(Debug)]
 pub struct Family {
     /// It waits for an input that never comes. If somebody kills us, the input is over and so is it.
@@ -351,6 +341,14 @@ impl Family {
         self.first.wait().map(drop)
     }
 
+    /// Sends a signal to all of them, as a terminal does with Ctrl-C. The one that begins the group may end too, but it
+    /// keeps its number until we ask how it went.
+    pub fn send(&self, signal: &str) -> io::Result<()> {
+        let group = format!("-{}", self.keeper.id());
+        let mut kill = Command::new("kill");
+        kill.args(["-s", signal, "--", &group]).stderr(Stdio::null()).status().map(drop)
+    }
+
     /// Whether any of them is still there.
     pub fn is_anybody_left(&self) -> bool {
         let list = Command::new("ps").args(["-A", "-o", "pgid=,pid=,stat="]).output();
@@ -367,8 +365,7 @@ impl Family {
 impl Drop for Family {
     fn drop(&mut self) {
         // The standard library only has a way to reach one process.
-        let group = format!("-{}", self.keeper.id());
-        let _ = Command::new("kill").args(["-KILL", "--", &group]).stderr(Stdio::null()).status();
+        let _ = self.send("KILL");
         let _ = self.first.wait();
         let _ = self.keeper.wait();
     }
@@ -394,17 +391,16 @@ pub fn remove(directory: &Path) -> io::Result<()> {
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
     for _ in 0..5 {
         remove(to)?;
-        let output = Command::new("cp").arg("-Rp").args([from, to]).output()?;
-        match String::from_utf8_lossy(&output.stderr) {
-            _ if output.status.success() => return Ok(()),
-            why if why.contains("No such file") => thread::sleep(Duration::from_millis(100)),
-            why => return Err(io::Error::other(why.trim())),
+        match chispa_process::ask(Command::new("cp").arg("-Rp").args([from, to])) {
+            Err(why) if why.to_string().contains("No such file") => thread::sleep(Duration::from_millis(100)),
+            done => return done.map(drop),
         }
     }
     Err(io::Error::other(format!("there is always somebody working in {}", from.display())))
 }
 
-/// Every file under a directory, in order.
+/// Every file under a directory, in order. Some systems go on for a moment when a build is over, and what they have not
+/// finished has a name that does not last.
 fn files(directory: &Path) -> io::Result<Vec<PathBuf>> {
     let entries = if_there(fs::read_dir(directory))?.into_iter().flatten();
     let mut entries = entries.collect::<io::Result<Vec<_>>>()?;
@@ -420,32 +416,22 @@ fn files(directory: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-/// It is not an error that something is not there. Some systems go on for a moment when a build is over, and what they
-/// have not finished has a name that does not last.
-fn if_there<T>(result: io::Result<T>) -> io::Result<Option<T>> {
-    match result {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        result => result.map(Some),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn lab() -> (tempfile::TempDir, Lab) {
         let root = tempfile::tempdir().unwrap();
-        let lab = Lab::new(root.path(), None, Duration::from_secs(20)).unwrap();
+        let lab = Lab::new(root.path(), Duration::from_secs(20)).unwrap();
         (root, lab)
     }
 
-    fn sh(lab: &Lab, script: &str, given: &Given, limit: Duration) -> (End, Vec<String>) {
+    fn sh(lab: &Lab, script: &str, given: &Given) -> (End, Vec<String>) {
         let mut system = System::stock();
         system.env = BTreeMap::from([("CACHE".into(), "{store}/x".into())]);
         let command = ["sh", "-c", script, "{store}"].map(String::from);
         let mut lines = Vec::new();
-        let until = |time| time >= limit;
-        let end = lab.run(&system, &command, &lab.home(), given, &until, &mut |line| lines.push(line.into())).unwrap();
+        let end = lab.run(&system, &command, &lab.home(), given, NEVER, &mut |line| lines.push(line.into())).unwrap();
         (end, lines)
     }
 
@@ -466,34 +452,28 @@ mod tests {
         let given = Given { env: BTreeMap::from([("MORE".into(), "7".into())]), arguments: vec!["last".into()] };
         let script =
             r#"echo "$HOME $0 $CACHE $MORE $1 ${USER-nobody} ${CARGO_PKG_NAME-nothing} $CARGO_NET_OFFLINE"; exit 3"#;
-        let (end, lines) = sh(&lab, script, &given, lab.limit);
+        let (end, lines) = sh(&lab, script, &given);
         assert_eq!(end, End::Failed);
         assert_eq!(lines, ["{lab}/home {lab}/home/store {lab}/home/store/x 7 last nobody nothing true"]);
     }
 
     #[test]
-    fn nobody_downloads_anything_into_the_home_of_somebody_else() {
-        let files = Tree::from([("registry/lib.rs".into(), tree::Entry::File(b"one".into()))]);
+    fn what_was_downloaded_stays_when_everything_else_is_forgotten() {
         let (_root, lab) = lab();
-        lab.download(&files).unwrap();
+        lab.download(&Tree::from([("registry/lib.rs".into(), b"one".into())])).unwrap();
         assert_eq!(fs::read(lab.path("cargo/registry/lib.rs")).unwrap(), b"one");
         lab.reset().unwrap();
-        assert!(lab.path("cargo/registry/lib.rs").exists(), "it is for all the worktrees");
-
-        let (root, theirs) = [(); 2].map(|()| tempfile::tempdir().unwrap()).into();
-        let lab = Lab::new(root.path(), Some(theirs.path()), Duration::from_secs(20)).unwrap();
-        lab.download(&Tree::new()).unwrap();
-        assert!(lab.download(&files).is_err());
-        assert_eq!(fs::read_dir(theirs.path()).unwrap().count(), 0);
+        assert!(lab.path("cargo/registry/lib.rs").exists());
     }
 
     #[test]
     fn a_command_that_takes_too_long_is_killed() {
         let (_root, lab) = lab();
+        assert_eq!(sh(&lab, "true", &Given::default()).0, End::Passed);
+        let lab = Lab { limit: Duration::from_millis(100), ..lab };
         let started = Instant::now();
-        assert_eq!(sh(&lab, "sleep 30", &Given::default(), Duration::from_millis(100)).0, End::Killed);
+        assert_eq!(sh(&lab, "sleep 30", &Given::default()).0, End::Killed);
         assert!(started.elapsed() < Duration::from_secs(10));
-        assert_eq!(sh(&lab, "true", &Given::default(), lab.limit).0, End::Passed);
     }
 
     #[test]
@@ -503,7 +483,7 @@ mod tests {
         let lab = lab.until_told(Arc::clone(&stop));
         let run = |command: &str| {
             let words: Vec<_> = command.split(' ').map(String::from).collect();
-            lab.run(&System::stock(), &words, &lab.home(), &Given::default(), &|_| false, &mut |_| {})
+            lab.run(&System::stock(), &words, &lab.home(), &Given::default(), NEVER, &mut |_| {})
         };
         let started = Instant::now();
         assert_eq!(run("true").unwrap(), End::Passed);
@@ -559,8 +539,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
-    #[ignore = "mounts a disk image"]
+    #[ignore = "mounts a disk"]
     fn on_a_full_disk_small_things_fit_and_large_ones_do_not() {
         let (_root, lab) = lab();
         let store = lab.home().join("store");

@@ -1,0 +1,375 @@
+Round 4, the part `again`
+2 62 files, and it says ['4']
+5 91 files, and it says ['10']
+1171 times: {'right': 1171}, linked by {'ours': 1173}
+a link with its process: 11.6 ms; a launch: 25.8 ms (the middle of all)
+
+Round 4, made
+  Executable tests/p38.rs (p38-e3e049b202a42600)
+  Executable tests/p39.rs (p39-db0971bfb10fe93b)
+  Executable unittests src/lib.rs (two-ae43844393f9212e)
+Who linked them the first time:
+  40 shared libstable.dylib
+   5 shared libstable.dylib by theirs: we cannot read system: No such file or directory (os error 2)
+   3 normally only the standard library is stable, and it is so small that there is nothing to gain
+And the second time:
+  45 shared libstable.dylib
+The checker, with ours (it cannot check pointers at a distance from the shared part):
+   1 2 two-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RNvCs6dWlJzLIJ2Z_7___rustc11___rdl_alloc, and the loader puts __RINvMNtCs1j2
+   1 2 top-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RNvCs6dWlJzLIJ2Z_7___rustc11___rdl_alloc, and the loader puts __RINvMNtCs1j2
+   1 2 three-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RNvCs6dWlJzLIJ2Z_7___rustc11___rdl_alloc, and the loader puts __RINvMNtC
+   1 2 p39-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p38-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p37-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p36-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p35-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p34-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p33-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p32-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p31-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+Cargo linked 0 programs again to run these tests
+What the checker says of both:
+  45 it says 0
+   1 two-ae43844393f9212e and two-ae43844393f9212e.ours: equivalent
+   1 top-3738516f44f4a1f5 and top-3738516f44f4a1f5.ours: equivalent
+   1 three-5d09584c867136d2 and three-5d09584c867136d2.ours: equivalent
+   1 p39-db0971bfb10fe93b and p39-db0971bfb10fe93b.ours: equivalent
+   1 p38-e3e049b202a42600 and p38-e3e049b202a42600.ours: equivalent
+   1 p37-c63036850d4bda09 and p37-c63036850d4bda09.ours: equivalent
+   1 p36-ec8ec3ffc01ad624 and p36-ec8ec3ffc01ad624.ours: equivalent
+   1 p35-e0f8aa2d78b9dc54 and p35-e0f8aa2d78b9dc54.ours: equivalent
+   1 p34-fcb1ca944341981b and p34-fcb1ca944341981b.ours: equivalent
+   1 p33-e2b1738583612ea0 and p33-e2b1738583612ea0.ours: equivalent
+   1 p32-856ac7c13e6d2631 and p32-856ac7c13e6d2631.ours: equivalent
+   1 p31-bb5cd3ea4d679fdc and p31-bb5cd3ea4d679fdc.ours: equivalent
+   1 p30-1629ad4641d7594c and p30-1629ad4641d7594c.ours: equivalent
+   1 p29-70b5ccfde8ac38d4 and p29-70b5ccfde8ac38d4.ours: equivalent
+   1 p28-d617b5ef3bcafa98 and p28-d617b5ef3bcafa98.ours: equivalent
+   1 p27-166991e7459282fc and p27-166991e7459282fc.ours: equivalent
+   1 p26-d6d02b0284f7c742 and p26-d6d02b0284f7c742.ours: equivalent
+   1 p25-1bf8d9742dbf1cfd and p25-1bf8d9742dbf1cfd.ours: equivalent
+   1 p24-458a96d2f555c393 and p24-458a96d2f555c393.ours: equivalent
+   1 p23-47c9325c5fbd3fd3 and p23-47c9325c5fbd3fd3.ours: equivalent
+   1 p22-03d7acb58fc12b3b and p22-03d7acb58fc12b3b.ours: equivalent
+   1 p21-8a44da204213d101 and p21-8a44da204213d101.ours: equivalent
+   1 p20-9d7d47db62758178 and p20-9d7d47db62758178.ours: equivalent
+   1 p19-44e6316b234c3377 and p19-44e6316b234c3377.ours: equivalent
+   1 p18-6ac57ebe3eaf3b1c and p18-6ac57ebe3eaf3b1c.ours: equivalent
+   1 p17-ba96fc7674712ce2 and p17-ba96fc7674712ce2.ours: equivalent
+   1 p16-0aabaf7b98629de7 and p16-0aabaf7b98629de7.ours: equivalent
+   1 p15-2a844150d90c9d78 and p15-2a844150d90c9d78.ours: equivalent
+   1 p14-92dbbbc1be7e2cee and p14-92dbbbc1be7e2cee.ours: equivalent
+   1 p13-5a5ebe99bd294376 and p13-5a5ebe99bd294376.ours: equivalent
+   1 p12-5f1bd1db5ea5cd2c and p12-5f1bd1db5ea5cd2c.ours: equivalent
+   1 p11-a4c10373c994183d and p11-a4c10373c994183d.ours: equivalent
+   1 p10-ae3ce05184bb790a and p10-ae3ce05184bb790a.ours: equivalent
+   1 p09-3ac0b09c43f06b2a and p09-3ac0b09c43f06b2a.ours: equivalent
+   1 p08-2d9ec054a55e5a8e and p08-2d9ec054a55e5a8e.ours: equivalent
+   1 p07-5df52721cad71563 and p07-5df52721cad71563.ours: equivalent
+   1 p06-e33fc4bcc0743c28 and p06-e33fc4bcc0743c28.ours: equivalent
+   1 p05-96816fd29e377b16 and p05-96816fd29e377b16.ours: equivalent
+   1 p04-bf0b03a229ef394a and p04-bf0b03a229ef394a.ours: equivalent
+   1 p03-42c85933afe09c14 and p03-42c85933afe09c14.ours: equivalent
+The checker, with Apple's:
+   1 2 two-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RNvCs6dWlJzLIJ2Z_7___rustc11___rdl_alloc, and the loader puts __RINvMNtCs1j2
+   1 2 top-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RNvCs6dWlJzLIJ2Z_7___rustc11___rdl_alloc, and the loader puts __RINvMNtCs1j2
+   1 2 three-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RNvCs6dWlJzLIJ2Z_7___rustc11___rdl_alloc, and the loader puts __RINvMNtC
+   1 2 p39-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p38-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p37-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p36-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p35-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p34-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p33-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p32-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+   1 2 p31-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100015278, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNtCsknDr5v74
+Cargo linked 0 programs again to run these tests
+What the tests say with ours and with Apple's:
+the same, 50 lines
+
+Round 4, ripgrep
+  Executable tests/gitignore_skip_bom.rs (gitignore_skip_bom-69fc313e72fa3d07)
+  Executable unittests crates/core/main.rs (rg-70709f0b3221b919)
+  Executable tests/tests.rs (integration-15ad4b5866eb1d2a)
+Who linked them the first time:
+  17 shared libstable.dylib by theirs: we cannot read system: No such file or directory (os error 2)
+  14 normally only the standard library is stable, and it is so small that there is nothing to gain
+   3 normally we do not know what -Wl,-exported_symbols_list asks for
+   2 shared libstable.dylib
+And the second time:
+  19 shared libstable.dylib
+The checker, with ours (it cannot check pointers at a distance from the shared part):
+   1 2 walk: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000d9770, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECsdzxprcfRTYb_12regex_syntax, and the
+   1 2 simplegrep: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100081400, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre4findcECsdzxprcfRTYb_12regex_syntax, and the lo
+   1 2 search_stdin: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100042b50, in __got, is for __RINvMNtCsaHfKWZq67oM_4core5sliceSh11copy_withinINtNtNtB5_3ops5range5RangejEE
+   1 2 rg: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x10031a8c8, in __got, is for __RINvMNtCs3KpGQ55fgnX_6anyhow5errorNtB5_5Error20construct_from_adhocNtNtCsknDr5v74dwp_5
+   1 2 rg-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100130fb8, in __got, is for __RINvMNtCs3KpGQ55fgnX_6anyhow5errorNtB5_5Error3msgNtNtCsknDr5v74dwp_5alloc6s
+   1 2 integration-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x10013dbd0, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNt
+   1 2 integration-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x10001d630, in __got, is for __RINvMNtCsaHfKWZq67oM_4core5sliceSINtNtB5_6option6OptionNtNtNt
+   1 2 ignore-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x10014acb0, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECsdzxprcfRTYb_12regex_syn
+   1 2 grep-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RNvCs6dWlJzLIJ2Z_7___rustc11___rdl_alloc, and the loader puts __RINvCsihMd9K
+   1 2 grep_searcher-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000a5fc0, in __got, is for __RINvMNtCsaHfKWZq67oM_4core5sliceSh11copy_withinINtNtNtB5_3
+   1 2 grep_regex-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100043c70, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionRINtNtCsknDr5v74dw
+   1 2 grep_printer-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x10010d528, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre5splitcECsTbSnKoQ21Q_10serde_
+Cargo linked 1 programs again to run these tests
+   1 shared libstable.dylib by theirs: we cannot read system: No such file or directory (os error 2)
+What the checker says of both:
+  19 it says 0
+   1 walk and walk.ours: equivalent
+   1 simplegrep and simplegrep.ours: equivalent
+   1 search_stdin and search_stdin.ours: equivalent
+   1 rg-70709f0b3221b919 and rg-70709f0b3221b919.ours: equivalent
+   1 rg and rg.ours: equivalent
+   1 integration-e7e106060241b742 and integration-e7e106060241b742.ours: equivalent
+   1 integration-15ad4b5866eb1d2a and integration-15ad4b5866eb1d2a.ours: equivalent
+   1 ignore-ff858e0aa3302326 and ignore-ff858e0aa3302326.ours: equivalent
+   1 grep-95762816f3652ef7 and grep-95762816f3652ef7.ours: equivalent
+   1 grep_searcher-be202122ff15c05a and grep_searcher-be202122ff15c05a.ours: equivalent
+   1 grep_regex-57ed6c3dc5858af6 and grep_regex-57ed6c3dc5858af6.ours: equivalent
+   1 grep_printer-a4339ac64397d19f and grep_printer-a4339ac64397d19f.ours: equivalent
+   1 grep_pcre2-5cbf14736e645b39 and grep_pcre2-5cbf14736e645b39.ours: equivalent
+   1 grep_matcher-5e2df46495ce3a03 and grep_matcher-5e2df46495ce3a03.ours: equivalent
+   1 grep_cli-1948827dcb2ff08f and grep_cli-1948827dcb2ff08f.ours: equivalent
+   1 globset-b41effe2cf95203f and globset-b41effe2cf95203f.ours: equivalent
+   1 gitignore_skip_bom-69fc313e72fa3d07 and gitignore_skip_bom-69fc313e72fa3d07.ours: equivalent
+   1 gitignore_matched_path_or_any_parents_tests-fe4ec940a15c749f and gitignore_matched_path_or_any_parents_tests-fe4ec940a15c749f.ours: equivalent
+   1 build_script_build and build_script_build.ours: equivalent
+The checker, with Apple's:
+   1 2 walk: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000d9770, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECsdzxprcfRTYb_12regex_syntax, and the
+   1 2 simplegrep: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100081400, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre4findcECsdzxprcfRTYb_12regex_syntax, and the lo
+   1 2 search_stdin: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100042b50, in __got, is for __RINvMNtCsaHfKWZq67oM_4core5sliceSh11copy_withinINtNtNtB5_3ops5range5RangejEE
+   1 2 rg: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x10031a8c8, in __got, is for __RINvMNtCs3KpGQ55fgnX_6anyhow5errorNtB5_5Error20construct_from_adhocNtNtCsknDr5v74dwp_5
+   1 2 rg-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100130fb8, in __got, is for __RINvMNtCs3KpGQ55fgnX_6anyhow5errorNtB5_5Error3msgNtNtCsknDr5v74dwp_5alloc6s
+   1 2 integration-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x10013dbd0, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNt
+   1 2 integration-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x10001d630, in __got, is for __RINvMNtCsaHfKWZq67oM_4core5sliceSINtNtB5_6option6OptionNtNtNt
+   1 2 ignore-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x10014acb0, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECsdzxprcfRTYb_12regex_syn
+   1 2 grep-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RNvCs6dWlJzLIJ2Z_7___rustc11___rdl_alloc, and the loader puts __RINvCsihMd9K
+   1 2 grep_searcher-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000a5fc0, in __got, is for __RINvMNtCsaHfKWZq67oM_4core5sliceSh11copy_withinINtNtNtB5_3
+   1 2 grep_regex-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100043c70, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionRINtNtCsknDr5v74dw
+   1 2 grep_printer-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x10010d528, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre5splitcECsTbSnKoQ21Q_10serde_
+Cargo linked 1 programs again to run these tests
+   1 shared libstable.dylib by theirs: somebody wants to know what Apple's takes
+What the tests say with ours and with Apple's:
+the same, 23 lines
+
+Round 4, bat
+  Executable tests/snapshot_tests.rs (snapshot_tests-996ad09a4cffdac4)
+  Executable tests/system_wide_config.rs (system_wide_config-10d5030ae1386bf5)
+  Executable tests/test_pretty_printer.rs (test_pretty_printer-7b7167ddf5ecea61)
+Who linked them the first time:
+  26 normally only the standard library is stable, and it is so small that there is nothing to gain
+  16 shared libstable.dylib by theirs: we cannot read system: No such file or directory (os error 2)
+  10 normally we do not know what -Wl,-exported_symbols_list asks for
+   7 shared libstable.dylib
+And the second time:
+  23 shared libstable.dylib
+The checker, with ours (it cannot check pointers at a distance from the shared part):
+   2 2 build_script_build: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RINvNtCsaHfKWZq67oM_4core3ptr9drop_glueNtCsfUzHiwUrpGW_7autocfg7AutoCf
+   1 2 yaml: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1001c5538, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECs8UM6ShPpsRb_12nu_ansi_term, and the
+   1 2 test_pretty_printer-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100120da8, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_els
+   1 2 system_wide_config-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000085f0, in __got, is for __RINvMNtCs6tnskuS5QCc_10predicates5colorNtB3_7Palette11descript
+   1 2 snapshot_tests-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100011870, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNt
+   1 2 simple: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1001bcf78, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECs8UM6ShPpsRb_12nu_ansi_term, and t
+   1 2 number_nonblank_changes-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1001bd428, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECs8UM6ShPp
+   1 2 no_duplicate_extensions-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100118d80, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or
+   1 2 list_syntaxes_and_themes: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100134fc8, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNt
+   1 2 integration_tests-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000be450, in __got, is for __RINvMNtCs6okusPazPvR_3nix5errnoNtNtB3_6consts5Errno6resultlEB5_
+   1 2 inputs: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1001bd1e0, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECs8UM6ShPpsRb_12nu_ansi_term, and t
+   1 2 github_actions-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100010828, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNt
+Cargo linked 18 programs again to run these tests
+   9 shared libstable.dylib by theirs: we cannot read system: No such file or directory (os error 2)
+   8 shared libstable.dylib
+   1 shared libstable.dylib by theirs: the last time nobody asked the system for _memcmp
+What the checker says of both:
+  22 it says 0
+   1 it says 1
+   4 build_script_build and build_script_build.ours: equivalent
+   1 yaml and yaml.ours: equivalent
+   1 test_pretty_printer-7b7167ddf5ecea61 and test_pretty_printer-7b7167ddf5ecea61.ours: equivalent
+   1 system_wide_config-10d5030ae1386bf5 and system_wide_config-10d5030ae1386bf5.ours: equivalent
+   1 snapshot_tests-996ad09a4cffdac4 and snapshot_tests-996ad09a4cffdac4.ours: equivalent
+   1 simple and simple.ours: equivalent
+   1 number_nonblank_changes-1d571695c288f3e7 and number_nonblank_changes-1d571695c288f3e7.ours: equivalent
+   1 no_duplicate_extensions-be3a05a5534f6404 and no_duplicate_extensions-be3a05a5534f6404.ours: equivalent
+   1 list_syntaxes_and_themes and list_syntaxes_and_themes.ours: different
+   1 integration_tests-473acf33505d7921 and integration_tests-473acf33505d7921.ours: equivalent
+   1 inputs and inputs.ours: equivalent
+   1 github_actions-9a51abfc8a4b6ffe and github_actions-9a51abfc8a4b6ffe.ours: equivalent
+   1 cat and cat.ours: equivalent
+   1 build_script_main and build_script_main.ours: equivalent
+   1 buffer and buffer.ours: equivalent
+   1 bat-b9b25345a0c76f56 and bat-b9b25345a0c76f56.ours: equivalent
+   1 bat-1ac45634fec9eedf and bat-1ac45634fec9eedf.ours: equivalent
+   1 bat and bat.ours: equivalent
+   1 assets-a799a833acfbb347 and assets-a799a833acfbb347.ours: equivalent
+   1 advanced and advanced.ours: equivalent
+   1   different  compare/targets  what __const has at 0x is for what __const has at 0x in the first file, and what __const has at 0x in the second: what __const has
+The checker, with Apple's:
+   2 2 build_script_build: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RINvNtCsaHfKWZq67oM_4core3ptr9drop_glueNtCsfUzHiwUrpGW_7autocfg7AutoCf
+   1 2 yaml: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1001c5538, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECs8UM6ShPpsRb_12nu_ansi_term, and the
+   1 2 test_pretty_printer-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100120da8, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_els
+   1 2 system_wide_config-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000085f0, in __got, is for __RINvMNtCs6tnskuS5QCc_10predicates5colorNtB3_7Palette11descript
+   1 2 snapshot_tests-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100011870, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNt
+   1 2 simple: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1001bcf78, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECs8UM6ShPpsRb_12nu_ansi_term, and t
+   1 2 number_nonblank_changes-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1001bd428, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECs8UM6ShPp
+   1 2 no_duplicate_extensions-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100118d80, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or
+   1 2 list_syntaxes_and_themes: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100134fc8, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNt
+   1 2 integration_tests-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000be450, in __got, is for __RINvMNtCs6okusPazPvR_3nix5errnoNtNtB3_6consts5Errno6resultlEB5_
+   1 2 inputs: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1001bd1e0, in __got, is for __RINvMNtCsaHfKWZq67oM_4core3stre11starts_withReECs8UM6ShPpsRb_12nu_ansi_term, and t
+   1 2 github_actions-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100010828, in __got, is for __RINvMNtCsaHfKWZq67oM_4core6optionINtB3_6OptionReE11map_or_elseNtNt
+Cargo linked 18 programs again to run these tests
+  18 shared libstable.dylib by theirs: somebody wants to know what Apple's takes
+What the tests say with ours and with Apple's:
+the same, 11 lines
+
+Round 4, tokio
+  Executable tests/uds_stream.rs (uds_stream-03cfabc588a8cfbd)
+  Executable tests/unix_shutdown.rs (unix_shutdown-4cf72eca6f7cff7e)
+  Executable tests/unwindsafe.rs (unwindsafe-40e72fd59cbd9ed5)
+Who linked them the first time:
+ 107 shared libstable.dylib
+  50 normally only the standard library is stable, and it is so small that there is nothing to gain
+  32 shared libstable.dylib by theirs: we cannot read system: No such file or directory (os error 2)
+   5 shared libstable.dylib by theirs: the last time nobody asked the system for _bzero
+   5 normally we do not know what -Wl,-exported_symbols_list asks for
+   3 shared libstable.dylib by theirs: the last time nobody asked the system for _memchr
+   3 shared libstable.dylib by theirs: the last time nobody asked the system for ___error
+   1 shared libstable.dylib by theirs: the last time nobody asked the system for _sendto
+And the second time:
+ 151 shared libstable.dylib
+The checker, with ours (it cannot check pointers at a distance from the shared part):
+   2 2 build_script_build: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RINvNtCsaHfKWZq67oM_4core3ptr9drop_glueNtCs2ZN40puNwvl_7autocfg7AutoCf
+   1 2 unwindsafe-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000042a8, in __got, is for __RINvXs_NvMNtCsknDr5v74dwp_5alloc5sliceSp9to_vec_inhNtB5_10ConvertV
+   1 2 unix_shutdown-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000b44d8, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayR
+   1 2 uds_stream-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000cd818, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReEC
+   1 2 uds_split-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000a81f8, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReECs
+   1 2 uds_socket-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000cd0d0, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReEC
+   1 2 uds_datagram-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000e22c8, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayRe
+   1 2 uds_cred-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000ac358, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReECsj
+   1 2 udp-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100130938, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReECsjxqI0o
+   1 2 tokio-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1002f6358, in __got, is for __RINvMNtCsToJXu1M7OG_10predicates5colorNtB3_7Palette3varReEB5_, and the 
+   1 2 time_timeout-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000b0e08, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayRe
+   1 2 time_sleep-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000d2958, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReEC
+Cargo linked 192 programs again to run these tests
+ 146 shared libstable.dylib
+  44 normally only the standard library is stable, and it is so small that there is nothing to gain
+   2 shared libstable.dylib by theirs: we cannot read system: No such file or directory (os error 2)
+What the checker says of both:
+ 151 it says 0
+   3 build_script_build and build_script_build.ours: equivalent
+   1 unwindsafe-40e72fd59cbd9ed5 and unwindsafe-40e72fd59cbd9ed5.ours: equivalent
+   1 unix_shutdown-4cf72eca6f7cff7e and unix_shutdown-4cf72eca6f7cff7e.ours: equivalent
+   1 uds_stream-03cfabc588a8cfbd and uds_stream-03cfabc588a8cfbd.ours: equivalent
+   1 uds_split-2f3def0a2a2ae34b and uds_split-2f3def0a2a2ae34b.ours: equivalent
+   1 uds_socket-0e5ca8e5411be929 and uds_socket-0e5ca8e5411be929.ours: equivalent
+   1 uds_datagram-3dd32d9cd4938fd5 and uds_datagram-3dd32d9cd4938fd5.ours: equivalent
+   1 uds_cred-77a6189acd3db1b9 and uds_cred-77a6189acd3db1b9.ours: equivalent
+   1 udp-78e2bb092469f163 and udp-78e2bb092469f163.ours: equivalent
+   1 tokio-2c095051a8965739 and tokio-2c095051a8965739.ours: equivalent
+   1 time_timeout-ea03fa9ce8feacc8 and time_timeout-ea03fa9ce8feacc8.ours: equivalent
+   1 time_sleep-a92bfd57a4d537bd and time_sleep-a92bfd57a4d537bd.ours: equivalent
+   1 time_rt-11d558b545362d6a and time_rt-11d558b545362d6a.ours: equivalent
+   1 time_pause-baeddbd8cc1b0b11 and time_pause-baeddbd8cc1b0b11.ours: equivalent
+   1 time_panic-f8465403ab538807 and time_panic-f8465403ab538807.ours: equivalent
+   1 time_interval-6943d4af309255c5 and time_interval-6943d4af309255c5.ours: equivalent
+   1 test_clock-70645b64881a7a31 and test_clock-70645b64881a7a31.ours: equivalent
+   1 tcp_stream-9f1e494338215870 and tcp_stream-9f1e494338215870.ours: equivalent
+   1 tcp_split-8bb1b5b191ef3fc4 and tcp_split-8bb1b5b191ef3fc4.ours: equivalent
+   1 tcp_socket-ffca0cb4683c836f and tcp_socket-ffca0cb4683c836f.ours: equivalent
+   1 tcp_shutdown-f64f6736685106d2 and tcp_shutdown-f64f6736685106d2.ours: equivalent
+   1 tcp_peek-efa94356b52f7c54 and tcp_peek-efa94356b52f7c54.ours: equivalent
+   1 tcp_into_std-6f2b5008bd9391ed and tcp_into_std-6f2b5008bd9391ed.ours: equivalent
+   1 tcp_into_split-98c0e5f072da5973 and tcp_into_split-98c0e5f072da5973.ours: equivalent
+   1 tcp_echo-e0696ad1de54e35a and tcp_echo-e0696ad1de54e35a.ours: equivalent
+   1 tcp_connect-121e1ca6238ce039 and tcp_connect-121e1ca6238ce039.ours: equivalent
+   1 tcp_accept-0d775ddc847b0cf4 and tcp_accept-0d775ddc847b0cf4.ours: equivalent
+   1 tcp_accept_ready-0901fd464c62314b and tcp_accept_ready-0901fd464c62314b.ours: equivalent
+   1 task_panic-062a4420355ce697 and task_panic-062a4420355ce697.ours: equivalent
+   1 task_local-84382bbf2dce3465 and task_local-84382bbf2dce3465.ours: equivalent
+   1 task_local_set-2071faac5165ae10 and task_local_set-2071faac5165ae10.ours: equivalent
+   1 task_join_set-8524178c8e6259a2 and task_join_set-8524178c8e6259a2.ours: equivalent
+   1 task_id-2154493af23297fa and task_id-2154493af23297fa.ours: equivalent
+   1 task_blocking-6c206b1cd6b17d9e and task_blocking-6c206b1cd6b17d9e.ours: equivalent
+   1 task_abort-645dcd0cbb2cdd32 and task_abort-645dcd0cbb2cdd32.ours: equivalent
+   1 sync_watch-96996b9f7f13552b and sync_watch-96996b9f7f13552b.ours: equivalent
+   1 sync_set_once-b6b2a479f0416046 and sync_set_once-b6b2a479f0416046.ours: equivalent
+   1 sync_semaphore-57436ac2f9012577 and sync_semaphore-57436ac2f9012577.ours: equivalent
+   1 sync_semaphore_owned-7fd2f3007ec447e0 and sync_semaphore_owned-7fd2f3007ec447e0.ours: equivalent
+   1 sync_rwlock-fb157e7f6805e4d9 and sync_rwlock-fb157e7f6805e4d9.ours: equivalent
+The checker, with Apple's:
+   2 2 build_script_build: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100004030, in __got, is for __RINvNtCsaHfKWZq67oM_4core3ptr9drop_glueNtCs2ZN40puNwvl_7autocfg7AutoCf
+   1 2 unwindsafe-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000042a8, in __got, is for __RINvXs_NvMNtCsknDr5v74dwp_5alloc5sliceSp9to_vec_inhNtB5_10ConvertV
+   1 2 unix_shutdown-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000b44d8, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayR
+   1 2 uds_stream-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000cd818, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReEC
+   1 2 uds_split-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000a81f8, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReECs
+   1 2 uds_socket-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000cd0d0, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReEC
+   1 2 uds_datagram-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000e22c8, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayRe
+   1 2 uds_cred-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000ac358, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReECsj
+   1 2 udp-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x100130938, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReECsjxqI0o
+   1 2 tokio-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1002f6358, in __got, is for __RINvMNtCsToJXu1M7OG_10predicates5colorNtB3_7Palette3varReEB5_, and the 
+   1 2 time_timeout-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000b0e08, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayRe
+   1 2 time_sleep-X: nothing wrong in what we checked   not checked  fixups/slot  the pointer at 0x1000d2958, in __got, is for __RINvMNtNtCsaHfKWZq67oM_4core3fmt2rtNtB3_8Argument11new_displayReEC
+Cargo linked 192 programs again to run these tests
+ 148 shared libstable.dylib by theirs: somebody wants to know what Apple's takes
+  44 normally only the standard library is stable, and it is so small that there is nothing to gain
+What the tests say with ours and with Apple's:
+1,3c1,7
+<   21 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<   14 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<    1 test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+---
+>   45 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>   39 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    2 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    1 test result: ok. 107 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    1 test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    1 test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    3 test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+5,7c9,12
+<    1 test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<    1 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<    1 test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+---
+>    1 test result: ok. 142 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    2 test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    3 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    3 test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+9c14,16
+<   12 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+---
+>    3 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    2 test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>   15 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+11c18
+<    1 test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+---
+>    2 test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+13,16c20,29
+<    1 test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<    1 test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<    5 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<    2 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+---
+>    2 test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    2 test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    1 test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    1 test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    3 test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>   10 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    1 test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    1 test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    6 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    1 test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+18,22c31,36
+<    3 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<    3 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<    4 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<    3 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+<    1 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+---
+>    7 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    7 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    1 test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    7 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    9 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 
+>    5 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; 

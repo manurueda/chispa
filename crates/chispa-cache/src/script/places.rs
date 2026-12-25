@@ -1,6 +1,6 @@
 //! Where a script runs, where it may write, and what belongs to its worktree.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use memchr::memmem;
 
+use super::unasked::Unasked;
 use crate::arguments::Reason;
 use crate::inputs::Environment;
 use crate::roots::{HOST, PROFILE, Roots, TEMPORARY, is_in_file, is_near, profile, without_dots};
@@ -23,12 +24,15 @@ pub(super) struct Places {
     pub own: PathBuf,
     /// Where Cargo puts everything that it builds in the same way.
     profile: PathBuf,
-    /// All that is only of this worktree, or more. We do not know where it starts, only that it is not above the package.
+    /// All that is only of this worktree, or more. We do not know where it starts, only that it is not above the
+    /// package.
     worktree: PathBuf,
     shared: Shared,
     /// Where temporary files go, if that can be another place in another worktree.
     temporary: Option<String>,
     pub roots: Roots,
+    /// The variables that nobody could ask for, once somebody has looked for them. Until then there are none.
+    pub unasked: OnceCell<Unasked>,
     /// What only a text about this worktree has.
     traces: [String; 4],
 }
@@ -83,11 +87,22 @@ impl Places {
             "../".repeat(below(&own, above).components().count()),
         ];
         let shared = Shared::new(environment);
-        Ok(Self { package: package.into(), own, profile, worktree, shared, temporary, roots, traces })
+        Ok(Self {
+            package: package.into(),
+            own,
+            profile,
+            worktree,
+            shared,
+            temporary,
+            roots,
+            unasked: OnceCell::new(),
+            traces,
+        })
     }
 
-    /// Makes sure that nobody else works in the directory of the script, from now on and for as long as we or anything that
-    /// we start have this file. Cargo never runs two at once there. But if somebody kills it, what it had started goes on.
+    /// Makes sure that nobody else works in the directory of the script, from now on and for as long as we or anything
+    /// that we start have this file. Cargo never runs two at once there. But if somebody kills it, what it had started
+    /// goes on.
     pub fn hold(&self, patience: Duration) -> Result<File, Reason> {
         const A_MOMENT: Duration = Duration::from_millis(10);
         let cannot = |error: io::Error| format!("its directory cannot be locked: {error}");
@@ -137,8 +152,8 @@ impl Places {
         is_near(Path::new(name), &self.worktree, &self.shared)
     }
 
-    /// The way from the directory of the script to the first folder that is not only of this worktree. Where it is the same,
-    /// whoever goes up gets to the same places.
+    /// The way from the directory of the script to the first folder that is not only of this worktree. Where it is the
+    /// same, whoever goes up gets to the same places.
     pub fn way_up(&self) -> String {
         let [.., up] = &self.traces;
         format!("{up}{}", self.worktree.parent().unwrap_or(&self.worktree).display())
@@ -187,8 +202,8 @@ impl Places {
 /// How the journal calls the directory where temporary files go.
 pub(super) const TEMPORARY_FILES: &str = "the directory for temporary files";
 
-/// The directory for temporary files without the slash at its end, if it can be another one in another worktree and says
-/// nothing else. If the package or the worktree are inside, or if everybody has it, it is a path like any other.
+/// The directory for temporary files without the slash at its end, if it can be another one in another worktree and
+/// says nothing else. If the package or the worktree are inside, or if everybody has it, it is a path like any other.
 fn of_its_own(directory: &str, others: &[&Path]) -> Option<String> {
     let directory = directory.trim_end_matches('/');
     let real = fs::canonicalize(directory).ok()?;
@@ -339,9 +354,16 @@ mod tests {
                 ("debug/build and ../../src".into(), None),
             ] {
                 assert_eq!(places.named_in(text.as_bytes()), found, "{text}");
-                // Also where one piece of a file ends and the next one starts.
-                bench.write("file", &(" ".repeat(64 * 1024 - 20) + &text));
-                assert_eq!(places.named_in_file(&bench.path("file")).unwrap(), found, "{text}");
+                let in_file = |content: String| {
+                    bench.write("file", &content);
+                    places.named_in_file(&bench.path("file")).unwrap()
+                };
+                let piece = 64 * 1024;
+                assert_eq!(in_file(text.clone() + &" ".repeat(2 * piece)), found, "{text}, and then a lot more");
+                for cut in 1..text.len() {
+                    let before = " ".repeat(piece - cut);
+                    assert_eq!(in_file(before + &text), found, "{text}, of which {cut} are in the first piece");
+                }
             }
         });
     }

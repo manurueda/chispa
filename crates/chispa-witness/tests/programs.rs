@@ -13,8 +13,8 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 use std::{env, fs, io, mem, process, thread};
 
-use chispa_witness::{Blind, Closed, Known, Seen, Witness, read};
-use watched::{Step, Trial, blind, inside, seen, set, step};
+use chispa_witness::{Blind, Closed, Known, Seen, read};
+use watched::{Step, Trial, blind, compile, inside, protect, seen, set, step};
 
 fn read_file(here: &Path) {
     assert_eq!(fs::read(here.join("file")).unwrap(), b"file");
@@ -477,13 +477,6 @@ fn a_script_for_a_program_of_the_system_cannot_be_seen() {
     assert_eq!(why(trial.run_well().read()), expected);
 }
 
-/// Compiles a program in C.
-fn compile(text: &str, program: &Path, words: &[&str]) {
-    let source = program.with_extension("c");
-    fs::write(&source, text).unwrap();
-    start(Command::new("/usr/bin/cc").args(words).arg("-o").arg(program).arg(source));
-}
-
 const DOES_NOTHING: &str = "int main(void) { return 0; }";
 
 #[test]
@@ -552,8 +545,7 @@ fn a_program_that_is_protected_runs_and_cannot_be_seen() {
     let mut trial = Trial::new(&[|here| start(&mut Command::new(here.join("closed")))]);
     let program = trial.folder().join("closed");
     compile(DOES_NOTHING, &program, &[]);
-    let sign = ["--sign", "-", "--force", "--options", "runtime"];
-    assert!(Command::new("/usr/bin/codesign").args(sign).arg(&program).output().unwrap().status.success());
+    protect(&program, "runtime");
     assert_eq!(why(trial.run_well().read()), format!("runs {}, which nobody can look into", program.display()));
 }
 
@@ -777,30 +769,4 @@ fn a_program_that_does_more_than_fits_in_the_log() {
     // The names of variables can be as long as we want.
     let long = |_: &Path| (0..80).for_each(|it| assert!(env::var_os("A".repeat((1 << 20) + it)).is_none()));
     assert_eq!(blind(&[long]), Blind { why: "looks at more things than we can write down".into(), is_restless: false });
-}
-
-/// The only file in a folder.
-fn only_file(folder: &Path) -> PathBuf {
-    let files: Vec<_> = fs::read_dir(folder).unwrap().map(|it| it.unwrap().path()).collect();
-    let [file] = &files[..] else { panic!("{files:?}") };
-    file.clone()
-}
-
-#[test]
-fn a_damaged_library_is_written_again() {
-    let folder = tempfile::tempdir().unwrap();
-    Witness::new(folder.path()).unwrap();
-    let library = only_file(folder.path());
-    let whole = fs::read(&library).unwrap();
-    fs::write(&library, &whole[..1000]).unwrap();
-    thread::scope(|scope| (0..8).for_each(|_| _ = scope.spawn(|| Witness::new(folder.path()).unwrap())));
-    assert_eq!(fs::read(only_file(folder.path())).unwrap(), whole);
-}
-
-#[test]
-fn a_folder_with_a_colon_is_of_no_use() {
-    let folder = tempfile::tempdir().unwrap();
-    let folder = folder.path().join("a:b");
-    fs::create_dir(&folder).unwrap();
-    assert!(Witness::new(&folder).is_none());
 }

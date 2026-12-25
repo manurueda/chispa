@@ -5,6 +5,7 @@ use std::fmt::Write;
 use serde_json::Value;
 
 use super::escape;
+use crate::prices::{Price, paid};
 use crate::results::{Ended, Run, Sample};
 use crate::stats;
 use crate::summary::{self, Against, Case, Counts, Row};
@@ -14,7 +15,16 @@ use crate::words::{bytes, seconds, spread, times};
 pub(super) fn case(case: &Case) -> String {
     type Column<'a> = (&'a str, &'a dyn Fn(&Row) -> Option<String>);
     let ratio = |row: &Row| row.against.and_then(|against: Against| against.ratio);
-    let columns: [Column; 12] = [
+    // What goes on behind is not in the time of any command.
+    let [certainty, processor] = [Price::Certainty, Price::Processor].map(|price| {
+        let paid = paid(case, price);
+        move |row: &Row| {
+            let at = case.setups.iter().position(|it| it.setup.name == row.setup.name)?;
+            Some(price.say(paid[at]?.spread.median))
+        }
+    });
+    let confirms = case.setups.iter().any(|row| row.setup.confirm.is_some());
+    let columns: [Column; 14] = [
         ("Samples that count", &|row| Some(format!("{} of {}", count(row, Counts::Yes), row.samples.len()))),
         ("Median", &|row| Some(seconds(row.latency?.median))),
         ("Quartiles", &|row| Some(format!("{} to {}", seconds(row.latency?.q1), seconds(row.latency?.q3)))),
@@ -22,7 +32,9 @@ pub(super) fn case(case: &Case) -> String {
         ("Against the baseline", &|row| Some(times(ratio(row)?.value))),
         ("95% interval", &|row| ratio(row).map(|ratio| format!("{:.2} to {:.2}", ratio.low, ratio.high))),
         ("Verdict", &|row| Some(row.against?.verdict.to_string())),
+        ("Until stock Rust has confirmed it", &|row| certainty(row).filter(|_| confirms)),
         ("Processor time", &|row| row.cpu_s.map(seconds)),
+        ("Processor time of everything", &processor),
         ("Memory at its highest", &|row| row.peak_bytes.map(bytes)),
         ("First launch", &|row| row.launches[0].map(seconds)),
         ("Second launch", &|row| row.launches[1].map(seconds)),
@@ -34,7 +46,8 @@ pub(super) fn case(case: &Case) -> String {
         let name = [row.setup.name.clone()].into_iter();
         name.chain(used.iter().map(|(_, of)| of(row).unwrap_or_default())).collect()
     };
-    table("", &titles, case.setups.iter().map(cells)) + &left_out(&case.setups)
+    let left_out = left_out(&case.setups).into_iter().map(|line| format!("<p class=\"note\">{}</p>\n", escape(&line)));
+    table("", &titles, case.setups.iter().map(cells)) + &left_out.collect::<String>()
 }
 
 fn count(row: &Row, wanted: Counts) -> usize {
@@ -42,13 +55,12 @@ fn count(row: &Row, wanted: Counts) -> usize {
 }
 
 /// What does not count, and why. Most of the time it is the same for every setup, and then it is said once.
-fn left_out(rows: &[Row]) -> String {
+pub(super) fn left_out(rows: &[Row]) -> Vec<String> {
     let mut found: Vec<(String, Vec<&str>)> = Vec::new();
     for row in rows {
         let kinds = [
-            (Counts::Wrong, "that did something else than a clean build"),
+            (Counts::Wrong, "that stock Rust does not confirm"),
             (Counts::Failed, "that failed or took too long"),
-            (Counts::Superseded, "that nobody waited for"),
             (Counts::Warmup, "to warm up"),
             (Counts::Swapped, "with memory moved to the disk"),
         ];
@@ -60,7 +72,7 @@ fn left_out(rows: &[Row]) -> String {
         }
     }
     let found = found.iter().filter(|(why, _)| !why.is_empty());
-    found.map(|(why, setups)| format!("<p class=\"note\">Not counted of {}: {why}.</p>\n", setups.join(", "))).collect()
+    found.map(|(why, setups)| format!("Not counted of {}: {why}.", setups.join(", "))).collect()
 }
 
 /// How many builds a minute has room for, with each number of clients. Only if there are several numbers.
@@ -83,6 +95,12 @@ pub(super) fn throughput(run: &Run, cases: &[Case]) -> String {
 
 /// Everything that another person needs to know to disagree.
 pub(super) fn place(run: &Run) -> String {
+    let table = table("class=\"text\"", &[], facts(run).into_iter().map(Vec::from));
+    format!("<section>\n<h2>Where {} was measured</h2>\n{table}</section>\n", escape(&run.header.run))
+}
+
+/// The same, each thing with its name.
+pub(super) fn facts(run: &Run) -> Vec<[String; 2]> {
     let header = &run.header;
     let mut rows: Vec<[String; 2]> = Vec::new();
     for setup in &header.setups {
@@ -112,8 +130,7 @@ pub(super) fn place(run: &Run) -> String {
         let value = value.as_f64().filter(|_| is_bytes).map_or_else(|| plain(value), bytes);
         [name.trim_end_matches("_bytes").replace('_', " "), value]
     }));
-    let table = table("class=\"text\"", &[], rows.into_iter().map(Vec::from));
-    format!("<section>\n<h2>Where {} was measured</h2>\n{table}</section>\n", escape(&header.run))
+    rows
 }
 
 /// A value without the marks of JSON.
@@ -185,7 +202,6 @@ pub(super) fn ended(sample: &Sample) -> String {
         (Ended::Exited, code) => format!("with {}", code.unwrap_or_default()),
         (Ended::Killed, _) => "killed".into(),
         (Ended::TimedOut, _) => "it took too long".into(),
-        (Ended::Superseded, _) => "nobody waited for it".into(),
     }
 }
 

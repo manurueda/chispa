@@ -1,0 +1,764 @@
+{
+ "project": "ripgrep",
+ "commit": "6670aede458f62440fc8a9aab753230902860e0e",
+ "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+ "cores": 4,
+ "memory": {
+  "rustc": [
+   {
+    "kind": "rustc",
+    "name": "regex_automata",
+    "mib": 415
+   },
+   {
+    "kind": "rustc",
+    "name": "rg (tests)",
+    "mib": 392
+   },
+   {
+    "kind": "rustc",
+    "name": "regex_syntax",
+    "mib": 371
+   }
+  ],
+  "link": [
+   {
+    "kind": "cc",
+    "name": "rg",
+    "mib": 301
+   },
+   {
+    "kind": "cc",
+    "name": "rg-ee06012d6f872d2b",
+    "mib": 267
+   },
+   {
+    "kind": "cc",
+    "name": "ignore-2afbbcd4061714bf",
+    "mib": 226
+   }
+  ]
+ },
+ "rows": [
+  {
+   "what": "From nothing",
+   "round": 0,
+   "wall": 15.961,
+   "cpu": 61.102,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.05,
+     "took": 1.31
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.04,
+     "took": 4.7
+    },
+    {
+     "name": "grep-printer grep_printer \"lib\" (test)",
+     "waited": 8.11,
+     "took": 1.74
+    }
+   ],
+   "path took": 7.75,
+   "path waited": 8.2
+  },
+  {
+   "what": "Nothing to do",
+   "round": 0,
+   "wall": 0.035,
+   "cpu": 0.036
+  },
+  {
+   "what": "Running the tests",
+   "round": 0,
+   "wall": 4.259,
+   "cpu": 8.673
+  },
+  {
+   "what": "E10",
+   "round": 0,
+   "wall": 3.911,
+   "cpu": 13.897
+  },
+  {
+   "what": "E10, and back",
+   "round": 0,
+   "wall": 0.625,
+   "cpu": 1.896
+  },
+  {
+   "what": "E11",
+   "round": 0,
+   "wall": 1.67,
+   "cpu": 5.589
+  },
+  {
+   "what": "E11, and back",
+   "round": 0,
+   "wall": 1.623,
+   "cpu": 5.567
+  },
+  {
+   "what": "E12",
+   "round": 0,
+   "wall": 12.29,
+   "cpu": 42.007
+  },
+  {
+   "what": "E12, and back",
+   "round": 0,
+   "wall": 0.615,
+   "cpu": 1.884
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 0,
+   "wall": 24.465,
+   "cpu": 92.08,
+   "units": 66,
+   "path": [
+    {
+     "name": "crossbeam-utils build-script",
+     "waited": 1.33,
+     "took": 0.11
+    },
+    {
+     "name": "crossbeam-utils build-script (run)",
+     "waited": 0,
+     "took": 0.0
+    },
+    {
+     "name": "crossbeam-utils",
+     "waited": 7.41,
+     "took": 0.34
+    },
+    {
+     "name": "crossbeam-epoch",
+     "waited": 0.57,
+     "took": 0.16
+    },
+    {
+     "name": "crossbeam-deque",
+     "waited": 1.97,
+     "took": 0.11
+    },
+    {
+     "name": "ignore",
+     "waited": 1.22,
+     "took": 4.83
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.0,
+     "took": 6.4
+    }
+   ],
+   "path took": 11.95,
+   "path waited": 12.5
+  },
+  {
+   "what": "From nothing",
+   "round": 1,
+   "wall": 16.016,
+   "cpu": 61.001,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.05,
+     "took": 1.3
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.39,
+     "took": 4.74
+    },
+    {
+     "name": "grep-searcher grep_searcher \"lib\" (test)",
+     "waited": 8.47,
+     "took": 1.05
+    }
+   ],
+   "path took": 7.09,
+   "path waited": 8.91
+  },
+  {
+   "what": "Nothing to do",
+   "round": 1,
+   "wall": 0.035,
+   "cpu": 0.036
+  },
+  {
+   "what": "Running the tests",
+   "round": 1,
+   "wall": 4.43,
+   "cpu": 8.628
+  },
+  {
+   "what": "E10",
+   "round": 1,
+   "wall": 3.963,
+   "cpu": 14.014
+  },
+  {
+   "what": "E10, and back",
+   "round": 1,
+   "wall": 0.635,
+   "cpu": 1.904
+  },
+  {
+   "what": "E11",
+   "round": 1,
+   "wall": 1.654,
+   "cpu": 5.518
+  },
+  {
+   "what": "E11, and back",
+   "round": 1,
+   "wall": 1.625,
+   "cpu": 5.559
+  },
+  {
+   "what": "E12",
+   "round": 1,
+   "wall": 12.35,
+   "cpu": 41.675
+  },
+  {
+   "what": "E12, and back",
+   "round": 1,
+   "wall": 1.304,
+   "cpu": 1.938
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 1,
+   "wall": 24.411,
+   "cpu": 91.689,
+   "units": 66,
+   "path": [
+    {
+     "name": "crossbeam-utils build-script",
+     "waited": 1.38,
+     "took": 0.1
+    },
+    {
+     "name": "crossbeam-utils build-script (run)",
+     "waited": 0.0,
+     "took": 0.0
+    },
+    {
+     "name": "crossbeam-utils",
+     "waited": 7.24,
+     "took": 0.35
+    },
+    {
+     "name": "crossbeam-epoch",
+     "waited": 0.96,
+     "took": 0.17
+    },
+    {
+     "name": "crossbeam-deque",
+     "waited": 1.75,
+     "took": 0.11
+    },
+    {
+     "name": "ignore",
+     "waited": 1.21,
+     "took": 4.72
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0,
+     "took": 6.42
+    }
+   ],
+   "path took": 11.87,
+   "path waited": 12.54
+  },
+  {
+   "what": "From nothing",
+   "round": 2,
+   "wall": 15.957,
+   "cpu": 61.03,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.05,
+     "took": 1.33
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.33,
+     "took": 4.71
+    },
+    {
+     "name": "grep-searcher grep_searcher \"lib\" (test)",
+     "waited": 8.48,
+     "took": 1.05
+    }
+   ],
+   "path took": 7.09,
+   "path waited": 8.86
+  },
+  {
+   "what": "Nothing to do",
+   "round": 2,
+   "wall": 0.036,
+   "cpu": 0.037
+  },
+  {
+   "what": "Running the tests",
+   "round": 2,
+   "wall": 4.318,
+   "cpu": 8.722
+  },
+  {
+   "what": "E10",
+   "round": 2,
+   "wall": 3.927,
+   "cpu": 13.917
+  },
+  {
+   "what": "E10, and back",
+   "round": 2,
+   "wall": 0.598,
+   "cpu": 1.854
+  },
+  {
+   "what": "E11",
+   "round": 2,
+   "wall": 1.647,
+   "cpu": 5.618
+  },
+  {
+   "what": "E11, and back",
+   "round": 2,
+   "wall": 1.63,
+   "cpu": 5.514
+  },
+  {
+   "what": "E12",
+   "round": 2,
+   "wall": 12.441,
+   "cpu": 41.946
+  },
+  {
+   "what": "E12, and back",
+   "round": 2,
+   "wall": 0.602,
+   "cpu": 1.847
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 2,
+   "wall": 24.525,
+   "cpu": 92.155,
+   "units": 66,
+   "path": [
+    {
+     "name": "crossbeam-utils build-script",
+     "waited": 1.33,
+     "took": 0.11
+    },
+    {
+     "name": "crossbeam-utils build-script (run)",
+     "waited": 0.09,
+     "took": 0.0
+    },
+    {
+     "name": "crossbeam-utils",
+     "waited": 7.12,
+     "took": 0.33
+    },
+    {
+     "name": "crossbeam-epoch",
+     "waited": 1.86,
+     "took": 0.17
+    },
+    {
+     "name": "crossbeam-deque",
+     "waited": 0.79,
+     "took": 0.11
+    },
+    {
+     "name": "ignore",
+     "waited": 1.41,
+     "took": 4.7
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.0,
+     "took": 6.5
+    }
+   ],
+   "path took": 11.92,
+   "path waited": 12.6
+  },
+  {
+   "what": "From nothing",
+   "round": 3,
+   "wall": 16.078,
+   "cpu": 61.139,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.05,
+     "took": 1.3
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.39,
+     "took": 4.8
+    },
+    {
+     "name": "grep-searcher grep_searcher \"lib\" (test)",
+     "waited": 8.55,
+     "took": 0.97
+    }
+   ],
+   "path took": 7.07,
+   "path waited": 8.99
+  },
+  {
+   "what": "Nothing to do",
+   "round": 3,
+   "wall": 0.037,
+   "cpu": 0.038
+  },
+  {
+   "what": "Running the tests",
+   "round": 3,
+   "wall": 4.357,
+   "cpu": 8.668
+  },
+  {
+   "what": "E10",
+   "round": 3,
+   "wall": 3.925,
+   "cpu": 13.993
+  },
+  {
+   "what": "E10, and back",
+   "round": 3,
+   "wall": 0.624,
+   "cpu": 1.89
+  },
+  {
+   "what": "E11",
+   "round": 3,
+   "wall": 1.675,
+   "cpu": 5.604
+  },
+  {
+   "what": "E11, and back",
+   "round": 3,
+   "wall": 1.641,
+   "cpu": 5.592
+  },
+  {
+   "what": "E12",
+   "round": 3,
+   "wall": 12.567,
+   "cpu": 42.117
+  },
+  {
+   "what": "E12, and back",
+   "round": 3,
+   "wall": 0.934,
+   "cpu": 1.779
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 3,
+   "wall": 24.373,
+   "cpu": 91.753,
+   "units": 66,
+   "path": [
+    {
+     "name": "crossbeam-utils build-script",
+     "waited": 1.23,
+     "took": 0.11
+    },
+    {
+     "name": "crossbeam-utils build-script (run)",
+     "waited": 0.09,
+     "took": 0.0
+    },
+    {
+     "name": "crossbeam-utils",
+     "waited": 7.07,
+     "took": 0.34
+    },
+    {
+     "name": "crossbeam-epoch",
+     "waited": 1.83,
+     "took": 0.17
+    },
+    {
+     "name": "crossbeam-deque",
+     "waited": 0.82,
+     "took": 0.11
+    },
+    {
+     "name": "ignore",
+     "waited": 1.43,
+     "took": 4.71
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.0,
+     "took": 6.45
+    }
+   ],
+   "path took": 11.89,
+   "path waited": 12.47
+  },
+  {
+   "what": "From nothing",
+   "round": 4,
+   "wall": 15.954,
+   "cpu": 61.231,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.05,
+     "took": 1.39
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.32,
+     "took": 4.72
+    },
+    {
+     "name": "grep-printer grep_printer \"lib\" (test)",
+     "waited": 7.61,
+     "took": 1.85
+    }
+   ],
+   "path took": 7.96,
+   "path waited": 7.98
+  },
+  {
+   "what": "Nothing to do",
+   "round": 4,
+   "wall": 0.103,
+   "cpu": 0.037
+  },
+  {
+   "what": "Running the tests",
+   "round": 4,
+   "wall": 4.243,
+   "cpu": 8.673
+  },
+  {
+   "what": "E10",
+   "round": 4,
+   "wall": 3.926,
+   "cpu": 13.781
+  },
+  {
+   "what": "E10, and back",
+   "round": 4,
+   "wall": 0.625,
+   "cpu": 1.895
+  },
+  {
+   "what": "E11",
+   "round": 4,
+   "wall": 1.637,
+   "cpu": 5.614
+  },
+  {
+   "what": "E11, and back",
+   "round": 4,
+   "wall": 1.71,
+   "cpu": 5.607
+  },
+  {
+   "what": "E12",
+   "round": 4,
+   "wall": 12.485,
+   "cpu": 42.23
+  },
+  {
+   "what": "E12, and back",
+   "round": 4,
+   "wall": 0.624,
+   "cpu": 1.88
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 4,
+   "wall": 24.581,
+   "cpu": 92.308,
+   "units": 66,
+   "path": [
+    {
+     "name": "crossbeam-utils build-script",
+     "waited": 1.37,
+     "took": 0.09
+    },
+    {
+     "name": "crossbeam-utils build-script (run)",
+     "waited": 0.01,
+     "took": 0.0
+    },
+    {
+     "name": "crossbeam-utils",
+     "waited": 7.11,
+     "took": 0.35
+    },
+    {
+     "name": "crossbeam-epoch",
+     "waited": 1.61,
+     "took": 0.17
+    },
+    {
+     "name": "crossbeam-deque",
+     "waited": 1.11,
+     "took": 0.11
+    },
+    {
+     "name": "ignore",
+     "waited": 1.33,
+     "took": 4.78
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.0,
+     "took": 6.53
+    }
+   ],
+   "path took": 12.03,
+   "path waited": 12.54
+  },
+  {
+   "what": "From nothing",
+   "round": 5,
+   "wall": 15.977,
+   "cpu": 61.082,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.05,
+     "took": 1.33
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.34,
+     "took": 4.84
+    },
+    {
+     "name": "grep-searcher grep_searcher \"lib\" (test)",
+     "waited": 8.39,
+     "took": 1.02
+    }
+   ],
+   "path took": 7.19,
+   "path waited": 8.78
+  },
+  {
+   "what": "Nothing to do",
+   "round": 5,
+   "wall": 0.035,
+   "cpu": 0.036
+  },
+  {
+   "what": "Running the tests",
+   "round": 5,
+   "wall": 4.399,
+   "cpu": 8.782
+  },
+  {
+   "what": "E10",
+   "round": 5,
+   "wall": 4.04,
+   "cpu": 13.992
+  },
+  {
+   "what": "E10, and back",
+   "round": 5,
+   "wall": 0.633,
+   "cpu": 1.901
+  },
+  {
+   "what": "E11",
+   "round": 5,
+   "wall": 1.637,
+   "cpu": 5.619
+  },
+  {
+   "what": "E11, and back",
+   "round": 5,
+   "wall": 1.62,
+   "cpu": 5.548
+  },
+  {
+   "what": "E12",
+   "round": 5,
+   "wall": 12.344,
+   "cpu": 41.884
+  },
+  {
+   "what": "E12, and back",
+   "round": 5,
+   "wall": 0.626,
+   "cpu": 1.902
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 5,
+   "wall": 24.412,
+   "cpu": 91.955,
+   "units": 66,
+   "path": [
+    {
+     "name": "crossbeam-utils build-script",
+     "waited": 1.35,
+     "took": 0.1
+    },
+    {
+     "name": "crossbeam-utils build-script (run)",
+     "waited": 0,
+     "took": 0.0
+    },
+    {
+     "name": "crossbeam-utils",
+     "waited": 7.17,
+     "took": 0.35
+    },
+    {
+     "name": "crossbeam-epoch",
+     "waited": 0.98,
+     "took": 0.17
+    },
+    {
+     "name": "crossbeam-deque",
+     "waited": 1.75,
+     "took": 0.11
+    },
+    {
+     "name": "ignore",
+     "waited": 1.26,
+     "took": 4.74
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.01,
+     "took": 6.42
+    }
+   ],
+   "path took": 11.89,
+   "path waited": 12.52
+  }
+ ]
+}

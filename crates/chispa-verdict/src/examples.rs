@@ -10,9 +10,10 @@ use std::time::Duration;
 use chispa_engine::Answer;
 use serde_json::{Value, json};
 
+use crate::command::Command;
 use crate::time::Time;
 use crate::trial::{ROUNDS, Rerun, Ruling, judge};
-use crate::verdict::{Command, STOCK, Stock, Subject, Verdict};
+use crate::verdict::{STOCK, Stock, Subject, Verdict};
 
 /// What `engine` answers. It goes through the same door as the answer of a real one.
 pub fn says(engine: &str, words: &str) -> Answer {
@@ -61,13 +62,19 @@ pub fn about(command: &str) -> Subject {
     Subject {
         snapshot: "a1".repeat(32).parse().unwrap(),
         environment: "e2".repeat(32).parse().unwrap(),
+        left: None,
         command: Command { dir: String::new(), args: command.split_whitespace().map(Into::into).collect() },
     }
 }
 
 /// What comes of a verdict when stock Rust says this, and both say the same each time that they are asked.
 pub fn settle(verdict: &Verdict, words: &str) -> Verdict {
-    let stock = Stock::new(verdict.subject().clone(), says(STOCK, words), "1.0").unwrap();
+    settle_with(verdict, says(STOCK, words))
+}
+
+/// The same with an answer of stock Rust that cannot be written in this way.
+pub fn settle_with(verdict: &Verdict, stock: Answer) -> Verdict {
+    let stock = Stock::new(verdict.subject().clone(), stock, "1.0").unwrap();
     let again = Rerun { engine: verdict.last().clone(), stock: stock.clone(), where_asked: None };
     match judge(verdict, &stock, &vec![again; ROUNDS], &BTreeSet::new(), at(2)).unwrap() {
         Ruling::Settled { verdict, .. } => verdict,

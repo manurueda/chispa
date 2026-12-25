@@ -9,8 +9,8 @@ pub const INSERTED: &str = "DYLD_INSERT_LIBRARIES";
 /// never sees ours.
 pub const LOG: &str = "DYLD_CHISPA_WITNESS";
 
-/// The same for a compiler, whose macros are all that somebody wants to see. If another program gets it, such as the one
-/// that chooses a compiler, that is for the next one.
+/// The same for a compiler, whose macros are all that somebody wants to see. If another program gets it, such as the
+/// one that chooses a compiler, it passes it on to those that it starts.
 pub const LOG_OF_MACROS: &str = "DYLD_CHISPA_MACROS";
 
 /// What is in the file of a program.

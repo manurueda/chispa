@@ -1,0 +1,63 @@
+name: mac
+
+# What only a Mac can say, on one of GitHub's. No change and no release asks for this: whoever makes a release runs the same
+# parts on their own Mac, with scripts/check_mac.sh. This is for somebody who has none, and a maintainer starts it. Only 5
+# machines with macOS run at the same time for a whole account, and it can take very long until one of them comes.
+#
+#   gh workflow run mac.yml --ref BRANCH
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: mac
+
+jobs:
+  # So that there is one list.
+  parts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.ask.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: ask
+        run: echo "parts=$(scripts/check_mac.sh --parts)" >> "$GITHUB_OUTPUT"
+
+  check:
+    name: ${{ matrix.part }}
+    needs: parts
+    runs-on: macos-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      # One stays free for the other repositories of the account.
+      max-parallel: 4
+      matrix:
+        part: ${{ fromJSON(needs.parts.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The versions of Rust that it needs
+        # Some of the Macs of GitHub let our libraries into the programs of the system, and those of people do not.
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          for it in $(scripts/check_mac.sh --rusts); do
+            rustup toolchain install "$it" --profile minimal --component clippy
+          done
+          csrutil status
+      - run: scripts/check_mac.sh ${{ matrix.part }}
+      - name: All that it said
+        if: always()
+        run: cat target/mac/*/machine target/mac/*/*.log
+      - name: Keep the reports of a hunt
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-${{ matrix.part }}
+          path: target/mac/*/reports
+          if-no-files-found: ignore

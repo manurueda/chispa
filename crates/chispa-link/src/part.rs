@@ -4,41 +4,53 @@
 //! It is made once, and nobody who links waits for it: that is for somebody who has time. It never changes, and it has
 //! its name only when it is complete, so whoever finds it can use it without asking.
 //!
+//! Next to it is what our own linker has to know of the system, because Apple's is the only one that reads the SDK. It
+//! comes from what that one has linked: the library, and whole programs ([`Part::learn_from`]).
+//!
 //! ```text
 //! <key>/libraries/lib….rlib      copies of the stable libraries, which the rest is made from
 //! <key>/about                    what every name that they mention is for them. Its date is that of the last use
 //! <key>/libstable-….dylib        the library. There is another one for programs in which less starts by itself
 //! <key>/places-…                 where everything is in one of those libraries
-//! <key>/refused-…                why one of the others cannot be made. An hour later somebody tries again
+//! <key>/system                   what the linker has said of the system for them and for programs. It is what grows
+//! <key>/refused-…                why one of the others cannot be made or grow. An hour later somebody tries again
 //! <key>/making-…                 what is not complete
 //! lock                           who is making something, for all the parts
 //! ```
 
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, DirBuilder, File};
+use std::fs::{self, File};
 use std::io::{self, ErrorKind};
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use chispa_ld::First;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 
-use crate::Reason;
 use crate::image::Image;
 use crate::key::Key;
-use crate::linker::Linker;
+use crate::linker::{Linker, for_ld};
 use crate::names::Names;
+use crate::own::Pieces;
 use crate::places::Places;
-use crate::stable::Stable;
+use crate::shelf::Files;
+use crate::stable;
 use crate::stamp::Stamp;
 use crate::table::{self, Table};
+use crate::{Reason, Stable, make_folder};
 
 /// Raise it when what is in a folder means something else, or when a library would come out in another way.
-const FORMAT: &str = "2";
+const FORMAT: &str = "4";
 
 /// How long nobody tries again what did not work. It can have been something that passes, like a full disk.
 const PATIENCE: Duration = Duration::from_secs(60 * 60);
+
+/// How exact the date of the last use is. Whoever links many programs would change the file for each of them, and
+/// nobody deletes a part that somebody used so short ago.
+const NOW: Duration = Duration::from_secs(60);
 
 /// How the names of what is not complete start.
 pub(crate) const MAKING: &str = "making-";
@@ -48,14 +60,15 @@ const LIBRARY: &str = "libstable-";
 
 const ABOUT: &str = "about";
 const LIBRARIES: &str = "libraries";
+const SYSTEM: &str = "system";
 
 /// What a shared part is made of.
 #[derive(Debug, Default)]
 pub(crate) struct Recipe {
     /// The stable libraries in the order of the command line, each with what tells its content from any other.
     pub libraries: Vec<(PathBuf, String)>,
-    /// The words that come before the libraries, and after them.
-    pub around: [Vec<String>; 2],
+    /// The words that come after the libraries.
+    pub words: Vec<String>,
     /// Libraries that are not of Rust nor of the system. They are among the words.
     pub images: Vec<(PathBuf, Stamp)>,
 }
@@ -71,9 +84,7 @@ impl Recipe {
             key.add("library", &leaf(path));
             key.add("identity", identity);
         }
-        for (side, words) in ["before", "after"].into_iter().zip(&self.around) {
-            words.iter().for_each(|it| key.add(side, it));
-        }
+        self.words.iter().for_each(|it| key.add("word", it));
         self.images.iter().for_each(|it| key.add("image", &format!("{it:?}")));
         key.hex()
     }
@@ -102,16 +113,25 @@ impl Recipe {
 }
 
 /// The shared part of a set of stable libraries.
-#[derive(Debug)]
 pub(crate) struct Part<'a> {
     folder: PathBuf,
     recipe: &'a Recipe,
     linker: &'a Linker,
-    pub names: Names,
-    pub about: About,
+    stable: Stable<'a>,
+    pub inside: Arc<Inside>,
 }
 
-/// What every program asks of its stable libraries, besides the names.
+/// What every program asks of its stable libraries.
+#[derive(Debug)]
+pub(crate) struct Inside {
+    /// What each name is for them.
+    pub names: Names,
+    pub about: About,
+    /// The libraries that change, as they are seen from these.
+    pub seen: Files<Pieces>,
+}
+
+/// The same, besides the names.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct About {
     /// The names of the allocator, which the program has to define.
@@ -122,33 +142,32 @@ pub(crate) struct About {
 
 impl<'a> Part<'a> {
     /// Finds the part for a recipe. Nothing if nobody has made it.
-    pub fn find(shared: &Path, recipe: &'a Recipe, linker: &'a Linker) -> Result<Option<Self>, Reason> {
-        let folder = shared.join(recipe.key(linker));
-        let Some((about, names)) = known(&folder, ABOUT, |file| Table::read(&fs::read(file).ok()?))? else {
-            return Ok(None);
-        };
-        // This is how whoever cleans knows that somebody uses it. If it does not work, it is only made again some day.
-        let _ = File::open(folder.join(ABOUT)).and_then(|it| it.set_modified(SystemTime::now()));
-        Ok(Some(Self { folder, recipe, linker, names: Names(names), about }))
+    pub fn find(recipe: &'a Recipe, linker: &'a Linker, stable: Stable<'a>) -> Result<Option<Self>, Reason> {
+        let folder = stable.shared.join(recipe.key(linker));
+        // Before reading, because afterwards it would be another file for the next program.
+        use_now(&folder.join(ABOUT));
+        let inside = known(&folder, ABOUT, |file| stable.shelf.parts.get(file, || Inside::read(file)).ok())?;
+        Ok(inside.map(|inside| Self { folder, recipe, linker, stable, inside }))
     }
 
     /// Finds the part for a recipe, or makes it: it reads the libraries, and has no library for programs yet. Another
     /// can have changed one of them after somebody said its identity, and `is_same` tells.
     pub fn make(
-        shared: &Path,
         recipe: &'a Recipe,
         linker: &'a Linker,
+        stable: Stable<'a>,
         is_same: &dyn Fn(&Path) -> bool,
     ) -> Result<Self, Reason> {
-        let folder = shared.join(recipe.key(linker));
-        create(&folder).map_err(|error| format!("we cannot create {}: {error}", folder.display()))?;
+        let folder = stable.shared.join(recipe.key(linker));
+        // Nobody else makes the one with all the parts.
+        let created = create(stable.shared).and_then(|()| create(&folder));
+        created.map_err(|error| format!("we cannot create {}: {error}", folder.display()))?;
         let make = |about: &Path| {
             let copies = about.with_file_name(LIBRARIES);
             // The name of a library says enough, and this folder is not going to be there.
             let short = |reason: Reason| reason.replace(&format!("{}/", copies.display()), "");
-            let stable = Stable::read(&recipe.copy(&copies, is_same)?).map_err(short)?;
-            let first = About { shim: stable.shim, starts: stable.starts };
-            let bytes = stable.names.0.write(&first).map_err(|error| error.to_string())?;
+            let inside = Inside::from(stable::Stable::read(&recipe.copy(&copies, is_same)?).map_err(short)?);
+            let bytes = inside.names.0.write(&inside.about).map_err(|error| error.to_string())?;
             // Whoever finds `about` has to find the copies. Those of somebody who died in between are of no use.
             let libraries = folder.join(LIBRARIES);
             let finish = || {
@@ -158,21 +177,64 @@ impl<'a> Part<'a> {
             };
             finish().map_err(|error| format!("we cannot write in {}: {error}", folder.display()))
         };
-        once(&folder, ABOUT, || Self::find(shared, recipe, linker), make)
+        once(&folder, ABOUT, || Self::find(recipe, linker, stable), make)
     }
 
     /// The library for the programs in which only this starts by itself. Nothing if nobody has made it.
-    pub fn library(&self, brings: u64) -> Result<Option<Library>, Reason> {
+    pub fn library(&self, brings: u64) -> Result<Option<Arc<Library>>, Reason> {
         known(&self.folder, &places(brings), |file| {
-            let ((leaf, size, anchor), places) = Table::read::<(String, u64, String)>(&fs::read(file).ok()?)?;
-            let library = Library { path: self.folder.join(leaf), anchor, places: Places(places) };
-            fs::metadata(&library.path).is_ok_and(|it| it.len() == size).then_some(library)
+            let library = self.stable.shelf.libraries.get(file, || Library::read(file)).ok()?;
+            fs::metadata(&library.path).is_ok_and(|it| it.len() == library.size).then_some(library)
         })
     }
 
     /// The same, but it is made if nobody has.
-    pub fn make_library(&self, brings: u64) -> Result<Library, Reason> {
+    pub fn make_library(&self, brings: u64) -> Result<Arc<Library>, Reason> {
         once(&self.folder, &places(brings), || self.library(brings), |file| self.link(brings, file))
+    }
+
+    /// What the linker has said of the system until now. Nothing if it has said nothing yet.
+    pub fn system(&self) -> Result<Option<Arc<First>>, Reason> {
+        let read = |file: &Path| {
+            let bytes = fs::read(file).map_err(|error| error.to_string())?;
+            serde_json::from_slice(&bytes).map_err(|error| error.to_string())
+        };
+        known(&self.folder, SYSTEM, |file| self.stable.shelf.systems.get(file, || read(file)).ok())
+    }
+
+    /// Adds what the linker says of the system in a program that it has linked whole. The other programs of the part
+    /// ask for the same things, or nearly. If it does not work, [`knows_no_more`](Self::knows_no_more) says why.
+    pub fn learn_from(&self, program: &Path) {
+        // Cargo deletes it before the next one is linked.
+        let Ok(program) = fs::read(program) else { return };
+        if let Err(reason) = self.learn(&program) {
+            let _ = fs::write(refused(&self.folder, SYSTEM), reason);
+        }
+    }
+
+    /// Why nobody learns more of the system for a while.
+    pub fn knows_no_more(&self) -> Option<Reason> {
+        refusal(&refused(&self.folder, SYSTEM))
+    }
+
+    /// The same with anything that it has linked. If several do it at once, the last one counts, and what the others
+    /// knew is learned again when somebody asks for it.
+    fn learn(&self, linked: &[u8]) -> Result<(), Reason> {
+        // Somebody may have linked the program again in two parts.
+        let newer = First::read(linked, &format!("@rpath/{LIBRARY}"))?;
+        let before = self.system().ok().flatten();
+        let mut now = before.as_deref().cloned().unwrap_or_default();
+        now.add(newer);
+        if before.is_some_and(|it| *it == now) {
+            return Ok(());
+        }
+        let write = || {
+            let desk = TempDir::with_prefix_in(MAKING, &self.folder)?;
+            let unfinished = desk.path().join(SYSTEM);
+            fs::write(&unfinished, serde_json::to_vec(&now)?)?;
+            fs::rename(unfinished, self.folder.join(SYSTEM))
+        };
+        write().map_err(|error| format!("we cannot write in {}: {error}", self.folder.display()))
     }
 
     /// Links a library, and then writes in a file what it is called and where everything is in it.
@@ -185,7 +247,7 @@ impl<'a> Part<'a> {
         };
         // Everything that it offers is there, and whatever those names use. Nothing else that starts by itself is.
         let copies = self.recipe.copies(&self.folder.join(LIBRARIES));
-        let mut offered = Stable::read(&copies)?.offered;
+        let mut offered = stable::Stable::read(&copies)?.offered;
         offered.retain(|it| it.starts & !brings == 0 && is_plain(&it.name));
         let anchor = offered.iter().filter(|it| it.is_anchor()).map(|it| &it.name).min();
         let anchor = anchor.ok_or("the stable libraries have nothing for others")?;
@@ -196,17 +258,18 @@ impl<'a> Part<'a> {
 
         let library = desk.join("library");
         let copies = copies.iter().map(|it| it.to_string_lossy().into_owned());
-        let [before, after] = &self.recipe.around;
-        let mut args: Vec<_> = before.iter().cloned().chain(copies).chain(after.iter().cloned()).collect();
-        args.extend(["-dynamiclib".into(), "-o".into(), library.to_string_lossy().into_owned()]);
+        let to = ["-o".into(), library.to_string_lossy().into_owned()];
+        let mut args: Vec<_> = copies.chain(self.recipe.words.iter().cloned()).chain(to).collect();
+        args.push("-dynamiclib".into());
         // Without a name of its own it would have that of this folder, which is another one each time.
         args.extend(for_ld(&["-install_name", "@rpath/libstable.dylib"]));
         // This one goes to the linker as it is. Its compiler would read it word by word.
         args.push(format!("-Wl,@{wanted}"));
         // With the newer format, a name that nobody has is an error when the program starts, not a jump to zero.
         args.extend(for_ld(&["-fixup_chains", "-exported_symbols_list", &public]));
-        args.extend(self.about.shim.iter().flat_map(|it| for_ld(&["-U", it])));
-        let linked = self.linker.link(&args, desk).map_err(|error| format!("the linker does not run: {error}"))?;
+        args.extend(self.inside.about.shim.iter().flat_map(|it| for_ld(&["-U", it])));
+        let linked = self.linker.link(self.stable, &args, desk);
+        let linked = linked.map_err(|error| format!("the linker does not run: {error}"))?;
         if !linked.output.status.success() {
             return Err(format!("the stable libraries cannot be linked by themselves: {}", linked.complaint()));
         }
@@ -215,6 +278,8 @@ impl<'a> Part<'a> {
         let bytes = fs::read(&library).map_err(|error| error.to_string())?;
         let image = Image::read(&bytes)?;
         self.check(&image, brings)?;
+        // Programs take nearly the same from the system. If it does not work, a program can still say all of it.
+        let _ = self.learn(&bytes);
         let defined: HashMap<_, _> = image.defined.iter().map(|it| (it.name, it)).collect();
         let offered: Vec<_> = offered.iter().filter_map(|it| defined.get(it.name.as_str()).copied()).collect();
         let places = Places::new(&offered, anchor)?;
@@ -232,7 +297,7 @@ impl<'a> Part<'a> {
 
     /// Whether what the linker made is what we wanted.
     fn check(&self, library: &Image, brings: u64) -> Result<(), Reason> {
-        let expected = self.about.starts.iter().enumerate().filter(|(bit, _)| brings & 1 << bit != 0);
+        let expected = self.inside.about.starts.iter().enumerate().filter(|(bit, _)| brings & 1 << bit != 0);
         let expected: usize = expected.map(|(_, starts)| starts).sum();
         if library.starts != expected {
             return Err(format!("{} functions start by themselves, and we expected {expected}", library.starts));
@@ -243,10 +308,25 @@ impl<'a> Part<'a> {
             return Err(format!("the program looks for {other} from the place where it is"));
         }
         let from_anybody = library.imports.iter().filter(|it| it.from.is_none());
-        match from_anybody.map(|it| it.name).find(|name| !self.about.shim.iter().any(|it| it == name)) {
+        match from_anybody.map(|it| it.name).find(|name| !self.inside.about.shim.iter().any(|it| it == name)) {
             Some(name) => Err(format!("the stable libraries want {name}, and we do not know from whom")),
             None => Ok(()),
         }
+    }
+}
+
+impl Inside {
+    /// What somebody wrote in a file about them.
+    fn read(file: &Path) -> Result<Self, Reason> {
+        let (about, names) = table(file)?;
+        Ok(Self { names: Names(names), about, seen: Files::default() })
+    }
+}
+
+impl From<stable::Stable> for Inside {
+    fn from(stable: stable::Stable) -> Self {
+        let about = About { shim: stable.shim, starts: stable.starts };
+        Self { names: stable.names, about, seen: Files::default() }
     }
 }
 
@@ -254,56 +334,30 @@ impl<'a> Part<'a> {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Library {
     pub path: PathBuf,
+    pub size: u64,
     /// The name that every other is found from.
     pub anchor: String,
     pub places: Places,
 }
 
 impl Library {
+    /// The one that a file next to it is about.
+    fn read(file: &Path) -> Result<Self, Reason> {
+        let ((leaf, size, anchor), places) = table::<(String, _, _)>(file)?;
+        Ok(Self { path: file.with_file_name(leaf), size, anchor, places: Places(places) })
+    }
+
     /// How a program calls it. The program says where to look for it.
     pub fn name(&self) -> String {
         format!("@rpath/{}", leaf(&self.path))
     }
-
-    /// What the linker has to read instead of the library, for a program that uses these names of it.
-    ///
-    /// Some may have no place. rustc mentions what starts by itself, only to have it there. If the program still wants
-    /// one of those after linking, nobody can say where it is.
-    pub fn describe(&self, names: &[String]) -> Result<String, Reason> {
-        if let Some(odd) = names.iter().find(|it| !is_plain(it)) {
-            return Err(format!("{odd} has letters that we do not give to the linker"));
-        }
-        let is_of_thread = |name: &&String| self.places.get(name).is_some_and(|it| it.is_of_thread);
-        let (of_threads, of_all): (Vec<_>, Vec<_>) = names.iter().partition(is_of_thread);
-        let mut text = format!(
-            "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-macos ]\ninstall-name: '{}'\n\
-             current-version: 0\ncompatibility-version: 0\n",
-            self.name()
-        );
-        if !names.is_empty() {
-            text.push_str("exports:\n  - targets: [ arm64-macos ]\n");
-        }
-        for (kind, names) in [("symbols", of_all), ("thread-local-symbols", of_threads)] {
-            if !names.is_empty() {
-                // These names have no letters that mean something here.
-                let names: Vec<_> = names.iter().map(|it| format!("'{it}'")).collect();
-                text.push_str(&format!("    {kind}: [ {} ]\n", names.join(", ")));
-            }
-        }
-        Ok(text + "...\n")
-    }
-}
-
-/// Words for the linker itself, as its compiler wants them. Unlike the way of rustc, any letter can be in them.
-pub(crate) fn for_ld(words: &[&str]) -> Vec<String> {
-    words.iter().flat_map(|it| ["-Xlinker".to_owned(), it.to_string()]).collect()
 }
 
 /// Deletes the shared parts that no link has used for so long.
 pub(crate) fn clean(shared: &Path, unused_for: Duration) -> io::Result<()> {
     for entry in fs::read_dir(shared)? {
         let folder = entry?.path();
-        if !folder.is_dir() {
+        if !folder.is_dir() || !is_ours(&folder) {
             continue;
         }
         // Without the first, somebody is making it now, or died doing it.
@@ -323,11 +377,33 @@ pub(crate) fn clean(shared: &Path, unused_for: Duration) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether a folder is called like a part, or like what is not complete. Whoever has the cache in a folder of their own
+/// can have had another one there with the name of ours, and what is in it is theirs.
+fn is_ours(folder: &Path) -> bool {
+    let name = leaf(folder);
+    let is_key = name.len() == 64 && name.bytes().all(|it| it.is_ascii_hexdigit());
+    is_key || name.starts_with(MAKING)
+}
+
 /// Deletes a folder with everything in it, if it is there.
 fn remove(folder: &Path) -> io::Result<()> {
     match fs::remove_dir_all(folder) {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
         _ => Ok(()),
+    }
+}
+
+/// What somebody wrote about each of many names, if it is whole.
+fn table<T: DeserializeOwned>(file: &Path) -> Result<(T, Table), Reason> {
+    let bytes = fs::read(file).map_err(|error| format!("we cannot read {}: {error}", file.display()))?;
+    Table::read(&bytes).ok_or_else(|| format!("{} is damaged", file.display()))
+}
+
+/// Tells whoever cleans that somebody uses this now. If it does not work, it is only made again some day.
+fn use_now(file: &Path) {
+    let used = fs::metadata(file).and_then(|it| it.modified());
+    if used.is_ok_and(|it| it.elapsed().unwrap_or_default() > NOW) {
+        let _ = File::open(file).and_then(|it| it.set_modified(SystemTime::now()));
     }
 }
 
@@ -433,7 +509,7 @@ pub(crate) fn keep_only(library: Option<&Path>, folder: &Path) -> io::Result<()>
 
 /// Creates a folder that only its owner can enter, unless it is there: what is inside is run.
 fn create(folder: &Path) -> io::Result<()> {
-    DirBuilder::new().recursive(true).mode(0o700).create(folder)
+    make_folder(folder, 0o700)
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -445,23 +521,29 @@ mod tests {
     use super::*;
     use crate::image::Import;
     use crate::linker::CC;
-    use crate::testing::{library, linker, linker_with, object, run};
+    use crate::testing::{library, linker, linker_with, object, run, stable};
 
-    /// A place for shared parts, and somewhere else for the libraries.
-    struct Place(TempDir);
+    /// Somewhere for the libraries, and a place there for shared parts.
+    struct Place(TempDir, PathBuf);
 
     impl Place {
         fn new() -> Self {
-            Self(tempfile::tempdir().unwrap())
+            let dir = tempfile::tempdir().unwrap();
+            let shared = dir.path().join("shared");
+            Self(dir, shared)
         }
 
-        fn shared(&self) -> PathBuf {
-            self.0.path().join("shared")
+        fn shared(&self) -> &Path {
+            &self.1
+        }
+
+        fn stable(&self) -> Stable<'_> {
+            Stable { shared: self.shared(), ..stable() }
         }
 
         /// The part for a recipe whose libraries do not change.
-        fn part<'a>(&self, recipe: &'a Recipe, linker: &'a Linker) -> Result<Part<'a>, Reason> {
-            Part::make(&self.shared(), recipe, linker, &|_| true)
+        fn part<'a>(&'a self, recipe: &'a Recipe, linker: &'a Linker) -> Result<Part<'a>, Reason> {
+            Part::make(recipe, linker, self.stable(), &|_| true)
         }
 
         /// The recipe for some libraries of C, each with these files.
@@ -469,12 +551,8 @@ mod tests {
             let library = |(name, members): &(&str, &[&str])| (library(self.0.path(), name, members), name.to_string());
             let words =
                 ["-arch", "arm64", "-mmacosx-version-min=11.0.0", "-Wl,-dead_strip", "-lSystem", "-nodefaultlibs"];
-            let after = words.map(str::to_owned).to_vec();
-            Recipe {
-                libraries: libraries.iter().map(library).collect(),
-                around: [Vec::new(), after],
-                images: Vec::new(),
-            }
+            let words = words.map(str::to_owned).to_vec();
+            Recipe { libraries: libraries.iter().map(library).collect(), words, images: Vec::new() }
         }
     }
 
@@ -519,7 +597,8 @@ mod tests {
         // The libraries of the first program that wanted it can go away.
         recipe.libraries.iter().for_each(|(it, _)| fs::remove_file(it).unwrap());
         let again = place.part(&recipe, &linker).unwrap();
-        assert_eq!((again.make_library(0).unwrap(), &again.names, &again.about), (library, &part.names, &part.about));
+        let [one, other] = [&part, &again].map(|it| (&it.inside.names, &it.inside.about));
+        assert_eq!((again.make_library(0).unwrap(), other), (library, one));
         assert_eq!([ABOUT, LIBRARIES].map(|it| Stamp::of(&part.folder.join(it)).unwrap().inode()), before);
         let mode = fs::metadata(&part.folder).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o700, "nobody else can put something in it");
@@ -529,7 +608,7 @@ mod tests {
     fn nobody_who_links_makes_it_or_waits_for_it() {
         let place = Place::new();
         let (recipe, linker) = (place.recipe(&[("a-1", &[ONE, TWO, STARTS])]), linker());
-        let find = || Part::find(&place.shared(), &recipe, &linker).unwrap();
+        let find = || Part::find(&recipe, &linker, place.stable()).unwrap();
         assert!(find().is_none());
         assert!(!place.shared().exists());
         let folder = place.part(&recipe, &linker).unwrap().folder;
@@ -549,12 +628,25 @@ mod tests {
         assert!(part.make_library(1).is_ok() && place.part(&recipe, &linker).is_ok());
     }
 
+    /// Somebody leaves while we are still behind, and make what the next program could have used.
+    #[test]
+    fn a_part_does_not_bring_back_a_cache_that_somebody_has_deleted() {
+        let place = Place::new();
+        let (recipe, linker) = (place.recipe(&[("a-1", &[ONE, TWO])]), linker());
+        let cache = place.0.path().join("cache");
+        let shared = &cache.join("parts");
+        let is_made = || Part::make(&recipe, &linker, Stable { shared, ..stable() }, &|_| true).is_ok();
+        assert!(!is_made() && !cache.exists());
+        fs::create_dir(&cache).unwrap();
+        assert!(is_made());
+    }
+
     #[test]
     fn a_library_that_changes_while_we_copy_it_is_refused() {
         let place = Place::new();
         let (recipe, linker) = (place.recipe(&[("a-1", &[ONE, TWO])]), linker());
-        let reason = Part::make(&place.shared(), &recipe, &linker, &|_| false).unwrap_err();
-        assert!(reason.contains("liba-1.rlib is not as it was"), "{reason}");
+        let made = Part::make(&recipe, &linker, place.stable(), &|_| false);
+        assert!(made.is_err_and(|it| it.contains("liba-1.rlib is not as it was")));
     }
 
     #[test]
@@ -600,11 +692,38 @@ mod tests {
             assert_eq!(i64::from(place.distance), address(name) - address(&library.anchor), "{name}");
             assert_eq!(place.is_of_thread, name == "_each", "{name}");
         }
-        let text = library.describe(&["_each".into(), "_one".into(), "_state".into()]).unwrap();
-        for expected in [&format!("install-name: '{}'", library.name()), " symbols: [ '_one', '_state' ]"] {
-            assert!(text.contains(expected), "{text}");
-        }
-        assert!(text.contains(" thread-local-symbols: [ '_each' ]"), "some linkers look at it: {text}");
+    }
+
+    #[test]
+    fn what_the_linker_says_of_the_system_is_kept_for_ours() {
+        let place = Place::new();
+        let code = "int puts(const char *); int one(void) { return puts(\"\"); }";
+        let (recipe, linker) = (place.recipe(&[("a-1", &[code])]), linker());
+        let part = place.part(&recipe, &linker).unwrap();
+        assert_eq!(part.system(), Ok(None), "nobody has linked anything");
+        part.make_library(0).unwrap();
+        let of_library = part.system().unwrap().unwrap();
+
+        let folder = place.0.path();
+        object(folder, "main", "int rand(void); int main(void) { return rand() < 0; }");
+        run(folder, CC, &["main.o", "-arch", "arm64", "-mmacosx-version-min=11.0.0", "-o", "app"]);
+        let app = folder.join("app");
+        part.learn_from(&app);
+        assert_ne!(part.system().unwrap().unwrap(), of_library, "nobody else asks for a random number");
+        let file = part.folder.join(SYSTEM);
+        let before = Stamp::of(&file).unwrap();
+        part.learn_from(&app);
+        part.learn_from(&folder.join("nowhere"));
+        assert_eq!(Stamp::of(&file).unwrap(), before, "whoever has read it does not have to do it again");
+        assert_eq!(part.knows_no_more(), None, "Cargo has deleted that one");
+
+        part.learn_from(&folder.join("main.c"));
+        assert_eq!(part.knows_no_more().unwrap(), "it is not a program");
+        assert!(part.system().unwrap().is_some(), "what it knew is still true");
+        fs::write(&file, "{").unwrap();
+        assert_eq!(part.system(), Err("it is not a program".into()), "whoever links says why");
+        part.learn_from(&app);
+        assert!(part.system().unwrap().is_some());
     }
 
     #[test]
@@ -643,7 +762,7 @@ mod tests {
         let mut recipe = place.recipe(&[("a-1", &["int far(void); int one(void) { return far(); }"])]);
         let far = library(place.0.path(), "far", &["int far(void) { return 1; }"]);
         fs::rename(&far, far.with_extension("a")).unwrap();
-        recipe.around[1].extend(["-L".into(), place.0.path().display().to_string(), "-lfar".into()]);
+        recipe.words.extend(["-L".into(), place.0.path().display().to_string(), "-lfar".into()]);
         let linker = linker();
         let reason = place.part(&recipe, &linker).unwrap().make_library(0).unwrap_err();
         assert!(reason.contains("libfar.a by itself"), "{reason}");
@@ -656,7 +775,7 @@ mod tests {
         let (recipe, linker) = (place.recipe(&[("a-1", &[&code])]), linker());
         let library = place.part(&recipe, &linker).unwrap().make_library(0).unwrap();
         let folder = place.0.path();
-        fs::copy(library.path, folder.join("libstable.dylib")).unwrap();
+        fs::copy(&library.path, folder.join("libstable.dylib")).unwrap();
         let says = |name: &str, more: &str| {
             object(folder, name, &format!("int one(void); int main(void) {{ return one(); }} {more}"));
             let object = format!("{name}.o");
@@ -673,27 +792,27 @@ mod tests {
     fn anything_that_changes_the_library_changes_its_key() {
         let (one, other) = (PathBuf::from("/t/libone-1.rlib"), PathBuf::from("/t/libother-1.rlib"));
         let linker = linker();
-        let recipe = |libraries: &[(&PathBuf, &str)], before: &[&str], after: &[&str]| Recipe {
+        let recipe = |libraries: &[(&PathBuf, &str)], words: &[&str]| Recipe {
             libraries: libraries.iter().map(|(path, identity)| (path.to_path_buf(), identity.to_string())).collect(),
-            around: [before, after].map(|it| it.iter().map(|it| it.to_string()).collect()),
+            words: words.iter().map(|it| it.to_string()).collect(),
             images: Vec::new(),
         };
-        let plain = recipe(&[(&one, "1"), (&other, "2")], &["-la"], &["-lb"]).key(&linker);
+        let plain = recipe(&[(&one, "1"), (&other, "2")], &["-la", "-lb"]).key(&linker);
         for changed in [
-            recipe(&[(&one, "1"), (&other, "3")], &["-la"], &["-lb"]),
-            recipe(&[(&other, "2"), (&one, "1")], &["-la"], &["-lb"]),
-            recipe(&[(&one, "1"), (&one.with_file_name("libthird-1.rlib"), "2")], &["-la"], &["-lb"]),
-            recipe(&[(&one, "1")], &["-la"], &["-lb"]),
-            recipe(&[(&one, "1"), (&other, "2")], &["-la", "-lb"], &[]),
+            recipe(&[(&one, "1"), (&other, "3")], &["-la", "-lb"]),
+            recipe(&[(&other, "2"), (&one, "1")], &["-la", "-lb"]),
+            recipe(&[(&one, "1"), (&one.with_file_name("libthird-1.rlib"), "2")], &["-la", "-lb"]),
+            recipe(&[(&one, "1")], &["-la", "-lb"]),
+            recipe(&[(&one, "1"), (&other, "2")], &["-lb", "-la"]),
             Recipe {
                 images: vec![(one.clone(), Stamp::of(Path::new("/")).unwrap())],
-                ..recipe(&[(&one, "1"), (&other, "2")], &["-la"], &["-lb"])
+                ..recipe(&[(&one, "1"), (&other, "2")], &["-la", "-lb"])
             },
         ] {
             assert_ne!(changed.key(&linker), plain, "{changed:?}");
         }
         let elsewhere = PathBuf::from("/another/worktree/libone-1.rlib");
-        let same = recipe(&[(&elsewhere, "1"), (&other, "2")], &["-la"], &["-lb"]);
+        let same = recipe(&[(&elsewhere, "1"), (&other, "2")], &["-la", "-lb"]);
         assert_eq!(same.key(&linker), plain);
         assert_ne!(same.key(&linker_with(&[("MACOSX_DEPLOYMENT_TARGET", "12.0")])), plain);
     }
@@ -718,7 +837,7 @@ mod tests {
             object(place.0.path(), "far", "int far(void) { return 1; }");
             let name = format!("{called}/libfar.dylib");
             run(place.0.path(), CC, &["-dynamiclib", "far.o", "-o", "libfar.dylib", "-install_name", &name]);
-            recipe.around[1].push(place.0.path().join("libfar.dylib").display().to_string());
+            recipe.words.push(place.0.path().join("libfar.dylib").display().to_string());
             let linker = linker();
             let library = place.part(&recipe, &linker).unwrap().make_library(0);
             assert_eq!(library.is_ok(), is_fine, "{name}: {library:?}");
@@ -731,7 +850,7 @@ mod tests {
         let place = Place::new();
         let mut recipe = place.recipe(&[("a-1", &[ONE])]);
         recipe.libraries.push(recipe.libraries[0].clone());
-        assert!(place.part(&recipe, &linker()).unwrap_err().contains("same name"));
+        assert!(place.part(&recipe, &linker()).is_err_and(|it| it.contains("same name")));
     }
 
     #[test]
@@ -741,7 +860,6 @@ mod tests {
         let (recipe, linker) = (place.recipe(&[("a-1", &[odd])]), linker());
         let library = place.part(&recipe, &linker).unwrap().make_library(0).unwrap();
         assert_eq!(found(&library, &["_o*", "_other"]), ["_other"]);
-        assert!(library.describe(&["_o*".into()]).unwrap_err().contains("_o*"));
     }
 
     /// What is known of a file.
@@ -843,6 +961,18 @@ mod tests {
     }
 
     #[test]
+    fn what_is_not_called_like_ours_stays_however_old_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = [&*Key::default().hex(), "making-dead", "engine", "0123"].map(|it| dir.path().join(it));
+        for folder in &folders {
+            fs::create_dir(folder).unwrap();
+            older(folder, 2 * DAY);
+        }
+        clean(dir.path(), DAY).unwrap();
+        assert_eq!(folders.map(|it| it.exists()), [false, false, true, true]);
+    }
+
+    #[test]
     fn what_nobody_uses_is_deleted_and_can_be_made_again() {
         let (place, linker) = (Place::new(), linker());
         let recipes = [("a-1", ONE), ("b-1", TWO)].map(|(name, code)| place.recipe(&[(name, &[code])]));
@@ -855,7 +985,7 @@ mod tests {
         open(1);
         let lock = place.shared().join("lock");
         older(&lock, 2 * DAY);
-        clean(&place.shared(), DAY).unwrap();
+        clean(place.shared(), DAY).unwrap();
         assert_eq!([&folders[0], &folders[1], &dead, &lock].map(|it| it.exists()), [false, true, false, true]);
         assert_eq!(open(0), folders[0]);
     }

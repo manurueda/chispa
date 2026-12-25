@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use chispa_store::Digest;
 
+use crate::names::Name;
 use crate::piece::{Module, Place};
 use crate::reader::seal;
 use crate::{File, Reason};
@@ -67,9 +68,9 @@ impl<'a> Walk<'a> {
     }
 
     fn room(&mut self, room: Room<'a>, folder: &Folder) -> Result<(), Reason> {
-        let (around, address, modules) = (self.tree.rooms.len(), room.address, &room.module.modules);
+        let (around, address, module) = (self.tree.rooms.len(), room.address, room.module);
         self.tree.rooms.push(room);
-        for inside in modules {
+        for inside in module.modules.iter().chain(self.written(&module.calls)) {
             let is_compiled = inside.is_compiled[usize::from(!self.is_test)];
             if is_compiled == Some(false) {
                 continue;
@@ -95,6 +96,12 @@ impl<'a> Walk<'a> {
             }
         }
         Ok(())
+    }
+
+    /// The modules that some macros write.
+    fn written(&self, calls: &[Name]) -> Vec<&'a Module> {
+        let macros = self.files.iter().filter_map(|it| it.summary.rust.as_ref().ok()).flat_map(|it| &it.macros);
+        macros.filter(|it| calls.contains(&it.name)).flat_map(|it| &it.modules).collect()
     }
 }
 

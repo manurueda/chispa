@@ -18,14 +18,14 @@ use chispa_verdict::verdict::Digest;
 
 use crate::behind;
 use crate::cleaning::clean;
-use crate::confirm::{Work, commands, confirm, is_waiting};
+use crate::confirm::{End, Work, commands, confirm, is_waiting};
 use crate::desk::{Desk, Source, now};
 use crate::diary::{Line, decide, is_open, last_time};
 use crate::engines::Engines;
 use crate::place;
 use crate::queue::Queue;
-use crate::reducer;
 use crate::updates;
+use crate::voice::text;
 
 /// How often it looks whether something has happened.
 const LOOK: Duration = Duration::from_millis(50);
@@ -45,7 +45,7 @@ pub fn send_for(desk: &Desk, dir: &Path, tools: &Digest) -> io::Result<()> {
 
 /// Confirms until there is nothing left, or until it is the turn of somebody else.
 pub fn run(desk: &Desk, engines: &Engines, stop: &AtomicBool) -> Result<(), String> {
-    let queue = Queue::new(&desk.home.of_everybody().state, chispa_cache::room().map_err(text)?);
+    let queue = Queue::new(&desk.home, chispa_cache::room().map_err(text)?);
     let confirmer = Confirmer { desk, engines, stop, queue, tools: desk.look_back()?.tools() };
     let charge = desk.diary.inherit_charge(&confirmer.tools).map_err(text)?;
     let Some(mut charge) = charge else { return Ok(()) };
@@ -72,7 +72,7 @@ pub fn run(desk: &Desk, engines: &Engines, stop: &AtomicBool) -> Result<(), Stri
         }
         match desk.diary.leave(charge, &seen).map_err(text)? {
             Some(it) => charge = it,
-            None => return clean(desk).and(updates::look(desk.home.of_everybody())),
+            None => return clean(desk).and(updates::look(desk.home.of_everybody(), |it| std::env::var_os(it))),
         }
     }
     Ok(())
@@ -93,13 +93,15 @@ impl Confirmer<'_> {
             thread::sleep(LOOK);
             return Ok(true);
         }
-        let Some(_permit) = self.wait_for_turn(snapshot, why)? else { return Ok(true) };
+        let Some(permit) = self.wait_for_turn(snapshot, why)? else { return Ok(true) };
         let source = self.desk.look_back()?;
         self.leave_behind(seen, &source)?;
         if source.name() != snapshot || source.tools() != self.tools {
             return Ok(false);
         }
-        let Some(the_copy) = self.desk.diary.take_copy(self.stop).map_err(text)? else { return Ok(true) };
+        // Whoever confirms with other tools may have it, or whoever does it in front.
+        let the_copy = self.desk.diary.take_copy(|| !self.is_ours(snapshot)).map_err(text)?;
+        let Some(the_copy) = the_copy else { return Ok(true) };
         let waiting: Vec<_> = self.desk.known(&source)?.into_iter().filter(is_waiting).collect();
         if waiting.is_empty() {
             return self.add(Event::Settled { snapshot }, None).map(|()| true);
@@ -120,10 +122,9 @@ impl Confirmer<'_> {
                 Work { engines: self.engines, priority: urgency(why), is_in_front: false, silence: SILENCE, stop };
             confirm(self.desk, &the_copy, &source, waiting, &work, &mut say)
         });
-        self.queue.learn(&self.desk.repository, chispa_process::largest_child());
-        // If nobody does it, the report stays as it is.
-        _ = reducer::send_for(self.desk, the_copy, &end?);
-        Ok(true)
+        let is_done = matches!(end, Ok(End::Settled(_)));
+        self.queue.learn(&permit, &self.desk.repository, chispa_process::largest_child(), is_done);
+        end.map(|_| true)
     }
 
     /// Waits until this machine has room for one more confirmation. Returns nothing if something else matters more.
@@ -152,6 +153,14 @@ impl Confirmer<'_> {
                 _ => return Ok(None),
             }
         }
+    }
+
+    /// Whether it is still for us to confirm this source: nobody does it in front, or has done it meanwhile, and
+    /// nothing else matters more.
+    fn is_ours(&self, snapshot: Digest) -> bool {
+        let is_it =
+            |it: Vec<Line>| matches!(decide(&it, &self.tools, now()), Decision::Confirm(it, _) if it == snapshot);
+        !self.stop.load(Ordering::Relaxed) && !self.is_somebody_in_front() && self.read().is_ok_and(is_it)
     }
 
     /// Does something for as long as this source is the one that matters, and nobody can do it better. It takes
@@ -220,6 +229,57 @@ fn urgency(why: Why) -> Priority {
     if why == Why::Asked { Priority::Awaited } else { Priority::Background }
 }
 
-fn text(error: io::Error) -> String {
-    error.to_string()
+#[cfg(test)]
+mod tests {
+    use chispa_permits::Capacity;
+
+    use super::*;
+    use crate::desk;
+
+    #[test]
+    fn nobody_waits_for_the_copy_if_somebody_has_confirmed_it_meanwhile() {
+        let (desk, _project, _home) = desk::of_a_new_project();
+        let (source, engines) = (desk.look().unwrap(), &Engines::of_nobody());
+        let add = |event| desk.diary.add(&Line::new(source.tools(), event)).unwrap();
+        add(Event::Answered { snapshot: source.name(), risky: false, every: 1 });
+        let seen = desk.diary.read().unwrap();
+        add(Event::Settled { snapshot: source.name() });
+        let _theirs = desk.diary.take_copy(|| false).unwrap().unwrap();
+        let start = Instant::now();
+        let is_too_long = || start.elapsed() > Duration::from_secs(60);
+        chispa_process::until(LOOK, is_too_long, |stop| {
+            let queue = Queue::new(&desk.home, Capacity { cores: 2, bytes: 1 << 30 });
+            let confirmer = Confirmer { desk: &desk, engines, stop, queue, tools: source.tools() };
+            assert!(confirmer.confirm(&seen, source.name(), Why::Asked).unwrap());
+            assert!(!stop.load(Ordering::Relaxed), "it waited for the copy");
+        });
+    }
+
+    /// Both would want the copy once it is free, and only one of them has somebody who waits.
+    #[test]
+    fn a_source_is_not_ours_while_somebody_is_in_front() {
+        let (desk, _project, _home) = desk::of_a_new_project();
+        let (source, engines, stop) = (desk.look().unwrap(), &Engines::of_nobody(), &AtomicBool::new(false));
+        for event in [Event::Answered { snapshot: source.name(), risky: false, every: 1 }, Event::Asked] {
+            desk.diary.add(&Line::new(source.tools(), event)).unwrap();
+        }
+        let queue = Queue::new(&desk.home, Capacity { cores: 2, bytes: 1 << 30 });
+        let confirmer = Confirmer { desk: &desk, engines, stop, queue, tools: source.tools() };
+        assert!(confirmer.is_ours(source.name()));
+        let _in_front = desk.diary.wait_in_front().unwrap();
+        assert!(!confirmer.is_ours(source.name()));
+    }
+
+    #[test]
+    fn whoever_has_other_tools_by_now_says_nothing_about_a_source() {
+        let (desk, _project, _home) = desk::of_a_new_project();
+        let (source, engines, stop) = (desk.look().unwrap(), &Engines::of_nobody(), &AtomicBool::new(false));
+        let tools = Digest::from(blake3::hash(b"those of before"));
+        desk.diary.add(&Line::new(tools, Event::Answered { snapshot: source.name(), risky: false, every: 1 })).unwrap();
+        let seen = desk.diary.read().unwrap();
+        let queue = Queue::new(&desk.home, Capacity { cores: 2, bytes: 1 << 30 });
+        let confirmer = Confirmer { desk: &desk, engines, stop, queue, tools };
+        assert!(!confirmer.confirm(&seen, source.name(), Why::Asked).unwrap());
+        assert_eq!(desk.diary.read().unwrap(), seen);
+    }
 }

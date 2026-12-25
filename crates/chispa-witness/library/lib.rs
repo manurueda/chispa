@@ -1,5 +1,5 @@
-//! Goes into a test program, and into the programs that it starts, to write down what they look at. Or into a compiler, for
-//! its macros (`compiler`).
+//! Goes into a test program, and into the programs that it starts, to write down what they look at. Or into a compiler,
+//! for its macros (`compiler`), also through whoever starts it (`stand_in`).
 //!
 //! The system loads this library before the program starts. In the program and in each library that does not come
 //! with the system, we change the addresses of the functions of the system that they call. So we are in between, and
@@ -36,6 +36,7 @@ mod machine;
 mod network;
 mod programs;
 mod shared;
+mod stand_in;
 mod start;
 mod std_names;
 mod variables;
@@ -58,7 +59,11 @@ extern "C" fn start() {
     let hear_of_each_library = |loaded| unsafe { shared::system::_dyld_register_func_for_add_image(loaded) };
     if programs::arrive(LOG) {
         hear_of_each_library(libraries::loaded);
-    } else if compiler::is_here() && programs::arrive(LOG_OF_MACROS) {
+    } else if !compiler::is_here() {
+        if programs::pass_on(LOG_OF_MACROS) {
+            hear_of_each_library(stand_in::loaded);
+        }
+    } else if programs::arrive(LOG_OF_MACROS) {
         hear_of_each_library(compiler::loaded);
         compiler::has_started();
     }

@@ -1,7 +1,8 @@
 //! Runs something heavy when this machine has room for it: a simulator, another build, a container.
 
+use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::os::unix::process::{ExitStatusExt, parent_id};
+use std::os::unix::process::parent_id;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -49,11 +50,10 @@ pub fn reserve(
     let child = command.spawn().map_err(|error| format!("{name} did not start: {error}"))?;
     let ended = chispa_process::wait(child).map_err(text)?;
     // Not knowing it only makes the next time less exact. Without a permit, that directory may not be only ours.
-    if permit.is_some() {
-        _ = peaks.record(&name, ended.largest_process);
+    if let Some(permit) = &permit {
+        _ = permit.remember(&peaks, &name, ended.largest_process, ended.status.success());
     }
-    let code = ended.status.code().or_else(|| ended.status.signal().map(|it| 128 + it));
-    Ok(Some(code.and_then(|it| u8::try_from(it).ok()).unwrap_or(1)))
+    Ok(Some(chispa_process::code(ended.status)))
 }
 
 fn half_the_cores() -> Result<u32, String> {
@@ -73,22 +73,27 @@ fn wait_for_room(
     let cores = half_the_cores()?;
     let bytes = peaks.expected(name);
     let request = Request { name: name.into(), client: parent_id(), cores, bytes, priority: Priority::Answer };
-    let mut turn = permits.ask(request, SILENCE).map_err(text)?;
-    let mut is_told = false;
-    loop {
-        let waiting = match turn {
-            Turn::Now(permit) => return Ok(Some(permit)),
-            Turn::NotYet(waiting) => waiting,
-        };
-        if stop.load(Ordering::Relaxed) {
-            return Ok(None);
-        }
-        if !std::mem::replace(&mut is_told, true) {
-            let held = permits.claims().map_err(text)?.into_iter().filter(|it| it.is_held());
-            let mut names: Vec<_> = held.map(|it| it.name).collect();
-            names.dedup();
-            say(&format!("chispa: {name} waits until there is room. Running now: {}", names.join(", ")));
-        }
-        turn = waiting.wait(LOOK).map_err(text)?;
+    let turn = permits.ask(request, SILENCE).map_err(text)?;
+    let is_over = || stop.load(Ordering::Relaxed);
+    if matches!(turn, Turn::NotYet(_)) && !is_over() {
+        let held = permits.claims().map_err(text)?.into_iter().filter(|it| it.is_held());
+        let running = each_once(held.map(|it| it.name));
+        say(&format!("chispa: {name} waits until there is room. Running now: {running}"));
+    }
+    turn.unless(LOOK, is_over).map_err(text)
+}
+
+/// A list for a person. Two builds can be at the same crate, and to read it once is enough.
+fn each_once(names: impl Iterator<Item = String>) -> String {
+    Vec::from_iter(BTreeSet::from_iter(names)).join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_runs_twice_is_named_once() {
+        assert_eq!(each_once(["serde", "syn", "serde"].map(Into::into).into_iter()), "serde, syn");
     }
 }

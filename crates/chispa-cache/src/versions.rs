@@ -2,8 +2,8 @@
 //!
 //! They do not make the same files, because rustc and the linker write some things in another way every time:
 //!
-//! - The objects of a crate that Cargo wants to be incremental have something random in their names. A library has those
-//!   names in it, and a list of them.
+//! - The objects of a crate that Cargo wants to be incremental have something random in their names. A library has
+//!   those names in it, and a list of them.
 //! - What a crate shows to others is in another order if rustc remembered something of it.
 //! - The linker gives a name to every program, and writes down where the objects were (`mach`).
 
@@ -20,8 +20,8 @@ use crate::mach;
 use crate::message::Message;
 use crate::roots::Roots;
 
-/// What there is in a library besides the code: what the crate shows, which is in a file of its own too, and the lists of
-/// the rest, one of rustc and those of `ar`. On Linux these have no name, or the last one.
+/// What there is in a library besides the code: what the crate shows, which is in a file of its own too, and the lists
+/// of the rest, one of rustc and those of `ar`. On Linux these have no name, or the last one.
 const NOT_CODE: [&[u8]; 6] = [b"lib.rmeta", b"lib.rmeta-link", b"__.SYMDEF", b"__.SYMDEF SORTED", b"", b"/SYM64"];
 
 /// What came out of a compile.
@@ -62,8 +62,8 @@ impl Words {
 }
 
 impl Version {
-    /// In what another version is not the same, in words. `is_alike` is whether both started from nothing, so that what they
-    /// show to others has to be written in the same way.
+    /// In what another version is not the same, in words. `is_alike` is whether both started from nothing, so that what
+    /// they show to others has to be written in the same way.
     pub fn differences(&self, other: &Self, is_alike: bool, roots: &Roots) -> io::Result<Vec<String>> {
         let (one, two) = match (&self.said, &other.said) {
             (Some(one), Some(two)) => (one, two),
@@ -90,7 +90,7 @@ impl Version {
 /// The digests of all that counts in an output when somebody uses it, whatever the order.
 fn does(output: &Path, roots: &Roots) -> io::Result<Vec<Digest>> {
     let file = File::open(output)?;
-    if output.extension().is_none_or(|it| it != "rlib") {
+    if output.extension().is_none_or(|it| it != "rlib" && it != "a") {
         return Ok(vec![roots.digest_of_file(&file, &mach::parts_that_run(&file)?)?]);
     }
     let mut code = Vec::new();
@@ -162,6 +162,33 @@ mod tests {
         let one = library("0x1", "code");
         assert_eq!(differences(&one, &library("0x2", "code"), true), [""; 0]);
         assert_eq!(differences(&one, &library("0x2", "cope"), true), ["liba.rlib is not the same"]);
+    }
+
+    #[test]
+    fn a_static_library_counts_by_its_objects_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let both = |object: &str, code: &str| {
+            let mut version = version(dir.path(), object, code, "shows");
+            fs::copy(version.folder.join("liba.rlib"), version.folder.join("liba.a")).unwrap();
+            version.said.as_mut().unwrap().outputs.insert("liba.a".into());
+            version
+        };
+        let one = both("a.0x1.o", "code");
+        assert_eq!(differences(&one, &both("a.0x2.o", "code"), true), [""; 0]);
+        let expected = ["liba.a is not the same", "liba.rlib is not the same"];
+        assert_eq!(differences(&one, &both("a.0x1.o", "cope"), true), expected);
+    }
+
+    #[test]
+    fn what_the_compiler_says_and_reads_has_no_order() {
+        let read = "a.d: b.rs /w/a.rs\n\nb.rs:\n/w/a.rs:\n\n# env-dep:A\n# env-dep:B\n";
+        let read = DepInfo::read(read, &Default::default()).unwrap();
+        let of_the_machine =
+            r#"{"message":"failed to connect to jobserver","code":null,"level":"warning","spans":[],"children":[]}"#;
+        let messages = ["second", of_the_machine, "first"].map(|it| Message::Text(it.into()));
+        let words = Words::new(&messages, "", &read, &Roots::of_member(Path::new("/w")));
+        assert_eq!(words.messages, ["first", "second"]);
+        assert_eq!(words.read, ["a.rs", "b.rs", "the variable A", "the variable B"].map(str::to_owned).into());
     }
 
     #[test]

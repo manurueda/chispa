@@ -3,6 +3,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
 use crate::{Answer, Description};
@@ -38,8 +39,8 @@ pub struct Question {
     pub target_dir: Option<PathBuf>,
     /// Whether to run everything, also what has not changed since the last time.
     pub again: bool,
-    /// The test programs that have to run in any case, by the name that they have in an answer. What they said before was
-    /// wrong once, or some of their tests change their mind.
+    /// The test programs that have to run in any case, by the name that they have in an answer. What they said before
+    /// was wrong once, or some of their tests change their mind.
     pub doubtful: Vec<String>,
     /// Whether whoever reads what we `say` sees colours.
     pub color: bool,
@@ -50,6 +51,9 @@ pub struct Question {
     /// For the compiler and whatever helps it. The tests do not see them, if the engine can avoid it. An engine that
     /// does not take the wrapper also finds here how many things it may do at once, where Cargo and its tests look.
     pub variables: Vec<(OsString, OsString)>,
+    /// Whether Cargo has to refuse what the compiler only warns about. It forgets that when it writes in JSON, so
+    /// whoever reads that has to do it.
+    pub denies_warnings: bool,
     /// What there is around the source, if somebody has looked. Without it, an engine cannot know whether what it
     /// remembers from the last time is still good.
     pub around: Option<Around>,
@@ -75,10 +79,38 @@ impl fmt::Debug for Around {
 }
 
 impl Question {
+    /// Asks this at the top of a worktree as plain Cargo would, and nothing else. Whoever wants something more says it.
+    pub fn new(root: impl Into<PathBuf>, action: Action, args: impl IntoIterator<Item: Into<OsString>>) -> Self {
+        let root = root.into();
+        Self {
+            dir: root.clone(),
+            root,
+            action,
+            args: args.into_iter().map(Into::into).collect(),
+            target_dir: None,
+            again: false,
+            doubtful: Vec::new(),
+            color: false,
+            rustc_wrapper: None,
+            temporary: None,
+            variables: Vec::new(),
+            denies_warnings: false,
+            around: None,
+        }
+    }
+
     /// The variables that whoever answers starts with, besides those that everybody has here.
     pub fn environment(&self) -> impl Iterator<Item = (&OsStr, &OsStr)> {
         let temporary = self.temporary.iter().map(|it| (OsStr::new("TMPDIR"), it.as_os_str()));
         self.variables.iter().map(|(name, value)| (name.as_os_str(), value.as_os_str())).chain(temporary)
+    }
+
+    /// A program that answers, where the person is and with [these variables](Self::environment). It gets nothing of
+    /// what Git says to a hook, and so neither do the tests.
+    pub(crate) fn command(&self, program: &Path) -> Command {
+        let mut command = chispa_process::command(program);
+        command.current_dir(&self.dir).envs(self.environment());
+        command
     }
 }
 

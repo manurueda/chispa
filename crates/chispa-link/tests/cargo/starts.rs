@@ -1,7 +1,9 @@
 //! What starts by itself before `main`, and what only the linker can put together. Many crates do one or the other to
 //! gather things that are written in several places.
 
-use crate::project::{KNOWN, Project};
+#![cfg(all(target_os = "macos", target_arch = "aarch64"))]
+
+use crate::project::Project;
 
 /// A list that others add to before `main`, like that of the crate `inventory`.
 const REGISTRY: &str = r#"
@@ -26,8 +28,7 @@ macro_rules! submit {
                 $crate::add($name);
             }
             #[used]
-            #[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__mod_init_func"))]
-            #[cfg_attr(not(target_os = "macos"), unsafe(link_section = ".init_array"))]
+            #[unsafe(link_section = "__DATA,__mod_init_func")]
             static START: extern "C" fn() = start;
         };
     };
@@ -86,7 +87,7 @@ fn what_starts_in_the_stable_part_is_only_what_the_program_uses() {
         let mut said: Vec<_> = said.split_whitespace().collect();
         said.sort();
         assert_eq!(said, expected);
-        assert_eq!(reason.is_none(), KNOWN, "{reason:?}");
+        assert_eq!(reason, None);
     }
 }
 
@@ -95,7 +96,7 @@ fn what_starts_in_the_program_finds_the_stable_part_ready() {
     let main = "registry::submit!(\"app\"); fn main() { middle::nothing(); println!(\"{}\", registry::names()); }";
     let (said, reason) = names(&project(main, "registry::submit!(\"middle\"); pub fn nothing() {}"));
     assert!(said.contains("app") && said.contains("middle"), "{said}");
-    assert_eq!(reason.is_none(), KNOWN, "{reason:?}");
+    assert_eq!(reason, None);
 }
 
 #[test]
@@ -104,22 +105,19 @@ fn if_both_start_something_nothing_is_shared() {
     let (said, reason) = names(&project(main, "pub fn all() -> u32 { two::used() }"));
     assert!(said.contains("app") && said.contains("two"), "{said}");
     let reason = reason.unwrap();
-    assert!(!KNOWN || reason.contains("order"), "{reason}");
+    assert!(reason.contains("order"), "{reason}");
 }
 
 /// A list that the linker makes by putting together what is in one section, like those of the crate `linkme`.
 const SLICE: &str = r#"
-#[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__slice"))]
-#[cfg_attr(not(target_os = "macos"), unsafe(link_section = "slice"))]
+#[unsafe(link_section = "__DATA,__slice")]
 #[used]
 pub static OURS: u32 = 5;
 
 unsafe extern "C" {
-    #[cfg_attr(target_os = "macos", link_name = "\u{1}section$start$__DATA$__slice")]
-    #[cfg_attr(not(target_os = "macos"), link_name = "__start_slice")]
+    #[link_name = "\u{1}section$start$__DATA$__slice"]
     static START: u32;
-    #[cfg_attr(target_os = "macos", link_name = "\u{1}section$end$__DATA$__slice")]
-    #[cfg_attr(not(target_os = "macos"), link_name = "__stop_slice")]
+    #[link_name = "\u{1}section$end$__DATA$__slice"]
     static STOP: u32;
 }
 
@@ -131,9 +129,7 @@ pub fn all() -> &'static [u32] {
 
 #[test]
 fn what_the_linker_puts_together_is_not_cut() {
-    let mine = "#[cfg_attr(target_os = \"macos\", unsafe(link_section = \"__DATA,__slice\"))] \
-                #[cfg_attr(not(target_os = \"macos\"), unsafe(link_section = \"slice\"))] \
-                #[used] static MINE: u32 = 7;";
+    let mine = "#[unsafe(link_section = \"__DATA,__slice\")] #[used] static MINE: u32 = 7;";
     let main = "fn main() { low::nothing(); println!(\"{}\", slice::all().iter().sum::<u32>()); }";
     let main = format!("{mine}\n{main}");
     for changing in ["app", "app,slice"] {
@@ -151,6 +147,6 @@ fn what_the_linker_puts_together_is_not_cut() {
         let (said, reason) = names(&project);
         assert_eq!(said, "12");
         let reason = reason.unwrap();
-        assert!(!KNOWN || reason.contains("__DATA,__slice"), "{reason}");
+        assert!(reason.contains("__DATA,__slice"), "{reason}");
     }
 }

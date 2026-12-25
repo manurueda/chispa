@@ -59,9 +59,9 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-the maintainer, privately, at the address shown on
-https://github.com/manurueda.
+reported to the community leaders responsible for enforcement.
+Today that is the maintainer: write in private to the address that
+https://github.com/manurueda shows when you have signed in to GitHub.
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

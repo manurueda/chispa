@@ -1,8 +1,8 @@
 //! Programs of the system that nobody can look into, and of which we know what they look at.
 //!
-//! macOS lets nobody into its own programs, and tests start a few of them all the time, to have something that runs or to
-//! look at a result in another way. The words of these say all that they read, and they change nothing. With other words,
-//! nobody knows what they do. Something that can start any other program, as a shell does, can never be here.
+//! macOS lets nobody into its own programs, and tests start a few of them all the time, to have something that runs or
+//! to look at a result in another way. The words of these say all that they read, and they change nothing. With other
+//! words, nobody knows what they do. Something that can start any other program, as a shell does, can never be here.
 
 use std::path::PathBuf;
 
@@ -28,8 +28,10 @@ pub(crate) fn looks_at(it: &Closed) -> Option<Known> {
 
 /// The files that somebody packs or unpacks, if that changes none of them. If one is not there, some programs look for
 /// another one with this `ending`.
+///
+/// The tests of ripgrep start all three, and ask each one for `--help` first. They are all in one program, so without
+/// this nothing that they say would be remembered.
 fn unpacked(args: &[&str], ending: Option<&str>) -> Option<Vec<String>> {
-    // Many ask for that to find out whether the program is there.
     if args == ["--help"] {
         return Some(Vec::new());
     }
@@ -53,12 +55,10 @@ impl Words {
             Some(at) => (&args[..at], &args[at + 1..]),
             None => (args, [].as_slice()),
         };
-        // One alone is the standard input.
-        let is_option = |it: &&str| it.starts_with('-') && it.len() > 1;
-        let (options, more): (Vec<&str>, Vec<_>) = options.iter().copied().partition(is_option);
+        // One alone is the standard input, and has no letters.
+        let (options, more): (Vec<&str>, Vec<_>) = options.iter().copied().partition(|it| it.starts_with('-'));
         let options: String = options.iter().map(|it| &it[1..]).collect();
-        let more = more.into_iter().filter(|it| *it != "-");
-        let files = more.chain(files.iter().copied()).map(str::to_owned).collect();
+        let files = more.into_iter().chain(files.iter().copied()).map(str::to_owned).collect();
         options.chars().all(|it| known.contains(it)).then_some(Self { options, files })
     }
 }

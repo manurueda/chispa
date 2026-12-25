@@ -19,6 +19,28 @@ fn a_name_counts_in_any_file() {
 }
 
 #[test]
+fn a_file_counts_if_it_calls_a_macro_that_writes_for_others() {
+    let library = "macro_rules! make { ($a:expr) => { impl A for [(); $a] {} } } mod a; mod b;";
+    let files = |a, b| [("src/lib.rs", library), ("src/a.rs", a), ("src/b.rs", b)];
+    let calls = "fn f() { make!(0) }";
+    for own in ["fn f() { make!(1) }", "fn f() { make!(0) } fn g() { 1 }", "fn f() { make!(0) } fn g(a: [u8; 1]) {}"] {
+        assert_eq!(change(&files(own, ""), "src/a.rs"), Same::Nothing, "{own}");
+    }
+    assert_eq!(change(&files("fn f() { make!(0) } // 1", ""), "src/a.rs"), Same::Code);
+    // Nobody mentions what is in the other file, but what the macro writes could.
+    for other in ["fn g(a: [u8; 1]) {}", "fn g<T>() { 1 }", "struct S([u8; 1]);", "const C: u8 = 1;"] {
+        assert_eq!(change(&files(calls, other), "src/b.rs"), Same::Nothing, "{other}");
+        assert_eq!(change(&files("make!(0);", other), "src/b.rs"), Same::Interface, "{other}");
+    }
+    for other in ["fn g() { 1 }", "pub fn g() { other!(1) }", "impl S { fn g(&self) { 1 } }"] {
+        assert_eq!(change(&files(calls, other), "src/b.rs"), Same::Interface, "{other}");
+    }
+    let starts =
+        compare(&digests(&files("", "fn g() {}"), &LIBRARY), &digests(&files("", "fn g() { make!(0) }"), &LIBRARY));
+    assert_eq!(starts, Same::Nothing);
+}
+
+#[test]
 fn what_is_public_in_a_file_depends_on_who_declares_it() {
     let public = ("src/a.rs", "pub fn f(a: [u8; 1]) {}");
     assert_eq!(change(&[("src/lib.rs", "pub mod a;"), public], "src/a.rs"), Same::Nothing);
@@ -52,6 +74,8 @@ fn code_that_is_included_mentions_what_others_need() {
     assert_eq!(change("[helper]"), Same::Nothing);
     assert_eq!(change("format!(\"{helper}\")"), Same::Nothing);
     assert_eq!(change("pub fn g() { helper(0) }"), Same::Interface);
+    assert_eq!(change("mod x { pub fn g<T>() { helper(0) } } mod y {}"), Same::Nothing);
+    assert_eq!(change("mod x {} mod y { pub fn g<T>() { helper(0) } }"), Same::Nothing);
     let library = "pub mod m { include!(\"code.rs\"); fn helper(a: [u8; 1]) {} }";
     let files = [("src/lib.rs", library), ("src/code.rs", "pub fn g<T>() { helper(0) }")];
     assert_eq!(self::change(&files, "src/lib.rs"), Same::Nothing);
@@ -113,6 +137,8 @@ fn a_module_that_rustc_did_not_read_can_be_there_next_time() {
     let with = |condition: &str| format!("{library} #[cfg({condition})] mod more;");
     assert_eq!(edit(library, &with("feature = \"more\"")), Same::Nothing);
     assert_eq!(edit(&with("feature = \"more\""), &with("unix")), Same::Nothing);
+    let library = with("feature = \"more\"");
+    assert_eq!(edit(&library, &format!("{library} #[cfg(feature = \"another\")] mod another;")), Same::Nothing);
 }
 
 #[test]
@@ -165,4 +191,60 @@ fn a_file_that_is_not_text_is_data() {
         edge(&files, &LIBRARY).unwrap()
     };
     assert_eq!(compare(&digests(1), &digests(2)), Same::Nothing);
+}
+
+/// The file with the change is not the first one, and what makes it count is not in the first one either.
+#[test]
+fn what_makes_something_count_can_be_in_another_file() {
+    let define = "macro_rules! m { () => { 0 } }";
+    let pass = format!("macro_rules! when {{ ($($it:item)*) => {{ $($it)* }} }} when! {{ {define} }}");
+    for (library, other) in [
+        ("mod b; pub fn f() { 1 }", format!("#[other::changed] {define}")),
+        (format!("{pass} mod b; pub fn f() {{ 1 }}").as_str(), "use other::when;".into()),
+        ("make! { mod b; }", "pub fn f(a: [u8; 1]) {}".into()),
+        ("macro_rules! make { ($a:expr) => { impl A for [(); $a] {} } } mod b;", "fn f() { make!(1) }".into()),
+    ] {
+        let files = [("src/lib.rs", library), ("src/b.rs", other.as_str())];
+        let name = files.iter().find(|(_, text)| text.contains('1')).unwrap().0;
+        assert_eq!(change(&files, name), Same::Nothing, "{files:?}");
+    }
+    let library = [("src/lib.rs", "mod a; mod b;"), ("src/a.rs", "// 1"), ("src/b.rs", "f!(include_str!(\"a.rs\"));")];
+    assert_eq!(change(&library, "src/a.rs"), Same::Nothing, "the program carries it as text");
+}
+
+#[test]
+fn a_trait_can_be_for_a_macro_of_another_file() {
+    let digests = |import: &str| {
+        let library = format!("#[macro_use] mod b; {import} pub fn f<T>(a: T) {{ m!(a) }}");
+        let files = [("src/lib.rs", library.as_str()), ("src/b.rs", "macro_rules! m { ($a:expr) => { $a.size() } }")];
+        digests(&files, &LIBRARY)
+    };
+    assert_eq!(compare(&digests(""), &digests("use dep::Size;")), Same::Nothing);
+}
+
+#[test]
+fn a_test_can_carry_a_module_as_text() {
+    let library = "mod a; #[cfg(test)] mod tests { const TEXT: &str = include_str!(\"a.rs\"); }";
+    let code = |comment: &str, is_test: bool| {
+        let files = [("src/lib.rs", library), ("src/a.rs", comment)];
+        digests(&files, &Compile { is_test, ..LIBRARY }).code
+    };
+    assert_ne!(code("// 1", true), code("// 2", true));
+    assert_eq!(code("// 1", false), code("// 2", false));
+}
+
+#[test]
+fn a_macro_of_another_file_can_declare_modules() {
+    let parts = "macro_rules! parts { () => { mod a; pub mod b; } }";
+    let library = |lib: &'static str, a: &'static str| {
+        [("src/lib.rs", lib), ("src/parts.rs", parts), ("src/a.rs", a), ("src/b.rs", "pub fn g() { crate::a::f() }")]
+    };
+    let calls = "#[macro_use] mod parts; parts!();";
+    assert_eq!(change(&library(calls, "pub fn f() { 1 }"), "src/a.rs"), Same::Interface);
+    assert_eq!(change(&library(calls, "pub fn f() {} // 1"), "src/a.rs"), Same::Code);
+    assert_eq!(change(&library(calls, "pub fn f(a: [u8; 1]) {}"), "src/a.rs"), Same::Nothing);
+    // It is in another folder, or the macro receives something.
+    for calls in ["#[macro_use] mod parts; mod inside { parts!(); }", "#[macro_use] mod parts; parts!(0);"] {
+        assert_eq!(change(&library(calls, "pub fn f() { 1 }"), "src/a.rs"), Same::Nothing);
+    }
 }

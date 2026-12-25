@@ -160,6 +160,9 @@ fn who_asks_for_the_line_gets_all_the_text() {
     assert_eq!(edit(makes, &format!("// A comment.\n{makes}")), Same::Nothing);
     let shows = "pub const HERE: u32 = line!();";
     assert_eq!(edit(shows, &format!("// A comment.\n{shows}")), Same::Nothing);
+    // The macro writes it for others, also from inside of a private function.
+    let passes = "macro_rules! make { ($a:expr) => { impl A for [(); $a] {} } } fn f() { make!(line!()) }";
+    assert_eq!(edit(passes, &format!("// A comment.\n{passes}")), Same::Nothing);
     for quiet in ["use std::line;", "pub fn f() {}\n#[cfg(test)]\nmod tests { fn f() { line!() } }"] {
         assert_eq!(edit(quiet, &format!("// A comment.\n{quiet}")), Same::Code, "{quiet}");
     }

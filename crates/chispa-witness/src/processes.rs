@@ -129,8 +129,8 @@ impl Processes {
         !self.reached.is_subset(&self.pids)
     }
 
-    /// Why we do not know what some of them did, now that all of them should be over, except perhaps for one. Those that
-    /// nobody can see have said nothing, of course.
+    /// Why we do not know what some of them did, now that all of them should be over, except perhaps for one. Those
+    /// that nobody can see have said nothing, of course.
     pub fn silences(&self, but: Option<u32>) -> impl Iterator<Item = Blind> {
         self.all.iter().filter(move |(number, _)| Some(**number) != but).filter_map(|(number, process)| {
             let has = |what| process.detail & what != 0;

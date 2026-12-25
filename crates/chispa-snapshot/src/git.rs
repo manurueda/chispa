@@ -10,25 +10,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use crate::Error;
+use chispa_process::is_of_one_command;
 
-/// What ties a process to one repository, or to one command. A hook has some of them set, and then
-/// Git would see another worktree, or other settings, than outside of the hook.
-const OF_ONE_COMMAND: [&str; 13] = [
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_COMMON_DIR",
-    "GIT_CONFIG",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_DIR",
-    "GIT_GRAFT_FILE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_PREFIX",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_SHALLOW_FILE",
-    "GIT_WORK_TREE",
-];
+use crate::shell::Shell;
+use crate::{Error, tools};
 
 /// Git, with the environment it runs in.
 #[derive(Clone)]
@@ -55,9 +40,10 @@ impl Git {
         }
     }
 
-    /// The same Git, free to look for a repository by itself.
+    /// The same Git, free to look for a repository by itself. In a hook it would see another worktree, or other
+    /// settings, than outside of it.
     pub fn untied(&self) -> Self {
-        let is_free = |(name, _): &&(OsString, OsString)| OF_ONE_COMMAND.iter().all(|it| name != it);
+        let is_free = |(name, _): &&(OsString, OsString)| !name.to_str().is_some_and(is_of_one_command);
         self.with(self.environment.iter().filter(is_free).cloned().collect())
     }
 
@@ -92,38 +78,75 @@ impl Git {
     ) -> Result<Vec<u8>, Error> {
         #[cfg(test)]
         self.started.fetch_add(1, Ordering::Relaxed);
-        let mut command = Command::new("git");
+        // By its whole path the system starts it in one step. With only a name, this process would have to be copied
+        // first, to look for it in a `PATH` that is not ours.
+        let program = tools::git(Shell { variables: &self.environment, dir })?;
+        let mut command = Command::new(program.as_deref().unwrap_or(Path::new("git")));
         command.args(arguments).current_dir(dir).env_clear().envs(self.environment.iter().map(|(n, v)| (n, v)));
         // Looking must not write: without this, Git may refresh the index of whoever is working here.
         command.env("GIT_OPTIONAL_LOCKS", "0");
         // Nor may it ask a server for what a partial clone lacks.
         command.env("GIT_NO_LAZY_FETCH", "1");
-        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        // We read what goes wrong.
+        command.env("LANGUAGE", "en");
+        command.stdin(if input.is_empty() { Stdio::null() } else { Stdio::piped() });
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
         // If the directory does not exist, the error is the same as if Git did not.
         let at_fault = if dir.is_dir() { Path::new("git") } else { dir };
         let mut child = command.spawn().map_err(Error::io(at_fault))?;
-        let mut stdin = child.stdin.take();
+        let stdin = child.stdin.take();
         let output = thread::scope(|scope| {
-            // It may stop reading before the end. Then it says why, and that is the error that matters.
-            scope.spawn(move || stdin.as_mut().map(|it| it.write_all(input)));
+            if let Some(mut stdin) = stdin {
+                // It may stop reading before the end. Then it says why, and that is the error that matters.
+                scope.spawn(move || stdin.write_all(input));
+            }
             child.wait_with_output()
         });
         let output = output.map_err(Error::io(Path::new("git")))?;
+        let said = String::from_utf8_lossy(&output.stderr);
+        if let Some(why) = went_without(&said) {
+            return Err(Error::Git(why.into()));
+        }
         if output.status.success() {
             return Ok(output.stdout);
         }
-        let said = String::from_utf8_lossy(&output.stderr);
         let said = said.lines().find_map(|it| it.strip_prefix("fatal: ")).or(said.lines().next());
         Err(Error::Git(said.map_or_else(|| format!("git ended with {}", output.status), Into::into)))
     }
 }
 
+/// What Git says if the system had no room to open a file. If it is one with attributes, Git only warns, and answers as
+/// if nobody had written it.
+fn went_without(said: &str) -> Option<&str> {
+    said.lines().find(|it| ["Too many open files", "Cannot allocate memory"].iter().any(|why| it.contains(why)))
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::path::Path;
     use std::time::{Duration, SystemTime};
 
+    use crate::Error;
     use crate::tests::Repo;
+
+    #[test]
+    fn it_is_the_git_that_a_shell_would_start_there() {
+        let mut repo = Repo::outside_git();
+        for (file, mode, says) in [("a/git", 0o644, "nobody"), ("b/git", 0o755, "ours"), ("c/git", 0o755, "theirs")] {
+            repo.program(file, &format!("#!/bin/sh\n[ -z \"$1\" ] || cat\necho {says}\n"));
+            repo.mode(file, mode);
+        }
+        let whole = format!("none:a:{}:c", repo.dir.join("b").display());
+        for path in ["none:a:b:c", &whole] {
+            repo.set("PATH", Path::new(&format!("{path}:/usr/bin:/bin")));
+            assert_eq!(repo.asked([]).ask(&repo.dir, [""; 0]).unwrap(), b"ours\n", "{path}");
+            let answer = repo.asked([]).ask_about(&repo.dir, ["read"], b"what we ask, ").unwrap();
+            assert_eq!(answer, b"what we ask, ours\n", "{path}");
+        }
+        repo.set("PATH", Path::new("none"));
+        assert!(matches!(repo.asked([]).ask(&repo.dir, ["read"]), Err(Error::Io { .. })));
+    }
 
     #[test]
     fn it_never_writes_to_the_index_of_somebody_who_is_working() {

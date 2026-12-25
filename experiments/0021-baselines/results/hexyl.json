@@ -1,0 +1,849 @@
+{
+ "project": "hexyl",
+ "commit": "c4f91959efc0b67f6b944fb6e7212073ed091d3b",
+ "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+ "cores": 4,
+ "memory": {
+  "rustc": [
+   {
+    "kind": "rustc",
+    "name": "regex_automata",
+    "mib": 383
+   },
+   {
+    "kind": "rustc",
+    "name": "regex_syntax",
+    "mib": 367
+   },
+   {
+    "kind": "rustc",
+    "name": "clap_builder",
+    "mib": 362
+   }
+  ],
+  "link": [
+   {
+    "kind": "cc",
+    "name": "integration_tests-3a385ee6c579a5f1",
+    "mib": 182
+   },
+   {
+    "kind": "cc",
+    "name": "hexyl",
+    "mib": 147
+   },
+   {
+    "kind": "cc",
+    "name": "hexyl-e8222449deff1dba",
+    "mib": 146
+   }
+  ]
+ },
+ "rows": [
+  {
+   "what": "From nothing",
+   "round": 0,
+   "wall": 7.592,
+   "cpu": 28.566,
+   "units": 83,
+   "path": [
+    {
+     "name": "owo-colors",
+     "waited": 5.27,
+     "took": 0.47
+    },
+    {
+     "name": "hexyl",
+     "waited": 0.87,
+     "took": 0.18
+    },
+    {
+     "name": "hexyl hexyl \"bin\"",
+     "waited": 0.35,
+     "took": 0.44
+    }
+   ],
+   "path took": 1.09,
+   "path waited": 6.49
+  },
+  {
+   "what": "Nothing to do",
+   "round": 0,
+   "wall": 0.037,
+   "cpu": 0.037
+  },
+  {
+   "what": "Running the tests",
+   "round": 0,
+   "wall": 0.08,
+   "cpu": 0.118
+  },
+  {
+   "what": "E10",
+   "round": 0,
+   "wall": 2.419,
+   "cpu": 5.424
+  },
+  {
+   "what": "E10, and back",
+   "round": 0,
+   "wall": 0.035,
+   "cpu": 0.036
+  },
+  {
+   "what": "E11",
+   "round": 0,
+   "wall": 0.502,
+   "cpu": 1.524
+  },
+  {
+   "what": "E11, and back",
+   "round": 0,
+   "wall": 0.566,
+   "cpu": 1.484
+  },
+  {
+   "what": "E12",
+   "round": 0,
+   "wall": 3.96,
+   "cpu": 7.692
+  },
+  {
+   "what": "E12, and back",
+   "round": 0,
+   "wall": 0.04,
+   "cpu": 0.037
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 0,
+   "wall": 12.457,
+   "cpu": 20.498,
+   "units": 50,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.05,
+     "took": 0.11
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0.0,
+     "took": 0.01
+    },
+    {
+     "name": "libc",
+     "waited": 0.07,
+     "took": 0.83
+    },
+    {
+     "name": "io-lifetimes",
+     "waited": 0.01,
+     "took": 0.04
+    },
+    {
+     "name": "rustix",
+     "waited": 0.0,
+     "took": 0.82
+    },
+    {
+     "name": "terminal_size",
+     "waited": 0.07,
+     "took": 0.03
+    },
+    {
+     "name": "clap_builder",
+     "waited": 0.01,
+     "took": 4.53
+    },
+    {
+     "name": "hexyl hexyl \"bin\"",
+     "waited": 0.0,
+     "took": 5.86
+    }
+   ],
+   "path took": 12.23,
+   "path waited": 0.21
+  },
+  {
+   "what": "From nothing",
+   "round": 1,
+   "wall": 7.548,
+   "cpu": 28.456,
+   "units": 83,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 1.16,
+     "took": 1.25
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.06,
+     "took": 1.95
+    },
+    {
+     "name": "bstr",
+     "waited": 1.68,
+     "took": 0.35
+    },
+    {
+     "name": "assert_cmd",
+     "waited": 0.14,
+     "took": 0.27
+    },
+    {
+     "name": "hexyl hexyl \"bin\" (test)",
+     "waited": 0.37,
+     "took": 0.31
+    }
+   ],
+   "path took": 4.13,
+   "path waited": 3.41
+  },
+  {
+   "what": "Nothing to do",
+   "round": 1,
+   "wall": 0.039,
+   "cpu": 0.039
+  },
+  {
+   "what": "Running the tests",
+   "round": 1,
+   "wall": 0.078,
+   "cpu": 0.121
+  },
+  {
+   "what": "E10",
+   "round": 1,
+   "wall": 2.438,
+   "cpu": 5.629
+  },
+  {
+   "what": "E10, and back",
+   "round": 1,
+   "wall": 0.037,
+   "cpu": 0.038
+  },
+  {
+   "what": "E11",
+   "round": 1,
+   "wall": 0.509,
+   "cpu": 1.552
+  },
+  {
+   "what": "E11, and back",
+   "round": 1,
+   "wall": 0.569,
+   "cpu": 1.491
+  },
+  {
+   "what": "E12",
+   "round": 1,
+   "wall": 3.936,
+   "cpu": 7.814
+  },
+  {
+   "what": "E12, and back",
+   "round": 1,
+   "wall": 0.035,
+   "cpu": 0.036
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 1,
+   "wall": 12.485,
+   "cpu": 20.563,
+   "units": 50,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.05,
+     "took": 0.12
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0.0,
+     "took": 0.01
+    },
+    {
+     "name": "libc",
+     "waited": 0.01,
+     "took": 0.81
+    },
+    {
+     "name": "io-lifetimes",
+     "waited": 0.03,
+     "took": 0.04
+    },
+    {
+     "name": "rustix",
+     "waited": 0.0,
+     "took": 0.87
+    },
+    {
+     "name": "terminal_size",
+     "waited": 0.07,
+     "took": 0.03
+    },
+    {
+     "name": "clap_builder",
+     "waited": 0.01,
+     "took": 4.53
+    },
+    {
+     "name": "hexyl hexyl \"bin\"",
+     "waited": 0.0,
+     "took": 5.9
+    }
+   ],
+   "path took": 12.31,
+   "path waited": 0.17
+  },
+  {
+   "what": "From nothing",
+   "round": 2,
+   "wall": 7.576,
+   "cpu": 28.473,
+   "units": 83,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 1.19,
+     "took": 1.32
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.07,
+     "took": 1.93
+    },
+    {
+     "name": "bstr",
+     "waited": 1.71,
+     "took": 0.34
+    },
+    {
+     "name": "assert_cmd",
+     "waited": 0.02,
+     "took": 0.3
+    },
+    {
+     "name": "hexyl hexyl \"lib\" (test)",
+     "waited": 0.37,
+     "took": 0.31
+    }
+   ],
+   "path took": 4.2,
+   "path waited": 3.36
+  },
+  {
+   "what": "Nothing to do",
+   "round": 2,
+   "wall": 0.036,
+   "cpu": 0.036
+  },
+  {
+   "what": "Running the tests",
+   "round": 2,
+   "wall": 0.075,
+   "cpu": 0.119
+  },
+  {
+   "what": "E10",
+   "round": 2,
+   "wall": 2.54,
+   "cpu": 5.789
+  },
+  {
+   "what": "E10, and back",
+   "round": 2,
+   "wall": 0.036,
+   "cpu": 0.037
+  },
+  {
+   "what": "E11",
+   "round": 2,
+   "wall": 0.518,
+   "cpu": 1.536
+  },
+  {
+   "what": "E11, and back",
+   "round": 2,
+   "wall": 0.572,
+   "cpu": 1.475
+  },
+  {
+   "what": "E12",
+   "round": 2,
+   "wall": 3.932,
+   "cpu": 7.698
+  },
+  {
+   "what": "E12, and back",
+   "round": 2,
+   "wall": 0.035,
+   "cpu": 0.036
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 2,
+   "wall": 12.541,
+   "cpu": 20.598,
+   "units": 50,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.05,
+     "took": 0.11
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0.0,
+     "took": 0.01
+    },
+    {
+     "name": "libc",
+     "waited": 0.07,
+     "took": 0.82
+    },
+    {
+     "name": "io-lifetimes",
+     "waited": 0.06,
+     "took": 0.04
+    },
+    {
+     "name": "rustix",
+     "waited": 0,
+     "took": 0.89
+    },
+    {
+     "name": "terminal_size",
+     "waited": 0.0,
+     "took": 0.02
+    },
+    {
+     "name": "clap_builder",
+     "waited": 0.02,
+     "took": 4.53
+    },
+    {
+     "name": "hexyl hexyl \"bin\"",
+     "waited": 0,
+     "took": 5.92
+    }
+   ],
+   "path took": 12.34,
+   "path waited": 0.2
+  },
+  {
+   "what": "From nothing",
+   "round": 3,
+   "wall": 7.502,
+   "cpu": 28.608,
+   "units": 83,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 1.2,
+     "took": 1.3
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.05,
+     "took": 1.95
+    },
+    {
+     "name": "bstr",
+     "waited": 1.64,
+     "took": 0.33
+    },
+    {
+     "name": "assert_cmd",
+     "waited": 0.03,
+     "took": 0.3
+    },
+    {
+     "name": "hexyl hexyl \"lib\" (test)",
+     "waited": 0.35,
+     "took": 0.34
+    }
+   ],
+   "path took": 4.22,
+   "path waited": 3.27
+  },
+  {
+   "what": "Nothing to do",
+   "round": 3,
+   "wall": 0.038,
+   "cpu": 0.038
+  },
+  {
+   "what": "Running the tests",
+   "round": 3,
+   "wall": 0.076,
+   "cpu": 0.117
+  },
+  {
+   "what": "E10",
+   "round": 3,
+   "wall": 2.369,
+   "cpu": 5.517
+  },
+  {
+   "what": "E10, and back",
+   "round": 3,
+   "wall": 0.037,
+   "cpu": 0.037
+  },
+  {
+   "what": "E11",
+   "round": 3,
+   "wall": 0.57,
+   "cpu": 1.524
+  },
+  {
+   "what": "E11, and back",
+   "round": 3,
+   "wall": 0.508,
+   "cpu": 1.539
+  },
+  {
+   "what": "E12",
+   "round": 3,
+   "wall": 3.955,
+   "cpu": 7.822
+  },
+  {
+   "what": "E12, and back",
+   "round": 3,
+   "wall": 0.073,
+   "cpu": 0.037
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 3,
+   "wall": 12.524,
+   "cpu": 20.588,
+   "units": 50,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.05,
+     "took": 0.11
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0.01,
+     "took": 0.01
+    },
+    {
+     "name": "libc",
+     "waited": 0.05,
+     "took": 0.8
+    },
+    {
+     "name": "io-lifetimes",
+     "waited": 0.02,
+     "took": 0.04
+    },
+    {
+     "name": "rustix",
+     "waited": 0.01,
+     "took": 0.86
+    },
+    {
+     "name": "terminal_size",
+     "waited": 0.02,
+     "took": 0.03
+    },
+    {
+     "name": "clap_builder",
+     "waited": 0.01,
+     "took": 4.59
+    },
+    {
+     "name": "hexyl hexyl \"bin\"",
+     "waited": 0.0,
+     "took": 5.9
+    }
+   ],
+   "path took": 12.34,
+   "path waited": 0.17
+  },
+  {
+   "what": "From nothing",
+   "round": 4,
+   "wall": 7.532,
+   "cpu": 28.541,
+   "units": 83,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 1.19,
+     "took": 1.29
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.03,
+     "took": 1.91
+    },
+    {
+     "name": "bstr",
+     "waited": 1.74,
+     "took": 0.33
+    },
+    {
+     "name": "assert_cmd",
+     "waited": 0.11,
+     "took": 0.28
+    },
+    {
+     "name": "hexyl hexyl \"bin\" (test)",
+     "waited": 0.35,
+     "took": 0.29
+    }
+   ],
+   "path took": 4.1,
+   "path waited": 3.42
+  },
+  {
+   "what": "Nothing to do",
+   "round": 4,
+   "wall": 0.035,
+   "cpu": 0.036
+  },
+  {
+   "what": "Running the tests",
+   "round": 4,
+   "wall": 0.438,
+   "cpu": 0.124
+  },
+  {
+   "what": "E10",
+   "round": 4,
+   "wall": 2.494,
+   "cpu": 5.425
+  },
+  {
+   "what": "E10, and back",
+   "round": 4,
+   "wall": 0.037,
+   "cpu": 0.037
+  },
+  {
+   "what": "E11",
+   "round": 4,
+   "wall": 0.584,
+   "cpu": 1.545
+  },
+  {
+   "what": "E11, and back",
+   "round": 4,
+   "wall": 0.562,
+   "cpu": 1.476
+  },
+  {
+   "what": "E12",
+   "round": 4,
+   "wall": 4.115,
+   "cpu": 7.93
+  },
+  {
+   "what": "E12, and back",
+   "round": 4,
+   "wall": 0.036,
+   "cpu": 0.036
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 4,
+   "wall": 12.422,
+   "cpu": 20.435,
+   "units": 50,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.05,
+     "took": 0.11
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0,
+     "took": 0.01
+    },
+    {
+     "name": "libc",
+     "waited": 0.07,
+     "took": 0.81
+    },
+    {
+     "name": "io-lifetimes",
+     "waited": 0.02,
+     "took": 0.04
+    },
+    {
+     "name": "rustix",
+     "waited": 0.0,
+     "took": 0.88
+    },
+    {
+     "name": "terminal_size",
+     "waited": 0.01,
+     "took": 0.02
+    },
+    {
+     "name": "clap_builder",
+     "waited": 0.02,
+     "took": 4.56
+    },
+    {
+     "name": "hexyl hexyl \"bin\"",
+     "waited": 0.0,
+     "took": 5.82
+    }
+   ],
+   "path took": 12.25,
+   "path waited": 0.17
+  },
+  {
+   "what": "From nothing",
+   "round": 5,
+   "wall": 7.393,
+   "cpu": 28.129,
+   "units": 83,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.05,
+     "took": 0.12
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0.01,
+     "took": 0.01
+    },
+    {
+     "name": "libc",
+     "waited": 0.0,
+     "took": 0.74
+    },
+    {
+     "name": "wait-timeout",
+     "waited": 5.25,
+     "took": 0.06
+    },
+    {
+     "name": "assert_cmd",
+     "waited": 0.12,
+     "took": 0.31
+    },
+    {
+     "name": "hexyl hexyl \"lib\" (test)",
+     "waited": 0.38,
+     "took": 0.33
+    }
+   ],
+   "path took": 1.57,
+   "path waited": 5.81
+  },
+  {
+   "what": "Nothing to do",
+   "round": 5,
+   "wall": 0.036,
+   "cpu": 0.037
+  },
+  {
+   "what": "Running the tests",
+   "round": 5,
+   "wall": 0.076,
+   "cpu": 0.116
+  },
+  {
+   "what": "E10",
+   "round": 5,
+   "wall": 2.355,
+   "cpu": 5.416
+  },
+  {
+   "what": "E10, and back",
+   "round": 5,
+   "wall": 0.035,
+   "cpu": 0.035
+  },
+  {
+   "what": "E11",
+   "round": 5,
+   "wall": 0.551,
+   "cpu": 1.481
+  },
+  {
+   "what": "E11, and back",
+   "round": 5,
+   "wall": 0.572,
+   "cpu": 1.487
+  },
+  {
+   "what": "E12",
+   "round": 5,
+   "wall": 4.012,
+   "cpu": 7.696
+  },
+  {
+   "what": "E12, and back",
+   "round": 5,
+   "wall": 0.036,
+   "cpu": 0.036
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 5,
+   "wall": 12.419,
+   "cpu": 20.309,
+   "units": 50,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.04,
+     "took": 0.11
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0.0,
+     "took": 0.01
+    },
+    {
+     "name": "libc",
+     "waited": 0.06,
+     "took": 0.83
+    },
+    {
+     "name": "io-lifetimes",
+     "waited": 0.0,
+     "took": 0.04
+    },
+    {
+     "name": "rustix",
+     "waited": 0.0,
+     "took": 0.85
+    },
+    {
+     "name": "terminal_size",
+     "waited": 0.05,
+     "took": 0.03
+    },
+    {
+     "name": "clap_builder",
+     "waited": 0.01,
+     "took": 4.54
+    },
+    {
+     "name": "hexyl hexyl \"bin\"",
+     "waited": 0.0,
+     "took": 5.84
+    }
+   ],
+   "path took": 12.25,
+   "path waited": 0.16
+  }
+ ]
+}

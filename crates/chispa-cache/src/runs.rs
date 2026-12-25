@@ -1,37 +1,45 @@
 //! What test programs said, for every worktree.
 //!
 //! A program that passed would pass again if it is the same one, starts in the same way and finds everything that it
-//! looks at as it was. So whoever runs one lets us see what it looks at (`chispa-witness`). If it passes, what it said is
-//! kept under the contents of all that, by names that mean the same in every worktree. Nobody runs it again until some of
-//! it changes, there or anywhere else.
+//! looks at as it was. So whoever runs one lets us see what it looks at (`chispa-witness`). If it passes, what it said
+//! is kept under the contents of all that, by names that mean the same in every worktree. Nobody runs it again until
+//! some of it changes, there or anywhere else.
 //!
-//! What counts of the program itself is what runs (`mach`). After an edit most of the programs that Cargo links again are
-//! what they were, because the linker leaves out what they do not use.
+//! What counts of the program itself is what runs (`mach`). After an edit most of the programs that Cargo links again
+//! are what they were, because the linker leaves out what they do not use.
 //!
-//! `rustdoc` tests the documentation of a library in the same way: it compiles, links and runs what is written there. If
-//! there is nothing to test, it only looks at what the other libraries show, and after most edits that is the same. Of the
-//! library itself it reads the sources, and they count as they are compiled, with the examples (`chispa-edge`). So nothing
-//! is tested again because of a comment or a unit test.
+//! What counts of a file that it reads is what is in it and who can use it, and of one that it only asks about, how
+//! long it is and who can use it. How old it is does not count, because in the next worktree it is always another one.
+//!
+//! `rustdoc` tests the documentation of a library in the same way: it compiles, links and runs what is written there.
+//! If there is nothing to test, it only looks at what the other libraries show, and after most edits that is the same.
+//! Of the library itself it reads the sources, and they count as they are compiled, with the examples (`chispa-edge`).
+//! So nothing is tested again because of a comment or a unit test.
+//!
+//! If a program is another one, only the tests that can reach something that has changed have to run ([`parts`]).
 //!
 //! # What is not kept
 //!
 //! - What failed.
 //! - What did something that we cannot follow. `chispa-witness` says what that is. The system does not let anybody look
 //!   into its own programs either, and there are a few for which we answer (`closed`).
-//! - What left something behind outside its temporary directory, or took something away. In another worktree nobody would
-//!   have done that.
+//! - What left something behind outside its temporary directory, or took something away. In another worktree nobody
+//!   would have done that.
 //!
 //! # Where a wrong answer could still come from
 //!
 //! This is only for quick answers, which somebody confirms later.
 //!
-//! - A program that passes sometimes, because it goes by chance, by how busy the machine is, by the hour or by how old a
-//!   file is.
+//! - A program that passes sometimes, because it goes by chance, by how busy the machine is, by the hour, by the date
+//!   in another time zone or by how old a file is.
 //! - One that finds in its temporary directory something that another one has left there.
-//! - One that makes something out of the directory of the worktree in which the directory cannot be seen any more, such as
-//!   its length, or out of its name alone, unless that is the name of something outside (`called`). An example is
+//! - One that makes something out of the directory of the worktree in which the directory cannot be seen any more, such
+//!   as its length, or out of its name alone, unless that is the name of something outside (`called`). An example is
 //!   `config/<name>.toml` in the worktree.
 //! - An example in the documentation of a library that reads the sources of that library as a text.
+
+mod groups;
+mod parts;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
@@ -39,6 +47,7 @@ use std::fs;
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -50,8 +59,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::arguments::Reason;
 use crate::cache::Cache;
+use crate::digests::Digests;
 use crate::inputs::{Environment, Here, Inputs};
-use crate::journal::{Entry, Journal, Outcome};
+use crate::journal::{Entry, Journal, Outcome, Waited};
 use crate::key::Key;
 use crate::notes::Notes;
 use crate::roots::{PROFILE, Roots};
@@ -61,6 +71,12 @@ use crate::sources::Sources;
 use crate::stamp::Moment;
 use crate::watched::Watched;
 use crate::{closed, linker, review, sys};
+use groups::Group;
+pub use parts::Parts;
+
+/// A program that ran for less than this, in milliseconds, runs whole the next time. To see what its tests reach could
+/// take as long. For longer ones, [`groups`] says whether it pays.
+const SHORT: u64 = 1000;
 
 /// A test program, as somebody is about to start it.
 #[derive(Clone, Copy)]
@@ -85,6 +101,18 @@ pub struct Run<'a> {
 pub struct Runs {
     place: PathBuf,
     matters: fn(&str) -> bool,
+    /// What is known about the libraries and programs that they look at, which are the same for many of them.
+    digests: Arc<Digests>,
+    /// Which tests of a program go together, and what they reach, if all of it runs for so many milliseconds.
+    groups: fn(&Path, u64) -> Result<Vec<Group>, Reason>,
+}
+
+/// What a program said, for whoever would run it the next time.
+pub struct Said<'a, T, E> {
+    /// All of it. Nothing if only some of its tests ran.
+    pub whole: Option<&'a T>,
+    /// How each test ended, with its name if it gave one.
+    pub tests: Vec<(Option<&'a str>, E)>,
 }
 
 /// What somebody writes down about a program while it runs.
@@ -111,7 +139,9 @@ impl Look {
         let key = Scene::new(runs, run).ok()?.key;
         // The same one can be running already for somebody else.
         let name = format!("{}-{}.watched", process::id(), NUMBER.fetch_add(1, Ordering::Relaxed));
-        Some(Self { log: beside(run.made, &name), key, since: Moment::now(), started: Instant::now() })
+        let log = beside(run.made, &name);
+        let since = Moment::on_disk_of(log.parent()?);
+        Some(Self { log, key, since, started: Instant::now() })
     }
 }
 
@@ -122,10 +152,16 @@ impl Drop for Look {
 }
 
 impl Runs {
+    /// Whether anybody can see here what a program looks at. Where nobody can, nothing is ever known about any of them,
+    /// and it would take a while to find that out for each one.
+    pub const fn are_kept() -> bool {
+        chispa_witness::can_look()
+    }
+
     /// What is in the cache of that directory. `matters` says whether a variable means anything to a program that goes
     /// through all of them, or only says something of the terminal or the person.
     pub fn new(place: PathBuf, matters: fn(&str) -> bool) -> Self {
-        Self { place, matters }
+        Self { place, matters, digests: Arc::default(), groups: groups::groups }
     }
 
     /// What a program said the last time that it was the same and everything was as it is now.
@@ -139,7 +175,8 @@ impl Runs {
     /// Whether that is known. For whoever has just run it and wants to know if it would say the same now, so nobody has
     /// to hear that this one did not run.
     pub fn holds(&self, run: &Run) -> bool {
-        self.find::<IgnoredAny>(run).is_some()
+        let is_known = |(parts, _): (Parts<IgnoredAny>, _)| parts.unknown.is_empty();
+        self.find::<IgnoredAny>(run).is_some() || self.find_parts(run).is_some_and(is_known)
     }
 
     fn find<T: DeserializeOwned>(&self, run: &Run) -> Option<Passed<T>> {
@@ -168,21 +205,37 @@ impl Runs {
         Some(look)
     }
 
-    /// Keeps what a program said, once it has ended and passed. `is_empty` is that it had nothing to test. Says whether it
-    /// would pass again here as long as nobody touches anything. One that asks somebody in the network could fail all the
-    /// same.
-    pub fn keep<T: Serialize>(&self, run: &Run, look: Look, said: &T, is_empty: bool) -> bool {
-        let took = look.started.elapsed();
-        let passed = Passed { said, took: millis(took) };
+    /// Keeps what a program said, once it has ended and passed. Says whether it would pass again here as long as nobody
+    /// touches anything. One that asks somebody in the network could fail all the same.
+    pub fn keep<T: Serialize, E: Serialize>(&self, run: &Run, look: Look, said: &Said<T, E>) -> bool {
+        let elapsed = look.started.elapsed();
+        let took = millis(elapsed);
         let links = |it: &Closed| run.is_documentation() && linker::is_one(it.program);
         let knows = |it: &Closed| if links(it) { Some(Known::default()) } else { closed::looks_at(it) };
         let (kept, is_restless) = match chispa_witness::read(&look.log, &own_directories(run), &knows) {
-            Ok(seen) => (self.keep_seen(run, &look, seen, is_empty, &passed), false),
+            Ok(seen) => (self.keep_both(run, &look, seen, said, took), false),
             Err(Blind { why, is_restless }) => (Err(why), is_restless),
         };
         let outcome = if kept.is_ok() { Outcome::Kept } else { Outcome::Alone };
-        self.note(run, outcome, kept.err(), took, passed.took);
+        self.note(run, outcome, kept.err(), elapsed, took);
         !is_restless
+    }
+
+    /// Keeps all that a program said, if it ran whole, and what each of its tests did.
+    fn keep_both<T: Serialize, E: Serialize>(
+        &self,
+        run: &Run,
+        look: &Look,
+        seen: Seen,
+        Said { whole, tests }: &Said<T, E>,
+        took: u64,
+    ) -> Result<(), Reason> {
+        let is_worth_it = parts::has_parts(run) && (whole.is_none() || took >= SHORT);
+        let parts = is_worth_it.then(|| self.keep_parts(run, look, seen.clone(), tests, took, whole.is_some()));
+        match whole {
+            Some(said) => self.keep_seen(run, look, seen, tests.is_empty(), &Passed { said, took }),
+            None => parts.unwrap_or(Ok(())),
+        }
     }
 
     /// The cache for what somebody runs: this one, or the one of a worktree [under review](review).
@@ -202,6 +255,8 @@ impl Runs {
             why: None,
             unshared,
             took: millis(took),
+            // Test programs do not ask for a turn.
+            waited: Waited::default(),
             cost,
             resumed: false,
         });
@@ -215,17 +270,11 @@ impl Runs {
         is_empty: bool,
         said: &T,
     ) -> Result<(), Reason> {
-        if let Some(changed) = seen.written.first() {
-            let is_there = changed.symlink_metadata().is_ok();
-            let (verb, end) = if is_there { ("leaves", "behind") } else { ("takes", "away") };
-            return Err(format!("it {verb} {} {end}", changed.display()));
-        }
-        let scene = Scene::new(self, run)?;
-        if scene.key != look.key {
-            return Err("somebody changed what it works with while it was running".into());
-        }
+        let scene = self.after(run, look, &seen)?;
         let (store, here) = (&scene.cache.store, scene.here());
-        let watched = scene.watched(run, seen, is_empty)?;
+        let own = (!run.is_documentation()).then(|| run.program.to_path_buf());
+        let programs = seen.programs.into_iter().chain(own).collect();
+        let watched = scene.watched(Seen { programs, ..seen }, is_empty)?;
         let files = scene.sources(run, &watched.files);
         let (inputs, state) = Inputs::take(watched, &here, look.since)?;
         let as_compiled = files.and_then(|it| scene.as_compiled(it, &inputs, state, &here));
@@ -239,6 +288,20 @@ impl Runs {
         };
         let _ = here.notes.save();
         keep().map_err(|error| format!("it cannot be stored: {error}"))
+    }
+
+    /// The scene of a program that has ended, if it left everything as it was and nobody has changed how it starts.
+    fn after(&self, run: &Run, look: &Look, seen: &Seen) -> Result<Scene, Reason> {
+        if let Some(changed) = seen.written.first() {
+            let is_there = changed.symlink_metadata().is_ok();
+            let (verb, end) = if is_there { ("leaves", "behind") } else { ("takes", "away") };
+            return Err(format!("it {verb} {} {end}", changed.display()));
+        }
+        let scene = Scene::new(self, run)?;
+        if scene.key != look.key {
+            return Err("somebody changed what it works with while it was running".into());
+        }
+        Ok(scene)
     }
 }
 
@@ -265,6 +328,7 @@ struct Scene {
     roots: Roots,
     environment: Environment,
     matters: fn(&str) -> bool,
+    digests: Arc<Digests>,
     /// If it tests documentation.
     rustdoc: Option<Rustdoc>,
     /// The name of the program and of how it starts.
@@ -305,6 +369,7 @@ impl Scene {
             notes: beside(run.made, &format!("{}.looked", &place.digest().to_string()[..16])),
             summaries: beside(run.made, "summaries"),
             matters: runs.matters,
+            digests: Arc::clone(&runs.digests),
             cache,
             roots,
             environment,
@@ -315,11 +380,13 @@ impl Scene {
 
     fn here(&self) -> Here<'_> {
         let notes = Notes::new(self.notes.clone());
-        Here { matters: self.matters, ..Here::new(&self.roots, &self.environment, &self.cache.secret, notes) }
+        let digests = Arc::clone(&self.digests);
+        let here = Here::new(&self.roots, &self.environment, &self.cache.secret, notes);
+        Here { matters: self.matters, counts_permissions: true, digests, ..here }
     }
 
-    /// The sources of the library whose documentation is tested, the root of the crate before the others. Nothing for any
-    /// other program.
+    /// The sources of the library whose documentation is tested, the root of the crate before the others. Nothing for
+    /// any other program.
     fn sources(&self, run: &Run, files: &BTreeSet<String>) -> Option<Vec<String>> {
         let root = self.rustdoc.as_ref().and_then(|_| Rustdoc::root(run.args))?;
         let root = self.roots.name(run.dir.join(root).to_str()?);
@@ -328,8 +395,8 @@ impl Scene {
         files.contains(&root).then(|| iter::once(&root).chain(files.iter().filter(is_source)).cloned().collect())
     }
 
-    /// What a program has looked at if these sources count as they are compiled, and the name of how that was. `state` is
-    /// its name if every letter counts. Nothing if we cannot tell what the sources say.
+    /// What a program has looked at if these sources count as they are compiled, and the name of how that was. `state`
+    /// is its name if every letter counts. Nothing if we cannot tell what the sources say.
     fn as_compiled(
         &self,
         files: Vec<String>,
@@ -365,14 +432,15 @@ impl Scene {
     }
 
     /// What a program has looked at, by the names that it has in every worktree. It is an error if some of it has none.
-    fn watched(&self, run: &Run, seen: Seen, is_empty: bool) -> Result<Watched, Reason> {
+    fn watched(&self, seen: Seen, is_empty: bool) -> Result<Watched, Reason> {
         let seen = match &self.rustdoc {
             Some(rustdoc) => rustdoc.without_itself(seen)?,
             None => seen,
         };
         let name = |path: &PathBuf| {
             let name = self.roots.name(text(path.as_os_str())?);
-            // Then it is another way to write a path of this worktree, and nobody would know what it is in the next one.
+            // Then it is another way to write a path of this worktree, and nobody would know what it is in the next
+            // one.
             if self.roots.are_in(name.as_bytes()) { Err(format!("it looks at {name}")) } else { Ok(name) }
         };
         let names = |paths: &mut dyn Iterator<Item = &PathBuf>| paths.map(name).collect::<Result<_, Reason>>();
@@ -387,9 +455,8 @@ impl Scene {
         // rustc looks for libraries where Cargo leaves them.
         let (libraries, folders): (Vec<_>, Vec<_>) =
             folders.into_iter().chain(&seen.folders).partition(|it| self.rustdoc.is_some() && is_made(it));
-        let own = self.rustdoc.is_none().then(|| run.program.to_path_buf());
         // Nobody links again what is not made here, so there all of it counts.
-        let (programs, others): (Vec<_>, Vec<_>) = seen.programs.iter().chain(&own).partition(is_made);
+        let (programs, others): (Vec<_>, Vec<_>) = seen.programs.iter().partition(is_made);
         Ok(Watched {
             files: names(&mut files.into_iter().chain(others).chain(&seen.known))?,
             folders: names(&mut folders.into_iter())?,
@@ -435,26 +502,29 @@ fn text(it: &OsStr) -> Result<&str, Reason> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
     use std::thread::sleep;
     use std::time::Duration;
 
+    use chispa_process::write_script;
     use tempfile::TempDir;
 
     use super::*;
     use crate::rlib::testing::library;
 
-    const PROGRAM: &str = "target/debug/build/leaf/2bc67de9803cd479/out/leaf-2bc67de9803cd479";
+    pub(super) const PROGRAM: &str = "target/debug/build/leaf/2bc67de9803cd479/out/leaf-2bc67de9803cd479";
     /// Where the linker is, for whoever has one.
     const TOOLS: &str = "apple";
 
     /// Two worktrees of a project and a cache for both.
-    struct Desk {
+    pub(super) struct Desk {
         dir: TempDir,
-        runs: Runs,
+        pub(super) runs: Runs,
     }
 
     impl Desk {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
             let runs = Runs::new(dir.path().join("cache"), |it| it != "SESSION");
             let desk = Self { dir, runs };
@@ -471,27 +541,28 @@ mod tests {
             self.write(worktree, PROGRAM, &format!("code of {}", root.display()));
             self.write(worktree, "target/debug/tool", &format!("tool of {}", root.display()));
             self.write(worktree, "target/debug/cc", "a compiler");
+            self.write(worktree, "target/debug/made/in.txt", "1 2 3");
             self.write(worktree, "leaf/data/in.txt", "1 2 3");
             self.write(worktree, "leaf/Cargo.toml", "[package]");
         }
 
-        fn root(&self, worktree: &str) -> PathBuf {
+        pub(super) fn root(&self, worktree: &str) -> PathBuf {
             self.dir.path().join(worktree)
         }
 
-        fn write(&self, worktree: &str, file: &str, text: &str) {
+        pub(super) fn write(&self, worktree: &str, file: &str, text: &str) {
             let file = self.root(worktree).join(file);
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(file, text).unwrap();
         }
 
         /// What every run of the program looks at, in a worktree.
-        fn seen(&self, worktree: &str) -> Seen {
+        pub(super) fn seen(&self, worktree: &str) -> Seen {
             let paths = |all: &[&str]| all.iter().map(|it| self.root(worktree).join(it)).collect();
             Seen {
                 files: paths(&["leaf/data/in.txt", "leaf"]),
                 known: paths(&["target/debug/cc"]),
-                folders: paths(&["leaf/data"]),
+                folders: paths(&["leaf/data", "target/debug/made"]),
                 dated: paths(&["leaf/Cargo.toml"]),
                 present: paths(&["leaf"]),
                 absent: paths(&["leaf/data/out.txt"]),
@@ -502,7 +573,7 @@ mod tests {
         }
 
         /// Does something with the program as it starts in a worktree.
-        fn run<T>(&self, worktree: &str, args: &[&str], then: impl FnOnce(&Run) -> T) -> T {
+        pub(super) fn run<T>(&self, worktree: &str, args: &[&str], then: impl FnOnce(&Run) -> T) -> T {
             let root = self.root(worktree);
             let args: Vec<_> = args.iter().map(OsString::from).collect();
             let package = root.join("leaf").into_os_string();
@@ -550,6 +621,39 @@ mod tests {
         assert_eq!(desk.run("one", &["--quiet", "adds"], |run| desk.runs.known::<String>(run)), None, "less tests");
     }
 
+    /// None of this is among what a program looks at.
+    #[test]
+    fn a_program_that_starts_in_another_way_is_another_one() {
+        let (desk, another) = (Desk::new(), PROGRAM.replace("2bc67de9803cd479", "3bc67de9803cd479"));
+        desk.write("one", &another, "other code");
+        desk.passes(desk.seen("one")).unwrap();
+        let is_known = |worktree: &str, program: &str, dir: &str| {
+            let (program, dir) = (desk.root(worktree).join(program), desk.root(worktree).join(dir));
+            let start = |run: &Run| desk.runs.holds(&Run { program: &program, made: &program, dir: &dir, ..*run });
+            desk.run(worktree, &["--quiet"], start)
+        };
+        assert!(is_known("one", PROGRAM, "leaf") && is_known("two", PROGRAM, "leaf"));
+        assert!(!is_known("one", &another, "leaf"));
+        assert!(!is_known("one", PROGRAM, "leaf/data"), "what it calls by a short name is somewhere else");
+        let target = desk.root("two/target");
+        fs::create_dir(target.join("chispa")).unwrap();
+        fs::rename(target.join("debug"), target.join("chispa/debug")).unwrap();
+        assert!(!is_known("two", &PROGRAM.replace("debug", "chispa/debug"), "leaf"), "it is further from the sources");
+    }
+
+    #[test]
+    fn a_program_keeps_what_it_said_each_time_that_it_was_told_something_else() {
+        let desk = Desk::new();
+        for (args, said) in [(&["--quiet"][..], "two tests passed"), (&["--quiet", "adds"], "one test passed")] {
+            let keep = |run: &Run| {
+                let look = Look::new(&desk.runs, run).unwrap();
+                desk.runs.keep_seen(run, &look, desk.seen("one"), false, &Passed { said, took: 1500 })
+            };
+            desk.run("one", args, keep).unwrap();
+        }
+        assert_eq!(desk.known("two").as_deref(), Some("two tests passed"));
+    }
+
     /// The code that runs there can change what we write down about it.
     #[test]
     fn what_passed_under_review_is_known_only_there() {
@@ -569,12 +673,13 @@ mod tests {
 
     #[test]
     fn anything_that_it_looks_at_can_change_what_it_says() {
-        let changes: [(&str, &str); 7] = [
+        let changes: [(&str, &str); 8] = [
             (PROGRAM, "other code"),
             ("target/debug/tool", "another tool"),
             ("target/debug/cc", "another compiler"),
             ("leaf/data/in.txt", "1 2 4"),
             ("leaf/data/another.txt", ""),
+            ("target/debug/made/another.txt", ""),
             ("leaf/data/out.txt", ""),
             ("leaf/Cargo.toml", "[package]\n"),
         ];
@@ -595,6 +700,32 @@ mod tests {
         desk.passes(desk.seen("one")).unwrap();
         desk.write("two", "README.md", "nobody reads this");
         assert!(desk.known("two").is_some());
+    }
+
+    /// An editor that writes a file again as a new one can forget who could run it.
+    #[test]
+    fn who_can_run_or_read_a_file_is_part_of_what_a_program_finds() {
+        const TOOL: &str = "leaf/tool.sh";
+        const SIZE: &str = "leaf/Cargo.toml";
+        const DATA: &str = "leaf/data/in.txt";
+        let desk = Desk::new();
+        let allow = |worktree: &str, file: &str, mode| {
+            fs::set_permissions(desk.root(worktree).join(file), Permissions::from_mode(mode)).unwrap();
+        };
+        let changes = [(TOOL, 0o755, 0o644), (SIZE, 0o644, 0o600), (DATA, 0o644, 0o755)];
+        for worktree in ["one", "two"] {
+            desk.write(worktree, TOOL, "#!/bin/sh");
+            changes.iter().for_each(|(file, usual, _)| allow(worktree, file, *usual));
+        }
+        sleep(Duration::from_millis(20));
+        let seen = desk.seen("one");
+        desk.passes(Seen { programs: &seen.programs | &[desk.root("one").join(TOOL)].into(), ..seen }).unwrap();
+        for (file, usual, other) in changes {
+            allow("two", file, other);
+            assert_eq!(desk.known("two"), None, "{file}");
+            allow("two", file, usual);
+            assert!(desk.known("two").is_some(), "{file} is as it was");
+        }
     }
 
     /// It can look at more after an edit, or in another worktree.
@@ -720,7 +851,8 @@ mod tests {
         desk.passes(desk.seen("one")).unwrap();
         desk.known("two").unwrap();
         // Nobody has watched this one.
-        let keep = |run: &Run| desk.runs.keep(run, Look::new(&desk.runs, run).unwrap(), &"", false);
+        let said = Said { whole: Some(&""), tests: vec![(Some("a"), ())] };
+        let keep = |run: &Run| desk.runs.keep(run, Look::new(&desk.runs, run).unwrap(), &said);
         assert!(desk.run("one", &[], keep), "it is as good as ever");
         let entries = Journal::of_tests(&desk.dir.path().join("cache")).entries();
         let said: Vec<_> = entries.iter().map(|it| (&*it.what, &*it.here, it.outcome, it.unshared.is_some())).collect();
@@ -737,16 +869,17 @@ mod tests {
         /// With a library that uses another one, and a toolchain to test its documentation.
         fn with_documentation() -> Self {
             let desk = Self::new();
-            desk.write(".", "toolchain/bin/rustdoc", "#!/bin/sh\necho host: mine\necho release: 1.100.1\n");
-            let program = desk.root("toolchain/bin/rustdoc");
-            fs::set_permissions(program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
             desk.write(".", "toolchain/lib/librustc_driver.dylib", "a compiler");
             desk.write(".", "toolchain/lib/rustlib/mine/lib/libstd.rlib", "a library");
+            fs::create_dir(desk.root("toolchain/bin")).unwrap();
+            let says = "#!/bin/sh\necho host: mine\necho release: 1.100.1\n";
+            write_script(&desk.root("toolchain/bin/rustdoc"), says).unwrap();
             linker::testing::tools(&desk.root(TOOLS));
             for worktree in ["one", "two"] {
                 desk.write(worktree, LIBRARY, &library("leaf", "code of leaf"));
                 desk.write(worktree, BELOW, &library("deep", "code of deep"));
                 desk.write(worktree, "leaf/src/lib.rs", SOURCE);
+                desk.write(worktree, "leaf/README.md", "// What it is.\n");
             }
             sleep(Duration::from_millis(20));
             desk
@@ -761,10 +894,10 @@ mod tests {
         /// What `rustdoc` looks at, besides what `more` has.
         fn read(&self, more: Seen) -> Seen {
             let (one, below) = (self.root("one"), self.root("one").join(BELOW));
-            let files = ["../toolchain/lib/librustc_driver.dylib", LIBRARY, BELOW, "leaf/src/lib.rs"];
+            let files = ["../toolchain/lib/librustc_driver.dylib", LIBRARY, BELOW, "leaf/src/lib.rs", "leaf/README.md"];
             Seen {
                 files: files.iter().map(|it| one.join(it)).map(|it| it.canonicalize().unwrap()).collect(),
-                folders: [below.parent().unwrap().into(), self.root("toolchain/lib")].into(),
+                folders: [below.parent().unwrap().into(), self.root("toolchain/lib"), one.join("leaf/data")].into(),
                 programs: [self.root("toolchain/bin/rustc")].into(),
                 ..more
             }
@@ -789,13 +922,16 @@ mod tests {
 
     #[test]
     fn documentation_is_tested_once_too() {
-        let changes: [(&str, &str, String, bool, bool); 12] = [
+        let changes: [(&str, &str, String, bool, bool); 15] = [
             ("two", "README.md", "nobody reads this".into(), true, true),
             ("two", "leaf/src/lib.rs", SOURCE.replace("here", "there"), true, true),
             ("two", "leaf/src/lib.rs", format!("{SOURCE}#[cfg(test)]\nmod tests {{}}\n"), true, true),
             ("two", "leaf/src/lib.rs", SOURCE.replace("one();", "one( );"), false, false),
             ("two", "leaf/src/lib.rs", SOURCE.replace("    1", "    2"), false, false),
             ("two", "leaf/src/lib.rs", format!("// Now it is below.\n{SOURCE}"), false, false),
+            // An example can print this one, or go through that folder.
+            ("two", "leaf/README.md", "// What it was.\n".into(), false, false),
+            ("two", "leaf/data/another.txt", String::new(), false, false),
             ("two", BELOW, library("deep, with more", "code of deep"), false, false),
             // Whoever only wants to know what there is to test does not run any of this.
             ("two", BELOW, library("deep", "other code"), false, true),
@@ -803,6 +939,7 @@ mod tests {
             ("two", &BELOW.replace("libdeep", "libdeeper"), library("another", ""), false, false),
             (".", "toolchain/lib/librustc_driver.dylib", "a newer one".into(), false, false),
             (".", "toolchain/lib/rustlib/mine/lib/libstd.rlib", "a newer one".into(), false, false),
+            (TOOLS, "usr/bin/ld", "a newer one".into(), false, false),
         ];
         for (place, file, text, is_known, is_known_if_empty) in changes {
             for (is_empty, is_known) in [(false, is_known), (true, is_known_if_empty)] {

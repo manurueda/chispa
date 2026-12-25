@@ -20,7 +20,8 @@ use crate::summaries;
 /// Everything that a compile looked at, in two parts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Sources {
-    /// The files that rustc read, by the names that they have in every worktree. The first one is the root of the crate.
+    /// The files that rustc read, by the names that they have in every worktree. The first one is the root of the
+    /// crate.
     pub files: Vec<String>,
     /// All the rest. A source is here too if a macro read it by itself, because it saw the comments.
     pub rest: Inputs,

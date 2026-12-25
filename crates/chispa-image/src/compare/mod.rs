@@ -212,6 +212,12 @@ mod tests {
         findings.iter().map(|it| it.rule).collect()
     }
 
+    /// What the first of them says.
+    #[track_caller]
+    pub fn says(findings: &[Finding]) -> (Rule, &str) {
+        (findings[0].rule, &findings[0].message)
+    }
+
     /// What is different after some damage, when everything can be compared.
     #[track_caller]
     pub fn after(program: &[u8], damage: impl FnOnce(&mut Sample)) -> Vec<(Rule, String)> {
@@ -265,7 +271,7 @@ mod tests {
     fn two_linkers_make_the_same_program() {
         for (one, other) in [(MACOS_12, LLD), (LLD, MACOS_12)] {
             let comparison = compare(one, other);
-            assert_eq!((&comparison.different[..], &comparison.not_compared[..]), (&[][..], &[][..]));
+            assert_eq!(comparison.conclusion(), Conclusion::Equivalent, "{comparison:?}");
             assert_eq!(rules(&comparison.explained), [ADDRESSES]);
         }
     }
@@ -290,6 +296,7 @@ mod tests {
             );
         }
     }
+
     #[test]
     fn it_does_not_follow_for_ever() {
         let program = Program::read(MACOS_12).unwrap();

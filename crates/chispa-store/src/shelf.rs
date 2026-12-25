@@ -1,4 +1,5 @@
-//! Files with a digest for a name, spread over up to 256 folders. Each one is made when there is something to put in it.
+//! Files with a digest for a name, spread over up to 256 folders. Each one is made when there is something to put in
+//! it.
 
 use std::collections::HashMap;
 use std::fs::{self, DirBuilder, File, Metadata};
@@ -7,8 +8,8 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use crate::lock::lock;
-use crate::sys::own_size;
+use crate::lock::lock_soon;
+use crate::size::own_size;
 use crate::{Digest, temp};
 
 /// Uses are remembered in the modification date, and only this often, so that most hits write nothing. Nothing that was
@@ -80,7 +81,7 @@ impl Shelf {
 
     /// Waits until nobody else changes the files of this folder. Ends when dropped. Readers need no lock.
     pub(crate) fn lock(&self, name: &Digest) -> io::Result<File> {
-        lock(File::open(self.make_folder(name)?)?)
+        lock_soon(File::open(self.make_folder(name)?)?)
     }
 
     /// Deletes a file, unless somebody replaced or used it after it was `seen`.

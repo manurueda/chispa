@@ -24,6 +24,42 @@ fn move_behind_a_link(desk: &Desk, path: &str, to: &str, link_to: &str) {
     link(desk, link_to, path);
 }
 
+/// Asks, and waits until stock Rust has the last word.
+fn says(desk: &Desk, code: i32, confirmed: &str, why: &str) {
+    let said = desk.chispa(ASK);
+    assert_eq!(said.code, Some(code), "{why}: {}{}", said.out, said.err);
+    let said = desk.chispa(&["wait"]);
+    assert!(said.out.contains(confirmed), "{why}: {}{}", said.out, said.err);
+}
+
+/// Cargo does not see it, because it follows links and nobody has written in any of the files to which they lead.
+#[test]
+fn a_link_that_leads_somewhere_else_changes_the_answer() {
+    for (folder, from_there) in [("leaf/shared", "../shared"), ("shared", "../../shared")] {
+        let desk = Desk::new();
+        let library = "leaf/src/lib.rs";
+        let gone = || fs::remove_file(desk.project.root().join(library)).unwrap();
+        desk.project.write(&format!("{folder}/right.rs"), LEAF);
+        desk.project.write(&format!("{folder}/wrong.rs"), &LEAF.replace("a + b", "a"));
+        gone();
+        link(&desk, format!("{from_there}/right.rs"), library);
+        says(&desk, 0, "CONFIRMED  passed", "it is right");
+        gone();
+        link(&desk, format!("{from_there}/wrong.rs"), library);
+        says(&desk, 101, "CONFIRMED  failed", "it leads to what is wrong");
+        gone();
+        desk.project.write(&format!("{folder}/new.rs"), &format!("{LEAF}\n"));
+        link(&desk, format!("{from_there}/new.rs"), library);
+        says(&desk, 0, "CONFIRMED  passed", "it leads to a file that is as new as the link");
+        gone();
+        link(&desk, format!("{from_there}/wrong.rs"), library);
+        says(&desk, 101, "CONFIRMED  failed", "it leads to what is wrong again");
+        gone();
+        desk.project.write(library, LEAF);
+        says(&desk, 0, "CONFIRMED  passed", "a file that is right has taken its place");
+    }
+}
+
 #[test]
 fn what_is_odd_changes_no_answer() {
     let desk = Desk::new();
@@ -40,12 +76,7 @@ fn what_is_odd_changes_no_answer() {
     move_behind_a_link(&desk, "leaf/src/lib.rs", "shared/leaf.rs", "../../shared/leaf.rs");
     move_behind_a_link(&desk, "plain/src", "shared/plain", "../shared/plain");
 
-    let says = |code: i32, confirmed: &str, why: &str| {
-        let said = desk.chispa(ASK);
-        assert_eq!(said.code, Some(code), "{why}: {}{}", said.out, said.err);
-        let said = desk.chispa(&["wait"]);
-        assert!(said.out.contains(confirmed), "{why}: {}{}", said.out, said.err);
-    };
+    let says = |code, confirmed, why| says(&desk, code, confirmed, why);
     says(0, "CONFIRMED  passed", "it is right");
     desk.project.write("shared/leaf.rs", &LEAF.replace("a + b", "a"));
     says(101, "CONFIRMED  failed", "what a link leads to is wrong");
@@ -83,4 +114,39 @@ fn where_we_cannot_see_everything_cargo_works_alone() {
     is_alone(0, "outside the worktree");
     fs::write(&source, LEAF.replace("a + b", "a")).unwrap();
     is_alone(101, "outside the worktree");
+}
+
+/// Somebody tries a change in a crate that many of their projects use. For Cargo its files are like those of here.
+#[test]
+fn with_a_crate_that_a_person_has_for_all_their_projects_cargo_works_alone() {
+    let desk = Desk::new();
+    let home = tempfile::tempdir().unwrap();
+    let write = |low: &Path, one: &str| {
+        let manifest = "[package]\nname = \"low\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+        fs::create_dir_all(low.join("src")).unwrap();
+        fs::write(low.join("Cargo.toml"), manifest).unwrap();
+        fs::write(low.join("src/lib.rs"), format!("pub fn one() -> u64 {{\n    {one}\n}}\n")).unwrap();
+    };
+    let root = desk.project.root();
+    // Cargo puts no other crate in the place of a member of the workspace.
+    let workspace = "[workspace]\nmembers = [\"leaf\", \"plain\"]\nexclude = [\"low\"]\nresolver = \"3\"\n";
+    desk.project.write("Cargo.toml", workspace);
+    write(&root.join("low"), "1");
+    let manifest = fs::read_to_string(root.join("leaf/Cargo.toml")).unwrap();
+    desk.project.write("leaf/Cargo.toml", &format!("{manifest}\n[dependencies]\nlow = {{ path = \"../low\" }}\n"));
+    desk.project.write("leaf/src/lib.rs", &LEAF.replace("a + b", "a * low::one() + b"));
+    let ask = || {
+        let output = desk.command("chispa").args(ASK).env("CARGO_HOME", home.path()).output().unwrap();
+        let said = String::from_utf8(output.stderr).unwrap();
+        eprintln!("{said}");
+        (output.status.code(), said.contains("outside the worktree"))
+    };
+    assert_eq!(ask(), (Some(0), false));
+    let theirs = home.path().join("low");
+    fs::write(home.path().join("config.toml"), format!("paths = [{theirs:?}]\n")).unwrap();
+    let said = ["1", "2", "1"].map(|one| {
+        write(&theirs, one);
+        ask()
+    });
+    assert_eq!(said, [(Some(0), true), (Some(101), true), (Some(0), true)]);
 }

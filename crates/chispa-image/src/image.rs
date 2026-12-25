@@ -12,6 +12,7 @@ use object::read::macho::{
 };
 use object::{BigEndian, LittleEndian, U32};
 
+use crate::arm64::{Operation, decode};
 use crate::report::{Report, broken, not_checked};
 use crate::rules::header::{ARCHITECTURE, COMMANDS, KIND, MAGIC};
 
@@ -43,6 +44,8 @@ pub(crate) struct Segment<'a> {
     pub address: Range<u64>,
     pub file: Range<u64>,
     pub protection: macho::VmProt,
+    /// What the program could still ask for later.
+    pub most: macho::VmProt,
     pub flags: macho::SegmentFlags,
 }
 
@@ -78,6 +81,10 @@ impl Section<'_> {
         self.flags.typ()
     }
 
+    pub fn size(&self) -> u64 {
+        self.address.end - self.address.start
+    }
+
     /// How many entries of the table of indirect symbols are for this section.
     pub fn indirect_count(&self) -> u64 {
         let each = match self.kind() {
@@ -88,7 +95,7 @@ impl Section<'_> {
             macho::S_SYMBOL_STUBS => self.stub_size.into(),
             _ => return 0,
         };
-        (self.address.end - self.address.start).checked_div(each).unwrap_or(0)
+        self.size().checked_div(each).unwrap_or(0)
     }
 }
 
@@ -130,6 +137,11 @@ impl<'a> Image<'a> {
         self.segments.iter().find(|it| it.name == "__TEXT").map_or(0, |it| it.address.start)
     }
 
+    /// The address of what is so far from its header. After the end of memory comes the start, as for the loader.
+    pub fn address(&self, distance: impl Into<u64>) -> u64 {
+        self.base().wrapping_add(distance.into())
+    }
+
     /// Whether an address is in memory that the program can use, or right after: some mark the end of something.
     pub fn has(&self, address: u64) -> bool {
         let is_inside = |it: &Segment| it.address.start <= address && address <= it.address.end;
@@ -145,6 +157,13 @@ impl<'a> Image<'a> {
         self.sections.iter().find(|it| it.address.contains(&address))
     }
 
+    /// Whether there is something at an address that can change at any time.
+    pub fn is_variable(&self, address: u64) -> bool {
+        let Some(section) = self.section_at(address) else { return false };
+        let Segment { protection, flags, .. } = &self.segments[section.segment];
+        protection.contains(macho::VM_PROT_WRITE) && !flags.contains(macho::SG_READ_ONLY)
+    }
+
     /// What the file has for some addresses. `None` if it does not have all of it, as with zeroed memory.
     pub fn content(&self, address: u64, size: u64) -> Option<&'a [u8]> {
         let segment = self.segments.iter().find(|it| it.address.contains(&address))?;
@@ -153,13 +172,29 @@ impl<'a> Image<'a> {
         self.bytes.get(usize::try_from(start).ok()?..usize::try_from(end).ok()?)
     }
 
-    /// The path of each library it loads. Imports name them by their place here, from 1.
+    /// The same, for a range of them.
+    pub fn content_of(&self, addresses: &Range<u64>) -> Option<&'a [u8]> {
+        self.content(addresses.start, addresses.end - addresses.start)
+    }
+
+    /// The number of 32 bits at an address.
+    pub fn word(&self, address: u64) -> Option<u32> {
+        Some(u32::from_le_bytes(self.content(address, 4)?.try_into().ok()?))
+    }
+
+    /// What the instruction at an address does.
+    pub fn instruction(&self, address: u64) -> Option<Operation> {
+        Some(decode(self.word(address)?, address))
+    }
+
+    /// The path of each library it loads. Imports name them by their place here, from 1. The loader no longer knows
+    /// those that wait until somebody uses them, so they have no place.
     pub fn libraries(&self) -> Vec<&'a [u8]> {
         let path = |it: &Command<'a>| match it.variant() {
             Ok(LoadCommandVariant::Dylib(library)) => it.string(ENDIAN, library.dylib.name).ok(),
             _ => None,
         };
-        self.commands.iter().filter_map(path).collect()
+        self.commands.iter().filter(|it| it.cmd() != macho::LC_LAZY_LOAD_DYLIB).filter_map(path).collect()
     }
 
     fn read_commands(&mut self) -> object::Result<()> {
@@ -185,6 +220,7 @@ impl<'a> Image<'a> {
                 address: range(segment.vmaddr(ENDIAN), segment.vmsize(ENDIAN)),
                 file: range(segment.fileoff(ENDIAN), segment.filesize(ENDIAN)),
                 protection: segment.initprot(ENDIAN),
+                most: segment.maxprot(ENDIAN),
                 flags: segment.flags(ENDIAN),
             });
         }
@@ -247,5 +283,19 @@ fn name(cpu: macho::CpuType) -> String {
         macho::CPU_TYPE_ARM64 => "arm64".into(),
         macho::CPU_TYPE_X86_64 => "x86_64".into(),
         other => format!("processor {}", other.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::samples::{MACOS_12, Sample};
+
+    #[test]
+    fn after_the_end_of_memory_comes_the_start() {
+        let mut sample = Sample::new(MACOS_12);
+        let address = sample.segment("__TEXT") + 24;
+        sample.0[address..address + 8].copy_from_slice(&(u64::MAX - 0xf).to_le_bytes());
+        assert_eq!(Image::read(&sample.0).unwrap().address(0x10_u32), 0);
     }
 }

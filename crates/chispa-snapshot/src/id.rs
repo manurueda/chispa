@@ -19,6 +19,12 @@ impl From<blake3::Hash> for Id {
     }
 }
 
+impl From<Id> for blake3::Hash {
+    fn from(id: Id) -> Self {
+        id.0.into()
+    }
+}
+
 impl fmt::Display for Id {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))

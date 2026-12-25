@@ -18,8 +18,8 @@ impl Numbers {
             let Ok(LoadCommandVariant::LinkeditData(table)) = command.variant() else { continue };
             let (entries, _) = table.data(ENDIAN, image.bytes).unwrap_or_default().as_chunks();
             for [a, b, c, d, low, high, _, _] in entries {
-                let start = image.base() + u64::from(u32::from_le_bytes([*a, *b, *c, *d]));
-                all.push(start..start + u64::from(u16::from_le_bytes([*low, *high])));
+                let start = image.address(u32::from_le_bytes([*a, *b, *c, *d]));
+                all.push(start..start.saturating_add(u16::from_le_bytes([*low, *high]).into()));
             }
         }
         all.sort_by_key(|it| it.start);

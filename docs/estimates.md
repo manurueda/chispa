@@ -1,6 +1,6 @@
 # Estimates
 
-What we expect, before measuring anything. **Everything on this page is estimated or modelled, unless it says published.** Nothing was compiled or timed to write it.
+What we expected, before measuring anything. **Everything on this page is estimated or modelled, unless it says published or indication.** Nothing was compiled or timed to write the estimates.
 
 Each figure has a range: low, *likely* and high. When a measurement replaces one, we keep the old value next to it and say how far off it was.
 
@@ -61,6 +61,39 @@ Medium project. Milliseconds: low / **likely** / high. A, B and C differ from ea
 
 In the stock setup, rustc's front end (the three rows from starting rustc to checking) takes **54%**, generating code 17%, linking 17% and the first launch 6%.
 
+### What the system takes at least
+
+The same stages with nothing in them: an empty library, the smallest program. *[Indications](../experiments/0010-floors/README.md)* from two virtual machines with Linux, the middle of 100 samples. They are not for a medium project and not from a Mac, so they replace nothing in the table above. They say what no design can go below if it does things in this way.
+
+| Stage | x86-64 | arm64 | Likely above, for A |
+|---|---:|---:|---|
+| Notice the change, with events | 0.03 ms | 0.03 ms | |
+| Cargo with nothing to do, 18 packages, through rustup | 64 ms | 74 ms | 200 ms |
+| rustup's part of that | 17 ms | 21 ms | |
+| Start rustc and end | 4.7 ms | 6.4 ms | part of 1070 ms |
+| An empty library, to object code | 10 ms | 16 ms | |
+| Link, with the linker that comes by default | 20 ms | 89 ms | 700 ms |
+| Sign | | | 30 ms: only on a Mac |
+| First launch | 0.5 ms | 0.9 ms | 250 ms: a Mac looks at the program first, and Linux does not |
+
+Cargo, the smallest program and its launch add up to 99 and 188 ms (*modelled*). So an answer in 100 ms needs [a way without Cargo](rfcs/0000-engine-interface.md#when-quick-does-without-cargo), few crates in a row and a fast linker, before anybody talks of compiling faster. [What each floor means for us](../experiments/0010-floors/README.md#what-we-conclude).
+
+### Against what Linux says
+
+*[Indications](../experiments/0021-baselines/README.md)* from three public projects on Linux with 4 processors. Not one of them is our small or medium project, and the estimates are for a Mac, so the tables stay as they are. This is how far off they look:
+
+| | Estimate, low / **likely** / high | On Linux |
+|---|---|---|
+| Building after a small edit, tuned (B). Small project. | 0.35 / **0.7** / 2 s | 0.5 to 0.6 s in ripgrep, with 50,000 lines and all its tests |
+| The same, medium project | 1 / **2.5** / 6.5 s | 1.0 to 1.3 s in wasm-tools, with 186,000 lines and all its tests: half of the likely value |
+| Linking, of the wait | 17% | 64 to 70% of rustc's work in hexyl and ripgrep. **Four times as much.** They link one program for each file of tests, and we had counted one in all. |
+| The front end | 54% | 19% there |
+| Generating code | 17% | 5 to 6% there. More if a line moves. |
+| One rustc, the largest | 0.15 / **0.5** / 2.3 GB | 0.4, 0.4 and 1.8 GB |
+| One link, the largest | 0.15 / **0.5** / 2 GB | 0.2, 0.3 and 1.4 GB |
+
+What we had not estimated is what weighs most: in ripgrep and wasm-tools, running the tests takes 85 and 91% of the wait after that edit.
+
 ### Ceilings
 
 If a stage takes a share *s* of the wait and becomes free, the whole gets at most 1 / (1 − *s*) times faster.
@@ -72,6 +105,8 @@ If a stage takes a share *s* of the wait and becomes free, the whole gets at mos
 | First launch | 6% | 1.06 times |
 | All of the front end | 54% | 2.2 times |
 
+*Our first [indications](roadmap.md#what-the-gate-says-so-far) say that it depends on the edit. If no line moves, generating code is 0.3 to 5.5% of rustc's time, and linking 32 to 43%. With one more line in the file, LLVM is at work during 1 to 15% of the wait. All that is without debug information. They are a few edits, so the table stays as it is.*
+
 No single stage gets us from seconds to tenths of a second. That is why engines that remember are so interesting, and why this project does not start by writing a back end.
 
 ### Where the figures come from
@@ -81,7 +116,7 @@ No single stage gets us from seconds to tenths of a second. That is why engines 
 | rustc's stages | Published profiles of ripgrep, eza and cargo on [perf.rust-lang.org](https://perf.rust-lang.org), per line of code: about 50 ms per 1,000 lines for the edited crate and 35 for part of the ones that depend on it. They come from a Linux machine and are not rescaled. |
 | Cargo | Builds with nothing to do: published values between [0.1](https://mittsbuild.com/the-hundred/) and [0.5 s](https://goals.rust-lang.org/2026/relink-dont-rebuild.html) |
 | Link | Apple's linker on an M4 Mac mini: [99 to 275 ms](https://github.com/wild-linker/wild/blob/main/benchmarks/mac-mini-m4.md) for three programs. Larger projects on Linux with Wild: [0.8 and 1.3 s](https://goals.rust-lang.org/2026/relink-dont-rebuild.html) |
-| First launch | An empty program on an M2: [120 to 180 ms scanned, 3 to 9 without](https://github.com/rust-lang/cargo/pull/15908). On macOS 27, [80 ms plus 5 ms for each MB](https://github.com/kixel-ai/rust2/blob/main/bench/build/README.md#macos-first-launch), so 250 ms is a program of about 35 MB. |
+| First launch | An empty program on an M2: [120 to 180 ms scanned, 3 to 9 without](https://github.com/rust-lang/cargo/pull/15908). On macOS 27, [80 ms plus 5 ms for each MB](https://github.com/kixel-ai/rust2/blob/main/bench/build/README.md#macos-first-launch), so 250 ms is a program of about 35 MB. On [an M3 Max with macOS 27.0](../experiments/0022-the-first-launch/README.md#one-program) it was 150 ms and 5.6 for each MB (*an indication*), and then it is one of 18 MB. |
 | D | rustd's own figures: [0.21 to 2.08 s](https://github.com/DioxusLabs/rustd/blob/main/docs/cargo.md) for three small projects on a Mac |
 | E | Blaze's own figures: [43 to 884 ms](https://github.com/indexable-inc/blaze) for six projects on Linux, and [109 to 454 ms](https://github.com/indexable-inc/blaze/blob/4d5d4804035d8fc79bece393f76215b61fb09262/docs/benchmarks.md) for four on a Mac. Other people's reports on a Mac are [much worse](blaze.md#on-a-mac-today). |
 
@@ -93,7 +128,7 @@ Medium project.
 
 | Question | Low / **likely** / high | Based on |
 |---|---|---|
-| Processor time that a fresh worktree repeats | 77 / **89** / 97% | Dependencies are about 70% of the work, and almost all of it is shared |
+| Processor time that a fresh worktree repeats | 77 / **89** / 97% | Dependencies are about 70% of the work, and almost all of it is shared. [Measured since](#what-a-fresh-worktree-repeats) |
 | The same for a single edit | 0 / **5** / 20% | Each edit is new |
 | Fresh worktree, without shared cache | 25 / **45** / 110 s | Published: [99 s](https://docspring.com/blog/posts/rust-git-worktrees-kache/) on an M2 Pro |
 | Fresh worktree, with it | 4 / **10** / 35 s | Published: 14 s, same source |
@@ -101,7 +136,19 @@ Medium project.
 
 A warning from elsewhere: in one test on a Mac, sccache cut the processor time [from 20.3 to 8.0 hours, and the waiting time only from 76 to 73 minutes](https://github.com/alex09x/mitts#performance). Mitts, the tool of the person who ran the test, got 2.7 hours and 13 minutes. Saving work is not the same as saving time, and how it is saved matters.
 
-This table does not count [the first edit in a new worktree](architecture/sharing.md#the-first-edit-in-a-new-worktree), which some caches make slower.
+### What a fresh worktree repeats
+
+*[Indications](../experiments/0019-shared-work/README.md)* from three public projects on Linux, one build each. They are not our medium project, and not from a Mac.
+
+| The other worktree has | The same without paths | What our cache saves |
+|---|---:|---:|
+| The same commit | 100% | 68 to 92% |
+| The commit before a pull request, 16 pairs | 54 to 97%, the middle one 76% | 57 to 87%, the middle one 68% |
+| A commit of a week ago, nine pairs | 9 to 100%, the middle one 63% | nothing to 87%, the middle one 48% |
+
+So 89% is too much for what a worktree gets after a pull request, by some 20 points with our cache on Linux. Dependencies were 51, 70 and 92% of the work, and not always the same ones a week later.
+
+The table above does not count [the first edit in a new worktree](architecture/sharing.md#the-first-edit-in-a-new-worktree), which some caches make slower.
 
 ## What confirming costs
 
@@ -142,19 +189,19 @@ Person-months, by comparison with similar projects, assuming that coding agents 
 | Referee and other checks | 2 / **6** / 12, and then upkeep | Yes |
 | Improve an existing cache | 2 / **5** / 10 | Only what we learn with ours, offered there |
 | Write our own cache and coordinator | 8 / **14** / 24 | Yes, [since 23 December 2026](decisions.md). Before, no: it existed. |
-| TPDE on macOS | 3 / **6** / 12 | Its first steps, upstream |
-| Cranelift: panics, debugging, vector instructions | 4 / **8** / 16 | Its first steps, upstream |
-| Incremental linking on macOS, inside Wild | 6 / **12** / 24 | Prototype, upstream |
+| TPDE on macOS | 3 / **6** / 12 | No: [others are doing it](roadmap.md#what-happens-to-its-81-tasks) |
+| Cranelift: panics, debugging, vector instructions | 4 / **8** / 16 | Not for now, except to [help a fix for panics](roadmap.md#what-happens-to-its-81-tasks) |
+| Incremental linking on macOS, inside Wild | 6 / **12** / 24 | No: we [link less instead](architecture/image.md#patch-instead-of-link) |
 | The same, from scratch | 18 / **36** / 60 | No |
 | Our own back end | 12 / **30** / 60 | No |
-| A rustc that stays alive | 12 / **36** / 72 | No: we map the obstacles |
+| A rustc that stays alive | 12 / **36** / 72 | No: we have [mapped the obstacles](architecture/rustc-state.md) |
 | A front end from scratch | 120 / **300** / 600 | No |
 
 Some of the comparisons behind it: Apple support in LLD was [planned in February 2020](https://discourse.llvm.org/t/contributing-lld-for-mach-o/54629) and [useful in January 2021](https://discourse.llvm.org/t/making-ld64-lld-default-to-the-new-mach-o-port/57346). Wild needed seven months to [link itself on a Mac](https://github.com/wild-linker/wild/releases/tag/0.11.0), with three. The upstream goal for Cranelift asks for [$65,000 for four person-months](https://goals.rust-lang.org/2026/improve-cg_clif-performance.html). gccrs planned three weeks for name resolution and [needed nearly three years](https://lwn.net/Articles/1095553/).
 
 The verdict layer (Phase 2) has nothing similar to compare with. We guess 4 / **9** / 18.
 
-Coding agents wrote a first version of the harness, the referee, the cache and the verdict layer in two days, on 23 and 24 December 2026. That does not replace these figures. They are for something that has been tried on real projects and measured, and none of the four has.
+Coding agents wrote a first version of the harness, the referee, the cache and the verdict layer in two days, on 23 and 24 December 2026. That does not replace these figures. They are for something that has been tried on real projects and measured. The cache and the verdict layer have, in [three projects](figures.md) and [eight more](../experiments/0017-projects-nobody-had-tried/README.md), and hardly on a Mac.
 
 ## The ones most likely to be wrong
 
@@ -162,6 +209,6 @@ Coding agents wrote a first version of the harness, the referee, the cache and t
 |---|---|---|
 | D and E on a Mac, for medium and large projects | Ten edits on one real repository | WP-011 |
 | How much of the work belongs to crates that depend on the edited one | Count them for the last 200 commits, without compiling | WP-007 |
-| First launch by size of the program, on your Mac | Launch copies of 30, 110 and 300 MB, twice | WP-106 |
+| First launch by size of the program, on your Mac | [A script](../experiments/0022-the-first-launch/README.md) that takes some minutes. We have run it on one. | WP-106 |
 | Link time | Repeat one saved link command | WP-402 |
 | How many edits rustc rejects after an engine accepted them | Run saved edits of agents through `cargo check` | WP-011, WP-008 |

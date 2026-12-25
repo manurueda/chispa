@@ -1,0 +1,67 @@
+[
+ {
+  "after": "d3f97e669d725bd9cbc56594b414dc1f5ae2db9c",
+  "before": "d3f97e669d725bd9cbc56594b414dc1f5ae2db9c",
+  "kind": "the same",
+  "sums": {
+   "come": 23552,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 385641,
+     "neutral": 385641,
+     "total": 385641,
+     "units": 25
+    },
+    "others": {
+     "come": 23552,
+     "ideal": 31080,
+     "neutral": 31080,
+     "total": 31437,
+     "units": 79
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 146,
+     "neutral": 129,
+     "total": 428,
+     "units": 6
+    }
+   },
+   "ideal": 416867,
+   "neutral": 416850,
+   "only_paths": {
+    "build scripts at work": 385641,
+    "others: aws-lc-sys": 580,
+    "others: bindgen": 4020,
+    "others: blake3": 357,
+    "others: bzip2-sys": 20,
+    "others: constant_time_eq": 60,
+    "others: cpufeatures": 22,
+    "others: libgit2-sys": 153,
+    "others: libsqlite3-sys": 114,
+    "others: onig_sys": 312,
+    "others: psm": 27,
+    "others: ring": 1552,
+    "others: rustversion": 266,
+    "others: zstd-sys": 45,
+    "the project": 129
+   },
+   "other_bytes": {
+    "here build script run": 140,
+    "libgit2-sys libgit2_sys lib": 153,
+    "libz-ng-sys build script run": 10924,
+    "openssl-sys build script run": 221002,
+    "tikv-jemalloc-sys build script run": 90330
+   },
+   "spared": {
+    "what its build script made": 17
+   },
+   "total": 417506,
+   "units": 110,
+   "why": {
+    "what its build script made": 656
+   }
+  }
+ }
+]

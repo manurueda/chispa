@@ -11,13 +11,17 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rustix::fs::{CWD, Dir, FileType, Mode, OFlags, openat};
+use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, fstat, openat, statat};
 use rustix::io::Errno;
 
+use crate::error::is_for_good;
 use crate::index::{Index, SUBMODULE};
 use crate::rules::Rules;
 use crate::stat::Stat;
-use crate::{Error, pool};
+use crate::{Error, Worktree, pool};
+
+/// How a file starts that says where the repository of its folder is.
+pub(crate) const GITDIR: &[u8] = b"gitdir: ";
 
 /// What Git's configuration says about names, and about the files that it ignores.
 #[derive(Debug, Clone, Default)]
@@ -39,14 +43,17 @@ pub(crate) struct Look {
     pub submodules: Vec<usize>,
     /// Files that count and are not in the index.
     pub others: Vec<Other>,
-    /// What does not count, though a build may read it.
+    /// Where nobody looks: caches, other worktrees of the same repository, and what is closed to us.
     pub left_out: Vec<Vec<u8>>,
-    /// Everything that Git ignores. A directory stands for all that is in it.
+    /// Everything that Git ignores, and other repositories. A directory stands for all that is in it, except in a copy,
+    /// where this is about each file.
     pub ignored: Vec<Vec<u8>>,
     /// Every `.gitattributes`.
     pub attributes: Vec<Vec<u8>>,
     /// Directories with nothing in them.
     pub empty: Vec<Vec<u8>>,
+    /// The directories of this repository where a file would count, as they were before anybody looked into them.
+    pub folders: Vec<(Vec<u8>, Stat)>,
 }
 
 /// A file that counts and is not in the index.
@@ -58,18 +65,18 @@ pub(crate) struct Other {
     pub ignored: bool,
 }
 
-/// Looks at everything below a directory, with several threads.
-pub(crate) fn look(root: &Path, index: &Index, habits: &Habits) -> Result<Look, Error> {
+/// Looks at everything below the top of a worktree, or of a copy of it, with several threads.
+pub(crate) fn look(root: &Path, index: &Index, of: &Worktree) -> Result<Look, Error> {
     let top = open(CWD, root.as_os_str().as_bytes()).map_err(io::Error::from).map_err(Error::io(root))?;
     let mut rules = Arc::default();
-    for file in &habits.excludes {
+    for file in &of.habits.excludes {
         match fs::read(file) {
             Ok(text) => rules = Arc::new(Rules::read(&text, 0, rules)),
             Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {}
             Err(error) => return Err(Error::io(file)(error)),
         }
     }
-    let looking = Looking { top, index, habits };
+    let looking = Looking { top, index, of, is_copy: root != of.root() };
     let start =
         Directory { path: Vec::new(), entries: 0..index.entries.len(), rules, ignored: false, is_target: false };
     let parts = pool::each(vec![start], |at, next| {
@@ -88,6 +95,7 @@ pub(crate) fn look(root: &Path, index: &Index, habits: &Habits) -> Result<Look, 
         look.ignored.extend(part.ignored);
         look.attributes.extend(part.attributes);
         look.empty.extend(part.empty);
+        look.folders.extend(part.folders);
     }
     look.others.sort_unstable_by(|one, other| one.path.cmp(&other.path));
     Ok(look)
@@ -122,98 +130,159 @@ type Part = (Vec<(usize, Stat)>, Look);
 struct Looking<'a> {
     top: OwnedFd,
     index: &'a Index,
-    habits: &'a Habits,
+    of: &'a Worktree,
+    /// There the files of another repository are files like all the others, and somebody wants to know each one that
+    /// Git ignores.
+    is_copy: bool,
 }
 
 impl Looking<'_> {
     /// Looks at one directory, and says which ones come next.
     fn directory(&self, at: &Directory, next: &mut Vec<Directory>) -> rustix::io::Result<Part> {
-        let (mut tracked, mut part) = Part::default();
+        let mut part = Look::default();
         let mut dir = match open(&self.top, if at.path.is_empty() { b"." } else { &at.path }) {
             Ok(dir) => Dir::new(dir)?,
             // It went away, or something else took its place, after we saw it.
-            Err(Errno::NOENT | Errno::NOTDIR | Errno::LOOP) if !at.path.is_empty() => return Ok((tracked, part)),
+            Err(Errno::NOENT | Errno::NOTDIR | Errno::LOOP) if !at.path.is_empty() => return Ok(Part::default()),
             // A build cannot read it either.
             Err(Errno::ACCESS) if at.is_new() => {
                 part.left_out.push(at.name());
-                return Ok((tracked, part));
+                return Ok((Vec::new(), part));
             }
             Err(error) => return Err(error),
         };
-        let children = children(&mut dir, self.habits.composes)?;
+        let before = fstat(dir.fd()?)?;
+        let children = children(&mut dir, self.of.habits.composes)?;
         let dir = dir.fd()?;
         let has = |name: &[u8]| children.iter().any(|(it, _)| it.eq_ignore_ascii_case(name));
         if children.is_empty() {
             part.empty.push(at.name());
         }
-        if at.is_new() && is_apart(dir, has) {
+        if at.is_new() && is_apart(dir, has, self.of)? {
             part.left_out.push(at.name());
-            return Ok((tracked, part));
+            return Ok((Vec::new(), part));
+        }
+        // For Git all of it is one thing, and it never says what is in it. A build can read that all the same.
+        if at.is_new() && !self.is_copy && has(b".git") && is_repository(dir, b".")? {
+            part.ignored.push(at.name());
+            return Ok((Vec::new(), part));
+        }
+        // Somebody may keep something of their own where Cargo builds in a copy, and then all of that is no cache.
+        let is_target = at.is_target || self.is_copy && has(b".rustc_info.json");
+        // Where Cargo builds, something comes and goes each time.
+        if !is_target {
+            part.folders.push((at.name(), before.into()));
         }
         let mut rules = Arc::clone(&at.rules);
         if has(b".gitignore")
-            && let Ok(text) = read(dir, b".gitignore")
+            && let Some(text) = read(dir, b".gitignore")?
         {
             rules = Arc::new(Rules::read(&text, at.path.len(), rules));
         }
-
+        let mut visit = Visit { looking: self, at, dir, is_target, rules, tracked: Vec::new(), part, next };
         for (name, kind) in &children {
-            let kind = *kind;
-            if name == b".git" || self.habits.any_case && name.eq_ignore_ascii_case(b".git") {
-                continue;
-            }
-            let path = [&at.path[..], name].concat();
-            let entry = self.index.find(&at.entries, &path);
-            let is_directory = kind == FileType::Directory;
-            let ignored = at.ignored || rules.ignore(&path, is_directory, self.habits.any_case);
-            let is_target = at.is_target || is_target(name, kind, has);
-            let is_known = || entry.is_some() || !self.index.under(&at.entries, &[&path[..], b"/"].concat()).is_empty();
-            if is_target && !is_known() {
-                part.left_out.extend((!ignored).then_some(path));
-                continue;
-            }
-            if is_directory {
-                if let Some(entry) = entry.filter(|it| self.index.entries[*it].mode == SUBMODULE)
-                    && let Some(stat) = Stat::at(dir, name)?
-                {
-                    tracked.push((entry, stat));
-                    if is_repository(dir, name) {
-                        part.submodules.push(entry);
-                        continue;
-                    }
-                }
-                let path = [&path[..], b"/"].concat();
-                let entries = self.index.under(&at.entries, &path);
-                if !ignored || !entries.is_empty() || name.eq_ignore_ascii_case(b".cargo") {
-                    next.push(Directory { path, entries, rules: Arc::clone(&rules), ignored, is_target });
-                } else {
-                    part.ignored.push(path[..path.len() - 1].into());
-                }
-            } else if matches!(kind, FileType::RegularFile | FileType::Symlink) {
-                if name.eq_ignore_ascii_case(b".gitattributes") {
-                    part.attributes.push(path.clone());
-                }
-                if let Some(entry) = entry {
-                    tracked.extend(Stat::at(dir, name)?.map(|it| (entry, it)));
-                } else if !ignored || is_obeyed(&at.path, name) {
-                    part.others.extend(Stat::at(dir, name)?.map(|stat| Other { path, stat, ignored }));
-                } else {
-                    if !at.ignored && is_often_read(name) {
-                        part.left_out.push(path.clone());
-                    }
-                    part.ignored.push(path);
-                }
-            }
+            visit.child(name, *kind, has)?;
         }
-        Ok((tracked, part))
+        Ok((visit.tracked, visit.part))
     }
 }
 
-/// Whether a directory with these files is not part of the work in this one. Another repository is somebody else's
-/// work, and what is a cache, as Cargo's target directory, changes with every build.
-pub(crate) fn is_apart(dir: BorrowedFd, has: impl Fn(&[u8]) -> bool) -> bool {
+/// The directory that we are in.
+struct Visit<'a> {
+    looking: &'a Looking<'a>,
+    at: &'a Directory,
+    dir: BorrowedFd<'a>,
+    /// Whether Cargo builds here, or above.
+    is_target: bool,
+    /// Those that apply here, with its own.
+    rules: Arc<Rules>,
+    tracked: Vec<(usize, Stat)>,
+    part: Look,
+    next: &'a mut Vec<Directory>,
+}
+
+/// Something that it has.
+struct Child<'a> {
+    name: &'a [u8],
+    /// From the top.
+    path: Vec<u8>,
+    /// Which one of the index it is.
+    entry: Option<usize>,
+    ignored: bool,
+    is_target: bool,
+}
+
+impl Visit<'_> {
+    fn child(&mut self, name: &[u8], kind: FileType, has: impl Fn(&[u8]) -> bool) -> rustix::io::Result<()> {
+        let (at, Looking { index, of, is_copy, .. }) = (self.at, self.looking);
+        let any_case = of.habits.any_case;
+        let is_git = name == b".git" || any_case && name.eq_ignore_ascii_case(b".git");
+        if is_git && (at.path.is_empty() || !is_copy) {
+            return Ok(());
+        }
+        let path = [&at.path[..], name].concat();
+        let entry = index.find(&at.entries, &path);
+        let ignored = at.ignored || self.rules.ignore(&path, kind == FileType::Directory, any_case);
+        let is_target = self.is_target || is_target(name, kind, has);
+        let is_known = || entry.is_some() || !index.under(&at.entries, &[&path[..], b"/"].concat()).is_empty();
+        if is_target && !is_known() {
+            self.part.left_out.extend((!ignored).then_some(path));
+            return Ok(());
+        }
+        let child = Child { name, path, entry, ignored, is_target };
+        match kind {
+            FileType::Directory => self.directory(child),
+            FileType::RegularFile | FileType::Symlink => self.file(child),
+            // Git never says that there is a pipe or a socket.
+            _ => {
+                self.part.ignored.extend((*is_copy && child.entry.is_none()).then_some(child.path));
+                Ok(())
+            }
+        }
+    }
+
+    fn directory(&mut self, child: Child) -> rustix::io::Result<()> {
+        let (Looking { index, is_copy, .. }, Child { name, path, entry, ignored, is_target }) = (self.looking, child);
+        if let Some(entry) = entry.filter(|it| index.entries[*it].mode == SUBMODULE)
+            && let Some(stat) = Stat::at(self.dir, name)?
+        {
+            self.tracked.push((entry, stat));
+            if is_repository(self.dir, name)? {
+                self.part.submodules.push(entry);
+                return Ok(());
+            }
+        }
+        let below = [&path[..], b"/"].concat();
+        let entries = index.under(&self.at.entries, &below);
+        if !ignored || !entries.is_empty() || *is_copy || name.eq_ignore_ascii_case(b".cargo") {
+            self.next.push(Directory { path: below, entries, rules: Arc::clone(&self.rules), ignored, is_target });
+        } else {
+            self.part.ignored.push(path);
+        }
+        Ok(())
+    }
+
+    fn file(&mut self, child: Child) -> rustix::io::Result<()> {
+        let Child { name, path, entry, ignored, .. } = child;
+        if name.eq_ignore_ascii_case(b".gitattributes") {
+            self.part.attributes.push(path.clone());
+        }
+        if let Some(entry) = entry {
+            self.tracked.extend(Stat::at(self.dir, name)?.map(|it| (entry, it)));
+        } else if !ignored || is_obeyed(&self.at.path, name) {
+            self.part.others.extend(Stat::at(self.dir, name)?.map(|stat| Other { path, stat, ignored }));
+        } else {
+            self.part.ignored.push(path);
+        }
+        Ok(())
+    }
+}
+
+/// Whether a directory with these files is not part of the work in this one. What is a cache, as Cargo's target
+/// directory, changes with every build, and in another worktree of the same repository somebody does something else.
+pub(crate) fn is_apart(dir: BorrowedFd, has: impl Fn(&[u8]) -> bool, of: &Worktree) -> rustix::io::Result<bool> {
     // Cargo says that a target directory is a cache only if it created the directory.
-    has(b"CACHEDIR.TAG") || has(b".rustc_info.json") || has(b".git") && is_repository(dir, b".")
+    Ok(has(b"CACHEDIR.TAG") || has(b".rustc_info.json") || has(b".git") && is_worktree_of(dir, of.repository())?)
 }
 
 /// Whether Cargo builds here if nobody says anything else. If somebody made it before Cargo did, or put a link there,
@@ -231,23 +300,40 @@ fn is_obeyed(directory: &[u8], name: &[u8]) -> bool {
         || is_cargo && (name == b"config" || name.ends_with(b".toml"))
 }
 
-/// Files that builds and tests often read. If Git ignores them, somebody should know.
-fn is_often_read(name: &[u8]) -> bool {
-    let extension = name.iter().rposition(|it| *it == b'.').map_or(&b""[..], |dot| &name[dot + 1..]);
-    name.starts_with(b".env") || matches!(extension, b"rs" | b"toml" | b"db" | b"sqlite" | b"sqlite3")
+/// Whether there is a repository there, as Git sees it.
+pub(crate) fn is_repository(dir: BorrowedFd, at: &[u8]) -> rustix::io::Result<bool> {
+    Ok(git_folder(dir, at)?.is_some())
 }
 
-/// Whether there is a repository there, as Git sees it.
-fn is_repository(dir: BorrowedFd, at: &[u8]) -> bool {
-    let is_git = |path: &[u8]| matches!(Stat::at(dir, &[path, b"/HEAD"].concat()), Ok(Some(_)));
+/// Where Git keeps what it knows of the files that are there, if that is a repository.
+fn git_folder(dir: BorrowedFd, at: &[u8]) -> rustix::io::Result<Option<Vec<u8>>> {
+    let has_head = |path: &[u8]| there(Stat::at(dir, &[path, b"/HEAD"].concat()));
     let git = [at, b"/.git"].concat();
-    let elsewhere = || {
-        // In a submodule and in a linked worktree, a file says where it is.
-        let text = read(dir, &git).ok()?;
-        let path = text.strip_prefix(b"gitdir: ")?.trim_ascii_end();
-        Some(if path.starts_with(b"/") { path.into() } else { [at, b"/", path].concat() })
-    };
-    is_git(&git) || elsewhere().is_some_and(|it| is_git(&it))
+    if has_head(&git)?.flatten().is_some() {
+        return Ok(Some(git));
+    }
+    // In a submodule and in a linked worktree, a file says where it is.
+    let text = read(dir, &git)?.unwrap_or_default();
+    let Some(path) = text.strip_prefix(GITDIR).map(<[u8]>::trim_ascii_end) else { return Ok(None) };
+    let elsewhere = seen_from(at, path);
+    Ok(has_head(&elsewhere)?.flatten().map(|_| elsewhere))
+}
+
+/// Whether a directory is a worktree of this repository.
+fn is_worktree_of(dir: BorrowedFd, repository: &Path) -> rustix::io::Result<bool> {
+    let Some(git) = git_folder(dir, b".")? else { return Ok(false) };
+    // What all the worktrees share is there, unless a file says that it is somewhere else.
+    let shared = read(dir, &[&git[..], b"/commondir"].concat())?.unwrap_or_else(|| b".".into());
+    let shared = seen_from(&git, shared.trim_ascii_end());
+    let which =
+        |path: &[u8]| there(statat(dir, path, AtFlags::empty())).map(|found| found.map(|it| (it.st_dev, it.st_ino)));
+    let theirs = which(&shared)?;
+    Ok(theirs.is_some() && theirs == which(repository.as_os_str().as_bytes())?)
+}
+
+/// A path that something in a directory says, for whoever is where the path of the directory starts.
+fn seen_from(directory: &[u8], path: &[u8]) -> Vec<u8> {
+    if path.starts_with(b"/") { path.into() } else { [directory, b"/", path].concat() }
 }
 
 /// Writes the accents of a name in one part. A Mac finds the file by both names.
@@ -293,9 +379,19 @@ pub(crate) fn open(from: impl AsFd, path: &[u8]) -> rustix::io::Result<OwnedFd> 
     openat(from, path, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())
 }
 
-fn read(dir: BorrowedFd, path: &[u8]) -> io::Result<Vec<u8>> {
+/// What a file says, unless Git could not read it either: it is not there, it is a link, or it is not for us.
+fn read(dir: BorrowedFd, path: &[u8]) -> rustix::io::Result<Option<Vec<u8>>> {
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let Some(file) = there(openat(dir, path, flags, Mode::empty()))? else { return Ok(None) };
     let mut text = Vec::new();
-    File::from(openat(dir, path, flags, Mode::empty())?).read_to_end(&mut text)?;
-    Ok(text)
+    let read = File::from(file).read_to_end(&mut text);
+    there(read.map(|_| text).map_err(|error| Errno::from_io_error(&error).unwrap_or(Errno::IO)))
+}
+
+/// The same as [`error::there`](crate::error::there), before anybody knows where that is.
+fn there<T>(found: rustix::io::Result<T>) -> rustix::io::Result<Option<T>> {
+    match found {
+        Err(error) if is_for_good(&error.into()) => Ok(None),
+        found => found.map(Some),
+    }
 }

@@ -5,16 +5,17 @@ use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::ScopedJoinHandle;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, io, mem, thread};
 
 use crate::answer::{Answer, Site, Work};
 use crate::errand::Errand;
 use crate::git;
-use crate::lab::{self, Given, Lab};
+use crate::lab::{self, Lab};
 use crate::layout::{Layout, Place};
 use crate::project::{HERE, Project, UNTIL};
-use crate::step::{Moment, PATIENCE_MS, Step};
+use crate::prune::prune;
+use crate::step::{Moment, PATIENCE_MS, Signal, Step};
 use crate::system::System;
 use crate::tree::{self, Times, Tree};
 
@@ -65,6 +66,9 @@ const ORPHANED: Duration = Duration::from_secs(3);
 /// How long an abandoned compiler can go on, once nothing holds it.
 const ABANDONED: Duration = Duration::from_secs(30);
 
+/// How long a build has to end by itself when somebody tells it to.
+const ENDING: Duration = Duration::from_secs(20);
+
 /// The name of the first worktree, which is the one that has the repository.
 const FIRST: &str = "one";
 
@@ -89,7 +93,7 @@ impl<'a, P: Project> Worktrees<'a, P> {
 
     /// Builds and tests where we are.
     pub fn work(&self) -> io::Result<Done<P::Version>> {
-        self.work_until(&|_| {})
+        Ok(self.done(&self.here, self.site(&self.here).work()?))
     }
 
     /// Does what a step says, builds and tests. If something else had to do its work well too, its answer comes with
@@ -101,18 +105,27 @@ impl<'a, P: Project> Worktrees<'a, P> {
                 self.edit(edit, Times::Kept)?;
                 self.clean(&self.here)?;
             }
-            Step::DuringBuild { edit, then, after_ms } => {
+            Step::DuringBuild { edit, then, after_ms, disguised } => {
                 self.edit(edit, Times::New)?;
-                self.edit_while_building(then, Duration::from_millis(*after_ms))?;
+                let times = if *disguised { Times::Kept } else { Times::NewToo };
+                self.edit_while_building(then, times, Duration::from_millis(*after_ms))?;
             }
-            Step::Killed { edit, when } => {
+            Step::Killed { edit, when, by } => {
                 self.edit(edit, Times::New)?;
-                self.build_until(self.moment(*when))?;
+                self.build_and_end(*when, *by)?;
             }
             Step::Clean => self.clean(&self.here)?,
             Step::Move => self.rename()?,
             Step::Switch => self.switch()?,
-            Step::Together(edit) => return self.work_in_both(edit),
+            Step::Together(edit) => {
+                self.edit_both(edit, edit)?;
+                self.there.iter().chain([&self.here]).try_for_each(|it| self.clean(it))?;
+                return self.work_in_both();
+            }
+            Step::SideBySide { here, there } => {
+                self.edit_both(here, there)?;
+                return self.work_in_both();
+            }
             Step::Damage(half) => {
                 self.clean(&self.here)?;
                 self.lab.damage(*half)?;
@@ -124,8 +137,7 @@ impl<'a, P: Project> Worktrees<'a, P> {
             }
             Step::Errand { edit, errand, at_once } => {
                 // Then what it did before the edit is there, and it can be wrong afterwards.
-                let (place, given) = (self.place(), self.project.given(&self.here.version));
-                self.site(&place, &given).errand(*errand)?;
+                self.site(&self.here).errand(*errand)?;
                 self.edit(edit, Times::New)?;
                 return self.work_and(*errand, *at_once);
             }
@@ -143,6 +155,23 @@ impl<'a, P: Project> Worktrees<'a, P> {
                 self.build_with_new_options()?;
                 return self.work_after_somebody_cleans();
             }
+            Step::ThereAndBack { edit, built } => {
+                let before = self.here.version.clone();
+                self.edit(edit, Times::New)?;
+                if *built {
+                    self.site(&self.here).build()?;
+                }
+                self.go_to(before, Times::New)?;
+            }
+            Step::MadeAgain(edit) => self.make_again(edit)?,
+            Step::Pruned { edit, part } => {
+                self.edit(edit, Times::New)?;
+                prune(&self.place().target.join("debug"), *part)?;
+            }
+            Step::InParts(edit) => {
+                self.edit(edit, Times::New)?;
+                self.site(&self.here).errand(Errand::Below)?;
+            }
         }
         Ok(vec![self.work()?])
     }
@@ -151,8 +180,10 @@ impl<'a, P: Project> Worktrees<'a, P> {
         self.lab.layout().place(self.lab, worktree.name, &worktree.root, self.project.workspace())
     }
 
-    fn site<'s>(&'s self, place: &'s Place, given: &'s Given) -> Site<'s> {
-        Site { lab: self.lab, system: self.system, place, given }
+    /// The system at work in one of the worktrees, with the version that is there now.
+    fn site(&self, worktree: &Worktree<P::Version>) -> Site<'a> {
+        let given = self.project.given(&worktree.version);
+        Site { lab: self.lab, system: self.system, place: self.place_of(worktree), given }
     }
 
     /// Something that was done in one of the worktrees, and that can still be seen.
@@ -161,30 +192,13 @@ impl<'a, P: Project> Worktrees<'a, P> {
         Done { place: self.place_of(worktree), version, errand: None, work, seen: None }
     }
 
-    /// Works where we are, and tells somebody all the time for how long the present command has been running.
-    fn work_until(&self, tell: &(dyn Fn(Duration) + Sync)) -> io::Result<Done<P::Version>> {
-        let (place, given) = (self.place(), self.project.given(&self.here.version));
-        let work = self.site(&place, &given).work(&|time| {
-            tell(time);
-            self.lab.is_too_long(time)
-        })?;
-        Ok(self.done(&self.here, work))
-    }
-
-    /// Builds, unless it is time to stop.
-    fn build_until(&self, is_time: impl Fn(Duration) -> bool + Sync) -> io::Result<()> {
-        let (place, given) = (self.place(), self.project.given(&self.here.version));
-        self.site(&place, &given).build(&|time| is_time(time) || self.lab.is_too_long(time)).map(drop)
-    }
-
     /// Builds with options that nobody has had. What a cache leaves for later it does for what is new, and most of what
     /// is built here is not.
     fn build_with_new_options(&mut self) -> io::Result<()> {
         self.gone += 1;
-        let options =
-            Given { env: [("RUSTFLAGS".into(), format!("--cfg=gone_{}", self.gone))].into(), ..Given::default() };
-        let (place, given) = (self.place(), self.project.given(&self.here.version).with(&options));
-        self.site(&place, &given).build(&|time| self.lab.is_too_long(time)).map(drop)
+        let mut site = self.site(&self.here);
+        site.given.env.insert("RUSTFLAGS".into(), format!("--cfg=gone_{}", self.gone));
+        site.build().map(drop)
     }
 
     /// Whether a moment has come in what starts now.
@@ -197,16 +211,22 @@ impl<'a, P: Project> Worktrees<'a, P> {
     }
 
     fn clean(&self, worktree: &Worktree<P::Version>) -> io::Result<()> {
-        self.site(&self.place_of(worktree), &Given::default()).clean()
+        self.site(worktree).clean()
     }
 
     /// Puts the files of its version in a new worktree, and around it what it finds there.
     fn fill(&self, worktree: &Worktree<P::Version>) -> io::Result<()> {
-        tree::change(&worktree.root, &Tree::new(), &self.project.tree(&worktree.version)?, Times::New)?;
+        tree::change(&worktree.root, &Tree::new(), &self.project.tree(&worktree.version), Times::New)?;
+        self.surround(worktree)?;
+        self.link(worktree)
+    }
+
+    /// Puts around a worktree what it finds there. That only goes by where it is, because the oracle builds each
+    /// version once in each place, and remembers the answer.
+    fn surround(&self, worktree: &Worktree<P::Version>) -> io::Result<()> {
         let folder = worktree.root.parent().unwrap_or(&worktree.root);
         let around = self.project.around(folder.strip_prefix(self.lab.path("")).unwrap_or(folder));
-        tree::change(folder, &Tree::new(), &around, Times::New)?;
-        self.link(worktree)
+        tree::change(folder, &Tree::new(), &around, Times::New)
     }
 
     /// Has its link lead to where a worktree is, if this layout has links.
@@ -218,9 +238,8 @@ impl<'a, P: Project> Worktrees<'a, P> {
     }
 
     /// Changes the files, and says whether Cargo will not notice.
-    fn write(&mut self, edit: &P::Edit, times: Times) -> io::Result<bool> {
-        let after = self.project.after(&self.here.version, edit);
-        let trees = (self.project.tree(&self.here.version)?, self.project.tree(&after)?);
+    fn write(&mut self, after: P::Version, times: Times) -> io::Result<bool> {
+        let trees = (self.project.tree(&self.here.version), self.project.tree(&after));
         tree::change(&self.here.root, &trees.0, &trees.1, times)?;
         let before = mem::replace(&mut self.here.version, after);
         Ok(self.project.is_hidden(&before, &self.here.version))
@@ -233,12 +252,16 @@ impl<'a, P: Project> Worktrees<'a, P> {
     }
 
     fn edit(&mut self, edit: &P::Edit, times: Times) -> io::Result<()> {
+        self.go_to(self.project.after(&self.here.version, edit), times)
+    }
+
+    fn go_to(&mut self, version: P::Version, times: Times) -> io::Result<()> {
         if self.lab.layout() == Layout::OldDisk {
             // Cargo does not see there what changes in the same second in which it looked.
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
             thread::sleep(Duration::from_secs(1) - Duration::from_nanos(now.subsec_nanos().into()));
         }
-        if self.write(edit, times)? {
+        if self.write(version, times)? {
             self.clean(&self.here)?;
         }
         Ok(())
@@ -246,27 +269,27 @@ impl<'a, P: Project> Worktrees<'a, P> {
 
     /// Builds, and makes an edit when the compiler says that it has read the files, or when our
     /// patience ends if it does not say it.
-    fn edit_while_building(&mut self, edit: &P::Edit, patience: Duration) -> io::Result<()> {
-        let (place, given) = (self.place(), self.project.given(&self.here.version));
-        let site = Site { lab: self.lab, system: self.system, place: &place, given: &given };
-        let pause = &Pause::new(&place)?;
+    fn edit_while_building(&mut self, edit: &P::Edit, times: Times, patience: Duration) -> io::Result<()> {
+        let version = self.project.after(&self.here.version, edit);
+        let site = self.site(&self.here);
+        let pause = Pause::new(&site.place)?;
         let hidden = thread::scope(|scope| {
-            let build = scope.spawn(move || site.build(&|time| site.lab.is_too_long(time)));
+            let build = scope.spawn(|| site.build());
             self.lab.wait(patience, || build.is_finished() || pause.has_begun())?;
-            let hidden = self.write(edit, Times::NewToo);
+            let hidden = self.write(version, times);
             pause.end();
             joined(build)?;
             hidden
         })?;
         // See `edit`: this one may have come in the same second, and it could not wait.
         let is_too_soon = self.lab.layout() == Layout::OldDisk;
-        if hidden || is_too_soon { self.clean(&self.here) } else { Ok(()) }
+        if hidden || is_too_soon || times == Times::Kept { self.clean(&self.here) } else { Ok(()) }
     }
 
     /// Builds, and when the compiler says that it has read the files somebody kills whoever started it, and nobody
     /// else. Then another edit comes and is built, and only after that the first compiler goes on.
     fn abandon(&mut self, then: &P::Edit) -> io::Result<()> {
-        let (place, given) = (self.place(), self.project.given(&self.here.version));
+        let Site { place, given, .. } = self.site(&self.here);
         let pause = Pause::new(&place)?;
         let given = place.given.with(&given);
         let mut build = self.lab.start(self.system, &self.system.build, &place.workspace, &given)?;
@@ -278,20 +301,38 @@ impl<'a, P: Project> Worktrees<'a, P> {
             pause.end();
         }
         self.edit(then, Times::NewToo)?;
-        self.build_until(|_| false)?;
+        self.site(&self.here).build()?;
         pause.end();
         self.lab.wait(ABANDONED, || !build.is_anybody_left()).map(drop)
     }
 
+    /// Builds until some moment, and then somebody ends all that is working for it.
+    fn build_and_end(&self, when: Moment, by: Signal) -> io::Result<()> {
+        let (site, is_time) = (self.site(&self.here), self.moment(when));
+        if by == Signal::Kill {
+            return site.build_until(&is_time).map(drop);
+        }
+        let given = site.place.given.with(&site.given);
+        let started = Instant::now();
+        let mut build = self.lab.start(self.system, &self.system.build, &site.place.workspace, &given)?;
+        self.lab.wait(self.lab.limit(), || build.is_over() || is_time(started.elapsed()))?;
+        build.send(by.name())?;
+        // Somebody may need a moment to leave things as they should be. Who takes longer is killed.
+        self.lab.wait(ENDING, || build.is_over() && !build.is_anybody_left()).map(drop)
+    }
+
     /// Works, and at some moment somebody removes everything in the home.
     fn work_and_empty_the_home(&self, is_time: impl Fn(Duration) -> bool + Sync) -> io::Result<Done<P::Version>> {
+        let site = self.site(&self.here);
         let is_empty = AtomicBool::new(false);
-        self.work_until(&|time| {
+        let built = site.build_until(&|time| {
             if !is_empty.load(Ordering::Relaxed) && is_time(time) {
                 is_empty.store(true, Ordering::Relaxed);
                 let _ = self.lab.empty_home();
             }
-        })
+            false
+        })?;
+        Ok(self.done(&self.here, site.finish(built)?))
     }
 
     /// Works after somebody has removed the target directory. Nothing should come back there before.
@@ -299,8 +340,7 @@ impl<'a, P: Project> Worktrees<'a, P> {
         let back = self.comes_back()?;
         let mut done = self.work()?;
         if let Some(names) = back {
-            let given = self.project.given(&done.version);
-            let mut answer = self.site(&done.place, &given).look(&done.work, self.project.is_safe_to_run())?;
+            let mut answer = self.site(&self.here).look(&done.work)?;
             answer.behaviour.add("the target directory after somebody removed it", format!("is there again: {names}"));
             done.seen = Some(answer);
         }
@@ -335,17 +375,16 @@ impl<'a, P: Project> Worktrees<'a, P> {
 
     /// Has Cargo do something else, and works after it or at the same time.
     fn work_and(&self, errand: Errand, at_once: bool) -> io::Result<Vec<Done<P::Version>>> {
-        let (place, given) = (self.place(), self.project.given(&self.here.version));
-        let site = self.site(&place, &given);
-        let build = || site.build(&|time| self.lab.is_too_long(time));
+        let site = self.site(&self.here);
+        let build = || site.build();
         let (other, built) = thread::scope(|scope| {
-            let other = scope.spawn(move || site.errand_twice(errand));
+            let other = scope.spawn(|| site.errand_twice(errand));
             let built = at_once.then(build).transpose();
             Ok::<_, io::Error>((joined(other)?, built?))
         })?;
         // The next command can write in the same places.
         let other = other.map(|work| {
-            let seen = site.look(&work, self.project.is_safe_to_run())?;
+            let seen = site.look(&work)?;
             Ok::<_, io::Error>(Done { errand: Some(errand), seen: Some(seen), ..self.done(&self.here, work) })
         });
         let work = site.finish(built.map_or_else(build, Ok)?)?;
@@ -366,6 +405,9 @@ impl<'a, P: Project> Worktrees<'a, P> {
             if let Ok(rest) = worktree.root.strip_prefix(&before) {
                 worktree.root = if rest.as_os_str().is_empty() { after.clone() } else { after.join(rest) };
             }
+        }
+        if let Some(inside) = self.there.as_ref().filter(|it| it.root.starts_with(&after)) {
+            self.surround(inside)?;
         }
         self.link(&self.here)?;
         let there = self.there.as_ref().filter(|_| self.lab.layout().has_git());
@@ -390,19 +432,43 @@ impl<'a, P: Project> Worktrees<'a, P> {
         Ok(there)
     }
 
-    fn work_in_both(&mut self, edit: &P::Edit) -> io::Result<Vec<Done<P::Version>>> {
-        // Twice, so that we end where we were.
-        for _ in 0..2 {
+    /// Removes the second worktree, as people do with that of an agent that has ended, and makes another one there like
+    /// the one where we are. Then we are in the new one.
+    fn make_again(&mut self, edit: &P::Edit) -> io::Result<()> {
+        let version = self.project.after(&self.here.version, edit);
+        if self.here.name == FIRST {
+            // The first one has the repository, and in one layout the second one is inside of it.
             self.switch()?;
-            self.write(edit, Times::New)?;
-            self.clean(&self.here)?;
         }
+        let root = self.here.root.clone();
+        let repository = self.there.as_ref().filter(|_| self.lab.layout().has_git()).map(|it| it.root.clone());
+        if let Some(repository) = &repository {
+            git::remove_worktree(repository, &root)?;
+        }
+        lab::remove(&root)?;
+        if let Some(repository) = &repository {
+            git::add_worktree(repository, &root)?;
+        }
+        let before = mem::replace(&mut self.here.version, version);
+        self.fill(&self.here)?;
+        // Only a target directory somewhere else is still there.
+        if self.project.is_hidden(&before, &self.here.version) { self.clean(&self.here) } else { Ok(()) }
+    }
+
+    fn edit_both(&mut self, here: &P::Edit, there: &P::Edit) -> io::Result<()> {
+        // Twice, so that we end where we were.
+        for edit in [there, here] {
+            self.switch()?;
+            self.edit(edit, Times::New)?;
+        }
+        Ok(())
+    }
+
+    fn work_in_both(&self) -> io::Result<Vec<Done<P::Version>>> {
         let both: Vec<_> = std::iter::once(&self.here).chain(&self.there).collect();
-        let known: Vec<_> = both.iter().map(|it| (self.place_of(it), self.project.given(&it.version))).collect();
-        let until = |time| self.lab.is_too_long(time);
+        let sites: Vec<_> = both.iter().map(|it| self.site(it)).collect();
         let worked = thread::scope(|scope| {
-            let sites = known.iter().map(|(place, given)| Site { lab: self.lab, system: self.system, place, given });
-            let started: Vec<_> = sites.map(|site| scope.spawn(move || site.work(&until))).collect();
+            let started: Vec<_> = sites.iter().map(|site| scope.spawn(move || site.work())).collect();
             started.into_iter().map(joined).collect::<Vec<_>>()
         });
         both.into_iter().zip(worked).map(|(it, work)| Ok(self.done(it, work?))).collect()
@@ -455,7 +521,6 @@ impl Pause {
 mod tests {
     use std::collections::BTreeMap;
     use std::process::{Command, Stdio};
-    use std::time::Instant;
 
     use super::*;
     use crate::toy::{self, Toy};
@@ -465,12 +530,13 @@ mod tests {
         let place = worktrees.place();
         let said = |name: &str| fs::read_to_string(place.root.join(name)).unwrap_or_default();
         assert_eq!(said("number"), format!("{number:04}"));
+        assert_eq!(worktrees.lab.path(&said("../folder")), place.root.parent().unwrap());
         if let [_, manifest] = place.given.arguments.as_slice() {
             fs::write(place.root.join("Cargo.toml"), "it is here").unwrap();
             assert_eq!(fs::read_to_string(manifest).unwrap(), "it is here");
         }
         if worktrees.lab.layout().has_git() {
-            let top = git::read(git::git(&place.root).args(["rev-parse", "--show-toplevel"])).unwrap();
+            let top = chispa_process::ask(git::git(&place.root).args(["rev-parse", "--show-toplevel"])).unwrap();
             assert_eq!(String::from_utf8(top).unwrap().trim(), place.root.to_str().unwrap());
         }
         worktrees.lab.neutral(&place.root.to_string_lossy())
@@ -479,7 +545,7 @@ mod tests {
     #[test]
     fn one_compiler_waits_and_leaves_no_trace_and_the_next_one_goes_on() {
         let root = tempfile::tempdir().unwrap();
-        let lab = Lab::new(root.path(), None, Duration::from_secs(20)).unwrap();
+        let lab = Lab::new(root.path(), Duration::from_secs(20)).unwrap();
         let system = toy::stock();
         let place = Worktrees::new(&Toy, &lab, &system).unwrap().place();
         let compiler = || {
@@ -506,6 +572,32 @@ mod tests {
         assert_eq!((pause.has_begun(), files()), (false, before));
     }
 
+    #[test]
+    fn a_worktree_that_is_made_again_has_nothing_of_the_old_one_but_what_was_somewhere_else() {
+        for layout in [Layout::Plain, Layout::Nested, Layout::Far, Layout::Linked] {
+            let root = tempfile::tempdir().unwrap();
+            let lab = Lab::new(root.path(), Duration::from_secs(20)).unwrap().with_layout(layout).unwrap();
+            let system = toy::stock();
+            let mut worktrees = Worktrees::new(&Toy, &lab, &system).unwrap();
+            worktrees.perform(&Step::Edit(1)).unwrap();
+            // From the first one and from the second one: it is always the second one that goes.
+            let mut before: Option<String> = None;
+            for number in [2, 3] {
+                worktrees.perform(&Step::MadeAgain(number)).unwrap();
+                let now = place(&worktrees, number);
+                assert!(now.ends_with("/two") && before.is_none_or(|it| it == now), "{now}");
+                before = Some(now);
+                let there = worktrees.place();
+                assert!(!there.root.join("left").exists());
+                assert_eq!(there.target.join("left").exists(), number == 3 && layout == Layout::Far, "{number}");
+                fs::write(there.root.join("left"), "").unwrap();
+                fs::write(there.target.join("left"), "").unwrap();
+            }
+            worktrees.perform(&Step::Switch).unwrap();
+            assert!(place(&worktrees, 1).ends_with("/one"));
+        }
+    }
+
     /// As our cache does: whatever works for a Cargo that is gone ends too.
     const TIDY: &str = r#"
         compile > target/app & compiler=$!
@@ -517,7 +609,7 @@ mod tests {
     #[test]
     fn the_next_build_does_not_wait_if_the_compilers_end_with_cargo() {
         let root = tempfile::tempdir().unwrap();
-        let lab = Lab::new(root.path(), None, Duration::from_secs(20)).unwrap();
+        let lab = Lab::new(root.path(), Duration::from_secs(20)).unwrap();
         let system = toy::system("tidy", TIDY);
         let mut worktrees = Worktrees::new(&Toy, &lab, &system).unwrap();
         let started = Instant::now();
@@ -554,7 +646,7 @@ mod tests {
             ),
         ] {
             let root = tempfile::tempdir().unwrap();
-            let lab = Lab::new(root.path(), None, Duration::from_secs(20)).unwrap().with_layout(layout).unwrap();
+            let lab = Lab::new(root.path(), Duration::from_secs(20)).unwrap().with_layout(layout).unwrap();
             let system = toy::stock();
             let mut worktrees = Worktrees::new(&Toy, &lab, &system).unwrap();
             let mut places = vec![place(&worktrees, 0)];

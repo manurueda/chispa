@@ -1,10 +1,10 @@
 //! Keeps a program up to date: it looks for a newer version on its own page on GitHub, gets it, and takes only one that
 //! the author of this one has signed.
 //!
-//! macOS writes into every signed program what its next version has to be like, and that is what we ask of what comes. So
-//! whoever takes over the page on GitHub, or the network, can keep somebody from getting a newer version, and nothing
-//! more. A program that nobody has signed, as those that people build, does not tell its author from anybody else. It is
-//! never replaced.
+//! macOS writes into every signed program what its next version has to be like, and that is what we ask of what comes.
+//! So whoever takes over the page on GitHub, or the network, can keep somebody from getting a newer version, and
+//! nothing more. A program that nobody has signed, as those that people build, does not tell its author from anybody
+//! else. It is never replaced.
 //!
 //! What comes does not run before that is known. Then it has to say itself that it is the version that we wanted.
 //! Otherwise somebody could give us an old one, with its old mistakes, as if it were new.
@@ -17,7 +17,8 @@ mod release;
 mod tool;
 
 use std::fs::{self, File};
-use std::path::Path;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dardo::Signer;
@@ -60,45 +61,82 @@ pub enum Found {
 pub enum NotOurs {
     /// Nobody has signed it, so whoever has it has built it.
     Built,
-    /// Somebody else looks after the folder where it is.
-    Folder,
+    /// It is in a folder for this version alone. Whoever made that one, such as Homebrew, makes the next one too.
+    Managed,
+    /// We cannot write in the folder where it is.
+    Closed,
+}
+
+/// Where the next version waits, in the folder of the program, so that one takes the place of the other at once and
+/// there is always a whole one. While this is there nobody else does the same, and when it goes so does what came by
+/// halves.
+#[derive(Debug)]
+struct Place {
+    new: PathBuf,
+    signer: Signer,
+    _folder: File,
+}
+
+impl Place {
+    fn beside(file: &Path, signer: Signer) -> io::Result<Self> {
+        let folder = File::open(file.parent().unwrap_or(file))?;
+        folder.try_lock()?;
+        let new = file.with_added_extension(NEW);
+        // Somebody who was killed may have left one. macOS remembers what a program that has run was like, so what
+        // comes now has to be in another file.
+        let _ = fs::remove_file(&new);
+        File::create_new(&new)?;
+        Ok(Self { new, signer, _folder: folder })
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.new);
+    }
 }
 
 impl Program<'_> {
-    /// Whether an author has signed it. If not, it is no use to look for a newer version while nobody asks.
-    pub fn is_signed(&self) -> bool {
-        self.signer().is_some()
+    /// Looks for a newer version, and puts it in the place of this one. It is an error if nobody answers, if what comes
+    /// is not what it should be, and if somebody else is doing it.
+    pub fn update(&self) -> Result<Found, String> {
+        self.update_from(&Curl, self.place(self.signer())?)
     }
 
-    /// Looks for a newer version, and puts it in the place of this one. Only one process may do it at a time. It is an
-    /// error if nobody answers, and if what comes is not what it should be.
-    pub fn update(&self) -> Result<Found, String> {
-        self.update_from(&Curl, self.signer().as_ref())
+    /// Why it is not for us to replace it, if it is not. Then it is no use to look for a newer version while nobody
+    /// asks.
+    pub fn not_ours(&self) -> Result<Option<NotOurs>, String> {
+        Ok(self.place(self.signer())?.err())
     }
 
     fn signer(&self) -> Option<Signer> {
         Signer::read(&run(Command::new(CODESIGN).args(["--display", "--requirements", "-"]).arg(self.file)).ok()?)
     }
 
-    fn update_from(&self, web: &dyn Web, signer: Option<&Signer>) -> Result<Found, String> {
-        let is_newer = |it: &Release| it.version > self.version;
-        let Some(release) = github::latest(web, &self.releases)?.filter(is_newer) else { return Ok(Found::Nothing) };
-        let Some(signer) = signer else { return Ok(Found::NotForUs(release, NotOurs::Built)) };
-        let new = self.file.with_added_extension(NEW);
-        if self.is_of_homebrew() || File::create(&new).is_err() {
-            return Ok(Found::NotForUs(release, NotOurs::Folder));
+    fn place(&self, signer: Option<Signer>) -> Result<Result<Place, NotOurs>, String> {
+        let Some(signer) = signer else { return Ok(Err(NotOurs::Built)) };
+        if self.is_managed() {
+            return Ok(Err(NotOurs::Managed));
         }
-        let installed = self.install(web, &release, signer, &new);
-        if installed.is_err() {
-            let _ = fs::remove_file(new);
-        }
-        installed.map(|()| Found::Installed(release))
+        Place::beside(self.file, signer).map(Ok).or_else(|error| match error.kind() {
+            ErrorKind::PermissionDenied => Ok(Err(NotOurs::Closed)),
+            ErrorKind::WouldBlock => Err("somebody is looking for a newer version right now".into()),
+            _ => Err(format!("nothing can be written next to {}: {error}", self.file.display())),
+        })
     }
 
-    /// `new` is in the folder of the program, so that one takes the place of the other at once. There is always a whole
-    /// one.
-    fn install(&self, web: &dyn Web, release: &Release, signer: &Signer, new: &Path) -> Result<(), String> {
-        github::fetch(web, release.file(&self.asset()), new)?;
+    fn update_from(&self, web: &dyn Web, place: Result<Place, NotOurs>) -> Result<Found, String> {
+        let is_newer = |it: &Release| it.version > self.version;
+        let Some(release) = github::latest(web, &self.releases)?.filter(is_newer) else { return Ok(Found::Nothing) };
+        match place {
+            Ok(place) => self.install(web, &release, &place).map(|()| Found::Installed(release)),
+            Err(why) => Ok(Found::NotForUs(release, why)),
+        }
+    }
+
+    fn install(&self, web: &dyn Web, release: &Release, Place { new, signer, .. }: &Place) -> Result<(), String> {
+        github::fetch(web, release.file(&self.asset()), new)
+            .map_err(|why| format!("version {} cannot be fetched into {}: {why}", release.version, new.display()))?;
         let ready = || {
             fs::set_permissions(new, fs::metadata(self.file)?.permissions())?;
             // Its name must not get to the disk before it does.
@@ -121,9 +159,12 @@ impl Program<'_> {
         }
     }
 
-    /// Homebrew writes down what it has installed, and we can write in its folders.
-    fn is_of_homebrew(&self) -> bool {
-        self.file.components().any(|it| it.as_os_str() == "Cellar")
+    /// Whether something in its path is called after this version, as with Homebrew, mise and Nix. They write down
+    /// which ones they have, and in a folder like that the next one would have the wrong name.
+    fn is_managed(&self) -> bool {
+        let version = self.version.to_string();
+        let numbers = |name: &str| name.split(|it: char| it != '.' && !it.is_ascii_digit()).any(|it| it == version);
+        self.file.components().any(|it| numbers(&it.as_os_str().to_string_lossy()))
     }
 
     /// The name of the file of a release for a Mac like this one.
@@ -136,7 +177,7 @@ impl Program<'_> {
 mod tests {
     use std::cell::RefCell;
     use std::os::unix::fs::PermissionsExt;
-    use std::path::PathBuf;
+    use std::process::Stdio;
 
     use tempfile::TempDir;
 
@@ -148,7 +189,15 @@ mod tests {
     struct Page {
         version: &'static str,
         file: PathBuf,
+        /// What goes wrong before the file is whole.
+        trouble: Option<&'static str>,
         asked: RefCell<Vec<String>>,
+    }
+
+    impl Page {
+        fn new(version: &'static str, file: PathBuf) -> Self {
+            Self { version, file, trouble: None, asked: RefCell::default() }
+        }
     }
 
     impl Web for Page {
@@ -157,11 +206,13 @@ mod tests {
             if address.ends_with("/releases/latest") {
                 return Ok(Some(format!("{PAGE}/releases/tag/v{}", self.version)));
             }
-            fs::copy(&self.file, to).map(|_| None).map_err(|error| error.to_string())
+            let file = fs::read(&self.file).unwrap();
+            fs::write(to, &file[..file.len() / if self.trouble.is_some() { 2 } else { 1 }]).unwrap();
+            self.trouble.map_or(Ok(None), |why| Err(why.to_owned()))
         }
     }
 
-    /// A folder with a program that says that it is of a version, signed with a name.
+    /// A folder with programs that say that they are of a version, signed with a name.
     struct Lab(TempDir);
 
     impl Lab {
@@ -173,15 +224,20 @@ mod tests {
             let folder = self.0.path().join(folder);
             fs::create_dir_all(&folder).unwrap();
             let (source, program) = (folder.join("tiny.c"), folder.join("tiny"));
-            fs::write(
-                &source,
-                format!("int puts(const char *);\nint main() {{ return puts(\"tiny {version}\") < 0; }}"),
-            )
-            .unwrap();
+            // With two words it waits before it says that.
+            let main =
+                format!("int main(int words) {{ if (words > 2) getchar(); return puts(\"tiny {version}\") < 0; }}");
+            fs::write(&source, format!("int puts(const char *);\nint getchar(void);\n{main}")).unwrap();
             run(Command::new("cc").arg(&source).arg("-o").arg(&program)).unwrap();
             fs::remove_file(source).unwrap();
             run(Command::new(CODESIGN).args(["--force", "--sign", "-", "--identifier", signer]).arg(&program)).unwrap();
             program
+        }
+
+        /// Version 1.2.3 of `org.example.tiny` in a folder, and a page with 1.2.4.
+        fn both(&self, folder: &str) -> (PathBuf, Page) {
+            let theirs = self.program("page", "1.2.4", "org.example.tiny");
+            (self.program(folder, "1.2.3", "org.example.tiny"), Page::new("1.2.4", theirs))
         }
     }
 
@@ -189,12 +245,22 @@ mod tests {
         Program { file, name: "tiny", version: Version::read("1.2.3").unwrap(), releases: Releases::of(PAGE) }
     }
 
+    /// Whoever has this one updates it.
+    fn update_here(ours: &Path, page: &Page, signer: Option<&str>) -> Result<Found, String> {
+        let program = tiny(ours);
+        program.update_from(page, program.place(signer.map(Signer::named))?)
+    }
+
+    fn says(program: &Path) -> String {
+        run(&mut Command::new(program)).unwrap()
+    }
+
     fn files(folder: &Path) -> Vec<String> {
         fs::read_dir(folder).unwrap().map(|it| it.unwrap().file_name().into_string().unwrap()).collect()
     }
 
-    /// What there is for version 1.2.3 of `org.example.tiny`, if GitHub has this one. Says too which version is there in
-    /// the end, and what was asked for.
+    /// What there is for version 1.2.3 of `org.example.tiny`, if GitHub has this one. Says too which version is there
+    /// in the end, and what was asked for.
     fn update(
         version: &'static str,
         inside: &str,
@@ -203,11 +269,11 @@ mod tests {
     ) -> (Result<Found, String>, String, usize) {
         let lab = Lab::new();
         let (ours, theirs) = (lab.program("bin", "1.2.3", "org.example.tiny"), lab.program("page", inside, by));
-        let web = Page { version, file: theirs, asked: RefCell::default() };
-        let found = tiny(&ours).update_from(&web, signer.map(Signer::named).as_ref());
+        let page = Page::new(version, theirs);
+        let found = update_here(&ours, &page, signer);
         assert_eq!(files(ours.parent().unwrap()), ["tiny"], "nothing is left next to it");
         assert_eq!(fs::metadata(&ours).unwrap().permissions().mode() & 0o777, 0o755);
-        (found, run(&mut Command::new(ours)).unwrap(), web.asked.into_inner().len())
+        (found, says(&ours), page.asked.into_inner().len())
     }
 
     const AUTHOR: Option<&str> = Some("org.example.tiny");
@@ -250,11 +316,12 @@ mod tests {
     }
 
     #[test]
-    fn a_program_that_we_have_built_has_no_signer() {
-        let lab = Lab::new();
-        assert!(!tiny(&lab.program("bin", "1.2.3", "org.example.tiny")).is_signed());
-        assert!(tiny(Path::new(CODESIGN)).is_signed(), "it is by Apple");
-        assert!(!tiny(&lab.0.path().join("nowhere")).is_signed());
+    fn it_is_known_before_anybody_is_asked_whether_it_is_for_us() {
+        let (lab, why) = (Lab::new(), |file: &Path| tiny(file).not_ours().unwrap());
+        assert_eq!(why(&lab.program("bin", "1.2.3", "org.example.tiny")), Some(NotOurs::Built));
+        assert_eq!(why(&lab.0.path().join("nowhere")), Some(NotOurs::Built));
+        // It is by Apple. Whether that folder is closed or its volume is only for reading depends on the Mac.
+        assert_ne!(tiny(Path::new(CODESIGN)).not_ours(), Ok(None));
     }
 
     #[test]
@@ -266,24 +333,90 @@ mod tests {
         let place = bytes.windows(6).position(|it| it == b"1.2.4\0").unwrap();
         bytes[place + 4] = b'5';
         fs::write(&theirs, bytes).unwrap();
-        let web = Page { version: "1.2.5", file: theirs, asked: RefCell::default() };
-        assert!(tiny(&ours).update_from(&web, Some(&Signer::named("org.example.tiny"))).is_err());
-        assert_eq!(run(&mut Command::new(ours)).unwrap(), "tiny 1.2.3");
+        assert!(update_here(&ours, &Page::new("1.2.5", theirs), AUTHOR).is_err());
+        assert_eq!(says(&ours), "tiny 1.2.3");
+    }
+
+    #[test]
+    fn what_came_by_halves_is_gone_and_it_says_what_happened() {
+        let lab = Lab::new();
+        let (ours, mut page) = lab.both("bin");
+        page.trouble = Some("curl: (18) transfer closed with 24 bytes remaining to read");
+        let expected =
+            format!("version 1.2.4 cannot be fetched into {}.new: {}", ours.display(), page.trouble.unwrap());
+        assert_eq!(update_here(&ours, &page, AUTHOR), Err(expected));
+        assert_eq!((files(ours.parent().unwrap()), &*says(&ours)), (vec!["tiny".into()], "tiny 1.2.3"));
+        page.trouble = None;
+        assert!(matches!(update_here(&ours, &page, AUTHOR), Ok(Found::Installed(_))), "and the next time it comes");
+        assert_eq!(says(&ours), "tiny 1.2.4");
+    }
+
+    #[test]
+    fn what_somebody_left_who_was_killed_does_not_keep_the_next_one_out() {
+        let lab = Lab::new();
+        let (ours, page) = lab.both("bin");
+        let left = ours.with_added_extension(NEW);
+        fs::write(&left, "a half").unwrap();
+        // It had them from the program, if that is one that nobody may write.
+        fs::set_permissions(&left, fs::Permissions::from_mode(0o555)).unwrap();
+        let found = update_here(&ours, &page, AUTHOR);
+        assert!(matches!(found, Ok(Found::Installed(_))), "{found:?}");
+        assert_eq!((files(ours.parent().unwrap()), &*says(&ours)), (vec!["tiny".into()], "tiny 1.2.4"));
+    }
+
+    #[test]
+    fn a_folder_where_nothing_can_be_written_now_is_still_ours() {
+        let lab = Lab::new();
+        let (ours, page) = lab.both("bin");
+        // This is not for lack of permission, and neither is a full disk.
+        fs::create_dir(ours.with_added_extension(NEW)).unwrap();
+        let why = update_here(&ours, &page, AUTHOR).unwrap_err();
+        assert!(why.starts_with(&format!("nothing can be written next to {}: ", ours.display())), "{why}");
+        assert_eq!(says(&ours), "tiny 1.2.3");
+    }
+
+    #[test]
+    fn two_never_do_it_at_the_same_time() {
+        let lab = Lab::new();
+        let (ours, page) = lab.both("bin");
+        let program = tiny(&ours);
+        let other = program.place(AUTHOR.map(Signer::named)).unwrap();
+        assert_eq!(update_here(&ours, &page, AUTHOR).unwrap_err(), "somebody is looking for a newer version right now");
+        assert!(page.asked.borrow().is_empty());
+        assert!(matches!(program.update_from(&page, other), Ok(Found::Installed(_))), "and the first one goes on");
+        assert_eq!(says(&ours), "tiny 1.2.4");
+    }
+
+    #[test]
+    fn what_is_running_goes_on_as_it_was() {
+        let lab = Lab::new();
+        let (ours, page) = lab.both("bin");
+        let mut wait = Command::new(&ours);
+        let running = wait.args(["and", "wait"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        update_here(&ours, &page, AUTHOR).unwrap();
+        assert_eq!(says(&ours), "tiny 1.2.4");
+        let done = running.wait_with_output().unwrap();
+        assert_eq!((done.status.success(), &*done.stdout), (true, &b"tiny 1.2.3\n"[..]));
     }
 
     #[test]
     fn the_folders_of_others_stay_as_they_are() {
         let lab = Lab::new();
-        let theirs = lab.program("page", "1.2.4", "org.example.tiny");
-        for (folder, mode) in [("nobody writes here", 0o500), ("Cellar/tiny/1.2.3/bin", 0o700)] {
-            let ours = lab.program(folder, "1.2.3", "org.example.tiny");
-            let web = Page { version: "1.2.4", file: theirs.clone(), asked: RefCell::default() };
+        for (folder, mode, expected) in [
+            ("nobody writes here", 0o500, Some(NotOurs::Closed)),
+            ("Cellar/tiny/1.2.3_1/bin", 0o700, Some(NotOurs::Managed)),
+            ("installs/tiny/v1.2.3", 0o700, Some(NotOurs::Managed)),
+            ("node/v11.2.3/bin", 0o700, None),
+        ] {
+            let (ours, page) = lab.both(folder);
             let allow = |mode| fs::set_permissions(ours.parent().unwrap(), fs::Permissions::from_mode(mode)).unwrap();
             allow(mode);
-            let found = tiny(&ours).update_from(&web, Some(&Signer::named("org.example.tiny")));
+            let found = update_here(&ours, &page, AUTHOR);
             allow(0o700);
-            assert!(matches!(found, Ok(Found::NotForUs(_, NotOurs::Folder))), "{folder}");
-            assert_eq!(web.asked.borrow().len(), 1, "{folder}");
+            let why = if let Ok(Found::NotForUs(_, why)) = found { Some(why) } else { None };
+            assert_eq!(why, expected, "{folder}");
+            let (version, asked) = if expected.is_some() { ("tiny 1.2.3", 1) } else { ("tiny 1.2.4", 2) };
+            assert_eq!((&*says(&ours), page.asked.borrow().len()), (version, asked), "{folder}");
         }
     }
 }

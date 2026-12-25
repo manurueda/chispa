@@ -1,0 +1,23 @@
+E12 of hexyl: `cargo update -p libc`.
+
+Exercises: most of the graph: on macOS, everything that talks to the system is on top of libc.
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 63039d7..e6997f5 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -290,9 +290,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "libc"
+-version = "0.2.147"
++version = "0.2.192"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b4668fb0ea861c1df094127ac5f1da3409a82116a4ba74fca2e58ef927159bb3"
++checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
+ 
+ [[package]]
+ name = "linux-raw-sys"

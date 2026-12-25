@@ -1,27 +1,30 @@
 //! Where a run builds: our copies of the workload, and what has been learnt about them.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use chispa_process::files::if_there;
 use serde_json::{Map, Value};
 
+use super::kept::Kept;
 use super::{Halt, Request, Round, World, workload};
-use crate::clients::{self, Turn};
+use crate::clients::{self, Due, Turn};
 use crate::correct::{Judge, State};
 use crate::daemon::Daemon;
-use crate::edits::Change;
+use crate::edits::{self, Change};
 use crate::environment::{self, UNREADABLE};
 use crate::machine::{self, Conditions, Vitals};
 use crate::measure::{self, Cost, measure};
 use crate::memory::Memory;
 use crate::results::{Ended, Sample, SetupUsed, Writer};
-use crate::scenario::{Mode, Scenario, Setup};
+use crate::scenario::{Edit, Mode, Scenario, Setup};
 use crate::source::Repository;
 use crate::workshop::Workshop;
 use crate::workspace::Workspace;
@@ -37,6 +40,8 @@ pub(super) struct Site<'a> {
     /// The worktrees of each setup that stay from one block to the next, one for each client.
     places: Vec<Vec<Place>>,
     linkers: Vec<OnceLock<Option<String>>>,
+    /// What the baseline answered the first time to each client of each step of a life.
+    baseline: Mutex<BTreeMap<(usize, usize), Cost>>,
     made: usize,
     // The last one, because everything else is inside.
     workshop: Workshop,
@@ -80,17 +85,43 @@ impl<'a> Site<'a> {
             judge: scenario.correct.as_ref().map(|correct| Judge::new(correct, patience)),
             places: scenario.setups.iter().map(|_| Vec::new()).collect(),
             linkers: scenario.setups.iter().map(|_| OnceLock::new()).collect(),
+            baseline: Mutex::default(),
             made: 0,
             workshop,
         };
-        let reading = site.new_place(None)?;
-        let read = |edit: &crate::scenario::Edit| Change::read(&edit.patch, edit.vary.as_deref(), &reading.at.source);
-        site.changes = scenario.edits.iter().map(read).collect::<Result<_, _>>()?;
+        site.changes = if scenario.mode == Mode::Life { site.read_a_life()? } else { site.read_each_change()? };
         for setup in 0..scenario.setups.len() {
             fs::create_dir_all(site.store(Some(setup))).map_err(|error| error.to_string())?;
         }
-        remove(&reading.at.source)?;
         Ok(site)
+    }
+
+    /// Reads the edits as they are, each on top of the commit.
+    fn read_each_change(&mut self) -> Result<Vec<Change>, String> {
+        let reading = self.new_place(None)?;
+        let read = |edit: &Edit| Change::read(&edit.patch, edit.vary.as_deref(), &reading.at.source);
+        let changes = self.request.scenario.edits.iter().map(read).collect::<Result<_, _>>()?;
+        clear(&reading.at)?;
+        Ok(changes)
+    }
+
+    /// Reads the edits of a life, each on top of those that its worktree will have by then.
+    fn read_a_life(&mut self) -> Result<Vec<Change>, String> {
+        let scenario = self.request.scenario;
+        let (mut places, mut changes) = (BTreeMap::new(), BTreeMap::new());
+        for (worktree, name) in scenario.steps.iter().flat_map(|step| step.worktrees.iter().zip(&step.edits)) {
+            let place = match places.entry(worktree) {
+                Entry::Occupied(place) => place.into_mut(),
+                Entry::Vacant(place) => place.insert(self.new_place(None)?),
+            };
+            let edit = scenario.edits.iter().find(|it| it.name == *name).ok_or("an edit that nobody knows")?;
+            let change = Change::read(&edit.patch, None, &place.at.source)?;
+            change.leave(&place.at.source)?;
+            changes.insert(name, change);
+        }
+        places.values().try_for_each(|place| clear(&place.at))?;
+        // Every edit happens in some step.
+        Ok(scenario.edits.iter().filter_map(|edit| changes.remove(&edit.name)).collect())
     }
 
     /// Which compiler each setup really gets.
@@ -108,6 +139,8 @@ impl<'a> Site<'a> {
             SetupUsed {
                 name: setup.name.clone(),
                 command: setup.command.clone(),
+                build: setup.build.clone(),
+                confirm: setup.confirm.clone(),
                 env: setup.env.clone(),
                 rustc: unless_unreadable(ask(&["rustc", "-vV"])),
                 cargo: unless_unreadable(ask(&["cargo", "-V"])),
@@ -115,12 +148,17 @@ impl<'a> Site<'a> {
             }
         };
         let used = self.request.scenario.setups.iter().map(used).collect();
-        remove(&reading.at.source)?;
+        clear(&reading.at)?;
         Ok(used)
     }
 
-    pub(super) fn environment(&self, vitals: &Vitals, conditions: &Conditions) -> Map<String, Value> {
-        let mut fields = environment::read(vitals, conditions, self.workshop.root(), &machine::ask);
+    pub(super) fn environment(
+        &self,
+        busy: Option<f64>,
+        vitals: &Vitals,
+        conditions: &Conditions,
+    ) -> Map<String, Value> {
+        let mut fields = environment::read(busy, vitals, conditions, self.workshop.root(), &machine::ask);
         let files = cargo_files(self.workshop.root());
         fields.insert(
             "cargo_settings_outside".into(),
@@ -136,9 +174,69 @@ impl<'a> Site<'a> {
         self.learn(turns)?;
         let setup = round.case.setup;
         let mut places = self.ready(setup, turns.len(), round.case.edit)?;
-        let measured = self.measure(round, turns, &mut places, results);
+        let round = Round { disk_before: self.disk_used(), ..*round };
+        let measured = self.measure(&round, turns, &mut places, results);
         self.leave(setup, places)?;
         measured
+    }
+
+    /// Takes a setup through every step of a life, from an empty store and no worktree.
+    pub(super) fn life(&mut self, round: &Round, results: &mut Writer) -> Result<(), Halt> {
+        let setup = round.case.setup;
+        let mut places = BTreeMap::new();
+        let round = Round { disk_before: self.disk_used(), ..*round };
+        let lived = self.steps(&round, &mut places, results);
+        if matches!(lived, Err(Halt::Wrong(_))) {
+            self.workshop.keep().map_err(|error| error.to_string())?;
+            return lived;
+        }
+        let left = self.leave(setup, places.into_values().collect());
+        lived.and(left)?;
+        Ok(self.empty_store(setup)?)
+    }
+
+    fn steps(
+        &mut self,
+        round: &Round,
+        places: &mut BTreeMap<&'a str, Place>,
+        results: &mut Writer,
+    ) -> Result<(), Halt> {
+        let scenario = self.request.scenario;
+        let mut kept = Kept::next_to(self.request.results);
+        for (number, step) in scenario.steps.iter().enumerate() {
+            self.go_on()?;
+            let mut here = Vec::new();
+            for name in &step.worktrees {
+                let old = places.remove(name.as_str());
+                here.push(old.map_or_else(|| self.new_place(Some(round.case.setup)), Ok)?);
+            }
+            let edit = |client: usize| {
+                let name = step.edits.get(client)?;
+                scenario.edits.iter().position(|it| it.name == *name)
+            };
+            let turn = |client| Turn { due: Due::After(Duration::ZERO), edit: edit(client), number: 0 };
+            let turns: Vec<_> = (0..here.len()).map(|client| vec![turn(client)]).collect();
+            let measured = self.measure(&Round { step: Some(number), ..*round }, &turns, &mut here, results);
+            self.keep(&mut kept, round, number, &here);
+            for (name, place) in step.worktrees.iter().zip(here) {
+                // What it changed stays, and from now on it is part of the source.
+                places.insert(name, Place { state: None, ..place });
+            }
+            measured?;
+        }
+        Ok(())
+    }
+
+    /// Copies what a setup wrote down about a step. Nothing is measured any more, and if it cannot be copied, the
+    /// figures are as good as before.
+    fn keep(&self, kept: &mut Kept, round: &Round, step: usize, here: &[Place]) {
+        let setup = self.setup(round.case.setup);
+        let name = format!("{:02}-{}-{:02}", round.block.number, setup.name, step + 1);
+        for file in here.first().into_iter().flat_map(|place| setup.keep.iter().map(move |it| place.at.fill(it))) {
+            if let Err(error) = kept.keep(&name, Path::new(&file)) {
+                (self.world.say)(&format!("warning: nobody will know what {file} said about {name}: {error}"));
+            }
+        }
     }
 
     fn measure(
@@ -156,7 +254,9 @@ impl<'a> Site<'a> {
             memory: Memory::watch(daemon.clone()),
             daemon_time: Meter::new(daemon.as_ref().map_or(Duration::ZERO, Daemon::cpu)),
             daemon,
+            machine_time: Meter::new(sys::machine_cpu().unwrap_or_default()),
             own_time: Meter::new(sys::own_cpu()),
+            building: AtomicUsize::new(turns.len()),
             began: self.world.clock.now(),
         };
         let (send, samples) = mpsc::channel();
@@ -169,7 +269,7 @@ impl<'a> Site<'a> {
                 })
                 .collect();
             drop(send);
-            let mut written = Ok(());
+            let (mut written, mut wrong) = (Ok(()), Ok(()));
             for sample in samples {
                 if written.is_ok() {
                     written = results.append(&sample).map_err(|error| {
@@ -179,33 +279,39 @@ impl<'a> Site<'a> {
                     });
                     (self.world.say)(&self.describe(&sample));
                 }
+                if round.step.is_some() && sample.correct == Some(false) {
+                    let place = self.workshop.root().display();
+                    let why = format!("{} is wrong. Everything is in {place}, as it was left", sample.setup);
+                    wrong = Err(Halt::Wrong(why));
+                }
             }
             let lived = lives.into_iter().map(|life| life.join().unwrap_or(Err(Halt::Broken("a client died".into()))));
             // If one breaks it stops the others, and the reason is what broke.
-            let halts: Vec<Halt> = [written].into_iter().chain(lived).filter_map(Result::err).collect();
-            let broken = halts.iter().position(|halt| matches!(halt, Halt::Broken(_))).unwrap_or(0);
-            halts.into_iter().nth(broken).map_or(Ok(()), Err)
+            let halts: Vec<Halt> = [written, wrong].into_iter().chain(lived).filter_map(Result::err).collect();
+            let worst = halts.iter().position(|halt| !matches!(halt, Halt::Stopped)).unwrap_or(0);
+            halts.into_iter().nth(worst).map_or(Ok(()), Err)
         })
     }
 
     fn describe(&self, sample: &Sample) -> String {
         let blocks = self.request.scenario.warmup + self.request.scenario.blocks;
         let mut text = format!("block {} of {blocks}, {}", sample.block + 1, sample.setup);
-        for part in
-            [&sample.edit, &(sample.clients > 1).then(|| format!("{} clients", sample.clients))].into_iter().flatten()
-        {
+        let clients = (sample.clients > 1).then(|| format!("{} clients", sample.clients));
+        for part in [&sample.step, &sample.edit, &clients].into_iter().flatten() {
             text += &format!(", {part}");
         }
         text += &format!(": {:.3} s", sample.latency_s);
+        if let Some(confirmed) = sample.confirmed_s {
+            text += &format!(", {confirmed:.3} s with stock Rust");
+        }
         match (sample.ended, sample.exit) {
             (Ended::Exited, Some(0)) => {}
             (Ended::Exited, exit) => text += &format!(", failed with {}", exit.unwrap_or_default()),
             (Ended::Killed, _) => text += ", was killed",
             (Ended::TimedOut, _) => text += ", took too long",
-            (Ended::Superseded, _) => text += ", nobody waited for it",
         }
         if sample.correct == Some(false) {
-            text += ", WRONG: a clean build does something else";
+            text += ", WRONG: stock Rust says something else";
         }
         text
     }
@@ -227,7 +333,7 @@ impl<'a> Site<'a> {
                 if let Some(judge) = &mut self.judge {
                     judge.learn(state, &place.at, self.world.stop)?;
                 }
-                remove(&place.at.source)?;
+                clear(&place.at)?;
                 self.go_on()?;
             }
         }
@@ -246,10 +352,9 @@ impl<'a> Site<'a> {
     fn ready(&mut self, setup: usize, clients: usize, edit: Option<usize>) -> Result<Vec<Place>, Halt> {
         self.go_on()?;
         match self.request.scenario.mode {
-            Mode::Cold => {
-                let store = self.store(Some(setup));
-                remove(&store)?;
-                fs::create_dir_all(&store).map_err(|error| error.to_string())?;
+            // Its steps say what there is, so nobody asks this for a life.
+            Mode::Cold | Mode::Life => {
+                self.empty_store(setup)?;
                 (0..clients).map(|_| Ok(self.new_place(Some(setup))?)).collect()
             }
             Mode::Fresh => {
@@ -275,33 +380,61 @@ impl<'a> Site<'a> {
     /// The worktrees that stay, with the commit as it is and everything built.
     fn built(&mut self, setup: usize, clients: usize) -> Result<Vec<Place>, Halt> {
         let mut places = std::mem::take(&mut self.places[setup]);
+        let old = places.len();
         while places.len() < clients {
             places.push(self.new_place(Some(setup))?);
         }
         let others = places.split_off(clients);
-        for place in &mut places {
+        for (number, place) in places.iter_mut().enumerate() {
             place.put(None, &self.changes)?;
             self.build(setup, &place.at)?;
+            if number >= old {
+                self.build_what_nobody_has(setup, number, place)?;
+            }
         }
         self.places[setup] = others;
         Ok(places)
     }
 
-    /// Runs the command of a setup without measuring it, and waits until nothing goes on in the background.
-    fn build(&self, setup: usize, at: &Workspace) -> Result<(), Halt> {
+    /// Builds an edit that is only for this, and goes back. Whoever answers with what others know may leave nothing
+    /// built in a new worktree, and the first edit there would pay for all of it. Whether there is a target directory
+    /// does not say it: `chispa test` leaves one with nothing in it.
+    fn build_what_nobody_has(&self, setup: usize, number: usize, place: &mut Place) -> Result<(), Halt> {
+        let varies = |edit: &Edit| edit.vary.as_deref().map(edits::variations);
+        let edits = &self.request.scenario.edits;
+        let Some((edit, variations)) = edits.iter().enumerate().find_map(|(at, it)| Some((at, varies(it)?))) else {
+            return Ok(());
+        };
+        // The clients count from the other end.
+        place.put(Some((edit, variations - 1 - number as u64)), &self.changes)?;
+        self.run(setup, &place.at)?;
+        place.put(None, &self.changes)?;
+        self.build(setup, &place.at)
+    }
+
+    /// Has a setup build without measuring it, and waits until nothing goes on in the background.
+    fn run(&self, setup: usize, at: &Workspace) -> Result<Cost, Halt> {
         let setup = self.setup(setup);
-        let cost = measure(at.command(&setup.command, &setup.env), self.patience(), self.world.stop)?;
+        let command = setup.build.as_ref().unwrap_or(&setup.command);
+        let cost = measure(at.command(command, &setup.env), self.patience(), self.world.stop)?;
         if let Some(daemon) = &setup.daemon {
             Daemon::named(daemon).settle(self.patience(), self.world.stop);
         }
         self.go_on()?;
+        Ok(cost)
+    }
+
+    /// The same, for what has to go well.
+    fn build(&self, setup: usize, at: &Workspace) -> Result<(), Halt> {
+        let cost = self.run(setup, at)?;
+        let name = &self.setup(setup).name;
         let how = match cost.exit {
             Some(0) => return Ok(()),
             Some(code) => format!("its command ends with {code}"),
             None if cost.ended == Ended::TimedOut => format!("it takes more than {} s", self.patience().as_secs_f64()),
             None => "something kills it".to_owned(),
         };
-        Err(Halt::Broken(format!("{} has to build before anything is measured, and {how}\n{}", setup.name, cost.said)))
+        Err(Halt::Broken(format!("{name} has to build before anything is measured, and {how}\n{}", cost.said)))
     }
 
     fn leave(&mut self, setup: usize, places: Vec<Place>) -> Result<(), Halt> {
@@ -309,7 +442,7 @@ impl<'a> Site<'a> {
             measure(place.at.command(stop, &self.setup(setup).env), self.patience(), self.world.stop)?;
         }
         match self.request.scenario.mode {
-            Mode::Cold | Mode::Fresh => places.iter().try_for_each(|place| remove(&place.at.source))?,
+            Mode::Cold | Mode::Fresh | Mode::Life => places.iter().try_for_each(|place| clear(&place.at))?,
             Mode::Noop | Mode::Incremental => {
                 let others = std::mem::replace(&mut self.places[setup], places);
                 self.places[setup].extend(others);
@@ -323,6 +456,7 @@ impl<'a> Site<'a> {
         let source = self.workshop.root().join(format!("tree-{:04}", self.made));
         self.repository.check_out(&source)?;
         let at = Workspace { source, store: self.store(setup), here: self.request.scenario.here.clone() };
+        fs::create_dir_all(at.temporary()).map_err(|error| error.to_string())?;
         Ok(Place { at, state: None })
     }
 
@@ -332,12 +466,22 @@ impl<'a> Site<'a> {
         self.workshop.root().join(format!("store-{name}"))
     }
 
+    fn empty_store(&self, setup: usize) -> Result<(), String> {
+        let store = self.store(Some(setup));
+        remove(&store)?;
+        fs::create_dir_all(&store).map_err(|error| error.to_string())
+    }
+
     fn setup(&self, setup: usize) -> &'a Setup {
         &self.request.scenario.setups[setup]
     }
 
     fn patience(&self) -> Duration {
         Duration::from_secs_f64(self.request.scenario.timeout_seconds)
+    }
+
+    fn disk_used(&self) -> Option<u64> {
+        self.world.machine.disk_used(self.workshop.root())
     }
 
     fn go_on(&self) -> Result<(), Halt> {
@@ -353,8 +497,11 @@ struct Table<'a> {
     memory: Memory,
     daemon: Option<Daemon>,
     daemon_time: Meter,
+    machine_time: Meter,
     own_time: Meter,
     began: Duration,
+    /// Clients that have something to build yet.
+    building: AtomicUsize,
 }
 
 impl Table<'_> {
@@ -385,7 +532,6 @@ impl Table<'_> {
         let Site { world, request, changes, .. } = self.site;
         let scenario = request.scenario;
         let setup = self.site.setup(self.round.case.setup);
-        let patience = turn.gives_up.map_or(self.site.patience(), |gives_up| gives_up.min(self.site.patience()));
         let state = self.site.next_state(place.state, turn);
 
         self.site.go_on()?;
@@ -395,28 +541,48 @@ impl Table<'_> {
         }
         let started = world.clock.now();
         let command = place.at.command(&setup.command, &setup.env);
-        let (cost, peak) = self.memory.peak_during(|| measure(command, patience, world.stop));
-        let cost = cost?;
-        let ended = world.clock.now();
+        let (went, seen) = self.memory.seen_during(|| {
+            let cost = measure(command, self.site.patience(), world.stop)?;
+            let ended = world.clock.now();
+            self.confirm(&cost, &place.at).map(|stock| (cost, ended, stock))
+        });
+        let (cost, ended, stock) = went?;
         self.site.go_on()?;
 
-        // After its last build a client waits for what goes on in the background, which was caused by all of them.
+        // After its last build a client waits for the others, and for what goes on in the background, which was caused
+        // by all of them. Looking at the disk would disturb whoever is still building.
+        if last {
+            self.wait_for_the_others();
+        }
         let settled =
             self.daemon.as_ref().filter(|_| last).map(|daemon| daemon.settle(self.site.patience(), world.stop));
         let daemon_s = self.daemon.as_ref().map(|daemon| self.daemon_time.since_last(daemon.cpu()).as_secs_f64());
+        let machine_s = sys::machine_cpu().map(|now| self.machine_time.since_last(now).as_secs_f64());
         let after = world.machine.vitals();
         let harness_cpu_s = self.own_time.since_last(sys::own_cpu()).as_secs_f64();
+        let disk_delta_bytes = if last { growth(self.round.disk_before, self.site.disk_used()) } else { None };
         let [first_launch_s, second_launch_s] = self.launch_twice(&cost, &place.at)?;
         let linker = self.linker(&cost, &place.at);
-        let correct = match &self.site.judge {
+        let judged = match &self.site.judge {
             Some(judge) if cost.ended == Ended::Exited => {
                 Some(judge.is_right(state, cost.succeeded(), &place.at, world.stop)?)
             }
             _ => None,
         };
+        let baseline = self.round.step.map(|step| self.what_the_baseline_said(step, client, &cost));
+        let others = [stock.as_ref(), baseline.as_ref()].into_iter().flatten();
+        let agree = others.clone().map(|other| other.agrees_with(&cost));
+        // Whoever says that it is wrong is enough.
+        let correct = judged.into_iter().chain(agree).reduce(|one, other| one && other);
+        if correct == Some(false) {
+            let said =
+                |it: &Cost| format!("--- it ended with {:?}, and of the tests {:?}\n{}", it.exit, it.tests, it.said);
+            let others: String = others.map(said).collect();
+            (world.say)(&format!("{} said:\n{}and stock Rust:\n{others}", setup.name, said(&cost)));
+        }
         self.site.go_on()?;
 
-        let gave_up = cost.ended == Ended::TimedOut && patience < self.site.patience();
+        let latency = due.map_or(cost.wall, |due| ended.saturating_sub(due));
         let sample = Sample {
             run: request.name.to_owned(),
             block: self.round.block.number,
@@ -424,18 +590,26 @@ impl Table<'_> {
             workload: workload(scenario),
             edit: turn.edit.map(|edit| scenario.edits[edit].name.clone()),
             mode: scenario.mode,
+            step: self.round.step.map(|step| scenario.steps[step].name.clone()),
             clients: self.clients,
             client,
             arrival: scenario.clients.as_ref().map(|clients| clients.arrival),
             started_s: started.saturating_sub(self.began).as_secs_f64(),
             wall_s: cost.wall.as_secs_f64(),
-            latency_s: due.map_or(cost.wall, |due| ended.saturating_sub(due)).as_secs_f64(),
+            latency_s: latency.as_secs_f64(),
             user_s: cost.user.as_secs_f64(),
             system_s: cost.system.as_secs_f64(),
             daemon_s,
             settled_after_s: settled.filter(|_| self.clients == 1).map(|settled| settled.as_secs_f64()),
-            peak_footprint_bytes: peak,
-            ended: if gave_up { Ended::Superseded } else { cost.ended },
+            confirmed_s: stock.as_ref().map(|stock| (latency + stock.wall).as_secs_f64()),
+            confirmed_exit: stock.as_ref().and_then(|stock| stock.exit),
+            machine_s,
+            disk_delta_bytes,
+            tests: cost.tests,
+            peak_footprint_bytes: seen.map(|it| it.peak_bytes),
+            threads: seen.map(|it| it.threads()),
+            most_threads: seen.map(|it| it.most_threads),
+            ended: cost.ended,
             exit: cost.exit,
             correct,
             warmup: self.round.block.warmup,
@@ -453,6 +627,26 @@ impl Table<'_> {
             harness_cpu_s,
         };
         Ok((sample, ended))
+    }
+
+    /// Waits until stock Rust has the last word about an answer, if the setup gives it before that.
+    fn confirm(&self, answer: &Cost, at: &Workspace) -> Result<Option<Cost>, String> {
+        let setup = self.site.setup(self.round.case.setup);
+        let Some(confirm) = setup.confirm.as_ref().filter(|_| answer.ended == Ended::Exited) else { return Ok(None) };
+        measure(at.command(confirm, &setup.env), self.site.patience(), self.site.world.stop).map(Some)
+    }
+
+    /// Whoever comes first says it, and that is the baseline in the first block.
+    fn what_the_baseline_said(&self, step: usize, client: usize, answer: &Cost) -> Cost {
+        let mut said = self.site.baseline.lock().unwrap_or_else(PoisonError::into_inner);
+        said.entry((step, client)).or_insert_with(|| answer.clone()).clone()
+    }
+
+    fn wait_for_the_others(&self) {
+        self.building.fetch_sub(1, Ordering::AcqRel);
+        while self.building.load(Ordering::Acquire) > 0 && self.site.go_on().is_ok() {
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 
     fn launch_twice(&self, cost: &Cost, at: &Workspace) -> Result<[Option<f64>; 2], Halt> {
@@ -504,13 +698,15 @@ fn growth(before: Option<u64>, after: Option<u64>) -> Option<i64> {
     Some(after?.cast_signed() - before?.cast_signed())
 }
 
+/// Deletes what only one client has.
+fn clear(at: &Workspace) -> Result<(), String> {
+    remove(&at.source)?;
+    remove(&at.temporary())
+}
+
 fn remove(directory: &Path) -> Result<(), String> {
-    match fs::remove_dir_all(directory) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("{} cannot be deleted: {error}", directory.display()))
-        }
-        _ => Ok(()),
-    }
+    let removed = if_there(fs::remove_dir_all(directory)).map(drop);
+    removed.map_err(|error| format!("{} cannot be deleted: {error}", directory.display()))
 }
 
 /// The configuration that Cargo reads besides that of the workload: of the directories above, and of the user.

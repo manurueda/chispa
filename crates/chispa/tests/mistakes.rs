@@ -39,8 +39,8 @@ fn desk() -> Desk {
     desk
 }
 
-/// Asks where a program that breaks may leave its memory in a file, or where not. Whoever confirms checks so many of each
-/// hundred results.
+/// Asks where a program that breaks may leave its memory in a file, or where not. Whoever confirms checks so many of
+/// each hundred results.
 fn chispa(desk: &Desk, dir: &Path, leaves_cores: bool, checks: &str, args: &[&str]) -> Said {
     let shell = format!("ulimit -S -c {}; exec chispa \"$@\"", u8::from(leaves_cores));
     let mut command = desk.command("/bin/sh");
@@ -84,7 +84,7 @@ fn no_answer_from_before_counts() {
     for dir in [one, &two] {
         let said = ask(dir, true, "0", &["status"]);
         assert!(said.out.starts_with("THE CACHE WAS WRONG  about leaf 0.1.0, "), "{}", said.out);
-        assert!(said.out.contains("nobody has asked about this source yet"), "{}", said.out);
+        assert!(said.out.contains("Not the same here: what the shared cache was wrong about."), "{}", said.out);
     }
     let said = ask(&two, true, "0", &["test"]);
     assert_eq!(said.code, Some(0), "{}{}", said.out, said.err);

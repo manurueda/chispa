@@ -12,7 +12,6 @@ use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,7 +20,7 @@ use chispa_verdict::time::Time;
 use crate::answers;
 use crate::ask::{Asker, Trouble};
 use crate::behind;
-use crate::cli::Ahead;
+use crate::cli::{Ahead, Ask};
 use crate::desk::{Desk, Source, now};
 use crate::engines::Engines;
 
@@ -61,13 +60,16 @@ pub fn asked(desk: &Desk, name: &str, color: bool) -> io::Result<()> {
 /// Answers a question again after each edit, until somebody asks something or until they seem to have gone.
 pub fn run(desk: &Desk, engines: &Engines, ahead: Ahead, stop: &AtomicBool) -> Result<(), String> {
     let text = |error: io::Error| error.to_string();
-    let Ahead { question: ask, color, asked, edit } = ahead;
+    let Ahead { question, color, asked, edit } = ahead;
+    // As whoever asks it names it. They can type a whole path, and an answer is about any copy.
+    let args = desk.worktree.arguments(&desk.dir(), &question.args).map_err(|error| error.to_string())?;
+    let ask = Ask { args, ..question };
     let mut watch = Watch { desk, stop, edit, asked };
     while watch.wait_for_edit() {
         // Those that nobody has read are about an older source.
-        desk.answers.clear().map_err(text)?;
+        desk.answers.clear(Duration::ZERO).map_err(text)?;
         let source = desk.look()?;
-        let name = answers::name(&desk.subject(&source, ask.action, &ask.args)?, ask.engine.as_deref(), color);
+        let name = answers::name(&desk.subject(&source, ask.action, &ask.args)?, &ask, color);
         let answered = watch.while_it_matters(&source, &name, |stop| {
             Asker { desk, engines, color, is_ahead: true, stop }.ask(&ask, &mut |_| ())
         });
@@ -110,26 +112,15 @@ impl Watch<'_> {
 
     /// Does something for as long as the source stays like this and nobody asks anything else.
     fn while_it_matters<T>(&self, source: &Source, name: &str, work: impl FnOnce(&AtomicBool) -> T) -> T {
-        let enough = &AtomicBool::new(false);
-        let (working, worked) = mpsc::channel::<()>();
-        thread::scope(|scope| {
-            scope.spawn(move || {
-                let mut seen = self.edit.clone();
-                while worked.recv_timeout(LOOK) == Err(RecvTimeoutError::Timeout) {
-                    let asked = self.last_asked();
-                    let last = self.last_edit();
-                    // A hook may say that something was edited when it was something else.
-                    let is_old = last != seen && source.snapshot.changed_since().map_or(true, |it| !it.is_empty());
-                    seen = last;
-                    if is_old || asked != self.asked && asked != name || self.stop.load(Ordering::Relaxed) {
-                        enough.store(true, Ordering::Relaxed);
-                    }
-                }
-            });
-            let done = work(enough);
-            drop(working);
-            done
-        })
+        let mut seen = self.edit.clone();
+        let is_over = move || {
+            let (asked, last) = (self.last_asked(), self.last_edit());
+            // A hook may say that something was edited when it was something else.
+            let is_old = last != seen && self.desk.has_moved(source).unwrap_or(true);
+            seen = last;
+            is_old || asked != self.asked && asked != name || self.stop.load(Ordering::Relaxed)
+        };
+        chispa_process::until(LOOK, is_over, work)
     }
 
     fn last_edit(&self) -> String {

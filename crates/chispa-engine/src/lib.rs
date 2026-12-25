@@ -15,8 +15,12 @@ pub mod kit;
 mod quick;
 
 pub use answer::{Answer, Outcome, read};
-pub use cargo::{Cargo, Package, Rustc, Target};
+pub use cargo::{Cargo, NEVER_STARTED, Rustc};
+pub use chispa_toolchain::options;
 pub use engine::{Action, Around, Engine, Question};
 pub use event::{CompileError, Description, Done, Event, Finish, Test, TestResult, Unanswered};
 pub use external::External;
-pub use quick::{Keep, Launch, NEWEST_CARGO, OLDEST_CARGO, Past, Quick, Reason, helper as quick_helper};
+pub use quick::{
+    Keep, Launch, Linked, Links, Lock, NEWEST_CARGO, OLDEST_CARGO, Partly, Past, Quick, Reason, alone, asked_profiles,
+    date_metadata, forget_made, forget_made_with_others, forget_older, helper as quick_helper, profiles,
+};

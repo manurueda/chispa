@@ -1,8 +1,8 @@
 //! Worktrees with the code of somebody else, which are only there to be reviewed.
 //!
-//! What is made there is not for the others, and [`chispa_cache::review`] says why. So such a worktree has a [`Home`] of
-//! its own, with all that we keep: what is compiled, the verdicts, how often each engine was right and which tests change
-//! their mind. The only thing that it takes from the others is what they have compiled.
+//! What is made there is not for the others, and [`chispa_cache::review`] says why. So such a worktree has a [`Home`]
+//! of its own, with all that we keep: what is compiled, the verdicts, how often each engine was right and which tests
+//! change their mind. The only thing that it takes from the others is what they have compiled.
 
 use std::path::Path;
 
@@ -16,7 +16,8 @@ pub const BEGUN: &str = "\
 This worktree is under review. The others get nothing that is compiled or found out here from now on.
 It still runs as you: its macros, build scripts and tests can read and write whatever you can, and that
 includes what we keep about the others. Code that may be hostile belongs in a virtual machine.
-What was compiled here before is with the others. `chispa cache clear` in one of them takes it away.";
+What was compiled here before is with the others. `chispa cache clear` in one of them takes it away, but not
+from what they have built since then.";
 
 /// The same when it ends.
 pub const ENDED: &str = "\
@@ -44,6 +45,11 @@ pub fn end(dir: &Path) -> Result<bool, String> {
 pub fn home_of(worktree: &Worktree, everybody: Home) -> Result<Home, String> {
     match review::name(worktree.git_folder()) {
         Ok(None) => Ok(everybody),
+        // If the system cannot read it now, because too many files are open, perhaps it is not there. Whoever wrote it
+        // for that would leave the worktree apart for ever.
+        Err(error) if error.raw_os_error().is_some() => {
+            Err(format!("nobody knows whether this worktree is under review: {error}"))
+        }
         // Whatever it says, it is there. The worktree may have moved since.
         _ => mark(worktree, everybody),
     }

@@ -159,7 +159,7 @@ mod tests {
     use object::macho;
 
     use super::*;
-    use crate::compare::tests::after;
+    use crate::compare::tests::{after, says};
     use crate::samples::{MACOS_11, MACOS_12, Sample};
 
     /// Changes some bytes for others of the same size, wherever they are for the first time after a place.
@@ -241,7 +241,7 @@ mod tests {
         sample.set(place, 0x4b00_0020);
         let different = crate::compare::compare(MACOS_12, &sample.0).different;
         let message = "they are not the same, and both have the same identifier";
-        assert_eq!((different[1].rule, &*different[1].message), (IDENTIFIER, message));
+        assert_eq!(says(&different[1..]), (IDENTIFIER, message));
     }
 
     fn only(which: &str, what: &str, not: &str) -> String {

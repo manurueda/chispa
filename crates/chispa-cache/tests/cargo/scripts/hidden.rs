@@ -1,7 +1,8 @@
 //! Build scripts that go by something that nobody tells Cargo, one for each kind.
 //!
-//! Files, folders, variables and programs are in the other tests, because there we can say when they change. Here is what a
-//! script can only learn from the system. All of them are downloads of one workspace, so that two builds are enough.
+//! Files, folders, variables and programs are in the other tests, because there we can say when they change. Here is
+//! what a script can only learn from the system. All of them are downloads of one workspace, so that two builds are
+//! enough.
 
 use super::*;
 use crate::desk::Compiled;
@@ -117,7 +118,7 @@ fn what_only_the_system_can_tell_is_asked_in_every_worktree() {
         assert_eq!(have_run(&desk.worktree(worktree).build("build"), names), names, "in {worktree}");
     }
     let runs = runs(&desk);
-    for (name, _, reason) in KINDS.iter().filter(|_| shares_everything()) {
+    for (name, _, reason) in &KINDS {
         let run = runs.iter().find(|it| it.what == format!("the build script of {name}")).expect(name);
         assert!(run.unshared.as_ref().is_some_and(|it| it.contains(reason)), "{name}: {run:?}");
     }
@@ -141,9 +142,8 @@ fn what_nobody_sees_is_for_everybody() {
     let [one, another] = ["one", "another"].map(|name| {
         let worktree = desk.worktree(name);
         let compiled = worktree.build("build");
-        let says = Command::new(worktree.path.join("target/debug/tool")).output().unwrap().stdout;
-        (have_run(&compiled, kinds.map(|it| it.0)).len(), String::from_utf8(says).unwrap())
+        (have_run(&compiled, kinds.map(|it| it.0)).len(), worktree.prints())
     });
-    assert_eq!((one.0, another.0), (5, if shares_everything() { 0 } else { 5 }), "{:?}", runs(&desk));
-    assert_eq!(one.1 == another.1, shares_everything(), "{}{}", one.1, another.1);
+    assert_eq!((one.0, another.0), (5, 0), "{:?}", runs(&desk));
+    assert_eq!(one.1, another.1);
 }

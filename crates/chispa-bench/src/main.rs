@@ -12,8 +12,7 @@ use chispa_bench::machine::{self, ThisMachine};
 use chispa_bench::results::Run;
 use chispa_bench::run::{self, End, World};
 use chispa_bench::scenario::Scenario;
-use chispa_bench::trace::Trace;
-use chispa_bench::{report, summary};
+use chispa_bench::{history, night, report, summary};
 
 /// Where everything is built. Spotlight does not look into directories with this ending.
 const WORK: &str = "chispa-bench.noindex";
@@ -40,19 +39,32 @@ fn main() -> ExitCode {
 fn answer(request: &Request) -> Result<(), String> {
     match request {
         Request::Help => print!("{}", cli::HELP),
-        Request::Describe(trace) => println!("{}", read(trace, Trace::read)?.data_sheet()),
         Request::Report { results, out } => write_report(results, out)?,
         Request::Run(order) => measure(order)?,
+        Request::Night { chispa, commit, number, others } => {
+            let subject = night::Subject { chispa, commit, number: *number };
+            for point in night::measure(&subject, others, &|line| eprintln!("{line}"))? {
+                println!("{}", serde_json::to_string(&point).map_err(|error| error.to_string())?);
+            }
+        }
+        Request::News(nights) => tell(nights)?,
     }
     Ok(())
 }
 
+/// Says all that has changed. It is an error if something is worse since the last night, so that somebody hears of it.
+fn tell(nights: &Path) -> Result<(), String> {
+    let points = read(nights, history::read)?;
+    let news = history::news(&points);
+    news.iter().for_each(|it| println!("- {}{it}", if it.is_new { "**New.** " } else { "" }));
+    match news.iter().filter(|it| it.is_new && it.change.is_worse()).count() {
+        0 => Ok(()),
+        many => Err(format!("since the last night there is something worse, {many} of the numbers")),
+    }
+}
+
 fn measure(order: &Order) -> Result<(), String> {
     let scenario = Scenario::read(&order.scenario)?;
-    let scenario = match &order.trace {
-        Some(trace) => scenario.repeating(trace.clone())?,
-        None => scenario,
-    };
     let started = machine::ask(&["date", "-u", "+%Y-%m-%dT%H:%M:%SZ"]).ok_or("`date` does not say what day it is")?;
     let results = order.results(&started);
     if results.exists() {
@@ -88,7 +100,9 @@ fn measure(order: &Order) -> Result<(), String> {
 fn write_report(results: &[PathBuf], out: &Path) -> Result<(), String> {
     let runs = results.iter().map(|path| read(path, Run::read)).collect::<Result<Vec<_>, _>>()?;
     let cases = summary::cases(&runs);
-    fs::write(out, report::html(&runs, &cases)).map_err(|error| format!("{}: {error}", out.display()))?;
+    let is_page = out.extension().is_some_and(|it| it == "md");
+    let report = if is_page { report::markdown(&runs, &cases) } else { report::html(&runs, &cases) };
+    fs::write(out, report).map_err(|error| format!("{}: {error}", out.display()))?;
     println!("{}\n{}", out.display(), Conclusions::of(&runs, &cases));
     Ok(())
 }

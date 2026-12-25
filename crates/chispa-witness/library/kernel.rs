@@ -1,8 +1,8 @@
 //! Whether a program asks the kernel for something by itself.
 //!
 //! The functions of the system do it with an instruction that anybody else can use too, and then nobody passes by us.
-//! Hardly anybody does, because the system only promises that its functions go on working. But all that is written in Go
-//! has that instruction, and so may have whoever writes for the processor itself.
+//! Hardly anybody does, because the system only promises that its functions go on working. But all that is written in
+//! Go has that instruction, and so may have whoever writes for the processor itself.
 
 use core::cell::UnsafeCell;
 use core::ffi::{CStr, c_int};

@@ -51,7 +51,8 @@ impl<'a> Symbols<'a> {
                     let Ok(table) = it.symbols::<macho::MachHeader64<LittleEndian>, _>(ENDIAN, image.bytes) else {
                         continue;
                     };
-                    let mut budget = Budget::new(it.strsize.get(ENDIAN) as usize);
+                    let size = it.strsize.get(ENDIAN);
+                    let mut budget = Budget::new(size as usize);
                     let mut name = |at| {
                         let name = match at {
                             // No name, whatever is there: linkers write a space.
@@ -59,7 +60,10 @@ impl<'a> Symbols<'a> {
                             _ if budget.is_over() => None,
                             _ => table.strings().get(at).ok(),
                         };
-                        name.filter(|it| budget.take(it.len())).unwrap_or(Symbol::NO_END)
+                        // Whoever looks for an end that is not there has read all the rest.
+                        let read = name.map_or(size.saturating_sub(at) as usize, <[u8]>::len);
+                        let is_enough = budget.take(read);
+                        name.filter(|_| is_enough).unwrap_or(Symbol::NO_END)
                     };
                     symbols.all = table
                         .iter()

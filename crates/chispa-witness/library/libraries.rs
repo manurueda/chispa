@@ -28,11 +28,7 @@ static SINCE: AtomicU32 = AtomicU32::new(0);
 
 /// The system tells us of each library before any of its code runs, and first of all, of those that are here already.
 pub extern "C" fn loaded(header: *const c_void, slide: isize) {
-    // SAFETY: that is what the system gives us.
-    let image = unsafe { Image::new(header, slide) };
-    if image.is_of_the_system() || is_ours(image) {
-        return;
-    }
+    let Some(image) = brought(header, slide) else { return };
     remember(image, slide);
     quietly(|| kernel::look_in(image));
     if !image.is_the_program() {
@@ -49,9 +45,13 @@ pub extern "C" fn loaded(header: *const c_void, slide: isize) {
     });
 }
 
-/// Whether it is this library.
-pub fn is_ours(image: Image) -> bool {
-    image.start() == &raw const __dso_handle
+/// What the system tells us about, if it is the program or something that the program brings: not a library of the
+/// system, and not this one.
+pub fn brought(header: *const c_void, slide: isize) -> Option<Image> {
+    // SAFETY: that is what the system gives us.
+    let image = unsafe { Image::new(header, slide) };
+    let is_ours = image.start() == &raw const __dso_handle;
+    (!image.is_of_the_system() && !is_ours).then_some(image)
 }
 
 /// Whether it may look at all the variables without asking anybody.

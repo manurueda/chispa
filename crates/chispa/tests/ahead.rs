@@ -93,16 +93,21 @@ fn a_failure_is_ready_and_it_can_be_read_once() {
 fn whoever_asks_meanwhile_reads_along() {
     let busy = Busy::new();
     let Busy(desk) = &busy;
+    // Whoever types a whole path asks the same thing too.
+    let manifest = desk.project.root().join("Cargo.toml");
+    let ask = [&ASK[..], &["--manifest-path", manifest.to_str().unwrap()]].concat();
     busy.edit("a + b");
-    assert_eq!(desk.chispa(&ASK).code, Some(0));
+    assert_eq!(desk.chispa(&ask).code, Some(0));
     busy.close();
     busy.edit("b + a");
     busy.until_started("b + a");
-    let mut asking = desk.command("chispa").args(ASK).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    let mut asking = desk.command("chispa").args(&ask).stderr(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
     let (mut said, mut text) = (BufReader::new(asking.stderr.take().unwrap()), String::new());
     while !text.contains("Compiling leaf") {
         assert!(said.read_line(&mut text).unwrap() > 0, "from the beginning, and before it ends: {text}");
     }
+    // Whoever answers ahead sees now that somebody asks, and that it is the same.
+    thread::sleep(Duration::from_millis(500));
     busy.open();
     said.read_to_string(&mut text).unwrap();
     assert_eq!(asking.wait().unwrap().code(), Some(0), "{text}");
@@ -126,6 +131,62 @@ fn a_newer_edit_replaces_the_one_before() {
     busy.open();
     desk.until("it is ready", || desk.json(&["status"])["verdict"] == "provisional_pass");
     assert_eq!(busy.started(), ["a + b", "a", "b + a"]);
+}
+
+/// Whoever has asked about one package may edit another one next, and has not said that the tests of the first are
+/// enough for that. About every package, it is what the guard would ask by itself.
+#[test]
+fn what_nobody_has_asked_is_not_enough_for_a_commit() {
+    let busy = Busy::new();
+    let Busy(desk) = &busy;
+    let part = ["test", "-p", "plain", "--engine", "quick"];
+    let edit = |sum: &str| {
+        busy.edit(sum);
+        desk.until("it is ready", || desk.json(&["status"])["verdict"] == "provisional_pass");
+        assert!(desk.git(&["add", "-A"]).status.success());
+    };
+    busy.edit("a + b");
+    assert_eq!(desk.chispa(&part).code, Some(0));
+
+    // The tests of this one fail.
+    edit("a");
+    let said = desk.json(&["wait"]);
+    assert_eq!((&said["verdict"], &said["may_commit"]), (&"confirmed_pass".into(), &false.into()), "{said}");
+    assert!(said["next"].as_str().unwrap().contains("nobody has asked"), "{said}");
+    assert_eq!(desk.json(&["status"])["next"], said["next"]);
+    let ruling = desk.json(&["guard"]);
+    assert!(ruling["may_commit"] == false && ruling.to_string().contains("adds"), "{ruling}");
+
+    // Here somebody asks, and says with that which tests are enough. Nothing runs for it.
+    edit("a + 0");
+    let asked = desk.chispa(&part);
+    assert!(asked.code == Some(0) && asked.err.contains("Reused the answer"), "{}", asked.err);
+    assert_eq!(desk.json(&["wait"])["may_commit"], true);
+    assert_eq!(desk.json(&["guard"])["may_commit"], true);
+
+    assert_eq!(desk.chispa(&["test", "--engine", "quick"]).code, Some(101));
+    edit("b + a");
+    assert_eq!(desk.json(&["wait"])["may_commit"], true);
+}
+
+/// The source has the same name after it, and the tests may have read it already.
+#[test]
+fn an_edit_of_what_git_ignores_replaces_the_one_before_too() {
+    let busy = Busy::new();
+    let Busy(desk) = &busy;
+    desk.project.write(".gitignore", "/target\n/.env\n");
+    desk.project.write(".env", "PORT=1");
+    busy.edit("a + b");
+    assert_eq!(desk.chispa(&ASK).code, Some(0));
+    busy.close();
+    busy.edit("b + a");
+    busy.until_started("b + a");
+    desk.project.write(".env", "PORT=2");
+    assert_eq!(desk.chispa(&["ahead"]).code, Some(0));
+    desk.until("the tests start again", || busy.started().len() == 3);
+    busy.open();
+    desk.until("it is ready", || desk.json(&["status"])["verdict"] == "provisional_pass");
+    assert_eq!(busy.started(), ["a + b", "b + a", "b + a"]);
 }
 
 #[test]

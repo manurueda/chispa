@@ -127,6 +127,7 @@ pub const OPAQUE: &[Edit] = &[
     edit(Nothing, "lib.rs", "BASE: u8 = b'a'", "BASE: u8 = b'A'"),
     edit(Interface, "lib.rs", "it % 2 == 0", "it % 3 == 0"),
     edit(Nothing, "lib.rs", "b + stride()", "b + stride() + a"),
+    edit(Nothing, "lib.rs", "it * 2 + 1", "it * 2 + 3"),
 ];
 
 pub const IMPORTS: &[Edit] = &[
@@ -164,6 +165,10 @@ pub const MACROS: &[Edit] = &[
     edit(Interface, "lib.rs", "        8\n", "        9\n"),
     edit(Interface, "lib.rs", "        spare() + 5", "        let five = 5;\n        spare() * five"),
     edit(Interface, "gates.rs", "$name!($a)", "$name!($a + 1)"),
+    edit(Interface, "hidden.rs", "a * two()", "a + two()"),
+    edit(Interface, "shown.rs", "(a)) / 4", "(a)) / 8"),
+    edit(Interface, "shown.rs", "].len()", "].len() + 1"),
+    edit(Nothing, "gates.rs", "$a / two()", "two() * $a"),
     edit(Nothing, "gates.rs", "($item:item) =>", "($item:tt $($b:tt)*) => { $item $($b)* };\n    ($item:item) =>"),
     edit(Nothing, "lib.rs", "$a + base()", "$a * base()"),
     edit(Nothing, "lib.rs", "use dep::ByRef;", "use dep::ByValue;"),
@@ -171,4 +176,74 @@ pub const MACROS: &[Edit] = &[
     edit(Nothing, "lib.rs", "triple($a)", "triple($a + 1)"),
     edit(Nothing, "lib.rs", "offset!(a) * 2;", "offset!(a) * 2;\n    worth!(Free = 3);"),
     edit(Nothing, "lib.rs", "offset!(a) * 2;", "apply!(offset, a) * 2;"),
+];
+
+/// Edits of something private, or of the body of a function, that the other crate notices. Each one says why.
+pub const LOOK_PRIVATE: &[(&str, &str, Edit)] = &[
+    (
+        "the body is inlined",
+        "generic",
+        danger("lib.rs", "rounded(a) + 1\n}\n\npub fn each", "rounded(a) + 2\n}\n\npub fn each"),
+    ),
+    (
+        "the body is inlined",
+        "values",
+        danger("lib.rs", "CALLS.load(Relaxed) + offset()", "CALLS.load(Relaxed) * offset()"),
+    ),
+    ("a function becomes inlined", "values", danger("lib.rs", "pub fn call()", "#[inline]\npub fn call()")),
+    ("a generic body has a private constant", "generic", danger("lib.rs", "STEP: u32 = 3", "STEP: u32 = 4")),
+    ("a generic body calls it", "generic", danger("lib.rs", "padding(a: u8) -> u8", "padding(a: u16) -> u16")),
+    ("it is generic, and a generic body calls it", "generic", danger("lib.rs", "{items:?}{}", "{items:?} {}")),
+    ("the usual body of a method of a trait", "generic", danger("lib.rs", "{} sides, {}", "{} sides and {}")),
+    ("a private field has another size", "generic", danger("lib.rs", "hits: u8", "hits: u64")),
+    ("a private alias has another size", "types", danger("lib.rs", "type Half = u16;", "type Half = u32;")),
+    ("a private field is not dropped any more", "types", danger("lib.rs", "impl Drop for Token {", "impl Token {")),
+    (
+        "the variants of a private enum change places",
+        "types",
+        danger("lib.rs", "    None,\n    Some(u8),", "    Some(u8),\n    None,"),
+    ),
+    ("a constant is made of a private one", "values", danger("lib.rs", "HALF: usize = 3", "HALF: usize = 4")),
+    ("a constant calls a private function", "values", danger("lib.rs", "a * a", "a * a * a")),
+    ("a constant of a type is made of a private one", "values", danger("lib.rs", "FILL: u8 = 1", "FILL: u8 = 2")),
+    ("the number of a variant is a private constant", "values", danger("lib.rs", "LOW: u8 = 2", "LOW: u8 = 3")),
+    (
+        "an opaque type keeps something else",
+        "opaque",
+        danger("lib.rs", "|it| it * step)", "|it| it * step + u32::from(limit > 99))"),
+    ),
+    ("the body of a closure in an opaque type", "opaque", danger("lib.rs", "it * 2 + 1", "it * 2 + 3")),
+    (
+        "an opaque type is of a private one",
+        "opaque",
+        danger("lib.rs", "struct Quiet;", "struct Quiet;\n\nimpl Drop for Quiet {\n    fn drop(&mut self) {}\n}"),
+    ),
+    ("the body of what is async", "opaque", danger("lib.rs", "b + stride()", "b + stride() + a")),
+    (
+        "what is async has a private function that is opaque",
+        "opaque",
+        danger("lib.rs", "doubled + BONUS", "doubled + a + BONUS"),
+    ),
+];
+
+const fn danger(file: &'static str, before: &'static str, after: &'static str) -> Edit {
+    edit(Nothing, file, before, after)
+}
+
+pub const FILES: &[Edit] = &[
+    edit(Interface, "quiet.rs", "let one = 1;", "let one = 2;"),
+    edit(Interface, "quiet.rs", "text.trim();", "&text[1..];"),
+    edit(Interface, "quiet.rs", "'!'", "'?'"),
+    edit(
+        Nothing,
+        "quiet.rs",
+        "let _ = kind!([fn]);",
+        "kind!(impl From<crate::Free> for u32 { fn from(_: crate::Free) -> u32 { 7 } });",
+    ),
+    edit(Code, "loud.rs", "fn spare", "// More.\n\nfn spare"),
+    edit(Nothing, "loud.rs", "Stamp = 4", "Stamp = 5"),
+    edit(Nothing, "loud.rs", "    3\n", "    4\n"),
+    edit(Nothing, "write.rs", "quiet::extra()", "quiet::extra() * 2"),
+    edit(Nothing, "quiet.rs", "STEP: u32 = 2", "STEP: u32 = 3"),
+    edit(Nothing, "quiet.rs", "let one = 1;", "let one = 1;\n    worth!(Hidden = 2);\n    struct Hidden;"),
 ];

@@ -1,11 +1,11 @@
 //! A real Cargo under a permit.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 use std::time::Duration;
 
 use chispa_permits::{Capacity, Permits, Priority, Request, Turn};
+use chispa_process::write_script;
 
 /// Stands in for rustc, and writes down when each crate starts and ends.
 const WRAPPER: &str = r#"#!/bin/sh
@@ -25,8 +25,7 @@ fn a_cargo_keeps_to_the_cores_of_its_permit() {
         let manifest = format!("[package]\nname = \"{part}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n");
         fs::write(path(part).join("Cargo.toml"), manifest).unwrap();
     }
-    fs::write(path("wrapper"), WRAPPER).unwrap();
-    fs::set_permissions(path("wrapper"), fs::Permissions::from_mode(0o755)).unwrap();
+    write_script(&path("wrapper"), WRAPPER).unwrap();
 
     let permits = Permits::new(path("permits"), Capacity { cores: 4, bytes: 1 << 30 });
     for cores in [1, 3] {

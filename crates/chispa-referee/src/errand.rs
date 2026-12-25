@@ -17,6 +17,7 @@ pub enum Errand {
     Doc,
     Tests,
     Release,
+    Lto,
     Profile,
     Target,
     Flags,
@@ -25,11 +26,12 @@ pub enum Errand {
     Run,
     Part,
     Forget,
+    Below,
 }
 
 /// What a person would type, in the order in which [`Errand`] declares them. All of those that compile go on after an
 /// error. If not, what they have said by then would depend on who was faster.
-const COMMANDS: [(Errand, &str); 14] = [
+const COMMANDS: [(Errand, &str); 16] = [
     (Errand::Check, "cargo check --workspace --keep-going"),
     (Errand::AllTargets, "cargo check --workspace --keep-going --all-targets"),
     (Errand::Clippy, "cargo clippy --workspace --keep-going"),
@@ -37,31 +39,29 @@ const COMMANDS: [(Errand, &str); 14] = [
     // `cargo test --no-run` cannot go on after an error, and otherwise it is the same.
     (Errand::Tests, "cargo build --workspace --keep-going --tests"),
     (Errand::Release, "cargo build --workspace --keep-going --release"),
+    // The compiler does not do both, and says so. The linker reads other things then than without it.
+    (
+        Errand::Lto,
+        r#"CARGO_INCREMENTAL=0 cargo build --workspace --keep-going --release --config profile.release.lto="thin""#,
+    ),
     // Only its name is not that of the usual one, and that is in the paths that the compiler writes.
     (Errand::Profile, r#"cargo build --workspace --keep-going --config profile.fast.inherits="dev" --profile fast"#),
     (Errand::Target, "cargo build --workspace --keep-going --target host-tuple"),
     (Errand::Flags, "RUSTFLAGS=--cfg=other cargo build --workspace --keep-going"),
     (Errand::Whole, "CARGO_INCREMENTAL=0 cargo build --workspace --keep-going"),
     (Errand::Pieces, "CARGO_INCREMENTAL=1 cargo build --workspace --keep-going"),
-    // These name packages of our own workspace.
     (Errand::Run, "cargo run --package app --keep-going"),
     (Errand::Part, "cargo build --package base --keep-going"),
     (Errand::Forget, "cargo clean --package base"),
+    // The packages with most of what can be edited, and none of those that are above them.
+    (Errand::Below, "cargo build --package generated --package leaf --package base --keep-going"),
 ];
 
 impl Errand {
-    /// All of them.
-    pub const ALL: [Self; COMMANDS.len()] = {
-        let (mut all, mut index) = ([Self::Check; COMMANDS.len()], 0);
-        while index < all.len() {
-            all[index] = COMMANDS[index].0;
-            index += 1;
-        }
-        all
-    };
-
-    /// Those that mean something in any workspace.
-    pub const ANYWHERE: &[Self] = Self::ALL.split_at(11).0;
+    /// All of them but [`Self::Below`], which has a step of its own: stock Cargo is not always right after it.
+    pub fn all() -> impl Iterator<Item = Self> {
+        COMMANDS.iter().map(|(errand, _)| *errand).filter(|errand| *errand != Self::Below)
+    }
 
     fn text(self) -> &'static str {
         COMMANDS[self as usize].1
@@ -80,7 +80,7 @@ impl Errand {
         let variables = variables.split(' ').filter_map(|it| it.split_once('='));
         let mut given = given.clone();
         given.env.extend(variables.map(|(name, value)| (name.into(), value.into())));
-        if matches!(self, Self::Part | Self::Forget) {
+        if matches!(self, Self::Part | Self::Forget | Self::Below) {
             // One package does not have the features of the others.
             given.arguments.clear();
         }
@@ -123,6 +123,10 @@ mod tests {
         for (errand, expected) in [
             (Errand::Part, "mine cargo build --package base --keep-going --message-format=json"),
             (Errand::Forget, "mine cargo clean --package base"),
+            (
+                Errand::Below,
+                "mine cargo build --package generated --package leaf --package base --keep-going --message-format=json",
+            ),
         ] {
             let (words, given) = command(errand);
             assert_eq!((words.as_str(), given.arguments.len()), (expected, 0));
@@ -130,11 +134,10 @@ mod tests {
     }
 
     #[test]
-    fn only_some_name_packages_of_our_own_workspace_and_all_that_compile_go_on_after_an_error() {
-        assert_eq!(Errand::ALL.iter().map(ToString::to_string).collect::<BTreeSet<_>>().len(), Errand::ALL.len());
+    fn all_that_compile_go_on_after_an_error() {
+        assert_eq!(BTreeSet::from(COMMANDS.map(|(_, text)| text)).len(), COMMANDS.len());
         for (errand, text) in COMMANDS {
-            assert_eq!(Errand::ANYWHERE.contains(&errand), !text.contains("--package"), "{text}");
-            assert_eq!(errand != Errand::Forget, text.contains("--keep-going"), "{text}");
+            assert_eq!((errand.text(), errand != Errand::Forget), (text, text.contains("--keep-going")));
         }
     }
 }

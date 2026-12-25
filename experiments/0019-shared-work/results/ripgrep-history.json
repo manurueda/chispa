@@ -1,0 +1,156 @@
+{
+ "busiest": {
+  "commits": [
+   "3a570990c4cf04404c4c320391e92749d434643b",
+   "068a63ea251871b07d29434e8a6a9ba59dd0df06",
+   "653d7f5bd13762b97cf0bd6b7c5890cf3f54db4d",
+   "68b3c9e0d95950cfc835fb07924457919a4ec07d",
+   "f55548ba9f24dda192880d4a3da2b52e90f6e194",
+   "77d27e82fabfd80de83960a73c2357ac1a03827a",
+   "93acfe2d47d46bc2f92a78f1e64098ad0a7b34b5",
+   "bc3ad92b345eeddc48afff3194a5e2385e3d6a3b",
+   "3b62573e9523f347d6b36f97d5068db5dd60d973",
+   "9548e86b14f1aa853911239f439e27a20c10fb69",
+   "767086db4ccb6abc3e4ce5125da614ea62f7346b",
+   "e7b0f89e81811b295446404f02ca133fe8434054",
+   "61a9fd82294c155ca00febc948d8d23c9b678367",
+   "8bca2ebfed844bcbbb649a836783c08da110f2e9",
+   "b6849daee84a67b42b0844b2f6a91e47c24705b1",
+   "241b87b3377136659ef0f57948b8e0739e9a691b",
+   "324f7efe5ce92da0c938291fb69a8027cc2b12a8",
+   "d5b85d44057ff729a89be9c6549958c45d95aa99",
+   "e988d4b6182dbd62d9cba636a37140d6885360dc",
+   "28c687d630f1491ccdea078a9be56b4cdc124519",
+   "40ffc6e0bd990ba6e56702ed1ec519b7ad96a1e7",
+   "41e0ae702bcbd47b093a33ee73f1497aa4ed20d6",
+   "432976d69cdff36d5a0d6845b093cf3f67262b43",
+   "576005b322c41174bb21d76122b1411e5d983402",
+   "d798261924bbf0327d5477884032779dfd7c2f22",
+   "e89fff89ac9af12e8d4ce9d5fd07beb408ca730f"
+  ],
+  "from": "2026-07-09",
+  "to": "2026-07-15"
+ },
+ "commit": "6670aede458f62440fc8a9aab753230902860e0e",
+ "commits": 104,
+ "dependencies": {
+  "changes": [
+   {
+    "at": 1784128715,
+    "changed": 28,
+    "commit": "e988d4b6182dbd62d9cba636a37140d6885360dc",
+    "day": "2026-07-15",
+    "of": 40,
+    "only_features": false
+   },
+   {
+    "at": 1784553363,
+    "changed": 2,
+    "commit": "be739c7910288905d966f87607b28435d1576295",
+    "day": "2026-07-20",
+    "of": 42,
+    "only_features": false
+   },
+   {
+    "at": 1785851213,
+    "changed": 15,
+    "commit": "020687a77d13146923333f0beb274eeabd54a270",
+    "day": "2026-08-04",
+    "of": 42,
+    "only_features": false
+   },
+   {
+    "at": 1792764987,
+    "changed": 2,
+    "commit": "cff2849fd49557c2184a3b2858469a2bfbe20753",
+    "day": "2026-10-23",
+    "of": 40,
+    "only_features": false
+   }
+  ],
+  "from": "2025-11-29",
+  "looked": 28,
+  "packages": 40,
+  "to": "2026-11-19"
+ },
+ "pairs": [
+  {
+   "after": "6670aede458f62440fc8a9aab753230902860e0e",
+   "before": "6670aede458f62440fc8a9aab753230902860e0e",
+   "kind": "the same"
+  },
+  {
+   "after": "bc3ad92b345eeddc48afff3194a5e2385e3d6a3b",
+   "at": "2026-07-09",
+   "before": "93acfe2d47d46bc2f92a78f1e64098ad0a7b34b5",
+   "files": 1,
+   "kind": "a pull request",
+   "rust_lines": 1
+  },
+  {
+   "after": "4519153e5e461527f4bca45b042fff45c4ec6fb9",
+   "at": "2026-02-27",
+   "before": "cb66736f146f093497f4dc537b33d0826f9af33c",
+   "files": 2,
+   "kind": "a pull request",
+   "rust_lines": 8
+  },
+  {
+   "after": "e7b0f89e81811b295446404f02ca133fe8434054",
+   "at": "2026-07-09",
+   "before": "767086db4ccb6abc3e4ce5125da614ea62f7346b",
+   "files": 4,
+   "kind": "a pull request",
+   "rust_lines": 14
+  },
+  {
+   "after": "178cc027e283fd965cb72d0a7395b219eada170c",
+   "at": "2026-11-09",
+   "before": "91f5d22ef48bde459d90a8c7dbeab416e97d0f2b",
+   "files": 1,
+   "kind": "a pull request",
+   "rust_lines": 39
+  },
+  {
+   "after": "d19650f4fca84c0f65f4ec024b16200bf3d41c33",
+   "at": "2026-10-27",
+   "before": "9d07a922605313dc47b78b802c7b0616fd76d409",
+   "files": 2,
+   "kind": "a pull request",
+   "rust_lines": 141
+  },
+  {
+   "after": "fada8f9386df39e7fc9d0e407de764f005900ce0",
+   "at": "2026-10-23",
+   "before": "7155f6408d370e699795dc75e954635abfaf08a6",
+   "files": 3,
+   "kind": "a pull request",
+   "rust_lines": 587
+  },
+  {
+   "after": "0a88cccd5188074de96f54a4b6b44a63971ac157",
+   "at": "2025-12-17",
+   "before": "cd1f981beafaeb9b61537e47e91314cea125400b",
+   "files": 2,
+   "kind": "a week",
+   "rust_lines": 11
+  },
+  {
+   "after": "432976d69cdff36d5a0d6845b093cf3f67262b43",
+   "at": "2026-07-15",
+   "before": "f2f3d00df7b51c9581a07b7373353cf7eef08dd8",
+   "files": 42,
+   "kind": "a week",
+   "rust_lines": 871
+  },
+  {
+   "after": "6670aede458f62440fc8a9aab753230902860e0e",
+   "at": "2026-11-19",
+   "before": "178cc027e283fd965cb72d0a7395b219eada170c",
+   "files": 6,
+   "kind": "a week",
+   "rust_lines": 61
+  }
+ ],
+ "pulls": 30
+}

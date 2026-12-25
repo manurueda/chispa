@@ -9,13 +9,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use super::above::above_ours;
 use super::apart::Apart;
 use super::asked;
-use super::build::{Build, Ready};
+use super::build::{Build, Ready, Start};
 use super::by_cargo::Did;
 use super::files::Files;
 use super::launch::{Launch, Variables};
-use super::lock::Lock;
+use super::links::Links;
+use super::lock::{LOOK, Lock, WAITS};
 use super::make::Work;
 use super::part::Part;
 use super::plan::{self, Plan, Written};
@@ -26,14 +28,8 @@ use super::unit::Moment;
 use crate::Question;
 use crate::cargo::Heard;
 
-/// How often to look whether whoever is building has ended.
-const LOOK: Duration = Duration::from_millis(10);
-
-/// Whoever waits longer hears why.
+/// Whoever waits longer for somebody else who is building hears why.
 const MOMENT: Duration = Duration::from_millis(300);
-
-/// What Cargo says then.
-const WAITS: &str = "    Blocking waiting for file lock on build directory";
 
 /// Gives what Cargo would give. If only Cargo can, it says why. Most of the times that is before anything has started,
 /// and if not, people read twice what has been said until then. What has been made is not lost if whoever is in the
@@ -41,21 +37,21 @@ const WAITS: &str = "    Blocking waiting for file lock on build directory";
 pub(super) fn build(
     question: &Question,
     files: &Files,
+    links: &dyn Links,
     stop: &AtomicBool,
     hear: &mut dyn FnMut(Heard),
 ) -> Result<Build, Reason> {
     let begin = Instant::now();
-    let (plan, apart, _lock) = prepare(question, files, stop, hear)?;
-    let before = plan.before()?;
-    let starts = plan.starts(&asked::variables_of_tests(question)).ok_or(Reason::New)?;
-    let now = Moment { world: asked::world(question, &plan::settings(files))?, apart: &apart, files };
+    let (plan, starts, apart, _lock) = prepare(question, files, stop, hear)?;
+    let now = Moment { world: asked::world(question, &plan.settings)?, apart: &apart, files };
+    let before = plan.before(&now)?;
     let ours = asked::variables(question);
     let work = Work::new(&plan.parts, before, &now, |part| launch(part, &plan.parts, &now.world, &ours));
     // Cargo is going to run, so this is the moment.
     let work = work.inspect_err(|_| _ = question.rustc_wrapper.as_ref().map(|_| make_known(&plan.parts)))?;
     let mut teller = Teller::new(&plan.words, question, begin, work.kept(), hear);
-    let done = work.run(asked::jobs(question), stop, &mut |it| teller.news(it))?;
-    if !done.is_whole {
+    let done = work.run(asked::jobs(question), links, stop, &mut |it| teller.news(it))?;
+    if !done.is_whole || teller.is_denied() {
         return Ok(Build::Over(teller.over(done.cpu_seconds)));
     }
     if done.units.aside() != plan.aside {
@@ -64,20 +60,25 @@ pub(super) fn build(
     Ok(Build::Ready(Ready { starts, warnings: teller.finished(), cpu_seconds: done.cpu_seconds }))
 }
 
-/// Gives what there is to build, if that is still right, and the lock of where it goes. Until then nobody has looked at
-/// what was built, and from then on nobody else can change it.
+/// Gives what there is to build, if that is still right, how the tests start, and the lock of where it all goes. Until
+/// then nobody has looked at what was built, and from then on nobody else can change it.
 fn prepare(
     question: &Question,
     files: &Files,
     stop: &AtomicBool,
     hear: &mut dyn FnMut(Heard),
-) -> Result<(Plan, Apart, Lock), Reason> {
+) -> Result<(Plan, Vec<Start>, Apart, Lock), Reason> {
     let file = asked::file(question)?;
     loop {
-        let (plan, apart) = (Plan::read(&file)?, Apart::new(question)?);
-        plan.check(files, &apart)?;
+        let plan = Plan::read(&file)?;
+        let starts = plan.starts(&asked::variables_of_tests(question), &asked::words(&question.args));
+        // They are nearly always the same ones, also if in the end it is Cargo who builds them.
+        hear(Heard::Programs(plan.programs()));
+        hear(Heard::Order(starts.iter().flatten().map(|it| &it.launch).collect()));
+        let apart = Apart::new(question)?;
+        plan.check(files, &apart).inspect_err(|_| plan.forget_links(files))?;
         match Lock::take(&plan.places) {
-            Ok(lock) => return Ok((plan, apart, lock)),
+            Ok(lock) => return Ok((plan, starts.ok_or(Reason::New)?, apart, lock)),
             // Whoever has it may leave another plan.
             Err(TryLockError::WouldBlock) => wait(&plan, stop, hear)?,
             // What was built is gone.
@@ -86,8 +87,8 @@ fn prepare(
     }
 }
 
-/// Waits until nobody else builds there. Cargo would wait too. But it goes by dates, so it would make again what somebody
-/// like us has just made, and their tests may be using that.
+/// Waits until nobody else builds there. Cargo would wait too. But it goes by dates, so it would make again what
+/// somebody like us has just made, and their tests may be using that.
 fn wait(plan: &Plan, stop: &AtomicBool, hear: &mut dyn FnMut(Heard)) -> Result<(), Reason> {
     let (begin, mut says) = (Instant::now(), !plan.words.is_quiet());
     while let Err(TryLockError::WouldBlock) = Lock::take(&plan.places) {
@@ -126,16 +127,17 @@ fn make_known(parts: &[Part]) {
 pub(super) struct Lesson<'a> {
     question: &'a Question,
     did: Did,
-    /// How to start the tests, if everything has been built.
-    starts: Option<Vec<Written>>,
+    /// How to start the tests, if everything has been built. If only Cargo can, why.
+    starts: Option<Result<Vec<Written>, Reason>>,
 }
 
 impl<'a> Lesson<'a> {
     pub fn new(question: &'a Question, did: Did, built: &Build) -> Self {
-        let ours = asked::variables_of_tests(question);
+        let (ours, words) = (asked::variables_of_tests(question), asked::words(&question.args));
+        let write = |it| Written::new(it, &ours, &words);
         let starts = match built {
-            Build::Ready(ready) => ready.starts.iter().map(|it| Written::new(it, &ours)).collect(),
-            Build::Over(_) => None,
+            Build::Ready(ready) => ready.starts.iter().map(write).collect::<Option<_>>().map(Ok),
+            Build::Over(_) => did.unseen.clone().map(Err),
         };
         Self { question, did, starts }
     }
@@ -148,10 +150,13 @@ impl<'a> Lesson<'a> {
         let then = then.map(|world| Moment { world, apart: &apart, files });
         if let Ok(then) = &then {
             let ours = asked::variables(self.question);
-            self.did.compiles.iter().for_each(|it| Recipe::write(it, &then.world, &ours));
+            // If nobody knows which ones are above, there is no plan either.
+            let above = above_ours(&self.did, files).unwrap_or_default();
+            let is_needed = |it: &&Launch| !it.is_download() || it.package().is_some_and(|it| above.contains(&it));
+            self.did.compiles.iter().filter(is_needed).for_each(|it| Recipe::write(it, &then.world, &ours));
         }
         if let (Some(starts), Ok(file)) = (self.starts, asked::file(self.question)) {
-            _ = Plan::write(&file, &then.and_then(|then| Plan::learn(&self.did, starts, &then)));
+            _ = Plan::write(&file, &then.and_then(|then| Plan::learn(&self.did, starts?, &then)));
         }
     }
 }

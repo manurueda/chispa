@@ -35,13 +35,10 @@ fn watched() -> Repo {
     repo.write("src/lib.rs", "one\n");
     repo.write("src/other.rs", "one\n");
     repo.commit();
-    let hook = repo.dir.join(".git/hooks/pre-commit");
     let program = std::env::current_exe().unwrap();
     let test = "tests::hooks::what_the_hook_runs";
     let script = format!("#!/bin/sh\nexec '{}' --exact {test} --ignored >&2\n", program.display());
-    fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    fs::write(&hook, script).unwrap();
-    fs::set_permissions(&hook, Permissions::from_mode(0o755)).unwrap();
+    repo.program(".git/hooks/pre-commit", &script);
     let (report, state) = (repo.beside("report"), repo.beside("state"));
     repo.set(REPORT, &report);
     repo.set(STATE, &state);

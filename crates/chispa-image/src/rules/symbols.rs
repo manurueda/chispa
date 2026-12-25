@@ -13,31 +13,38 @@ use crate::symbols::{Symbol, Symbols};
 /// Three groups, one after another: symbols of its own, those that others can use, and those it takes from
 /// others.
 ///
-/// Source: [`Image::validStructureLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/Image.cpp#L318)
-/// for where each group starts, and [`NListSymbolTable`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/NListSymbolTable.cpp#L184)
+/// Source:
+/// [`Image::validStructureLinkedit`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/Image.cpp#L318)
+/// for where each group starts, and
+/// [`NListSymbolTable`](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/NListSymbolTable.cpp#L184)
 /// for what is looked up in each one.
 pub const GROUPS: Rule = "symbols/groups";
 
 /// Each name starts and ends inside the table of strings.
 ///
-/// Source: LLVM, whose tools [refuse the file](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/llvm/lib/Object/MachOObjectFile.cpp#L1804).
-/// The loader [skips the symbol](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/NListSymbolTable.cpp#L244).
+/// Source: LLVM, whose tools [refuse the
+/// file](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/llvm/lib/Object/MachOObjectFile.cpp#L1804).
+/// The loader [skips the
+/// symbol](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/NListSymbolTable.cpp#L244).
 pub const STRINGS: Rule = "symbols/strings";
 
 /// A symbol of its own is where it says: in a section that exists, and inside of it.
 ///
-/// Source: LLVM, whose tools [refuse the file](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/llvm/lib/Object/MachOObjectFile.cpp#L1780)
+/// Source: LLVM, whose tools [refuse the
+/// file](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/llvm/lib/Object/MachOObjectFile.cpp#L1780)
 /// if the section does not exist.
 pub const SECTION: Rule = "symbols/section";
 
 /// A symbol from another library says from which one, and it is one that the program loads.
 ///
-/// Source: LLVM, whose tools [refuse the file](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/llvm/lib/Object/MachOObjectFile.cpp#L1791).
+/// Source: LLVM, whose tools [refuse the
+/// file](https://github.com/llvm/llvm-project/blob/ea432da4cd3077502f71d2852d9d789018537e1d/llvm/lib/Object/MachOObjectFile.cpp#L1791).
 pub const LIBRARY: Rule = "symbols/library";
 
 /// Each pointer to something external, and each jump to one, says which symbol it is for.
 ///
-/// Source: Apple's [`mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/EXTERNAL_HEADERS/mach-o/loader.h#L482).
+/// Source: Apple's
+/// [`mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/EXTERNAL_HEADERS/mach-o/loader.h#L482).
 pub const INDIRECT: Rule = "symbols/indirect";
 
 pub(super) fn check(image: &Image, symbols: &Symbols, report: &mut Report) {
@@ -245,19 +252,18 @@ mod tests {
         breaks(MACOS_12, INDIRECT, |it| it.set(it.section("__TEXT", "__stubs") + 68, 7));
     }
 
-    #[test]
-    fn names_that_overlap_too_much_are_not_read() {
-        // Half of the file is one name, and the other half are symbols with it. Reading all of them would take
-        // the square of its size.
+    /// Half of the file is one name, and the other half are symbols with it. Only the last one has another, `a`.
+    fn with_one_name_for_all(end: &[u8]) -> Sample {
         let mut sample = Sample::new(MACOS_12);
         let (command, segment) = (sample.command(macho::LC_SYMTAB), sample.segment("__LINKEDIT"));
         let (start, count) = (sample.0.len().next_multiple_of(8), 1 << 17);
         let names = start + count * 16;
         sample.0.resize(names, 1);
+        sample.0.extend(b"\0a\0");
         sample.0.resize(names + (1 << 21), b'x');
-        sample.0.push(0);
+        sample.0.extend(end);
         for entry in 0..count {
-            sample.set(start + entry * 16, 1);
+            sample.set(start + entry * 16, if entry + 1 == count { 1 } else { 3 });
         }
         for (place, value) in [(8, start), (12, count), (16, names), (20, sample.0.len() - names)] {
             sample.set(command + place, value as u32);
@@ -265,7 +271,18 @@ mod tests {
         let file = sample.0.len() - sample.get(segment + 40) as usize;
         sample.set(segment + 48, file as u32);
         sample.set(segment + 32, file.next_multiple_of(0x4000) as u32);
-        assert!(sample.broken().contains(&STRINGS));
+        sample
+    }
+
+    #[test]
+    fn names_that_overlap_too_much_are_not_read() {
+        // Reading all of them, or looking for an end that they do not have, would take the square of the file's size.
+        for end in [&b"\0"[..], b""] {
+            let sample = with_one_name_for_all(end);
+            let symbols = Symbols::read(&Image::read(&sample.0).unwrap()).all;
+            assert_eq!(symbols.last().unwrap().name, Symbol::NO_END, "nobody gets there, with {end:?} at the end");
+            assert!(sample.broken().contains(&STRINGS));
+        }
     }
 
     #[test]

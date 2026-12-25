@@ -5,114 +5,120 @@
 //! other. The only names that it does want are those of the allocator, and it looks for them when the program starts.
 
 use std::collections::HashMap;
-use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::{fs, iter, mem, slice};
 
 use crate::Reason;
 use crate::members::{self, Defined, Member};
 use crate::names::{Names, Role};
+use crate::part::Inside;
 use crate::table::number;
 
-/// An object file of the program or of a library that changes.
+/// The object files of a program, or those of a library that changes, seen from the stable libraries.
+#[derive(Debug, Default)]
+pub(crate) struct Pieces {
+    all: Vec<Piece>,
+    /// Which one defines each name, by its number. If several do, the linker takes the first.
+    owners: HashMap<u64, usize>,
+    /// The names of the allocator that they define.
+    shim: Vec<String>,
+}
+
+/// An object file, by itself or in a library.
+#[derive(Debug)]
 struct Piece {
-    /// Only if somebody uses one of its names, unless it is of the program itself.
-    is_there: bool,
     starts: usize,
     /// What starts by itself because of what it uses of the stable libraries, as bits.
     brings: u64,
     /// The numbers of what it uses that may be in the other pieces.
     wants: Vec<u64>,
-    /// What it uses of the stable libraries.
-    borrows: Vec<String>,
     /// A name that it uses and the stable libraries do not offer to others.
     hidden: Option<String>,
 }
 
-/// How a program is linked with the stable libraries in another image.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Own {
-    /// The names of the stable libraries that it uses.
-    pub borrows: Vec<String>,
-    /// What starts by itself in the stable libraries because this program uses them, as bits.
-    pub brings: u64,
-    /// Its object files that define names of the allocator only for the program, as rustc does if it chooses its own.
-    pub hiding: Vec<PathBuf>,
-}
-
-/// Looks at a program, and says the reason why it cannot be cut in two if there is one.
+/// Looks at a program, and says what starts by itself in the stable libraries because of it, as bits. If it cannot be
+/// cut in two, it says the reason.
 ///
 /// The objects are always in the program. From the libraries, only what somebody uses.
-pub(crate) fn read(objects: &[PathBuf], libraries: &[PathBuf], names: &Names, shim: &[String]) -> Result<Own, Reason> {
-    let (mut pieces, mut owners, mut missing) = (Vec::new(), HashMap::new(), shim.to_vec());
-    let mut hiding = Vec::new();
-    let files = objects.iter().map(|it| (it, true)).chain(libraries.iter().map(|it| (it, false)));
-    for (path, is_there) in files {
-        let file = fs::read(path).map_err(|error| format!("we cannot read {}: {error}", path.display()))?;
-        for member in members::read(path, &file)? {
-            for Defined { name, is_visible, .. } in &member.defined {
-                if shim.iter().any(|it| it == name) {
-                    missing.retain(|it| it != name);
-                    match (is_visible, is_there) {
-                        (true, _) => {}
-                        (false, true) => hiding.push(path.clone()),
-                        (false, false) => return Err(format!("{} keeps {name} for itself", path.display())),
-                    }
-                } else if names.role(name).is_some() {
-                    return Err(format!("{} defines {name}, and the stable libraries use it too", path.display()));
-                }
-                owners.entry(number(name)).or_insert(pieces.len());
-            }
-            pieces.push(Piece::new(&member, is_there, names));
-        }
-    }
-    if let Some(name) = missing.first() {
+pub(crate) fn read(objects: &[PathBuf], libraries: &[PathBuf], stable: &Inside) -> Result<u64, Reason> {
+    let own = Pieces::read(objects, stable)?;
+    let library = |it: &PathBuf| stable.seen.get(it, || Pieces::read(slice::from_ref(it), stable));
+    let libraries = libraries.iter().map(library).collect::<Result<Vec<_>, _>>()?;
+    let is_defined =
+        |name: &&String| own.shim.iter().chain(libraries.iter().flat_map(|it| &it.shim)).any(|it| it == *name);
+    if let Some(name) = stable.about.shim.iter().find(|it| !is_defined(it)) {
         return Err(format!("the program does not define {name}"));
     }
-    bring_in(&mut pieces, &owners);
-    let there = || pieces.iter().filter(|it| it.is_there);
-    if let Some(name) = there().find_map(|it| it.hidden.as_ref()) {
+    let there = there(&own, &libraries);
+    if let Some(name) = there.iter().find_map(|it| it.hidden.as_ref()) {
         return Err(format!("the stable libraries keep {name} for themselves"));
     }
-    let brings = there().fold(0, |all, it| all | it.brings);
-    if brings != 0 && there().any(|it| it.starts > 0) {
+    let brings = there.iter().fold(0, |all, it| all | it.brings);
+    if brings != 0 && there.iter().any(|it| it.starts > 0) {
         return Err("both the program and the stable libraries start something, and the order would change".into());
     }
-    hiding.dedup();
-    let mut borrows: Vec<_> = there().flat_map(|it| it.borrows.iter().cloned()).collect();
-    borrows.sort_unstable();
-    borrows.dedup();
-    Ok(Own { borrows, brings, hiding })
+    Ok(brings)
+}
+
+/// The pieces that are in the program: its own, and those of the libraries that another one uses.
+fn there<'a>(own: &'a Pieces, libraries: &'a [Arc<Pieces>]) -> Vec<&'a Piece> {
+    let files: Vec<&'a Pieces> = iter::once(own).chain(libraries.iter().map(|it| &**it)).collect();
+    let mut is_there: Vec<Vec<bool>> = files.iter().map(|it| vec![false; it.all.len()]).collect();
+    is_there[0].fill(true);
+    let (mut queue, mut there): (Vec<&'a Piece>, Vec<&'a Piece>) = (own.all.iter().collect(), Vec::new());
+    while let Some(piece) = queue.pop() {
+        there.push(piece);
+        for name in &piece.wants {
+            let owner = files.iter().enumerate().find_map(|(file, it)| Some((file, *it.owners.get(name)?)));
+            if let Some((file, at)) = owner
+                && !mem::replace(&mut is_there[file][at], true)
+            {
+                queue.push(&files[file].all[at]);
+            }
+        }
+    }
+    there
+}
+
+impl Pieces {
+    /// Reads some files. It is an error if they define something that the stable libraries know too.
+    fn read(files: &[PathBuf], stable: &Inside) -> Result<Self, Reason> {
+        let mut pieces = Self::default();
+        for path in files {
+            let file = fs::read(path).map_err(|error| format!("we cannot read {}: {error}", path.display()))?;
+            for member in members::read(path, &file)? {
+                pieces.add(path, &member, stable)?;
+            }
+        }
+        Ok(pieces)
+    }
+
+    fn add(&mut self, path: &Path, member: &Member, stable: &Inside) -> Result<(), Reason> {
+        for &Defined { name, .. } in &member.defined {
+            if stable.about.shim.iter().any(|it| it == name) {
+                self.shim.push(name.into());
+            } else if stable.names.role(name).is_some() {
+                return Err(format!("{} defines {name}, and the stable libraries use it too", path.display()));
+            }
+            self.owners.entry(number(name)).or_insert(self.all.len());
+        }
+        self.all.push(Piece::new(member, &stable.names));
+        Ok(())
+    }
 }
 
 impl Piece {
-    fn new(member: &Member, is_there: bool, names: &Names) -> Self {
-        let (wants, borrows) = (Vec::new(), Vec::new());
-        let mut piece = Self { is_there, starts: member.starts, brings: 0, wants, borrows, hidden: None };
+    fn new(member: &Member, names: &Names) -> Self {
+        let mut piece = Self { starts: member.starts, brings: 0, wants: Vec::new(), hidden: None };
         for name in &member.wanted {
             match names.role(name) {
-                Some(Role::Offered(starts)) => {
-                    piece.brings |= starts;
-                    piece.borrows.push(name.to_string());
-                }
+                Some(Role::Offered(starts)) => piece.brings |= starts,
                 Some(Role::Kept) => piece.hidden = Some(name.to_string()),
                 Some(Role::Wanted) | None => piece.wants.push(number(name)),
             }
         }
         piece
-    }
-}
-
-/// Finds the pieces that are there because another one uses them.
-fn bring_in(pieces: &mut [Piece], owners: &HashMap<u64, usize>) {
-    let mut queue: Vec<usize> = (0..pieces.len()).filter(|it| pieces[*it].is_there).collect();
-    while let Some(at) = queue.pop() {
-        for name in std::mem::take(&mut pieces[at].wants) {
-            if let Some(owner) = owners.get(&name)
-                && !std::mem::replace(&mut pieces[*owner].is_there, true)
-            {
-                queue.push(*owner);
-            }
-        }
     }
 }
 
@@ -130,17 +136,17 @@ mod tests {
     /// what starts by itself because of it.
     fn ask(own: &str, changing: &[&str], stable: &[&str]) -> Result<u64, Reason> {
         let dir = tempfile::tempdir().unwrap();
-        let stable = Stable::read(&[library(dir.path(), "stable-1", stable)]).unwrap();
-        ask_with(&dir, own, changing, &stable.names, &[])
+        look(&dir, own, changing, &inside(&dir, stable))
     }
 
-    fn ask_with(dir: &TempDir, own: &str, changing: &[&str], names: &Names, shim: &[String]) -> Result<u64, Reason> {
-        look(dir, own, changing, names, shim).map(|it| it.brings)
+    /// What there is to know about a stable library.
+    fn inside(dir: &TempDir, stable: &[&str]) -> Inside {
+        Stable::read(&[library(dir.path(), "stable-1", stable)]).unwrap().into()
     }
 
-    fn look(dir: &TempDir, own: &str, changing: &[&str], names: &Names, shim: &[String]) -> Result<Own, Reason> {
+    fn look(dir: &TempDir, own: &str, changing: &[&str], stable: &Inside) -> Result<u64, Reason> {
         let changing = library(dir.path(), "changing-1", changing);
-        read(&[object(dir.path(), "main", own)], &[changing], names, shim)
+        read(&[object(dir.path(), "main", own)], &[changing], stable)
     }
 
     #[test]
@@ -148,18 +154,6 @@ mod tests {
         let main = "int middle(void); int main(void) { return middle(); }";
         let middle = "int low(void); int puts(const char *); int middle(void) { return low() + puts(\"\"); }";
         assert_eq!(ask(main, &[middle], &["int low(void) { return 1; }"]), Ok(0));
-    }
-
-    #[test]
-    fn what_it_borrows_is_what_it_uses() {
-        let stable = "int low(void) { return 1; } int other(void) { return 2; } int more(void) { return 3; }";
-        let main = "int middle(void); int low(void); int main(void) { return middle() + low(); }";
-        let middle = "int low(void); int puts(const char *); int middle(void) { return low() + puts(\"\"); }";
-        let dir = tempfile::tempdir().unwrap();
-        let stable = Stable::read(&[library(dir.path(), "stable-1", &[stable])]).unwrap();
-        let unused = "int more(void); int alone(void) { return more(); }";
-        let own = look(&dir, main, &[middle, unused], &stable.names, &[]).unwrap();
-        assert_eq!(own.borrows, ["_low"]);
     }
 
     #[test]
@@ -202,6 +196,19 @@ mod tests {
     }
 
     #[test]
+    fn a_library_is_looked_at_once_for_many_programs() {
+        let dir = tempfile::tempdir().unwrap();
+        let stable = inside(&dir, &[&format!("int low(void) {{ return 1; }} {STARTS}")]);
+        let changing = [library(dir.path(), "changing-1", &["int low(void); int middle(void) { return low(); }"])];
+        let user = object(dir.path(), "user", "int middle(void); int main(void) { return middle(); }");
+        let other = object(dir.path(), "other", "int main(void) { return 0; }");
+        let brings = |program: &PathBuf| read(slice::from_ref(program), &changing, &stable);
+        assert_eq!(brings(&user), Ok(1));
+        assert_eq!(brings(&other), Ok(0), "what the first one uses is not there for this one");
+        assert!(stable.seen.get(&changing[0], || Err("it is read again".into())).is_ok());
+    }
+
+    #[test]
     fn only_one_of_the_two_can_start_something() {
         let low = format!("int low(void) {{ return 1; }} {STARTS}");
         let user = "int low(void); int middle(void) { return low(); }";
@@ -217,19 +224,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // C puts one underscore before each name.
         let low = format!("int {0}(void); int low(void) {{ return {0}(); }}", &ALLOC[1..]);
-        let stable = Stable::read(&[library(dir.path(), "stable-1", &[&low])]).unwrap();
-        assert_eq!(stable.shim, [ALLOC]);
+        let stable = inside(&dir, &[&low]);
+        assert_eq!(stable.about.shim, [ALLOC]);
+        let ask_with = |own: &str| look(&dir, own, &["int other(void) { return 0; }"], &stable);
         let main = "int main(void) { return 0; }";
         let shim = format!("{main} int {}(void) {{ return 1; }}", &ALLOC[1..]);
-        assert_eq!(ask_with(&dir, &shim, &[main], &stable.names, &stable.shim), Ok(0));
-        let reason = ask_with(&dir, main, &[main], &stable.names, &stable.shim).unwrap_err();
+        assert_eq!(ask_with(&shim), Ok(0));
+        // rustc hides it if the program chooses its own, and our linker shows it to the shared part.
+        assert_eq!(ask_with(&shim.replace(" int _", " __attribute__((visibility(\"hidden\"))) int _")), Ok(0));
+        let reason = ask_with(main).unwrap_err();
         assert!(reason.contains(ALLOC), "{reason}");
-
-        let hidden = shim.replace(" int _", " __attribute__((visibility(\"hidden\"))) int _");
-        let (own, empty) = (object(dir.path(), "main", &hidden), object(dir.path(), "empty", main));
-        let looked = read(&[empty.clone(), own.clone()], &[], &stable.names, &stable.shim);
-        assert_eq!(looked, Ok(Own { borrows: Vec::new(), brings: 0, hiding: vec![own] }));
-        let changing = [library(dir.path(), "changing-1", &[&hidden])];
-        assert!(read(&[empty], &changing, &stable.names, &stable.shim).unwrap_err().contains("for itself"));
     }
 }

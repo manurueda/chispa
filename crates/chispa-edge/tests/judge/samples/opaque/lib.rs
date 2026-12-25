@@ -16,6 +16,16 @@ fn stride() -> u32 {
     3
 }
 
+macro_rules! given {
+    ($($it:tt)*) => {
+        $($it)*
+    };
+}
+
+pub fn odds(limit: u32) -> given!(impl Iterator<Item = u32>) {
+    (0..limit).map(|it| it * 2 + 1)
+}
+
 pub async fn wait(a: u32) -> u32 {
     let b = later(a).await;
     b + stride()

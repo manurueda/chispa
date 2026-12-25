@@ -1,20 +1,16 @@
 //! The stock engine against the real Cargo.
 
-use std::path::Path;
+use std::ffi::OsString;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
-use chispa_engine::kit::{LEAF, Project};
+use chispa_engine::kit::{self, LEAF, Project, is_before, tests};
 use chispa_engine::{Action, Answer, Cargo, Engine, Outcome, Question};
+use chispa_process::write_script;
 
 /// Asks the stock engine, and checks that it ends as Cargo itself does.
 fn ask(project: &Project, action: Action, args: &[&str]) -> (Answer, String) {
-    let mut said = String::new();
-    let question = project.question(action, args);
-    let answer = Cargo::stock().answer(&question, &AtomicBool::new(false), &mut |line| {
-        said += line;
-        said += "\n";
-    });
+    let (answer, said) = kit::ask(&Cargo::stock(), &project.question(action, args));
     let mut plain = Command::new("cargo");
     plain
         .current_dir(project.root())
@@ -25,15 +21,15 @@ fn ask(project: &Project, action: Action, args: &[&str]) -> (Answer, String) {
     (answer, said)
 }
 
-/// `program name result`, sorted, with `*` for a whole program.
-fn tests(answer: &Answer) -> Vec<String> {
-    let show = |it: &chispa_engine::Test| {
-        format!("{} {} {:?}", it.program.as_deref().unwrap_or("?"), it.name.as_deref().unwrap_or("*"), it.result)
-    };
-    let mut tests: Vec<_> = answer.tests.iter().map(show).collect();
-    tests.sort();
-    tests
-}
+/// What the tests of the whole project say.
+const ALL: [&str; 6] = [
+    "doc-tests leaf leaf/src/lib.rs - add (line 1) Passed",
+    "leaf/src/lib.rs tests::adds Passed",
+    "leaf/src/lib.rs tests::panics Passed",
+    "leaf/src/lib.rs tests::slow Ignored",
+    "leaf/tests/outside.rs tests::adds Passed",
+    "plain/tests/custom.rs * Passed",
+];
 
 #[test]
 fn it_says_who_it_is() {
@@ -47,18 +43,24 @@ fn it_says_who_it_is() {
 fn a_project_that_passes() {
     let (answer, _) = ask(&Project::new().unwrap(), Action::Test, &["--workspace"]);
     assert_eq!(answer.outcome, Outcome::Passed);
-    assert_eq!(
-        tests(&answer),
-        [
-            "doc-tests leaf leaf/src/lib.rs - add (line 1) Passed",
-            "leaf/src/lib.rs tests::adds Passed",
-            "leaf/src/lib.rs tests::panics Passed",
-            "leaf/src/lib.rs tests::slow Ignored",
-            "leaf/tests/outside.rs tests::adds Passed",
-            "plain/tests/custom.rs * Passed",
-        ]
-    );
+    assert_eq!(tests(&answer), ALL);
     assert!(answer.cpu_seconds > 0.0);
+}
+
+/// Whoever keeps what Cargo prints can want its bar in there too. What it says next is in the same line.
+#[test]
+fn a_bar_hides_nothing_of_what_cargo_says() {
+    let project = Project::new().unwrap();
+    let bar = [("CARGO_TERM_PROGRESS_WHEN", "always"), ("CARGO_TERM_PROGRESS_WIDTH", "80")];
+    let ask = |action, args: &[&str], denies_warnings| {
+        let variables = bar.map(|(name, value)| (name.into(), value.into())).into();
+        let question = Question { variables, denies_warnings, ..project.question(action, args) };
+        Cargo::stock().answer(&question, &AtomicBool::new(false), &mut |_| ())
+    };
+    assert_eq!(tests(&ask(Action::Test, &["--workspace"], false)), ALL);
+    project.write("leaf/src/lib.rs", &format!("use std::fs;\n\n{LEAF}"));
+    let answer = ask(Action::Check, &["-p", "leaf"], true);
+    assert_eq!(answer.outcome, Outcome::Failed, "nobody uses that, and here it is too much that the compiler warns");
 }
 
 #[test]
@@ -128,12 +130,10 @@ fn another_program_can_take_the_place_of_rustc() {
     let engines: [&dyn Engine; 2] = [&Cargo::stock(), &chispa_engine::Quick::new(Cargo::stock(), helper)];
     for engine in engines {
         let project = Project::new().unwrap();
-        project.write("wrapper", "#!/bin/sh\necho \"$*\" >> \"${0%/*}/log\"\nexec \"$@\"\n");
         let wrapper = project.root().join("wrapper");
-        std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        write_script(&wrapper, "#!/bin/sh\necho \"$*\" >> \"${0%/*}/log\"\nexec \"$@\"\n").unwrap();
         let question = Question { rustc_wrapper: Some(wrapper), ..project.question(Action::Test, &["-p", "leaf"]) };
-        let mut said = String::new();
-        engine.answer(&question, &AtomicBool::new(false), &mut |line| said += &format!("{line}\n"));
+        let (_, said) = kit::ask(engine, &question);
         let log = std::fs::read_to_string(project.root().join("log")).unwrap_or_default();
         assert!(log.contains("--crate-name leaf"), "{log}\n{said}");
     }
@@ -155,9 +155,10 @@ fn tests_do_not_see_what_took_the_place_of_rustc() {
 fn everything_goes_where_the_question_says() {
     let project = Project::new().unwrap();
     project.write(".cargo/config.toml", "[build]\ntarget-dir = \"one\"\nbuild-dir = \"two\"\n");
-    let answer = project.ask(&Cargo::stock(), Action::Build, &[]);
+    let answer = project.ask(&Cargo::stock(), Action::Build, &["--config", "build.build-dir='three'"]);
     let is_there = |name| project.root().join(name).exists();
-    assert_eq!((answer.outcome, ["target", "one", "two"].map(is_there)), (Outcome::Passed, [true, false, false]));
+    let there = ["target", "one", "two", "three"].map(is_there);
+    assert_eq!((answer.outcome, there), (Outcome::Passed, [true, false, false, false]));
 }
 
 #[test]
@@ -166,32 +167,33 @@ fn it_knows_where_cargo_puts_what_it_builds() {
     let root = project.root();
     // Whoever runs this may have chosen another place for everything.
     let usual = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), Into::into);
-    assert_eq!(Cargo::places(&root.join("leaf")), Ok([usual.clone(), usual.clone()]));
+    assert_eq!(Cargo::places(&root.join("leaf"), &[]), Ok([usual.clone(), usual.clone()]));
     project.write(".cargo/config.toml", "[build]\nbuild-dir = \"/fast\"\n");
-    assert_eq!(Cargo::places(root), Ok([usual, "/fast".into()]));
+    let fast = if is_before(91) { usual.clone() } else { "/fast".into() };
+    assert_eq!(Cargo::places(root, &[]), Ok([usual, fast]));
     project.write("Cargo.toml", "nonsense");
-    assert!(Cargo::places(root).unwrap_err().contains("Cargo.toml"));
+    assert!(Cargo::places(root, &[]).unwrap_err().contains("Cargo.toml"));
 }
 
 #[test]
-fn it_knows_what_there_is_in_a_project_and_how_to_ask_for_it() {
+fn it_knows_whether_cargo_takes_every_package() {
     let project = Project::new().unwrap();
-    project.write("plain/build.rs", "fn main() {}");
-    let packages = Cargo::packages(project.root(), &project.root().join("leaf")).unwrap();
-    let mut all = Vec::new();
-    for package in &packages {
-        assert_eq!(package.dir, Path::new(&package.name));
-        all.extend(package.targets.iter().map(|it| format!("{} {:?}", it.src_path.display(), it.options())));
+    let takes_all = |dir: &str, args: &[&str]| {
+        let args: Vec<_> = args.iter().map(OsString::from).collect();
+        Cargo::takes_all(&project.root().join(dir), &args)
+    };
+    assert_eq!(takes_all("", &["--release", "--", "--manifest-path", "leaf/Cargo.toml"]), Ok(true));
+    for (dir, args) in [("leaf", &[][..]), ("leaf/src", &[]), ("", &["--manifest-path", "leaf/Cargo.toml"])] {
+        assert_eq!(takes_all(dir, args), Ok(false), "{dir} {args:?}");
     }
-    all.sort();
-    assert_eq!(
-        all,
-        [
-            r#"leaf/src/lib.rs Some(["--lib"])"#,
-            r#"leaf/tests/outside.rs Some(["--test", "outside"])"#,
-            "plain/build.rs None",
-            r#"plain/src/main.rs Some(["--bin", "plain"])"#,
-            r#"plain/tests/custom.rs Some(["--test", "custom"])"#,
-        ]
-    );
+    let members = "[workspace]\nmembers = [\"leaf\", \"plain\"]\nresolver = \"3\"\n";
+    project.write("Cargo.toml", &format!("{members}default-members = [\"leaf\"]\n"));
+    assert_eq!(takes_all("", &[]), Ok(false), "the project wants only one of them");
+    project.write("Cargo.toml", &format!("{members}[package]\nname = \"top\"\n"));
+    project.write("src/lib.rs", "");
+    assert_eq!(takes_all("", &[]), Ok(false), "at the top there is a package too");
+    project.write("Cargo.toml", "[workspace]\n[package]\nname = \"top\"\n");
+    assert_eq!(takes_all("", &[]), Ok(true), "there is no other one");
+    project.write("Cargo.toml", "nonsense");
+    assert!(takes_all("", &[]).unwrap_err().contains("Cargo.toml"));
 }

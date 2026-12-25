@@ -178,6 +178,23 @@ pub fn make_pipe(path: &Path) {
     assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
 }
 
+/// Compiles a program or a library in C.
+pub fn compile(source: &str, result: &Path, words: &[&str]) {
+    let file = result.with_extension("c");
+    fs::write(&file, source).expect("there is room for a few lines");
+    does_well(Command::new("/usr/bin/cc").args(words).arg("-o").arg(result).arg(file));
+}
+
+/// Signs a program again, so that it does not take the libraries of others. The option says in which way.
+pub fn protect(program: &Path, option: &str) {
+    does_well(Command::new("/usr/bin/codesign").args(["--sign", "-", "--force", "--options", option]).arg(program));
+}
+
+fn does_well(tool: &mut Command) {
+    let output = tool.output().expect("whoever compiles Rust on a Mac has its tools");
+    assert!(output.status.success(), "{tool:?}: {}", String::from_utf8_lossy(&output.stderr));
+}
+
 /// All that some programs looked at.
 pub fn seen(steps: &[Step]) -> Seen {
     Trial::new(steps).run_well().read().expect("there is nothing here that we cannot see")

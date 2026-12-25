@@ -37,9 +37,11 @@ These depend on nothing that is still missing:
 | Package | Size | Useful to know |
 |---|---|---|
 | [WP-001](#wp-001-rust-workspace-and-continuous-integration) Rust workspace and continuous integration | S | Rust, GitHub Actions |
-| [WP-002](#wp-002-workloads-and-edits-pinned) Workloads and edits, pinned | M | Rust reading, Git, patience |
+| [WP-007](#wp-007-how-much-work-do-worktrees-share) How much work do worktrees share? | M | Rust, scripting |
 | [WP-009](#wp-009-upstream-map) Upstream map | S | Reading, asking good questions |
 | [WP-012](#wp-012-what-we-reuse-from-blaze-and-others) What we reuse from Blaze and others | M | Reading Rust, Zig and C; licences |
+| [WP-104](#wp-104-the-referee) The referee | L | Rust, testing, scripting |
+| [WP-204](#wp-204-the-chispa-command) The `chispa` command | L | Rust, process design. What is left is to install it on a Mac and to remove it. |
 | [WP-901](#wp-901-threat-model-and-security-tests) Threat model and security tests | M | Security review, macOS sandboxing |
 | [WP-904](#wp-904-community-and-onboarding) Community and onboarding | M | Writing, patience, triage |
 
@@ -47,7 +49,7 @@ These depend on nothing that is still missing:
 
 **If you would rather finish something than start it:** much of phases 1 and 2 was written in two days, on 23 and 24 December 2026, before the measurements of Phase 0. Those packages say what there is under *So far*. Their open tasks in the [checklist](CHECKLIST.md) say what is missing, and you can take one without waiting for the packages that come before.
 
-**If you only have an afternoon:** take one task instead of a package. 002.1, 009.1 and 012.1 can each be done alone, by reading.
+**If you only have an afternoon:** take one task instead of a package. 001.12 can be done by anybody who has never seen the project, 106.4 by whoever has a Mac, and 906.5 by reading.
 
 ## Giving work to somebody else
 
@@ -63,13 +65,14 @@ Deliver: a draft pull request with ___, by ___
 I will review: ___
 ```
 
-For a coding agent, add these four lines. They prevent the mistakes we expect most:
+For a coding agent, add these five lines. They prevent the mistakes we expect most:
 
 ```markdown
 Work only on this package. Write down other problems you find; do not fix them.
 Do not report a figure without its label, as CONTRIBUTING.md says.
 Do not say that something works without showing the command and its output.
 If a "Done when" condition cannot be met, stop and explain why. Do not change the condition to fit the result.
+Do not write to other projects. Leave notes with their links, and a person writes to them.
 ```
 
 **Who reviews.** Somebody who did not do the work. For packages in *correctness* and *security*, two people.
@@ -116,7 +119,7 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **So far.** The workspace, its lints and the checks are there, and GitHub runs them for every change. Nobody from outside has gone through the whole path.
 
-**Deliver.** A Cargo workspace with the first crate that WP-003 needs, a pinned toolchain, and checks that run on every pull request on both Linux and macOS.
+**Deliver.** A Cargo workspace with the first crate that WP-003 needs, a pinned toolchain, and checks that run on Linux for every pull request, and on macOS before each version and each large change.
 
 **Done when**
 - A new contributor can clone, run one command and see the tests pass.
@@ -133,6 +136,8 @@ Know where the time goes and what already exists, before writing anything big. [
 **Area** benchmarks · **Size** M · **Useful to know** Rust reading, Git, patience · [its tasks](CHECKLIST.md#wp-002-workloads-and-edits-pinned)
 
 **Why.** Results are only comparable if everybody builds the same code and applies the same edits. This package needs no compiler knowledge.
+
+**So far.** [`workloads/`](workloads/README.md) has a small, a medium and a large project with their twelve edits, [a script](scripts/workloads.py) that fetches and checks them, and a workflow that does it when something there changes.
 
 **Deliver.** A manifest that names each public workload at one commit, and one patch per edit E1 to E12 for each of them.
 
@@ -152,7 +157,7 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Why.** Hand-made timings are how projects like this fool themselves. The harness applies the protocol so that nobody has to remember it.
 
-**So far.** [`chispa-bench`](crates/chispa-bench/src/lib.rs) does all of it, with tests, and has measured nothing yet. It needs the workloads of WP-002 and a quiet Mac.
+**So far.** [`chispa-bench`](crates/chispa-bench/src/lib.rs) does all of it, with tests. On Linux it has taken [our first figures](docs/figures.md) and those of [several agents at once](experiments/0013-several-agents/README.md). On a Mac it has only taken [indications](experiments/0022-the-first-launch/README.md), because the rest needs a quiet one.
 
 **Deliver.** `chispa-bench`: a program that runs a scenario under several setups in randomised blocks, checks the results are right, and writes raw samples and a report.
 
@@ -173,6 +178,8 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Why.** It is the baseline everything else has to beat, and the first thing we can give to people. If it turns out to be good enough, most of this project is unnecessary, and we want to know that first.
 
+**So far.** [The recipe](docs/tuned-stock.md) is written, with [what some of the settings give on Linux](experiments/0014-settings-of-stock-rust/README.md) (*indications*). A Mac is missing, and so are the linkers, the parallel front end and Cranelift.
+
 **Deliver.** A page and a ready-made configuration that make stock Rust builds on Apple silicon as fast as they get, with the measured effect of each setting.
 
 **Done when**
@@ -190,6 +197,8 @@ Know where the time goes and what already exists, before writing anything big. [
 **Area** benchmarks · **Size** M · **Useful to know** Rust or C, macOS APIs · [its tasks](CHECKLIST.md#wp-005-floors-of-the-operating-system)
 
 **Why.** A target of 100 ms means nothing if starting a process, linking and launching a new binary already take longer. These floors decide which architectures can work at all.
+
+**So far.** [Experiment 0010](experiments/0010-floors/README.md) measures nearly all of them, and has run on two virtual machines with Linux. What it says there are indications. Missing are a quiet Mac, with the exemption and without it ([the two commands](experiments/0010-floors/README.md#run-it)), the linker with medium and large inputs, and Cargo with nothing to do on the public workloads. On a Mac nobody has run it yet, and the parts for events, write barriers and the GPU are only for a Mac.
 
 **Deliver.** An experiment that measures the primitives every design depends on, on a quiet machine.
 
@@ -209,6 +218,8 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Why.** It answers the question the whole plan rests on: where does the time go?
 
+**So far.** [Experiment 0021](experiments/0021-baselines/README.md) has it for Linux, with links to the experiments that had answered a part. A Mac is missing, but for [the first times of two projects](experiments/0022-the-first-launch/README.md#after-an-edit).
+
 **Deliver.** A baseline report for the three public workloads: every edit, every mode, S0 and S1, with a breakdown by phase.
 
 **Done when**
@@ -226,7 +237,9 @@ Know where the time goes and what already exists, before writing anything big. [
 **Depends on** [WP-002](#wp-002-workloads-and-edits-pinned)
 **Area** cache · **Size** M · **Useful to know** Rust, scripting · [its tasks](CHECKLIST.md#wp-007-how-much-work-do-worktrees-share)
 
-**Why.** Sharing between worktrees pays only if the work in them is really the same. The model assumes 50% or 80%. Nobody has measured it.
+**Why.** Sharing between worktrees pays only if the work in them is really the same. The model assumed 50% or 80%, and nobody had measured it.
+
+**So far.** [Experiment 0019](experiments/0019-shared-work/README.md) has done it on Linux, with the three workloads. After a pull request, 54 to 97% of the work is the same without paths, and our cache saves 57 to 87% (*indications*). A Mac is missing, where our cache sees more. `chispa cache --json` says how much processor time nobody spent again (`saved_ms`), the rest (`spent_ms`) and each reason. On Linux it does not count build scripts, so there measure the machine too.
 
 **Deliver.** A census of repeated compilation across worktrees, from recorded command lines and hashes, with no timing needed.
 
@@ -244,18 +257,17 @@ Know where the time goes and what already exists, before writing anything big. [
 **Depends on** [WP-001](#wp-001-rust-workspace-and-continuous-integration)
 **Area** benchmarks · **Size** M · **Useful to know** Scripting, privacy awareness · [its tasks](CHECKLIST.md#wp-008-traces-of-real-agent-sessions)
 
-**Why.** Benchmarks that repeat one edit forever do not look like work. Recorded traces show how often agents build, what they changed, and how often they throw the result away.
+**Why.** Benchmarks that repeat one edit forever do not look like work. Recorded traces show how often agents build, how often after an edit, and how often they throw the result away.
 
-**So far.** There is [a format](crates/chispa-bench/src/trace.rs) where a name or a path has no place to go. Nobody has recorded anything.
+**So far.** There is [a format](crates/chispa-trace/src/lib.rs) where a name or a path has no place to go, and whoever sets a variable [records a session](docs/recording.md) with it. Nobody has done it yet.
 
 **Deliver.** A recorder, a format with no private content, and at least three published traces.
 
 **Done when**
-- A trace replays on a public workload with the same rhythm of edits and builds.
 - Somebody other than the author has checked that a published trace leaks nothing.
-- The report gives the distribution of time between builds and of edit sizes.
+- The report gives the distribution of time between builds.
 
-**Watch out.** Record shapes, not content: which kind of edit, how many lines, which crate by number. Never source, names, prompts or paths.
+**Watch out.** Record shapes, not content: times, numbers and a few words. Never source, names, prompts or paths.
 
 **Start with** [benchmark-protocol.md § several clients at once](docs/benchmark-protocol.md#several-clients-at-once)
 
@@ -273,9 +285,11 @@ Know where the time goes and what already exists, before writing anything big. [
 - Each entry has a date and a link to primary evidence.
 - Somebody upstream has read the entries about their work and corrected them.
 
+**So far.** [The page](docs/upstream.md) is there, with [how to look at it each month](docs/upstream.md#once-a-month). Nobody upstream has read it.
+
 **Watch out.** Introduce yourself before proposing anything. Maintainers have seen many projects announce that they will fix compile times.
 
-**Start with** [docs/architecture/README.md § what already exists](docs/architecture/README.md#what-already-exists), [evidence.md](docs/evidence.md)
+**Start with** [upstream.md](docs/upstream.md), [evidence.md](docs/evidence.md)
 
 ### WP-010 Phase 0 report and decision
 
@@ -302,6 +316,8 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Why.** Several projects say they rebuild between 2 and 83 times faster, with figures of their own and mostly from Linux. The few independent reports we found, one of them on a Mac, are much less kind. The main idea of this project depends on how fast and how right they are on a Mac.
 
+**So far.** [A script](experiments/fast-compilers/README.md) has asked Ohm, Forge, Cranelift and Blaze about twenty popular crates and our own edits, on Linux. What it found stays in our notes until [their authors have seen it](CONTRIBUTING.md#when-you-write-to-another-project). A Mac is missing, and so are the programs that have to be refused.
+
 **Deliver.** A field report on Apple silicon that answers three questions for each engine: what does it build, how often does it disagree with rustc, and would confirmation keep up with eight agents?
 
 **Done when**
@@ -318,7 +334,7 @@ Know where the time goes and what already exists, before writing anything big. [
 **Depends on** nothing
 **Area** foundations · **Size** M · **Useful to know** Reading Rust, Zig and C; licences · [its tasks](CHECKLIST.md#wp-012-what-we-reuse-from-blaze-and-others)
 
-**Why.** Blaze is open source and has already solved several problems of this plan on macOS: running tests in a sandbox, knowing what a build script reads, comparing itself with rustc, reducing failures. Every piece we reuse is one that we do not write, or maintain alone.
+**Why.** Blaze is open source and has already solved several problems of this plan on macOS: running tests in a sandbox, knowing what a build script may read, comparing itself with rustc, reducing failures. Every piece we reuse is one that we do not write, or maintain alone.
 
 **So far.** One piece of code of others is in use, [from mbx](crates/chispa-cache/src/mach/README.md), with its licence. Its authors do not know yet, and [our own rule](docs/blaze.md#how-we-reuse) is to ask first.
 
@@ -344,7 +360,7 @@ Several agents on one Mac without fighting: a shared cache, proof that it is rig
 
 **Why.** Every new worktree compiles what the others have already compiled. Open source tools prevent that on macOS: kache, mbx and Ohm, among others. We have written our own anyway, [for these reasons](docs/decisions.md). So we owe everybody an honest comparison.
 
-**So far.** [`chispa-cache`](crates/chispa-cache/src/lib.rs) works in its tests and in this repository. The comparison has not started.
+**So far.** [`chispa-cache`](crates/chispa-cache/src/lib.rs) works in its tests, in this repository, in [two other projects](README.md#what-works-today-before-and-after) on a Mac and in [eight large ones](experiments/0017-projects-nobody-had-tried/README.md#result) on Linux. [The others against the same list](docs/architecture/other-caches.md) is written, by reading them. Nobody has run them against each other yet: that is [WP-102](#wp-102-benchmark-with-several-agents-at-once).
 
 **Deliver.** A cache that several agents on one Mac can use every day, and a written comparison of the existing tools, ours included, against the same requirements.
 
@@ -355,7 +371,7 @@ Several agents on one Mac without fighting: a shared cache, proof that it is rig
 
 **Watch out.** Check claims in the code or with a test, not in the README. Tell the maintainers what you found before publishing it.
 
-**Start with** [sharing.md](docs/architecture/sharing.md), [evidence.md § shared build caches](docs/evidence.md#shared-build-caches)
+**Start with** [sharing.md](docs/architecture/sharing.md), [other-caches.md](docs/architecture/other-caches.md), [evidence.md § shared build caches](docs/evidence.md#shared-build-caches)
 
 ### WP-102 Benchmark with several agents at once
 
@@ -363,6 +379,8 @@ Several agents on one Mac without fighting: a shared cache, proof that it is rig
 **Area** benchmarks · **Size** L · **Useful to know** Statistics, Rust, macOS · [its tasks](CHECKLIST.md#wp-102-benchmark-with-several-agents-at-once)
 
 **Why.** We found no independent measurement of two to eight agents building on one Mac that looks at both memory and wrong results. It is the experiment that everybody in this space needs.
+
+**So far.** [Experiment 0013](experiments/0013-several-agents/README.md) has plain Cargo, our cache and `chispa test` in ripgrep on Linux, with up to four agents that edit and up to eight that build from nothing (*indications*). On a Mac there are only [two and four worktrees at once, with an edit each](experiments/0022-the-first-launch/README.md#after-an-edit). Missing are the tools of others, the rest on a Mac, and what real sessions do.
 
 **Deliver.** A reproducible comparison of the tuned setup alone, with our cache, with kache, with mbx, with sccache and with Ohm, at 1, 2, 4 and 8 clients.
 
@@ -403,7 +421,7 @@ Several agents on one Mac without fighting: a shared cache, proof that it is rig
 
 **Why.** Every cache and every fast compiler we looked at has shipped at least one bug that gave a wrong result in silence. A tool that finds them automatically helps all of them, and it is worth having even if nothing else in this plan is ever built.
 
-**So far.** [It works](crates/chispa-referee/README.md): it finds the flaws that we put in a cache on purpose, shrinks the steps and writes how to repeat them. It has looked at stock Cargo and at our cache, and not at the caches or the engines of others. A reviewer found ten wrong results in our cache that it had not found. We put them back one at a time, and now it [finds nine of them](crates/chispa-referee/README.md#what-it-finds-and-how-fast). It also found three more that nobody had seen.
+**So far.** [It works](crates/chispa-referee/README.md): it finds the flaws that we put in a cache on purpose, shrinks the steps and writes how to repeat them. It repeats [two mistakes that are not ours](crates/chispa-referee/README.md#in-what-others-have-published), one of Cargo and one of sccache. It has not hunted in the caches or the engines of others. A reviewer found ten wrong results in our cache that it had not found. We put them back one at a time, and now it [finds nine of them](crates/chispa-referee/README.md#what-it-finds-and-how-fast). It also found three more that nobody had seen.
 
 **Deliver.** `chispa-referee`: a program that replays sequences of edits through any engine, cache or incremental setup, compares every answer with a clean build by stock rustc, and reduces what differs.
 
@@ -441,9 +459,9 @@ Several agents on one Mac without fighting: a shared cache, proof that it is rig
 **Depends on** [WP-005](#wp-005-floors-of-the-operating-system)
 **Area** image · **Size** M · **Useful to know** macOS security, documentation · [its tasks](CHECKLIST.md#wp-106-first-launch-without-the-queue)
 
-**Why.** macOS checks every new executable the first time it runs. One careful report on macOS 27 measured about 80 ms plus 5 ms for each MB, so a program of 128 MB took 732 ms, and 14 ms with the terminal exempt. Another says that the scanner takes them one at a time. With several agents, their tests may be queueing without anybody noticing.
+**Why.** macOS checks every new executable the first time it runs. One careful report on macOS 27 measured about 80 ms plus 5 ms for each MB, so a program of 128 MB took 732 ms, and 14 ms with the terminal exempt. After an edit all the programs with tests above it are new, and `cargo test` starts one after another.
 
-**So far.** `chispa doctor` asks macOS whether your terminal is exempt. Nobody has checked its answer in every terminal, or measured anything.
+**So far.** [Experiment 0022](experiments/0022-the-first-launch/README.md) has measured it on one Mac that is not exempt: by size, for copies and clones, and with up to 16 programs at once (*indications*). It found that macOS can look before somebody starts the program, and now [Chispa has it do so](docs/architecture/image.md#macos-can-look-before). `chispa doctor` asks macOS whether your terminal is exempt, and nobody has checked its answer in every terminal. What is missing is all that needs the exemption, and the published measurement with its own script.
 
 **Deliver.** A measurement of the effect, a command that tells you whether your terminal is exempt, and guidance for agents, terminals and services.
 
@@ -505,7 +523,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Why.** If the interface works for plain Cargo, everything else can be built and tested before any fast engine is involved.
 
-**So far.** [The draft](docs/rfcs/0000-engine-interface.md), the types, the kit, the adapter for stock Cargo and [the guide](docs/adding-an-engine.md) are there. They have not met the public workloads.
+**So far.** [The draft](docs/rfcs/0000-engine-interface.md), the types, the kit, the adapter for stock Cargo and [the guide](docs/adding-an-engine.md) are there. On Linux stock Cargo and our own engine have answered in two of the public workloads and in [eight large projects](experiments/0017-projects-nobody-had-tried/README.md#result). The kit has only seen its own small ones.
 
 **Deliver.** The `chispa-engine` crate: the interface, a test kit that any adapter must pass, and an adapter for tuned stock Cargo.
 
@@ -525,7 +543,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Why.** A verdict that cannot say exactly which source it is about is worthless, and people do not stop typing while it is computed.
 
-**So far.** [`chispa-snapshot`](crates/chispa-snapshot/src/lib.rs) does it. Nobody has measured how long it takes in a large project.
+**So far.** [`chispa-snapshot`](crates/chispa-snapshot/src/lib.rs) does it. Nobody has measured it by itself, or in a very large project. In helix, on Linux, all of `chispa test` takes [16 ms](docs/figures.md) if nothing has changed (*an indication*).
 
 **Deliver.** The `chispa-snapshot` crate: names a snapshot in milliseconds, notices changes during a run, and keeps a shadow copy where confirmations can work in peace.
 
@@ -565,7 +583,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Why.** Confirm too much and the Mac drowns. Confirm too little and people build on sand. This package holds the economics of the whole idea.
 
-**So far.** [The rules](crates/chispa-verdict/src/policy.rs) work. Their numbers come from a simulation with invented sessions, so they are guesses until WP-008 has real ones.
+**So far.** [The rules](crates/chispa-verdict/src/policy.rs) work. Their numbers come from a simulation with invented sessions, so they are guesses until WP-008 has real ones. It takes those too.
 
 **Deliver.** A scheduler that confirms the newest snapshot of each worktree when it matters, within a budget.
 
@@ -585,7 +603,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Why.** A contradiction is the most valuable thing this project produces: a bug in a compiler, with a way to reproduce it, found on real code.
 
-**So far.** Two answers are compared, trust is counted for each repository, and there is a report, with a smaller command that shows the same if there is one. It has only seen engines that we made wrong on purpose.
+**So far.** Two answers are compared, trust is counted for each repository, and there is a report. Besides engines that we made wrong on purpose, it has seen [one wrong answer](experiments/0017-projects-nobody-had-tried/README.md#the-wrong-first-answer) of our own engine in a project of others.
 
 **Deliver.** Comparison of two answers, a ledger of trust per engine and repository, and a report that an engine's authors can act on.
 
@@ -605,7 +623,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Why.** These engines keep rustc's own front end and borrow checker, so there are fewer ways for them to be wrong, and they can build almost anything that Cargo builds. Fewer is not none: both Ohm and Forge have given wrong results. Both have releases for Apple silicon. Ohm asks its users to take the normal toolchain as the source of truth, by hand. That is the job of this project.
 
-**So far.** There is [an adapter](crates/chispa-engine/src/cargo/mod.rs) for the three, written from their documentation and code. Nobody has run it with any of them.
+**So far.** There is [an adapter](crates/chispa-engine/src/cargo/mod.rs) for the three, and it has run with one release of each: [what works, and what each one cannot do](docs/engines.md). How fast they are is not published, because their authors have not seen it yet.
 
 **Deliver.** One adapter for every engine that Cargo can select as a toolchain, starting with Ohm, that says when it cannot answer.
 
@@ -625,16 +643,16 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Why.** It claims the largest gains, by far, and it is the least proven, above all on a Mac. That is exactly the kind of engine confirmation is for.
 
-**Deliver.** An adapter for Blaze's published command line, with its limits translated into *cannot tell*.
+**So far.** There was an adapter, only to check, and we took it out ([D41](docs/decisions.md)). [What we saw, and what would bring it back](docs/engines.md#blaze-and-why-chispa-does-not-ask-it).
+
+**Deliver.** Nothing for now. Whoever wants it can write a program of their own, called `chispa-engine-blaze`.
 
 **Done when**
-- It passes the adapter test kit.
-- The projects of the workload list that Blaze can build give comparable results.
-- The Blaze team has seen the adapter and the way we present their results.
+- Its authors promise to keep a command line as it is, it answers in most projects, and somebody opens this package again.
 
-**Watch out.** It changes every day. Pin a release, record it in every verdict, and never follow the newest automatically.
+**Watch out.** It changes every day. What we saw is about one release.
 
-**Start with** [blaze.md](docs/blaze.md), [verdicts.md § engines](docs/architecture/verdicts.md#engines)
+**Start with** [blaze.md](docs/blaze.md), [adding-an-engine.md](docs/adding-an-engine.md)
 
 ### WP-209 Adapter: rustd
 
@@ -650,7 +668,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 - Its memory with eight worktrees is measured.
 - The decision to keep or drop it is recorded.
 
-**Watch out.** Its main branch had been quiet for nine weeks when we looked, it is pinned to one Rust version and it does not run tests yet. Check that it is alive before investing.
+**Watch out.** Dropped until somebody maintains rustd again ([D28](docs/decisions.md)), so look at that first. It is pinned to one Rust version.
 
 **Start with** [evidence.md § fast compilers](docs/evidence.md#fast-compilers)
 
@@ -661,9 +679,9 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Why.** Agents build far more often than people, act on whatever they read, and do not notice that something felt odd.
 
-**So far.** There are JSON answers, `chispa wait`, the guard and [some instructions](README.md#with-coding-agents). Nobody has watched an agent use them.
+**So far.** There are JSON answers, `chispa wait`, the guard and [some instructions](docs/agents.md). Nobody has watched an agent use them.
 
-**Deliver.** A stable output for programs, a server that agents can use directly, a commit guard, and instructions tested with several agents.
+**Deliver.** A stable output for programs, a commit guard, and instructions tested with several agents.
 
 **Done when**
 - In a test with real agents, none commits code whose verdict was only provisional.
@@ -681,7 +699,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 **Why.** In projects with heavy tests, running them can already cost more than building them, and no compiler helps with that. Once compiling is fast, it is what everybody waits for.
 
-**So far.** Our engine [`quick`](crates/chispa-engine/src/quick/mod.rs) does the second of the two below, for whole test programs. If one function changes, all the tests of its program run.
+**So far.** Our engine [`quick`](crates/chispa-engine/src/quick/mod.rs) does both of the two below, for whole test programs. For those that take longer than a second it also does the first one [test by test](docs/architecture/sharing.md#only-the-tests-that-reach-what-has-changed).
 
 **Deliver.** Two ways to run fewer tests, used only for provisional answers: skip those that the edit cannot affect, and those that already passed with the same program and the same files. Confirmation still runs everything.
 
@@ -696,7 +714,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 ### WP-212 Phase 2 trial and decision
 
-**Depends on** [WP-205](#wp-205-confirm-at-the-right-moment), [WP-206](#wp-206-contradictions), [WP-207](#wp-207-adapter-ohm-forge-and-cranelift), [WP-208](#wp-208-adapter-blaze), [WP-210](#wp-210-made-for-agents)
+**Depends on** [WP-205](#wp-205-confirm-at-the-right-moment), [WP-206](#wp-206-contradictions), [WP-207](#wp-207-adapter-ohm-forge-and-cranelift), [WP-210](#wp-210-made-for-agents)
 **Area** foundations · **Size** S · **Useful to know** Judgement, clear writing · [its tasks](CHECKLIST.md#wp-212-phase-2-trial-and-decision)
 
 **Why.** This is where the project's main idea is proven or abandoned.
@@ -715,6 +733,8 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 ## Phase 3: Generate
 
 Generate code faster, by helping Cranelift and TPDE on Apple silicon. [Gates and stop conditions](docs/roadmap.md#phase-3-generate).
+
+**This phase has not started, because [its gate is not decided yet](docs/roadmap.md#what-the-gate-says-so-far).** Before you take one of its packages, look at [which of its tasks stay](docs/roadmap.md#what-happens-to-its-81-tasks).
 
 ### WP-301 Back ends compared on Apple silicon
 
@@ -741,6 +761,8 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon. [Gates and
 
 **Why.** With Cranelift on Apple silicon a panic can skip destructors, and tests that expect a panic do not work normally. That rules it out for many projects, whatever its speed.
 
+**So far.** [Two changes of somebody else](docs/architecture/back-end.md#cranelift) do it, and wait. The one in Cranelift itself has three small remarks to answer. [Five programs](experiments/0004-panics-with-cranelift/README.md) show what goes wrong today, and on Linux it is the same.
+
 **Deliver.** Working unwinding on arm64 macOS in rustc's Cranelift back end, merged upstream, or a clear failure instead of a silent one.
 
 **Done when**
@@ -757,7 +779,9 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon. [Gates and
 **Depends on** [WP-301](#wp-301-back-ends-compared-on-apple-silicon)
 **Area** back end · **Size** L · **Useful to know** Compilers, object files, C++ · [its tasks](CHECKLIST.md#wp-303-tpde-on-mach-o)
 
-**Why.** TPDE is the fastest route from LLVM's representation to machine code that we know of, and rustc can already use it, but only on Linux. An experimental branch for macOS exists and needs hands.
+**Why.** TPDE is the fastest route from LLVM's representation to machine code that we know of, and rustc can already use it, but only on Linux. An experimental branch for macOS exists.
+
+**So far.** [That branch](docs/architecture/back-end.md#tpde) has most of this package, and its authors are sending it upstream. What is left is thread-local variables, the flag of rustc, line numbers and the measurement.
 
 **Deliver.** TPDE producing Mach-O objects for arm64, accepted upstream, and `-Zllvm-tpde` working on macOS with LLVM as the fallback for what it does not support.
 
@@ -776,6 +800,8 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon. [Gates and
 **Area** back end · **Size** M · **Useful to know** Calling conventions, testing · [its tasks](CHECKLIST.md#wp-304-two-back-ends-in-one-program)
 
 **Why.** A fast build will always mix code: your crate from the fast back end, the standard library and dependencies from LLVM. They must agree on every call, every layout and every panic.
+
+**So far.** ABI Cafe [covers the plain calls](docs/architecture/back-end.md#mixing-back-ends) between Cranelift and LLVM on Apple silicon. The page has the list of what it leaves out.
 
 **Deliver.** A test suite for arm64 macOS that makes code from any two back ends call each other in every way Rust allows.
 
@@ -880,7 +906,7 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon. [Gates and
 
 ## Phase 4: Patch
 
-Link less, link faster, then patch the program instead of building it again. [Gates and stop conditions](docs/roadmap.md#phase-4-patch).
+Link less and link faster. In spite of its name, [nobody patches a program](docs/architecture/image.md#patch-instead-of-link) here. [Gates and stop conditions](docs/roadmap.md#phase-4-patch).
 
 ### WP-401 Link less
 
@@ -889,7 +915,7 @@ Link less, link faster, then patch the program instead of building it again. [Ga
 
 **Why.** The cheapest link is the one that has little to do. Bevy tells its users to build the engine as a dynamic library and calls it the most effective way to shorten rebuilds. It also helps with the first launch: in a published test on macOS 27, moving 150 MB from the program to a library that macOS already knew took it from 859 to 85 ms.
 
-**So far.** [`chispa-link`](crates/chispa-link/src/lib.rs) does it below rustc, for the fast answers of `quick`. [How it works](docs/rfcs/0000-shared-cache.md#linking-without-the-compiler). There is no benchmark yet, and it has not been tried on the three public workloads.
+**So far.** [`chispa-link`](crates/chispa-link/src/lib.rs) does it below rustc, for the fast answers of `quick`, and [`chispa-ld`](crates/chispa-ld/src/lib.rs) links the part that changes, on a Mac with an Apple processor. [How it works](docs/rfcs/0000-shared-cache.md#linking-without-the-compiler). There are only [indications from one busy Mac](experiments/0018-our-own-linker/README.md), with ripgrep and three other projects, and no benchmark yet.
 
 **Deliver.** A way to put a project's dependencies in one dynamic library during development, without touching its manifests, and a measurement of what it saves.
 
@@ -912,7 +938,7 @@ Link less, link faster, then patch the program instead of building it again. [Ga
 **Deliver.** A fair comparison of the linkers for arm64 macOS, and the missing pieces of Wild that stop people from using it, merged upstream.
 
 **Done when**
-- A program linked by Wild on macOS can be debugged and uses thread-local variables correctly.
+- A program linked by Wild on macOS can be debugged and uses thread-local variables correctly. The second part [seems to be there](https://github.com/wild-linker/wild/issues/2071) since October, and we have not tried it.
 - The three public workloads link and pass their tests.
 - The comparison is published with its method.
 
@@ -947,6 +973,8 @@ Link less, link faster, then patch the program instead of building it again. [Ga
 
 **Why.** After a one-function edit a linker reads everything again to change a few hundred bytes. Two projects have shown that a program can be patched on Apple silicon, but no general linker does it there.
 
+**So far.** We read how they do it, and [decided to patch nothing](docs/architecture/image.md#patch-instead-of-link). Do not take this package unless that changes. What [the next one](#wp-405-unwinding-debugging-and-signing-a-patched-image) tests is good for any program that we write.
+
 **Deliver.** Incremental linking for arm64 Mach-O, preferably as part of Wild, starting with edits that change function bodies only.
 
 **Done when**
@@ -963,13 +991,15 @@ Link less, link faster, then patch the program instead of building it again. [Ga
 **Depends on** [WP-404](#wp-404-patch-instead-of-link)
 **Area** image · **Size** L · **Useful to know** Mach-O, debuggers · [its tasks](CHECKLIST.md#wp-405-unwinding-debugging-and-signing-a-patched-image)
 
-**Why.** Code is the easy part of a patch. The tables that describe it are what breaks, and they break only when something panics or somebody debugs.
+**Why.** In a program that is not linked as usual, the code is the easy part. The tables that describe it are what breaks, and they break only when something panics or somebody debugs. We patch none, but our fast ones come in two parts.
 
-**Deliver.** Patched images whose panics, stack traces, debugger sessions and signatures work as in a normal link.
+**So far.** [Tests](crates/chispa-link/tests/cargo/boundaries.rs) compare them with those of a normal link, with panics that go through both parts and the lines that they print. None of them opens a debugger.
+
+**Deliver.** Programs in two parts whose panics, stack traces, debugger sessions and signatures work as in a normal link.
 
 **Done when**
-- A panic unwinds through patched, moved and new functions.
-- `lldb` shows the right line in all three.
+- A panic unwinds through both parts.
+- `lldb` shows the right line in both.
 - The system accepts the signature on first launch, in thousands of repetitions.
 
 **Watch out.** The system can keep an old signature for a file it has seen. Test with the same file name, many times, quickly.
@@ -980,6 +1010,8 @@ Link less, link faster, then patch the program instead of building it again. [Ga
 
 **Depends on** [WP-106](#wp-106-first-launch-without-the-queue)
 **Area** image · **Size** M · **Useful to know** Rust, Cargo · [its tasks](CHECKLIST.md#wp-406-one-test-program-instead-of-thirty)
+
+**Over.** We counted and tried, and [we do not do it](docs/architecture/image.md#one-test-program-instead-of-thirty).
 
 **Why.** Cargo builds one program for each file in `tests/`. Each one is linked, signed and, the first time it runs, checked by macOS. Thirty files pay for all of that thirty times.
 
@@ -1016,12 +1048,16 @@ Link less, link faster, then patch the program instead of building it again. [Ga
 
 Less repeated work in rustc's front end, together with the people who own it. [Gates and stop conditions](docs/roadmap.md#phase-5-remember).
 
+**Upstream [has begun without us](docs/roadmap.md#what-upstream-has-begun), so we try what it makes and do not write it.** The [first things to do](docs/roadmap.md#what-happens-to-its-tasks) are there too.
+
 ### WP-501 Where the front end spends an edit
 
 **Depends on** [WP-006](#wp-006-baselines-of-the-public-workloads)
 **Area** front end · **Size** M · **Useful to know** Profiling, Rust · [its tasks](CHECKLIST.md#wp-501-where-the-front-end-spends-an-edit)
 
 **Why.** For a small edit in a large crate, much of the wait is work that rustc does again although nothing relevant changed. Before proposing anything we need to know which part.
+
+**So far.** [Experiment 0016](experiments/0016-what-rustc-repeats/README.md) has it for Linux. A Mac is missing, and nobody of the compiler team has read it.
 
 **Deliver.** A profile of `check` after each kind of edit on the three workloads, split into work that was needed and work that was repeated.
 
@@ -1039,7 +1075,7 @@ Less repeated work in rustc's front end, together with the people who own it. [G
 **Depends on** [WP-009](#wp-009-upstream-map)
 **Area** front end · **Size** M · **Useful to know** Rust compiler, patience · [its tasks](CHECKLIST.md#wp-502-help-finish-relink-dont-rebuild)
 
-**Why.** Today, changing the inside of a function rebuilds every crate that depends on yours. Upstream has a design and a draft to avoid it, stopped for lack of money and reviewers. Ohm, a fork, already does it, and says that one of its cases went from 4.93 to 2.16 seconds. It may be the best return on effort in this whole plan.
+**Why.** Today, changing the inside of a function rebuilds every crate that depends on yours. Upstream has a draft that avoids it. [Its reviewer has read all of it](docs/architecture/front-end.md#stop-changes-at-the-crates-edge), and it goes in by parts, but its author still looks for money. Ohm, a fork, already does it, and says that one of its cases went from 4.93 to 2.16 seconds. It may be the best return on effort in this whole plan.
 
 **So far.** For provisional answers, Chispa [reads the source](docs/rfcs/0000-shared-cache.md#what-an-edit-does-not-change-for-others) to guess what rustc could say for sure. That is a stopgap, and it should go when this is done.
 
@@ -1061,11 +1097,13 @@ Less repeated work in rustc's front end, together with the people who own it. [G
 
 **Why.** Each rustc starts from nothing: it loads libraries, reads metadata and builds tables that the previous one has just thrown away. A proposal for a compiler daemon was opened upstream in December 2026.
 
-**Deliver.** A measurement of what a warm process can save at each step of the ladder, and support for the upstream proposal if it is worth it.
+**So far.** From the code we know [what must not survive](docs/architecture/rustc-state.md#for-the-whole-process) from one compile to the next, and that a rustc [cannot be copied safely](docs/architecture/rustc-state.md#can-a-process-be-copied) on macOS. We write no daemon: [an experiment upstream](docs/architecture/front-end.md#load-and-save-less) saves the same with files, which all the worktrees can use.
+
+**Deliver.** A measurement of what a warm process can save at each step of the ladder, and of what that experiment saves, on the same edits.
 
 **Done when**
 - The saving of a pre-started process and of preloaded metadata is measured, separately.
-- The report lists what must not survive from one compile to the next.
+- The experiment upstream has gone through our edits and our referee, and its author knows what came out.
 - The conclusion was discussed in the upstream proposal.
 
 **Watch out.** Memory. A warm compiler per worktree may be faster for one person and impossible for eight agents.
@@ -1077,16 +1115,18 @@ Less repeated work in rustc's front end, together with the people who own it. [G
 **Depends on** [WP-103](#wp-103-observed-inputs-on-macos), [WP-501](#wp-501-where-the-front-end-spends-an-edit)
 **Area** front end · **Size** L · **Useful to know** Rust macros, caching · [its tasks](CHECKLIST.md#wp-504-remember-what-macros-produced)
 
-**Why.** Macros run again at every compile, even when neither they nor their input changed, because nobody can be sure of what they read. With observed inputs, we can.
+**Why.** Macros run again at every compile, even when neither they nor their input changed, because nobody can be sure of what they read. Our cache sees it, on Macs with Apple processors.
 
-**Deliver.** A cache of macro expansions that uses observed inputs, as an experiment, and a proposal upstream based on its results.
+**So far.** [What a key needs](docs/architecture/front-end.md#what-a-key-needs) is written. We write no cache of expansions: a stock rustc has no place for one, and rustc has [an experimental one for derives](docs/architecture/front-end.md#macros), whose own documentation warns about stale results.
+
+**Deliver.** The list of the macros that read something and do not say it, and a measurement of rustc's option, with its mistakes.
 
 **Done when**
-- It gives the same expansion as rustc for every macro in the workloads.
-- Macros that read something unobservable are never cached.
-- The gain is measured, and the list of offending macros is published.
+- The list has every macro of the workloads, with what each one reads.
+- rustc's option is measured with edits in a crate that has many derives, and the referee has looked for wrong results.
+- Upstream has both.
 
-**Watch out.** Upstream already has an experimental cache for derives, whose own documentation warns about stale results. Start from it.
+**Watch out.** What a macro remembers between two calls cannot be seen from outside. A macro that is not on the list is not proven to be pure.
 
 **Start with** [front-end.md § macros](docs/architecture/front-end.md#macros), [untrusted-code.md § macros](docs/architecture/untrusted-code.md#macros)
 
@@ -1097,6 +1137,8 @@ Less repeated work in rustc's front end, together with the people who own it. [G
 
 **Why.** A compiler that keeps its state between edits is the long-term answer, and it cannot be bolted on from outside. An inventory of the obstacles would help everybody who wants to try, including the compiler team.
 
+**So far.** [The map is written](docs/architecture/rustc-state.md), from the code, with the first three changes. Nobody of the compiler team has read it.
+
 **Deliver.** A map of the state inside a rustc session: who owns it, how long it lives, and what would have to change to keep it.
 
 **Done when**
@@ -1106,14 +1148,16 @@ Less repeated work in rustc's front end, together with the people who own it. [G
 
 **Watch out.** Do not propose a rewrite. Several of these changes are useful by themselves, and those are the ones that get merged.
 
-**Start with** [front-end.md § why rustc forgets](docs/architecture/front-end.md#why-rustc-forgets)
+**Start with** [rustc-state.md](docs/architecture/rustc-state.md)
 
 ### WP-506 One brain for the editor and the build
 
-**Depends on** [WP-501](#wp-501-where-the-front-end-spends-an-edit), [WP-209](#wp-209-adapter-rustd)
+**Depends on** [WP-501](#wp-501-where-the-front-end-spends-an-edit)
 **Area** front end · **Size** M · **Useful to know** rust-analyzer, Rust · [its tasks](CHECKLIST.md#wp-506-one-brain-for-the-editor-and-the-build)
 
 **Why.** On a developer's machine, rust-analyzer and rustc understand the same code twice, each with its own memory. With several worktrees it happens several times.
+
+**So far.** [The study](docs/architecture/front-end.md#one-brain) is written, and [experiment 0006](experiments/0006-rust-analyzer-in-each-worktree/README.md) has the figures of Linux. The improvement is missing.
 
 **Deliver.** A study of what they could share today, measured, with one small improvement delivered upstream.
 
@@ -1155,6 +1199,8 @@ The rest of the chip. Nothing waits for this. [Gates and stop conditions](docs/r
 
 **Why.** People keep asking whether the GPU or the Neural Engine could compile Rust. A page with a formula and measured values answers it once, for everybody.
 
+**This package is over, and the answer is no.** [Why nothing more has to be measured](docs/roadmap.md#phase-6-research).
+
 **Deliver.** The offload rule of the architecture page, filled in with values measured on a Mac, and a table with the verdict for each stage of a build.
 
 **Done when**
@@ -1173,6 +1219,8 @@ The rest of the chip. Nothing waits for this. [Gates and stop conditions](docs/r
 
 **Why.** In the research we found, reorganising data into flat arrays gained more than moving it to the GPU. The processor's own vector instructions have no round trip and no cold start.
 
+**It is over, and nothing was worth it.** In [the profile on Linux](experiments/0016-what-rustc-repeats/#what-reads-or-hashes-many-bytes), no part that reads or hashes many bytes without vector instructions takes 1% of an edit.
+
 **Deliver.** A measurement of what vector instructions gain in the parts of a build that read or hash many bytes, and contributions where the gain is real.
 
 **Done when**
@@ -1190,6 +1238,8 @@ The rest of the chip. Nothing waits for this. [Gates and stop conditions](docs/r
 **Area** hardware · **Size** M · **Useful to know** Statistics, scheduling · [its tasks](CHECKLIST.md#wp-603-predict-what-a-compile-will-need)
 
 **Why.** A scheduler that knows how much memory and time a job will take can fill the machine without choking it. Existing caches remember the last peak of each crate. Can a small model on the processor do better?
+
+**This package is over: what the last ones took is enough.** [The figures](docs/architecture/sharing.md#threads).
 
 **Deliver.** A comparison of simple predictors on recorded builds, and the best one in our permits and offered to the other caches.
 
@@ -1233,6 +1283,8 @@ Work that never belongs to one phase.
 
 **Why.** Rust ships every six weeks, nightly changes every day and the fast engines change several times a day. Anything that sits between them breaks quietly.
 
+**So far.** There is [a table](docs/supported.md) of what works with which Rust, and [a page](docs/new-rust.md) on what to do with a new one. [A workflow](.github/workflows/weekly.yml) is there to try the newest ones every week, on Linux. For a new Xcode or macOS there is nothing.
+
 **Deliver.** A published table of what works with what, updated by automation.
 
 **Done when**
@@ -1251,6 +1303,8 @@ Work that never belongs to one phase.
 
 **Why.** Gains disappear one small regression at a time, and nobody notices without a line on a chart.
 
+**So far.** Every change [is counted](docs/benchmark-protocol.md#counting-instead-of-timing). [What runs every night](docs/benchmark-protocol.md#every-night), with its alarm, has been tried by hand, and the workflow has not run yet. There is no machine for it, and no dashboard.
+
 **Deliver.** A dashboard fed by a dedicated machine, and an alarm that people trust.
 
 **Done when**
@@ -1258,7 +1312,7 @@ Work that never belongs to one phase.
 - A real 5% regression raises an alarm, and noise does not, in a month of history.
 - Any wrong result blocks a release automatically.
 
-**Watch out.** Shared cloud runners are too noisy for timings. Use them for correctness, and a quiet dedicated Mac for speed.
+**Watch out.** Shared cloud runners are too noisy for timings. Use them for correctness and [for what can be counted](docs/benchmark-protocol.md#counting-instead-of-timing), and a quiet dedicated Mac for speed.
 
 **Start with** [benchmark-protocol.md](docs/benchmark-protocol.md)
 
@@ -1286,6 +1340,8 @@ Work that never belongs to one phase.
 **Area** foundations · **Size** S · **Useful to know** Release engineering · [its tasks](CHECKLIST.md#wp-905-releases-and-versions)
 
 **Why.** People will put this between their editor and their compiler. They need to know what they are installing and how to leave.
+
+**So far.** [The steps](docs/releasing.md), their scripts and [what a version promises](docs/versions.md) are there. Nothing has been released, and [some of it nobody has tried](docs/releasing.md#what-nobody-has-tried), such as signing with a real certificate.
 
 **Deliver.** A repeatable release that anybody with the permission can cut, and anybody can verify.
 
