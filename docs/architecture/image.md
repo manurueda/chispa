@@ -190,7 +190,7 @@ What helps every project is already there or on its way: [linking less](#link-le
 
 ## How it earns trust
 
-All of this is for programs in two parts. The first four have begun, in [the tests of `chispa-link`](../../crates/chispa-link/tests/cargo/boundaries.rs) and in [four projects on one Mac](../../experiments/0018-our-own-linker/README.md#are-they-the-same-programs), where nobody has started a program from a debugger yet. The fifth has not.
+All of this is for programs in two parts. The first four have begun, in [the tests of `chispa-link`](../../crates/chispa-link/tests/cargo/boundaries.rs) and in [four projects on one Mac](../../experiments/0018-our-own-linker/README.md#are-they-the-same-programs), where nobody has started a program from a debugger yet. The fifth has [a script](../../experiments/0024-real-commits/), which has only run on Linux, where no program is cut in two.
 
 1. **The checker,** on every image, against the table above.
 2. **Comparison** with a full link of the same objects: same functions, same code in each one, references to the same targets.

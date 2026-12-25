@@ -22,9 +22,10 @@ jobs:
           - part: cache
             of: -p chispa-cache -p chispa-link
             older: 1.90.0
-          # The newest that we know. Chispa itself is compiled with the one before, so everything runs with both.
+          # The newest that we know. Chispa itself is compiled with the one before, so everything runs with both. Only the
+          # referee does not: it builds our workspace, which chooses its own version.
           - part: Rust 1.101
-            of: --workspace
+            of: --workspace --exclude chispa-referee
             rust: 1.101.0
             older: 1.93.1
           - part: cache with Rust 1.78

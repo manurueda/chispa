@@ -417,9 +417,7 @@ TOOLS = {
     "maturin": Tool(maturin),
     # It takes our place, so nobody asks us anything.
     "miri": Tool(miri, set(), set(), {MIRI_SAYS}),
-    # Without the tools of a Mac, the debug information for an iPhone is in files of its own.
-    "other-machines": Tool(others, alone=LINUX | {f"we cannot describe what links for {WEB}"}
-                           | ({"its debug information goes to other files"} if LINUX else set())),
+    "other-machines": Tool(others, alone=LINUX | {f"we cannot describe what links for {WEB}"}),
     # First it asks the compiler about itself.
     "rust-analyzer": Tool(rust_analyzer,
                           alone=LINUX | {"unknown option -O", "unknown question target-spec-json"}),

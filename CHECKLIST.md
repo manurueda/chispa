@@ -662,7 +662,7 @@ Link less and link faster. In spite of its name, [nobody patches a program](docs
 - [x] **404.9** Start from a copy-on-write clone and replace the old file with a rename. *Dropped: nothing is cloned. That a new file takes the place of the old one is [a rule for all that we write](docs/architecture/image.md#rules-for-whoever-writes-one-of-these-files).*
 - [x] **404.10** Detect every case that needs a full link. *Dropped: for programs in two parts, [`chispa-link`](crates/chispa-link/src/lib.rs) does it.*
 - [x] **404.11** Decide when to do a full link anyway, to clean up. *Never: [nothing wears out](docs/architecture/image.md#two-parts-instead).*
-- [ ] **404.12** Replay histories, checking each result against a full link. *Of programs in two parts*
+- [ ] **404.12** Replay histories, checking each result against a full link. *Of programs in two parts. The [script](experiments/0024-real-commits/) is there, and a Mac has to run it*
 
 ### WP-405 Unwinding, debugging and signing a patched image
 
