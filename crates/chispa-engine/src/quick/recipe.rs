@@ -68,8 +68,8 @@ impl Recipe {
         notes::read(&home.join(FILE))
     }
 
-    /// The same, just after Cargo has built all that it needs. If it has had this made again and nobody has written down
-    /// how, there is none from now on: somebody can have ended us before that, or have built there without us.
+    /// The same, just after Cargo has built all that it needs. If it has had this made again and nobody has written
+    /// down how, there is none from now on: somebody can have ended us before that, or have built there without us.
     pub fn check(home: &Path) -> Option<Self> {
         let it = Self::read(home)?;
         if it.is_of(home) {

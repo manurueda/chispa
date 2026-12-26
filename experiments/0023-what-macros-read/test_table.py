@@ -92,7 +92,7 @@ class Tables(unittest.TestCase):
             self.assertNotIn(it, row)
 
     def test_what_every_macro_does_is_of_none(self):
-        table = self.usual(crate('macro-pure', variables=['RUST_BACKTRACE', 'CARGO_PKG_NAME']))
+        table = self.usual(crate('macro-pure', variables=['RUST_BACKTRACE', 'CARGO_PKG_NAME', '']))
         self.assertIn('| nothing | pure |', self.row(table, 'macro_pure'))
         self.assertIn('| nothing | reads files |', self.row(self.usual(crate('macro-honest', told=['macro-honest/a.txt'])), 'macro_honest'))
 

@@ -551,6 +551,9 @@ mod tests {
         let (tests, told, said) = after_failing(&panic("1"), &format!("echo \"{}\" > broken", panic("2")), |_| ());
         assert_eq!((&*tests, &*told), ("aFailed bPassed", "|--exact a"), "{said:?}");
         assert_eq!([times(&said, "left: 1"), times(&said, "left: 2"), times(&said, SAME)], [1, 1, 0], "{said:?}");
+        let four = |it: &mut Job| _ = it.launch.variables.insert("RUST_TEST_THREADS".into(), "4".into());
+        let (tests, told, said) = after_failing("it is wrong", "true", four);
+        assert_eq!((&*tests, &*told), ("aFailed bPassed", "|--exact a"), "four at once have no order: {said:?}");
     }
 
     #[test]

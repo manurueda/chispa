@@ -144,7 +144,8 @@ def of_crate(line, about):
             if kind == LIST or not is_known(path):
                 looked.add(kind, path, kind != LIST and path in files)
     for it in seen['variables']:
-        if not OF_CARGO.fullmatch(it):
+        # `dotenvy` asks for one without a name, and nobody can set that one.
+        if it and not OF_CARGO.fullmatch(it):
             looked.add(VARIABLE, it, it in variables)
     if seen['all_variables']:
         looked.add(VARIABLE, 'all of them')

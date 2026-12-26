@@ -1,6 +1,7 @@
 //! What test programs said before, in this worktree or in any other.
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::io;
 use std::process::{Command, ExitStatus};
 use std::sync::atomic::AtomicBool;
@@ -202,7 +203,9 @@ impl Runner {
         stop: &AtomicBool,
         line: &mut dyn FnMut(&str),
     ) -> io::Result<bool> {
-        let has_order = !launch.args.is_empty() || launch.variable("RUST_TEST_THREADS").is_some();
+        // With more than one at the same time, none can count on those before it.
+        let is_one = |it: &OsStr| it.to_str().and_then(|it| it.parse().ok()).is_none_or(|it: usize| it == 1);
+        let has_order = !launch.args.is_empty() || launch.variable("RUST_TEST_THREADS").is_some_and(is_one);
         let names = said.failed().filter(|it| !has_order && fit(it));
         let (Some(names), Some(took)) = (names, said.took) else { return Ok(false) };
         let patience = Duration::from_millis(took) + GRACE;

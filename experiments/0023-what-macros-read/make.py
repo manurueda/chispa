@@ -375,6 +375,42 @@ pub struct Header {
 }
 ''', features=['derive'])
 
+macro('arbitrary', '`Arbitrary`', '''
+#[derive(arbitrary::Arbitrary, Debug)]
+pub struct Rgb {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+''', features=['derive'])
+macro('const_format', '`formatcp!`', '''
+pub const TEXT: &str = const_format::formatcp!("the answer is {}", 42u32);
+''')
+macro('indoc', '`indoc!`', '''
+pub const TEXT: &str = indoc::indoc! {"
+    one
+      two
+"};
+''')
+macro('logos', '`Logos`', '''
+#[derive(logos::Logos, Debug, PartialEq)]
+#[logos(skip r"[ \\t\\n]+")]
+pub enum Token {
+    #[token("fast")]
+    Fast,
+    #[regex("[a-zA-Z]+")]
+    Text,
+}
+''')
+macro('multiversion', '`multiversion`', '''
+#[multiversion::multiversion(targets("x86_64+avx", "aarch64+neon"))]
+pub fn square(numbers: &mut [f32]) {
+    for it in numbers {
+        *it *= *it;
+    }
+}
+''')
+
 CONTROL = '''//! Two macros that say whether whoever watches macros sees what they do.
 
 use std::collections::hash_map::RandomState;

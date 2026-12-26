@@ -1,6 +1,6 @@
 # 0023: What do popular macros and build scripts look at without saying so?
 
-**It has not run on a Mac yet, so there is no result.** On Linux everything below has been tried except the part that matters, because only on a Mac with an Apple processor can our cache look into macros and build scripts.
+**20 of 47 popular macros look at something that nobody was told of, and 13 of 41 popular build scripts too.** Eleven of those macros read files or folders of your own project, so you can change one and Cargo goes on with what it had. Our cache saw all of it, and a second worktree still got 685 of 694 results without making them again (*measured* on a Mac on 26 December 2026).
 
 ## Why it matters
 
@@ -15,7 +15,7 @@ Cargo decides what to build again by what it has been told. rustc tells it which
 **Who is asked.** [`choose.py`](choose.py) asked crates.io on 25 December 2026 for the 450 crates with most downloads in the last 90 days, and read the manifest of the newest version of each one. [`crates.json`](crates.json) has them with their downloads.
 
 - **Build scripts:** the first 40 of that list that have one, without those that are only for Windows and those that need more than Xcode. And `libsqlite3-sys`, which is further down, because it compiles a large file of C.
-- **Macros:** chosen by hand, and that is a weakness. They are popular ones, and above all those that may look at files, variables, the manifest or programs. Some are far from the first ones in downloads.
+- **Macros:** chosen by hand, and that is a weakness. They are popular ones, and above all those that may look at files, variables, the manifest or programs. Some are far from the first ones in downloads. All those of [our three projects](../../workloads/README.md) are here, or were seen below others, but for the three of wasmtime, which takes minutes to compile.
 
 [`make.py`](make.py) writes a workspace with a small crate for each of them, called like it. A macro is used as its documentation shows. The versions are exact, and [`Cargo.lock`](Cargo.lock) has the rest.
 
@@ -38,7 +38,48 @@ The variables that Cargo itself sets are not in the list, nor are the compiler a
 
 ## Result
 
-Nothing yet. This is the place for it, with the machine and the date. The tables go to `results`.
+**[The whole list](results/table.md)**, crate by crate, made on 26 December 2026 with Rust 1.100.1 on a Mac with an M3 Max and macOS 27.0. Others were working on that Mac, which matters for times and not for this. An earlier run of that night, with five macros less, said the same of all the others.
+
+**The spy can be believed:** it saw each of the things that our own macro does, and nothing in the one that does nothing.
+
+### Macros
+
+27 of 47 look at nothing but what they are given. Of the 331 crates below them that can use a macro, in one a macro looked at something: `wasm-bindgen`, at a variable. The other 20:
+
+| What nobody was told of | Who looks at it |
+|---|---|
+| **What there is in a folder** of your project | `diesel_migrations`, `refinery`, `include_dir`, `rust-embed`, `rust-i18n`, `fluent-templates`, `wit-bindgen`, `rstest` with `#[files]` |
+| **What is in a file** that is not your `Cargo.toml` | `sqlx` and `dotenvy_macro` (`.env`), `sqlx` (its folder `.sqlx`), `graphql_client` (the schema), `rust-i18n` (the translations), `fluent-templates` (what Git ignores) |
+| **Your `Cargo.toml`,** to know how a crate is called there | `num_enum`, `borsh`, `rstest` |
+| **That a file is not there** | `askama` (`askama.toml`), `pest_derive` (the grammar next to the manifest), `sqlx`, `wit-bindgen`, and more |
+| **A variable** | `strum`, `mockall`, `wit-bindgen` and `rust-i18n` (whether to print what they make), `sqlx` (`DATABASE_URL`), `dotenvy_macro` (the one that you ask for), `rust-embed` (`SOURCE_DATE_EPOCH`), `rstest` (`RSTEST_TIMEOUT`), `wasm-bindgen`, `git-version`, `fluent-templates` |
+| **Another program** | `git-version` (`git`), `sqlx`, `num_enum`, `borsh` and `rstest` (`cargo`) |
+| **How many processors there are** | `rust-i18n`, `fluent-templates`, because of a library that shares out work |
+| **Chance** | `const-random`, which is what it is for |
+
+**What you notice:** you add a migration, a translation or a file to embed, Cargo says that there is nothing to do, and your program has the old ones. The documentation of [`diesel_migrations`](https://docs.rs/diesel_migrations/2.4.0/diesel_migrations/macro.embed_migrations.html#automatic-rebuilds) says so, and what helps: a build script that names the folder with `cargo::rerun-if-changed`. That works for all the others too.
+
+### Build scripts
+
+| What nobody was told of | Who looks at it |
+|---|---|
+| **Which program stands before rustc** (`RUSTC_WRAPPER`), because they try whether something compiles | `anyhow`, `libc`, `num-traits`, `portable-atomic`, `proc-macro2`, `rustix`, `rustversion`, `thiserror` |
+| **All the variables, the C compiler and the headers of Xcode** | `ring`, `aws-lc-sys`, `libsqlite3-sys`, and further down `psm` and `zstd-sys`: all those that compile C |
+| **All the variables** | `libm`, and further down `aws-lc-rs` |
+| **`git`** | `wasm-bindgen-shared` |
+
+The other 28 look at nothing, or have named all that they look at. The first line hardly matters: whatever stands there, it runs the same rustc. The second one does. If an update of Xcode changes those headers, Cargo does not compile that C again.
+
+### What our cache does with it
+
+It counts all that is in these tables as part of the question, so another worktree only gets a result if all that is the same there. Of 694 compiles and scripts, the second worktree made 9 again, 1.3 s of 214 s of processor:
+
+- `git-version`, `sqlx`, `rust-i18n`, `fluent-templates` and our own macro, because it cannot know whether what they looked at is still the same.
+- `rust-embed`, because it writes the dates of the files into the program, and those are others in each worktree.
+- `mime_guess`, because the directory where its script writes is inside of it, and each worktree has its own.
+- The scripts of `libm` and `aws-lc-rs`, because they look at all the variables.
+
+One goes wrong by design: `const-random` gives the second worktree the number of the first one. [Nobody can see chance from outside](../../docs/architecture/sharing.md#where-it-could-still-be-wrong), and without a cache Cargo does not change it either until something else has to be compiled again.
 
 ## What it cannot show
 

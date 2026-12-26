@@ -15,10 +15,10 @@ import urllib.request
 
 API = 'https://crates.io/api/v1'
 # Those that `make.py` uses and that may not be among the first ones.
-BESIDES = '''askama async-trait bon borsh clap const-random derive_builder derive_more diesel diesel_migrations dotenvy_macro
-enum_dispatch fluent-templates futures git-version graphql_client include_dir maud mockall num_enum pest pest_derive phf pin-project
-prost refinery rstest rust-embed rust-i18n schemars serde serde_json serde_repr serde_with sqlx strum thiserror time tokio tracing
-typetag wasm-bindgen wit-bindgen zerocopy'''.split()
+BESIDES = '''arbitrary askama async-trait bon borsh clap const-random const_format derive_builder derive_more diesel
+diesel_migrations dotenvy_macro enum_dispatch fluent-templates futures git-version graphql_client include_dir indoc logos maud
+mockall multiversion num_enum pest pest_derive phf pin-project prost refinery rstest rust-embed rust-i18n schemars serde serde_json
+serde_repr serde_with sqlx strum thiserror time tokio tracing typetag wasm-bindgen wit-bindgen zerocopy'''.split()
 last = 0.0
 
 

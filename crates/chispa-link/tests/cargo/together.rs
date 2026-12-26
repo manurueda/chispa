@@ -132,9 +132,12 @@ fn whoever_is_killed_leaves_nothing_wrong() {
         repeat();
     }
     project.linked().assert_shared(&PROGRAMS);
-    // Whoever is killed at the very end leaves its desk there, and nobody has anything else to make in that folder.
-    let finished: Vec<_> = shared(&project).into_iter().filter(|it| !it.starts_with("making-")).collect();
-    assert_eq!(finished, before);
+    // Whoever is killed at the very end leaves its desk there, and nobody has anything else to make in that folder. Or
+    // it could not say any more why something does not grow. Whoever needs that finds it out again.
+    let finished = |files: Vec<String>| {
+        files.into_iter().filter(|it| !it.starts_with("making-") && !it.starts_with("refused-")).collect::<Vec<_>>()
+    };
+    assert_eq!(finished(shared(&project)), finished(before));
     check(&programs);
 }
 

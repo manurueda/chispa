@@ -25,7 +25,7 @@ Each folder answers one question and holds everything needed to check the answer
 | [0020](0020-tests-left-out/) | Would a test that we leave out have failed? | A count, an indication, on Linux | None, in 77 commits and with 256 mutants. Some test failed with 133 of those |
 | [0021](0021-baselines/) | What does stock Rust take, and where does the time go? | Times, an indication, on Linux | After a small edit, in running the tests, then in linking. From nothing with 4 processors, in waiting for one of them |
 | [0022](0022-the-first-launch/) | Can macOS look through a new program before somebody starts it? | Times, an indication, on a Mac | Yes. After an edit `cargo test` with only our cache waits a third less in hexyl, and `chispa test` a fifth. Until then the cache did not make edits faster |
-| [0023](0023-what-macros-read/) | What do popular macros and build scripts look at without saying so? | A list, no timing | Nobody knows yet: it is ready, and has not run on a Mac |
+| [0023](0023-what-macros-read/) | What do popular macros and build scripts look at without saying so? | A list, no timing, on a Mac | 20 of 47 macros and 13 of 41 build scripts do. Eleven macros read files or folders of your project, and Cargo does not see when those change |
 | [0024](0024-real-commits/) | In real projects, does the first answer ever say something else than stock Rust? | Answers compared, no timing, on Linux | In 507 real commits and small edits of seven projects none was wrong. One was another than the last, because of the name of a temporary folder |
 
 [`fast-compilers`](fast-compilers/) asks the compilers of others about twenty popular crates. It has no results here, because their authors see them first.

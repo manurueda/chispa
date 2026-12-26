@@ -1863,7 +1863,12 @@ class Lane:
         # Nobody knows what they were told who did not wait for the end, nor whether something that no test looks at
         # makes this another source.
         heard = [it for it, moves in self.told_now(root, source).items() if moves is not None]
-        return rule(asked) if rule(asked) == rule(heard) else None
+        # What somebody has changed around the files while tests ran counts as something that those have left. So what
+        # they were told about the same files with it, or without it, counts too.
+        same_files = {it for (there, (files, _)), them in self.told.items() if (there, files) == (root, source[0])
+                      for it in them}
+        maybe = same_files if self.left_in(root) - LEFT else asked
+        return rule(asked) if rule(asked) == rule(heard) == rule(maybe) else None
 
     def judge_guard(self, root, added, ruling, said, args):
         """Whether the guard has said what it has to say."""

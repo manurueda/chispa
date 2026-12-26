@@ -139,7 +139,7 @@ Know where the time goes and what already exists, before writing anything big.
 - [x] **007.5** Compute the shareable fraction by CPU time under three keys: as they come, path-neutral, ideal. *[On Linux](experiments/0019-shared-work/README.md#how-much-is-the-same).*
 - [ ] **007.6** List every reason two equal compiles got different keys, with its weight. *`chispa cache --json` lists them, with their processor time. On Linux, 78 of the 84 compiles and scripts of ripgrep were there for a second worktree. Of the rest, two crates were not because on Linux we cannot see what macros do, and four short runs because something did not say what it writes. [The three workloads, on Linux](experiments/0019-shared-work/README.md#what-breaks-the-rest). A Mac is missing.*
 - [ ] **007.7** Repeat experiment 0001 on crates with native code, assembly and unusual build scripts. *[Done on Linux](experiments/0019-shared-work/README.md#experiment-0001-again-with-c-and-assembly). Experiment 0001 was on a Mac, whose linker writes other paths, and there it is missing.*
-- [ ] **007.8** List the registry crates whose macros or build scripts read undeclared inputs. *On a Mac with an Apple processor the cache sees what they read, and it counts. It only writes it down if that is why nobody else can have the result, under `unshared`, and of a macro it does not say in which crate it was. One that we know: the macro of wasmtime until version 50 [keeps the path of its `OUT_DIR`](experiments/0019-shared-work/README.md#what-breaks-the-rest).*
+- [x] **007.8** List the registry crates whose macros or build scripts read undeclared inputs. *[Popular ones, on a Mac](experiments/0023-what-macros-read/README.md#result). One more that we know: the macro of wasmtime until version 50 [keeps the path of its `OUT_DIR`](experiments/0019-shared-work/README.md#what-breaks-the-rest).*
 - [x] **007.9** Estimate the store size after a week of work on each workload. *[0.4, 6.8 and 8.7 GB](experiments/0019-shared-work/README.md#how-large-the-store-gets), on Linux, with the busiest week of each history.*
 - [x] **007.10** Write the conclusion, with the overhead per compile at which sharing stops paying. *[For Linux](experiments/0019-shared-work/README.md#what-it-costs-and-when-it-stops-paying).*
 
@@ -265,8 +265,8 @@ Several agents on one Mac without fighting: a shared cache, proof that it is rig
 - [x] **103.5** Record successful reads, failed lookups and directory listings
 - [x] **103.6** Record environment reads made by macros, which never appear in dep-info
 - [x] **103.7** Follow child processes, and list which ones cannot be followed. *Those of a test [are followed](docs/architecture/sharing.md#results-of-tests), but not the programs of the system. What a macro makes after it starts one is not shared. For build scripts there is [a list](docs/architecture/sharing.md#what-build-scripts-do), made from what the scripts of 60 packages do.*
-- [ ] **103.8** Compare what was observed with what dep-info says, on real projects. *[An experiment](experiments/0023-what-macros-read/README.md) is ready for popular macros and build scripts, one by one, and has not run on a Mac yet.*
-- [ ] **103.9** Publish the list of popular crates that read undeclared inputs. *[An experiment](experiments/0023-what-macros-read/README.md) is ready for it, and has not run on a Mac yet.*
+- [x] **103.8** Compare what was observed with what dep-info says, on real projects. *[With 47 popular macros and 41 build scripts](experiments/0023-what-macros-read/README.md), one by one, and the 331 crates below them that can use a macro.*
+- [x] **103.9** Publish the list of popular crates that read undeclared inputs. *[Here](experiments/0023-what-macros-read/README.md#result)*
 - [ ] **103.10** Measure the overhead per compile
 - [ ] **103.11** Prototype denying undeclared reads to build scripts with a sandbox profile
 - [x] **103.12** Decide what to do when something cannot be observed: do not share, or share only in the same worktree
@@ -745,7 +745,7 @@ Less repeated work in rustc's front end, together with the people who own it.
 ### WP-504 Remember what macros produced
 
 - [x] **504.1** Try the upstream option, and measure its gain and its mistakes. *Done on Linux on 25 December 2026. [We recommend it to nobody](docs/architecture/front-end.md#macros). What came out about rustc is first for its authors, and [a person writes it](CONTRIBUTING.md#when-you-write-to-another-project).*
-- [ ] **504.2** Classify the macros of the workloads: pure, reads files, reads variables, uses the network, random. *Our cache sees it, on Macs with Apple processors. [An experiment](experiments/0023-what-macros-read/README.md) is ready for popular ones, also outside of the workloads, and has not run on a Mac yet.*
+- [x] **504.2** Classify the macros of the workloads: pure, reads files, reads variables, uses the network, random. *[Those and other popular ones](experiments/0023-what-macros-read/results/table.md), but for the three of wasmtime. All those of the workloads are pure, except `wit-bindgen`, which lists a folder.*
 - [x] **504.3** Run macros in a separate process that can be observed. *Dropped: we [observe them inside of rustc](docs/architecture/untrusted-code.md#watching-what-a-compile-reads).*
 - [x] **504.4** Define the key: the macro, its input, and what it read. *[Here](docs/architecture/front-end.md#what-a-key-needs)*
 - [x] **504.5** Treat positions apart from content, so that a moved line does not invalidate. *Dropped: [the key](docs/architecture/front-end.md#what-a-key-needs) says how, and upstream [is trying it](https://github.com/rust-lang/rust/pull/167948).*
