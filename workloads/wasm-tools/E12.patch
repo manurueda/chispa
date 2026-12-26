@@ -1,0 +1,150 @@
+E12 of wasm-tools: `cargo update -p hashbrown@0.17.1`.
+
+Exercises: most of the graph: the hash tables are under wasmparser, and almost every crate of its own is above that.
+
+The code around the change is part of wasm-tools, https://github.com/bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, at c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c.
+LICENSE-MIT is next to this file.
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 92151ab..e6e7aa6 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -536,7 +536,7 @@ dependencies = [
+  "cranelift-entity",
+  "cranelift-isle",
+  "gimli 0.33.0",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "libm",
+  "log",
+  "postcard",
+@@ -598,7 +598,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "39e025bb120162a1b60d010bbc3237ac1b99b466702b5ae42a974e91afcb9725"
+ dependencies = [
+  "cranelift-codegen",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "log",
+  "smallvec",
+  "target-lexicon",
+@@ -1058,7 +1058,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1033caf0b349c518623b5396bfb2cf0bddf44f0306d543a250e5743297aafd10"
+ dependencies = [
+  "fnv",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "indexmap 2.15.0",
+  "stable_deref_trait",
+ ]
+@@ -1104,9 +1104,9 @@ checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+ 
+ [[package]]
+ name = "hashbrown"
+-version = "0.17.1"
++version = "0.17.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
++checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+ dependencies = [
+  "foldhash",
+  "serde",
+@@ -1261,7 +1261,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
+ dependencies = [
+  "equivalent",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "serde",
+  "serde_core",
+ ]
+@@ -1569,7 +1569,7 @@ checksum = "dd229a0361b9d0d4396176e02d65897f487eebeab7caa6d443855ee152ca0b9c"
+ dependencies = [
+  "crc32fast",
+  "flate2",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "indexmap 2.15.0",
+  "memchr",
+  "ruzstd",
+@@ -1773,7 +1773,7 @@ checksum = "757712e8e61590d6d4f5d563483755538b5aa13467837a3b41cd9832509a7f85"
+ dependencies = [
+  "allocator-api2",
+  "bumpalo",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "log",
+  "rustc-hash",
+  "serde",
+@@ -2585,7 +2585,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4f5fa0a054ae153606df820eb0a84213e28cda41bbe04ba2628e71b6ba100fcb"
+ dependencies = [
+  "bitflags 2.13.1",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "indexmap 2.15.0",
+  "semver",
+  "serde",
+@@ -2599,7 +2599,7 @@ dependencies = [
+  "bitflags 2.13.1",
+  "criterion",
+  "env_logger",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "indexmap 2.15.0",
+  "log",
+  "once_cell",
+@@ -2618,7 +2618,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "fef67d509e777f18cd3854c71b8ed194dec928860e306f620077d9b7c9b32224"
+ dependencies = [
+  "bitflags 2.13.1",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "indexmap 2.15.0",
+  "semver",
+ ]
+@@ -2698,7 +2698,7 @@ dependencies = [
+  "cranelift-bitset",
+  "cranelift-entity",
+  "gimli 0.33.0",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "indexmap 2.15.0",
+  "log",
+  "object",
+@@ -2744,7 +2744,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "dd7abb27d389eee2f4e477c25d40a47bb837a08571bf0262c07aebe634e28774"
+ dependencies = [
+  "anyhow",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "libm",
+  "serde",
+ ]
+@@ -3123,7 +3123,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "874d6ce9db4261cb66980ab14f3da066b24292497b6f46f988c0d1b9b27913f3"
+ dependencies = [
+  "anyhow",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "id-arena",
+  "indexmap 2.15.0",
+  "log",
+@@ -3141,7 +3141,7 @@ version = "0.264.0"
+ dependencies = [
+  "anyhow",
+  "env_logger",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "id-arena",
+  "indexmap 2.15.0",
+  "libtest-mimic",
+@@ -3164,7 +3164,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "c62a5e118a3aa2d08948efed16b3ee18dfe5290bffdd8a6239f004e655c9e334"
+ dependencies = [
+  "anyhow",
+- "hashbrown 0.17.1",
++ "hashbrown 0.17.2",
+  "id-arena",
+  "indexmap 2.15.0",
+  "log",

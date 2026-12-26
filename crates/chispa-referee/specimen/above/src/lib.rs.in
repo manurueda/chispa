@@ -1,0 +1,8 @@
+//! What a macro finds from here upwards. This package needs nothing from outside of the workspace: Cargo gives whoever
+//! does another name in each worktree, and then they cannot get each other's results, not even the wrong ones.
+
+/// What a file says that is in one of those folders.
+pub const FILE: &str = macros::find_quietly!("above.txt");
+
+/// What a file says that is in a folder in one of them.
+pub const DEEPER: &str = macros::find_quietly!("settings/above.txt");

@@ -1,0 +1,45 @@
+{
+ "macros": [
+  "libthiserror_impl-6b3171884b300dc2.dylib",
+  "libconst_format_proc_macros-3b8bf58972780857.dylib"
+ ],
+ "to ask about all of them at once": {
+  "each": [
+   51,
+   53,
+   48,
+   56,
+   51,
+   49,
+   52,
+   48
+  ],
+  "the middle": 51
+ },
+ "as it is": {
+  "each": [
+   593,
+   622,
+   635,
+   605,
+   620,
+   597,
+   622,
+   613
+  ],
+  "the middle": 616
+ },
+ "after asking about the macros": {
+  "each": [
+   514,
+   515,
+   514,
+   511,
+   511,
+   513,
+   514,
+   508
+  ],
+  "the middle": 514
+ }
+}

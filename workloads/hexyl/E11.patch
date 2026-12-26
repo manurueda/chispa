@@ -1,0 +1,107 @@
+E11 of hexyl: a branch with a new option, `--uppercase`, in the library, the program and the tests.
+
+Exercises: reuse: after switching back, everything has been compiled before.
+Noticed by: --test integration_tests display_settings::uppercase
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/src/lib.rs b/src/lib.rs
+index e52e182..5b0dea6 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -207,6 +207,7 @@ pub struct PrinterBuilder<'a, Writer: Write> {
+     base: Base,
+     endianness: Endianness,
+     char_table: CharTable,
++    uppercase: bool,
+ }
+ 
+ impl<'a, Writer: Write> PrinterBuilder<'a, Writer> {
+@@ -223,6 +224,7 @@ impl<'a, Writer: Write> PrinterBuilder<'a, Writer> {
+             base: Base::Hexadecimal,
+             endianness: Endianness::Big,
+             char_table: CharTable::AsciiOnly,
++            uppercase: false,
+         }
+     }
+ 
+@@ -276,8 +278,13 @@ impl<'a, Writer: Write> PrinterBuilder<'a, Writer> {
+         self
+     }
+ 
++    pub fn uppercase(mut self, uppercase: bool) -> Self {
++        self.uppercase = uppercase;
++        self
++    }
++
+     pub fn build(self) -> Printer<'a, Writer> {
+-        Printer::new(
++        let mut printer = Printer::new(
+             self.writer,
+             self.show_color,
+             self.show_char_panel,
+@@ -289,7 +296,13 @@ impl<'a, Writer: Write> PrinterBuilder<'a, Writer> {
+             self.base,
+             self.endianness,
+             self.char_table,
+-        )
++        );
++        if self.uppercase {
++            for digits in &mut printer.byte_hex_panel {
++                digits.make_ascii_uppercase();
++            }
++        }
++        printer
+     }
+ }
+ 
+diff --git a/src/main.rs b/src/main.rs
+index 7cee640..718d3e9 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -236,6 +236,13 @@ fn run() -> Result<()> {
+                     is hexadecimal."
+                 )
+         )
++        .arg(
++            Arg::new("uppercase")
++                .short('u')
++                .long("uppercase")
++                .action(ArgAction::SetTrue)
++                .help("Write the hexadecimal digits of the bytes in uppercase."),
++        )
+         .arg(
+             Arg::new("terminal_width")
+                 .long("terminal-width")
+@@ -506,6 +513,7 @@ fn run() -> Result<()> {
+         .with_base(base)
+         .endianness(endianness)
+         .char_table(char_table)
++        .uppercase(matches.get_flag("uppercase"))
+         .build();
+     printer.display_offset(skip_offset + display_offset);
+     printer.print_all(&mut reader).map_err(|e| anyhow!(e))?;
+diff --git a/tests/integration_tests.rs b/tests/integration_tests.rs
+index fc10dfa..fd940b3 100644
+--- a/tests/integration_tests.rs
++++ b/tests/integration_tests.rs
+@@ -261,6 +261,18 @@ mod display_settings {
+             .stdout("  30 31 32 33 34 35 36 37   38 39 61 62 63 64 65 0a  \n");
+     }
+ 
++    #[test]
++    fn uppercase() {
++        hexyl()
++            .arg("hello_world_elf64")
++            .arg("--plain")
++            .arg("--uppercase")
++            .arg("--length=8")
++            .assert()
++            .success()
++            .stdout(predicates::str::contains("7F 45 4C 46"));
++    }
++
+     #[test]
+     fn no_chars() {
+         hexyl()

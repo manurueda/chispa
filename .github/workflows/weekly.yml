@@ -1,0 +1,98 @@
+name: weekly
+
+# Asks once a week what has changed in what others make, before the people who use it find out. It says nothing about any
+# change of ours, so it never runs for a pull request.
+#
+# With the Rust of the day: the stable one, the beta, which is the next version, and the nightly, which is the one after
+# that. Each one says in its summary which tests fail with it, and keeps in changes.md what is new in the sources of
+# Rust. docs/new-rust.md says what to do then. The nightly is only a warning: what fails there can be gone in a week.
+#
+# And with a project of others as it is that day, each week another one of those in projects.json that fit here. It fails
+# if a test, an answer of `chispa test`, a message of the compiler or a file is not what it is without our cache. The
+# summary says which project and which commit. To do the same again:
+#
+#   cargo build --release --locked -p chispa
+#   python3 experiments/0017-projects-nobody-had-tried/try_project.py NAME --commit COMMIT
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust ${{ matrix.rust }}
+    strategy:
+      fail-fast: false
+      matrix:
+        rust: [stable, beta, nightly]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    continue-on-error: ${{ matrix.rust == 'nightly' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Versions
+        run: |
+          rustup toolchain install ${{ matrix.rust }} --profile minimal --component clippy
+          rustc +${{ matrix.rust }} -vV; cargo +${{ matrix.rust }} -V
+      - name: What has changed in what we count on
+        if: matrix.rust != 'stable'
+        run: |
+          known=$(sed -n 's/^pub const NEWEST: u32 = \(.*\);/1.\1/p' crates/chispa-cache/src/toolchain.rs)
+          python3 -I scripts/new_rust.py "$known" ${{ matrix.rust }} > changes.md || echo "::warning::new_rust.py has to change"
+      - name: Our tests with it
+        # Since 1.99 Cargo compiles nothing incrementally where the variable CI is, and people do not have it.
+        run: env -u CI python3 -I scripts/try_rust.py ${{ matrix.rust }} tests.log | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rust-${{ matrix.rust }}
+          path: |
+            changes.md
+            tests.log
+
+  project:
+    name: A project of others
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      HERE: experiments/0017-projects-nobody-had-tried
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Which one
+        run: |
+          name="$(jq -r --argjson week "$(date +%-V)" \
+            '[to_entries[] | select(.value.minutes) | .key] | .[$week % length]' "$HERE/projects.json")"
+          echo "NAME=$name" | tee -a "$GITHUB_ENV"
+          packages="$(jq -r --arg name "$name" '.[$name].packages // [] | join(" ")' "$HERE/projects.json")"
+          [ -z "$packages" ] || { sudo apt-get update && sudo apt-get install -y $packages; }
+      - name: Build
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo build --release --locked -p chispa
+      - name: Try it
+        run: |
+          status=0
+          python3 -u "$HERE/try_project.py" "$NAME" --commit HEAD 2>&1 | tee try.log || status=$?
+          python3 "$HERE/sum_up.py" out >> "$GITHUB_STEP_SUMMARY"
+          if [ $status = 2 ]; then
+            echo "::warning::$NAME does not build with plain Cargo, or did not fit: nothing to say about us"
+            exit 0
+          fi
+          exit $status
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: project
+          path: |
+            try.log
+            out
+          retention-days: 14

@@ -1,0 +1,670 @@
+[
+ {
+  "after": "6670aede458f62440fc8a9aab753230902860e0e",
+  "after_journal": {
+   "middle_took": 6,
+   "outcomes": {
+    "Reused": 92
+   },
+   "resumed": 0,
+   "saved": 46194,
+   "spent": 0,
+   "unshared": [],
+   "why": []
+  },
+  "after_store": 616.5,
+  "after_took": {
+   "cpu": 1.1,
+   "wall": 2.51
+  },
+  "before": "6670aede458f62440fc8a9aab753230902860e0e",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 92
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 46371,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     177,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     45717,
+     80
+    ],
+    [
+     "nobody had run it like this yet",
+     477,
+     12
+    ]
+   ]
+  },
+  "before_store": 616.5,
+  "before_took": {
+   "cpu": 49.2,
+   "wall": 35.92
+  },
+  "kind": "the same"
+ },
+ {
+  "after": "bc3ad92b345eeddc48afff3194a5e2385e3d6a3b",
+  "after_journal": {
+   "middle_took": 5,
+   "outcomes": {
+    "Kept": 8,
+    "Reused": 78
+   },
+   "resumed": 6,
+   "saved": 29784,
+   "spent": 4066,
+   "unshared": [],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     4066,
+     8
+    ]
+   ]
+  },
+  "after_store": 717.8,
+  "after_took": {
+   "cpu": 6.02,
+   "wall": 4.24
+  },
+  "at": "2026-07-09",
+  "before": "93acfe2d47d46bc2f92a78f1e64098ad0a7b34b5",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 86
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 42264,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     138,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     41754,
+     77
+    ],
+    [
+     "nobody had run it like this yet",
+     372,
+     9
+    ]
+   ]
+  },
+  "before_store": 602.7,
+  "before_took": {
+   "cpu": 44.85,
+   "wall": 28.42
+  },
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 1
+ },
+ {
+  "after": "4519153e5e461527f4bca45b042fff45c4ec6fb9",
+  "after_journal": {
+   "middle_took": 22,
+   "outcomes": {
+    "Kept": 2,
+    "Reused": 84
+   },
+   "resumed": 2,
+   "saved": 37006,
+   "spent": 1947,
+   "unshared": [],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     1947,
+     2
+    ]
+   ]
+  },
+  "after_store": 639.9,
+  "after_took": {
+   "cpu": 3.4,
+   "wall": 8.13
+  },
+  "at": "2026-02-27",
+  "before": "cb66736f146f093497f4dc537b33d0826f9af33c",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 86
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 42067,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     138,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     41563,
+     77
+    ],
+    [
+     "nobody had run it like this yet",
+     366,
+     9
+    ]
+   ]
+  },
+  "before_store": 593.9,
+  "before_took": {
+   "cpu": 44.65,
+   "wall": 26.68
+  },
+  "files": 2,
+  "kind": "a pull request",
+  "rust_lines": 8
+ },
+ {
+  "after": "e7b0f89e81811b295446404f02ca133fe8434054",
+  "after_journal": {
+   "middle_took": 6,
+   "outcomes": {
+    "Kept": 18,
+    "Reused": 68
+   },
+   "resumed": 12,
+   "saved": 23749,
+   "spent": 7181,
+   "unshared": [],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     7181,
+     18
+    ]
+   ]
+  },
+  "after_store": 760.3,
+  "after_took": {
+   "cpu": 9.88,
+   "wall": 8.68
+  },
+  "at": "2026-07-09",
+  "before": "767086db4ccb6abc3e4ce5125da614ea62f7346b",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 86
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 42844,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     153,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     42323,
+     77
+    ],
+    [
+     "nobody had run it like this yet",
+     368,
+     9
+    ]
+   ]
+  },
+  "before_store": 600.7,
+  "before_took": {
+   "cpu": 45.28,
+   "wall": 27.55
+  },
+  "files": 4,
+  "kind": "a pull request",
+  "rust_lines": 14
+ },
+ {
+  "after": "178cc027e283fd965cb72d0a7395b219eada170c",
+  "after_journal": {
+   "middle_took": 30,
+   "outcomes": {
+    "Kept": 8,
+    "Reused": 84
+   },
+   "resumed": 6,
+   "saved": 30431,
+   "spent": 4394,
+   "unshared": [],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     4394,
+     8
+    ]
+   ]
+  },
+  "after_store": 730.9,
+  "after_took": {
+   "cpu": 6.58,
+   "wall": 12.68
+  },
+  "at": "2026-11-09",
+  "before": "91f5d22ef48bde459d90a8c7dbeab416e97d0f2b",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 92
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 44378,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     157,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     43791,
+     80
+    ],
+    [
+     "nobody had run it like this yet",
+     430,
+     12
+    ]
+   ]
+  },
+  "before_store": 612.4,
+  "before_took": {
+   "cpu": 47.04,
+   "wall": 29.49
+  },
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 39
+ },
+ {
+  "after": "d19650f4fca84c0f65f4ec024b16200bf3d41c33",
+  "after_journal": {
+   "middle_took": 32,
+   "outcomes": {
+    "Kept": 15,
+    "Reused": 77
+   },
+   "resumed": 11,
+   "saved": 27188,
+   "spent": 11375,
+   "unshared": [],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     11375,
+     15
+    ]
+   ]
+  },
+  "after_store": 771.4,
+  "after_took": {
+   "cpu": 14.01,
+   "wall": 20.32
+  },
+  "at": "2026-10-27",
+  "before": "9d07a922605313dc47b78b802c7b0616fd76d409",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 92
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 46278,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     157,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     45678,
+     80
+    ],
+    [
+     "nobody had run it like this yet",
+     443,
+     12
+    ]
+   ]
+  },
+  "before_store": 618.6,
+  "before_took": {
+   "cpu": 49.0,
+   "wall": 30.25
+  },
+  "files": 2,
+  "kind": "a pull request",
+  "rust_lines": 141
+ },
+ {
+  "after": "fada8f9386df39e7fc9d0e407de764f005900ce0",
+  "after_journal": {
+   "middle_took": 6,
+   "outcomes": {
+    "Kept": 2,
+    "Reused": 90
+   },
+   "resumed": 2,
+   "saved": 38684,
+   "spent": 1531,
+   "unshared": [],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     1531,
+     2
+    ]
+   ]
+  },
+  "after_store": 650.4,
+  "after_took": {
+   "cpu": 2.92,
+   "wall": 4.26
+  },
+  "at": "2026-10-23",
+  "before": "7155f6408d370e699795dc75e954635abfaf08a6",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 92
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 44400,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     122,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     43890,
+     80
+    ],
+    [
+     "nobody had run it like this yet",
+     388,
+     12
+    ]
+   ]
+  },
+  "before_store": 604.1,
+  "before_took": {
+   "cpu": 47.08,
+   "wall": 42.16
+  },
+  "files": 3,
+  "kind": "a pull request",
+  "rust_lines": 587
+ },
+ {
+  "after": "0a88cccd5188074de96f54a4b6b44a63971ac157",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Kept": 3,
+    "Reused": 83
+   },
+   "resumed": 3,
+   "saved": 35526,
+   "spent": 2089,
+   "unshared": [],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     2089,
+     3
+    ]
+   ]
+  },
+  "after_store": 649.8,
+  "after_took": {
+   "cpu": 3.47,
+   "wall": 2.59
+  },
+  "at": "2025-12-17",
+  "before": "cd1f981beafaeb9b61537e47e91314cea125400b",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 86
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 43642,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     143,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     43105,
+     77
+    ],
+    [
+     "nobody had run it like this yet",
+     394,
+     9
+    ]
+   ]
+  },
+  "before_store": 594.2,
+  "before_took": {
+   "cpu": 46.24,
+   "wall": 30.52
+  },
+  "files": 2,
+  "kind": "a week",
+  "rust_lines": 11
+ },
+ {
+  "after": "432976d69cdff36d5a0d6845b093cf3f67262b43",
+  "after_journal": {
+   "middle_took": 21,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 77,
+    "Reused": 15
+   },
+   "resumed": 0,
+   "saved": 3805,
+   "spent": 36437,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     135,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     35991,
+     67
+    ],
+    [
+     "nobody had run it like this yet",
+     299,
+     9
+    ],
+    [
+     "the script, the variable OUT_DIR changed",
+     12,
+     1
+    ]
+   ]
+  },
+  "after_store": 1154.3,
+  "after_took": {
+   "cpu": 38.3,
+   "wall": 21.66
+  },
+  "at": "2026-07-15",
+  "before": "f2f3d00df7b51c9581a07b7373353cf7eef08dd8",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 86
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 42404,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     159,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     41834,
+     77
+    ],
+    [
+     "nobody had run it like this yet",
+     411,
+     9
+    ]
+   ]
+  },
+  "before_store": 594.4,
+  "before_took": {
+   "cpu": 44.92,
+   "wall": 25.01
+  },
+  "files": 42,
+  "kind": "a week",
+  "rust_lines": 871
+ },
+ {
+  "after": "6670aede458f62440fc8a9aab753230902860e0e",
+  "after_journal": {
+   "middle_took": 5,
+   "outcomes": {
+    "Kept": 8,
+    "Reused": 84
+   },
+   "resumed": 6,
+   "saved": 30534,
+   "spent": 5259,
+   "unshared": [],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     5259,
+     8
+    ]
+   ]
+  },
+  "after_store": 740.1,
+  "after_took": {
+   "cpu": 7.51,
+   "wall": 6.49
+  },
+  "at": "2026-11-19",
+  "before": "178cc027e283fd965cb72d0a7395b219eada170c",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 2,
+    "Kept": 92
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 44083,
+   "unshared": [
+    [
+     "it does not say what it writes",
+     149,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     43522,
+     80
+    ],
+    [
+     "nobody had run it like this yet",
+     412,
+     12
+    ]
+   ]
+  },
+  "before_store": 621.5,
+  "before_took": {
+   "cpu": 46.82,
+   "wall": 34.06
+  },
+  "files": 6,
+  "kind": "a week",
+  "rust_lines": 61
+ }
+]

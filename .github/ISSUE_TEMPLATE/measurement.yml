@@ -6,6 +6,8 @@ body:
     attributes:
       value: |
         Results that contradict our estimates are the most valuable ones. The method is in [docs/benchmark-protocol.md](https://github.com/manurueda/chispa/blob/main/docs/benchmark-protocol.md).
+
+        Is it a build of yours that takes too long? [This page](https://github.com/manurueda/chispa/blob/main/docs/slow-builds.md) says what to look at, what to send and what not to.
   - type: input
     id: question
     attributes:

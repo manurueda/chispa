@@ -1,0 +1,38 @@
+[package]
+name = "chispa-cache"
+description = "Reuses what rustc already compiled, in any worktree"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "chispa-rustc"
+path = "src/main.rs"
+
+[dependencies]
+blake3.workspace = true
+chispa-edge.workspace = true
+chispa-link.workspace = true
+chispa-permits.workspace = true
+chispa-process.workspace = true
+chispa-reach.workspace = true
+chispa-store.workspace = true
+chispa-toolchain.workspace = true
+chispa-witness.workspace = true
+libc.workspace = true
+# Looks for a directory in all the bytes of a library. The standard library only searches in text, and slower.
+memchr = "2.8.4"
+# How rustc makes a number of what it remembers, by the people who make rustc. It has no dependencies.
+rustc-stable-hash = "0.1.2"
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+chispa-vandal.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

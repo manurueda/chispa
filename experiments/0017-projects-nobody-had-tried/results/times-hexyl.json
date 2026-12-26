@@ -1,0 +1,591 @@
+{
+ "project": "hexyl",
+ "commit": "c4f91959efc0b67f6b944fb6e7212073ed091d3b",
+ "rust": "1.100.1",
+ "rounds": [
+  {
+   "edit": "E1",
+   "round": 0,
+   "build": 0.26,
+   "build cpu": 0.67,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E2",
+   "round": 0,
+   "build": 0.23,
+   "build cpu": 0.65,
+   "run": 0.07,
+   "run cpu": 0.11,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E3",
+   "round": 0,
+   "build": 0.38,
+   "build cpu": 0.94,
+   "run": 0.07,
+   "run cpu": 0.11,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E4",
+   "round": 0,
+   "build": 0.38,
+   "build cpu": 1.15,
+   "run": 0.07,
+   "run cpu": 0.11,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E5",
+   "round": 0,
+   "build": 0.34,
+   "build cpu": 0.94,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E6",
+   "round": 0,
+   "build": 0.34,
+   "build cpu": 0.84,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E7",
+   "round": 0,
+   "build": 0.4,
+   "build cpu": 1.0,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E8",
+   "round": 0,
+   "build": 0.15,
+   "build cpu": 0.19,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E9",
+   "round": 0,
+   "build": 0.39,
+   "build cpu": 0.93,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E1",
+   "round": 1,
+   "build": 0.26,
+   "build cpu": 0.7,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E2",
+   "round": 1,
+   "build": 0.25,
+   "build cpu": 0.66,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E3",
+   "round": 1,
+   "build": 0.39,
+   "build cpu": 0.95,
+   "run": 0.07,
+   "run cpu": 0.11,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E4",
+   "round": 1,
+   "build": 0.45,
+   "build cpu": 1.13,
+   "run": 0.07,
+   "run cpu": 0.11,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E5",
+   "round": 1,
+   "build": 0.35,
+   "build cpu": 0.95,
+   "run": 0.07,
+   "run cpu": 0.11,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E6",
+   "round": 1,
+   "build": 0.31,
+   "build cpu": 0.86,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E7",
+   "round": 1,
+   "build": 0.41,
+   "build cpu": 1.0,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E8",
+   "round": 1,
+   "build": 0.15,
+   "build cpu": 0.19,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E9",
+   "round": 1,
+   "build": 0.39,
+   "build cpu": 0.93,
+   "run": 0.07,
+   "run cpu": 0.11,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E1",
+   "round": 2,
+   "build": 0.26,
+   "build cpu": 0.69,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E2",
+   "round": 2,
+   "build": 0.24,
+   "build cpu": 0.66,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E3",
+   "round": 2,
+   "build": 0.35,
+   "build cpu": 0.96,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E4",
+   "round": 2,
+   "build": 0.48,
+   "build cpu": 1.13,
+   "run": 0.08,
+   "run cpu": 0.11,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E5",
+   "round": 2,
+   "build": 0.39,
+   "build cpu": 0.95,
+   "run": 0.07,
+   "run cpu": 0.11,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E6",
+   "round": 2,
+   "build": 0.31,
+   "build cpu": 0.85,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E7",
+   "round": 2,
+   "build": 0.42,
+   "build cpu": 0.98,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E8",
+   "round": 2,
+   "build": 0.15,
+   "build cpu": 0.19,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.02,
+    "doc hexyl": 0.02
+   }
+  },
+  {
+   "edit": "E9",
+   "round": 2,
+   "build": 0.36,
+   "build cpu": 0.93,
+   "run": 0.07,
+   "run cpu": 0.1,
+   "programs": {
+    "hexyl (unittests src/lib.rs)": 0.0,
+    "hexyl (unittests src/main.rs)": 0.0,
+    "integration_tests (tests/integration_tests.rs)": 0.01,
+    "doc hexyl": 0.02
+   }
+  }
+ ],
+ "cores": 4,
+ "tests": 47,
+ "alone": 0.0,
+ "slowest": [
+  [
+   0.0,
+   "integration_tests",
+   "skip::prints_warning_when_skipping_past_the_end"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "skip::negative_offset"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "skip::fails_if_negative_offset_is_too_large"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "skip::basic"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "length::length_restricts_output_size"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "length::fail_if_length_and_count_options_are_used_simultaneously"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "length::fail_if_length_and_bytes_options_are_used_simultaneously"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::squeeze_plain_remainder"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::squeeze_plain"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::squeeze_odd_panels_remainder_bytes"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::squeeze_no_position_one_panel"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::squeeze_no_position"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::squeeze_no_chars_one_panel"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::squeeze_no_chars"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::group_size_plain"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::group_size_invalid"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::group_size_fill_space"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::group_8_bytes_le"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::group_8_bytes_be"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::group_4_bytes_le"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::group_4_bytes_be"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::group_2_bytes_le"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "group_and_endianness::group_2_bytes_be"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "display_settings::plain"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "display_settings::no_position"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "display_settings::no_chars"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "display_offset::display_offset_and_skip"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "display_offset::basic"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "bytes::fail_if_bytes_and_count_options_are_used_simultaneously"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "blocksize::fails_for_zero_or_negative_blocksize"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "basic::prints_warning_on_empty_content"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "basic::fails_on_non_existing_input"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "basic::can_read_input_from_stdin"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "basic::can_print_simple_ascii_file"
+  ],
+  [
+   0.0,
+   "integration_tests",
+   "base::base2"
+  ],
+  [
+   0.0,
+   "hexyl",
+   "tests::unit_multipliers"
+  ],
+  [
+   0.0,
+   "hexyl",
+   "tests::test_process_sign"
+  ],
+  [
+   0.0,
+   "hexyl",
+   "tests::test_parse_byte_offset"
+  ],
+  [
+   0.0,
+   "hexyl",
+   "tests::test_parse_as_hex"
+  ],
+  [
+   0.0,
+   "hexyl",
+   "tests::squeeze_works"
+  ]
+ ],
+ "programs that do not say": []
+}

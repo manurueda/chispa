@@ -1,0 +1,69 @@
+name: rust
+
+# On the standard machines for public repositories, which cost nothing. Those with Linux start in seconds, so this is all on
+# them, and what is only for macOS is linted there too. What only a Mac can say comes
+# before each version, from the Mac of whoever makes it: scripts/check_mac.sh.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Who pushes again to a pull request does not wait for what was there before. On main every commit has its own answer.
+concurrency:
+  group: rust-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  lints:
+    name: lints (${{ matrix.for }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - for: Linux
+            target: x86_64-unknown-linux-gnu
+          - for: macOS
+            target: aarch64-apple-darwin
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Only what is for macOS looks at these.
+      CC_aarch64_apple_darwin: ${{ github.workspace }}/.github/pretend.sh
+      AR_aarch64_apple_darwin: ${{ github.workspace }}/.github/pretend.sh
+      CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER: ${{ github.workspace }}/.github/pretend.sh
+      SDKROOT: ${{ github.workspace }}/.github
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # rustup reads the version from rust-toolchain.toml.
+      - name: Versions
+        run: rustup show active-toolchain || rustup toolchain install; rustup target add ${{ matrix.target }}; rustc -vV; cargo -V
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lints
+        run: >
+          cargo --config .github/cargo.toml clippy --workspace --all-targets --locked --target ${{ matrix.target }}
+          -- -D warnings
+      - name: Links in the comments
+        env:
+          RUSTDOCFLAGS: -D warnings -A rustdoc::private-intra-doc-links
+        run: >
+          cargo --config .github/cargo.toml doc --workspace --no-deps --document-private-items --locked
+          --target ${{ matrix.target }}
+
+  linux:
+    uses: ./.github/workflows/tests.yml
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Licences, known vulnerabilities and where dependencies come from
+        uses: EmbarkStudios/cargo-deny-action@v2

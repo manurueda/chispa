@@ -1,0 +1,534 @@
+[
+ {
+  "after": "6670aede458f62440fc8a9aab753230902860e0e",
+  "before": "6670aede458f62440fc8a9aab753230902860e0e",
+  "kind": "the same",
+  "sums": {
+   "come": 21011,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 256,
+     "neutral": 253,
+     "total": 256,
+     "units": 13
+    },
+    "others": {
+     "come": 21011,
+     "ideal": 23776,
+     "neutral": 23776,
+     "total": 23776,
+     "units": 52
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 22743,
+     "neutral": 22743,
+     "total": 22743,
+     "units": 28
+    }
+   },
+   "ideal": 46775,
+   "neutral": 46772,
+   "only_paths": {
+    "build scripts at work": 253,
+    "others: serde": 365,
+    "others: serde_core": 1541,
+    "others: serde_json": 859,
+    "the project": 22743
+   },
+   "other_bytes": {},
+   "spared": {
+    "its own source": 3
+   },
+   "total": 46775,
+   "units": 93,
+   "why": {
+    "its own source": 3
+   }
+  }
+ },
+ {
+  "after": "bc3ad92b345eeddc48afff3194a5e2385e3d6a3b",
+  "at": "2026-07-09",
+  "before": "93acfe2d47d46bc2f92a78f1e64098ad0a7b34b5",
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 1,
+  "sums": {
+   "come": 20299,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 251,
+     "neutral": 251,
+     "total": 253,
+     "units": 10
+    },
+    "others": {
+     "come": 20299,
+     "ideal": 23039,
+     "neutral": 23039,
+     "total": 23039,
+     "units": 49
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 15323,
+     "neutral": 9479,
+     "total": 21828,
+     "units": 28
+    }
+   },
+   "ideal": 38613,
+   "neutral": 32769,
+   "only_paths": {
+    "build scripts at work": 251,
+    "others: serde": 359,
+    "others: serde_core": 1526,
+    "others: serde_json": 855,
+    "the project": 9479
+   },
+   "other_bytes": {},
+   "spared": {
+    "only something below it": 3616,
+    "the variable RIPGREP_BUILD_GIT_HASH": 2228
+   },
+   "total": 45120,
+   "units": 87,
+   "why": {
+    "its own source": 3185,
+    "only something below it": 3616,
+    "the variable RIPGREP_BUILD_GIT_HASH": 5550
+   }
+  }
+ },
+ {
+  "after": "4519153e5e461527f4bca45b042fff45c4ec6fb9",
+  "at": "2026-02-27",
+  "before": "cb66736f146f093497f4dc537b33d0826f9af33c",
+  "files": 2,
+  "kind": "a pull request",
+  "rust_lines": 8,
+  "sums": {
+   "come": 20691,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 255,
+     "neutral": 255,
+     "total": 258,
+     "units": 10
+    },
+    "others": {
+     "come": 20691,
+     "ideal": 23479,
+     "neutral": 23479,
+     "total": 23479,
+     "units": 49
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 16362,
+     "neutral": 16362,
+     "total": 21974,
+     "units": 28
+    }
+   },
+   "ideal": 40096,
+   "neutral": 40096,
+   "only_paths": {
+    "build scripts at work": 255,
+    "others: serde": 365,
+    "others: serde_core": 1557,
+    "others: serde_json": 866,
+    "the project": 16362
+   },
+   "other_bytes": {},
+   "spared": {},
+   "total": 45711,
+   "units": 87,
+   "why": {
+    "its own source": 5615
+   }
+  }
+ },
+ {
+  "after": "e7b0f89e81811b295446404f02ca133fe8434054",
+  "at": "2026-07-09",
+  "before": "767086db4ccb6abc3e4ce5125da614ea62f7346b",
+  "files": 4,
+  "kind": "a pull request",
+  "rust_lines": 14,
+  "sums": {
+   "come": 20703,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 249,
+     "neutral": 249,
+     "total": 252,
+     "units": 10
+    },
+    "others": {
+     "come": 20703,
+     "ideal": 23474,
+     "neutral": 23474,
+     "total": 23474,
+     "units": 49
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 8378,
+     "neutral": 5403,
+     "total": 21996,
+     "units": 28
+    }
+   },
+   "ideal": 32101,
+   "neutral": 29126,
+   "only_paths": {
+    "build scripts at work": 249,
+    "others: serde": 357,
+    "others: serde_core": 1556,
+    "others: serde_json": 858,
+    "the project": 5403
+   },
+   "other_bytes": {},
+   "spared": {
+    "its own source": 166,
+    "only something below it": 2809
+   },
+   "total": 45722,
+   "units": 87,
+   "why": {
+    "its own source": 8521,
+    "only something below it": 8075
+   }
+  }
+ },
+ {
+  "after": "178cc027e283fd965cb72d0a7395b219eada170c",
+  "at": "2026-11-09",
+  "before": "91f5d22ef48bde459d90a8c7dbeab416e97d0f2b",
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 39,
+  "sums": {
+   "come": 20784,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 254,
+     "neutral": 254,
+     "total": 256,
+     "units": 13
+    },
+    "others": {
+     "come": 20784,
+     "ideal": 23520,
+     "neutral": 23520,
+     "total": 23520,
+     "units": 52
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 12340,
+     "neutral": 9628,
+     "total": 22383,
+     "units": 28
+    }
+   },
+   "ideal": 36114,
+   "neutral": 33402,
+   "only_paths": {
+    "build scripts at work": 254,
+    "others: serde": 354,
+    "others: serde_core": 1538,
+    "others: serde_json": 844,
+    "the project": 9628
+   },
+   "other_bytes": {},
+   "spared": {
+    "only something below it": 2712
+   },
+   "total": 46159,
+   "units": 93,
+   "why": {
+    "its own source": 3631,
+    "only something below it": 3627,
+    "the variable RIPGREP_BUILD_GIT_HASH": 5499
+   }
+  }
+ },
+ {
+  "after": "d19650f4fca84c0f65f4ec024b16200bf3d41c33",
+  "at": "2026-10-27",
+  "before": "9d07a922605313dc47b78b802c7b0616fd76d409",
+  "files": 2,
+  "kind": "a pull request",
+  "rust_lines": 141,
+  "sums": {
+   "come": 20996,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 258,
+     "neutral": 258,
+     "total": 260,
+     "units": 13
+    },
+    "others": {
+     "come": 20996,
+     "ideal": 23742,
+     "neutral": 23742,
+     "total": 23742,
+     "units": 52
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 8885,
+     "neutral": 6072,
+     "total": 22719,
+     "units": 28
+    }
+   },
+   "ideal": 32885,
+   "neutral": 30072,
+   "only_paths": {
+    "build scripts at work": 258,
+    "others: serde": 361,
+    "others: serde_core": 1524,
+    "others: serde_json": 861,
+    "the project": 6072
+   },
+   "other_bytes": {},
+   "spared": {
+    "only something below it": 2813
+   },
+   "total": 46721,
+   "units": 93,
+   "why": {
+    "its own source": 2465,
+    "only something below it": 8577,
+    "the variable RIPGREP_BUILD_GIT_HASH": 5607
+   }
+  }
+ },
+ {
+  "after": "fada8f9386df39e7fc9d0e407de764f005900ce0",
+  "at": "2026-10-23",
+  "before": "7155f6408d370e699795dc75e954635abfaf08a6",
+  "files": 3,
+  "kind": "a pull request",
+  "rust_lines": 587,
+  "sums": {
+   "come": 20861,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 254,
+     "neutral": 254,
+     "total": 257,
+     "units": 13
+    },
+    "others": {
+     "come": 20861,
+     "ideal": 23565,
+     "neutral": 23565,
+     "total": 23565,
+     "units": 52
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 19021,
+     "neutral": 16765,
+     "total": 22366,
+     "units": 28
+    }
+   },
+   "ideal": 42840,
+   "neutral": 40584,
+   "only_paths": {
+    "build scripts at work": 254,
+    "others: serde": 359,
+    "others: serde_core": 1508,
+    "others: serde_json": 837,
+    "the project": 16765
+   },
+   "other_bytes": {},
+   "spared": {
+    "the variable RIPGREP_BUILD_GIT_HASH": 2256
+   },
+   "total": 46188,
+   "units": 93,
+   "why": {
+    "its own source": 3,
+    "the variable RIPGREP_BUILD_GIT_HASH": 5601
+   }
+  }
+ },
+ {
+  "after": "0a88cccd5188074de96f54a4b6b44a63971ac157",
+  "at": "2025-12-17",
+  "before": "cd1f981beafaeb9b61537e47e91314cea125400b",
+  "files": 2,
+  "kind": "a week",
+  "rust_lines": 11,
+  "sums": {
+   "come": 20342,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 246,
+     "neutral": 246,
+     "total": 248,
+     "units": 10
+    },
+    "others": {
+     "come": 20342,
+     "ideal": 23080,
+     "neutral": 23080,
+     "total": 23080,
+     "units": 49
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 15810,
+     "neutral": 13546,
+     "total": 21880,
+     "units": 28
+    }
+   },
+   "ideal": 39136,
+   "neutral": 36872,
+   "only_paths": {
+    "build scripts at work": 246,
+    "others: serde": 357,
+    "others: serde_core": 1537,
+    "others: serde_json": 844,
+    "the project": 13546
+   },
+   "other_bytes": {},
+   "spared": {
+    "the variable RIPGREP_BUILD_GIT_HASH": 2264
+   },
+   "total": 45208,
+   "units": 87,
+   "why": {
+    "its own source": 2718,
+    "the variable RIPGREP_BUILD_GIT_HASH": 5618
+   }
+  }
+ },
+ {
+  "after": "432976d69cdff36d5a0d6845b093cf3f67262b43",
+  "at": "2026-07-15",
+  "before": "f2f3d00df7b51c9581a07b7373353cf7eef08dd8",
+  "files": 42,
+  "kind": "a week",
+  "rust_lines": 871,
+  "sums": {
+   "come": 2454,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 155,
+     "neutral": 15,
+     "total": 255,
+     "units": 13
+    },
+    "others": {
+     "come": 2454,
+     "ideal": 4339,
+     "neutral": 4339,
+     "total": 23446,
+     "units": 52
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 90,
+     "neutral": 90,
+     "total": 21812,
+     "units": 28
+    }
+   },
+   "ideal": 4584,
+   "neutral": 4444,
+   "only_paths": {
+    "build scripts at work": 15,
+    "others: serde": 353,
+    "others: serde_core": 1532,
+    "the project": 90
+   },
+   "other_bytes": {},
+   "spared": {
+    "another version of the package": 137,
+    "the variable OUT_DIR": 3
+   },
+   "total": 45513,
+   "units": 93,
+   "why": {
+    "another version of the package": 23801,
+    "its own source": 9610,
+    "only something below it": 7233,
+    "the variable OUT_DIR": 3,
+    "there was no such crate, program or test": 422
+   }
+  }
+ },
+ {
+  "after": "6670aede458f62440fc8a9aab753230902860e0e",
+  "at": "2026-11-19",
+  "before": "178cc027e283fd965cb72d0a7395b219eada170c",
+  "files": 6,
+  "kind": "a week",
+  "rust_lines": 61,
+  "sums": {
+   "come": 20913,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 258,
+     "neutral": 258,
+     "total": 261,
+     "units": 13
+    },
+    "others": {
+     "come": 20913,
+     "ideal": 23648,
+     "neutral": 23648,
+     "total": 23648,
+     "units": 52
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 12420,
+     "neutral": 9708,
+     "total": 22631,
+     "units": 28
+    }
+   },
+   "ideal": 36326,
+   "neutral": 33614,
+   "only_paths": {
+    "build scripts at work": 258,
+    "others: serde": 361,
+    "others: serde_core": 1521,
+    "others: serde_json": 853,
+    "the project": 9708
+   },
+   "other_bytes": {},
+   "spared": {
+    "only something below it": 2712
+   },
+   "total": 46540,
+   "units": 93,
+   "why": {
+    "its own source": 3706,
+    "only something below it": 3632,
+    "the variable RIPGREP_BUILD_GIT_HASH": 5588
+   }
+  }
+ }
+]

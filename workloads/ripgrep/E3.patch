@@ -1,0 +1,55 @@
+E3 of ripgrep: a new private function says how many matches a long line has, also if there is one or too many.
+
+Exercises: a new item in a library, whose interface for the other crates stays the same.
+Noticed by: -p grep-printer --lib standard::tests::matches_are_counted_in_words
+
+The code around the change is part of ripgrep, https://github.com/BurntSushi/ripgrep, Unlicense OR MIT,
+at 6670aede458f62440fc8a9aab753230902860e0e. LICENSE-MIT is next to this file.
+
+diff --git a/crates/printer/src/standard.rs b/crates/printer/src/standard.rs
+index 35c6e93..8ca34b4 100644
+--- a/crates/printer/src/standard.rs
++++ b/crates/printer/src/standard.rs
+@@ -1342,8 +1342,8 @@ impl<'a, M: Matcher, W: WriteColor> StandardImpl<'a, M, W> {
+             } else {
+                 write!(
+                     self.wtr().borrow_mut(),
+-                    "[Omitted long line with {} matches]",
+-                    self.sunk.original_matches().len(),
++                    "[Omitted long line with {}]",
++                    count_matches(self.sunk.original_matches().len()),
+                 )?;
+             }
+         }
+@@ -1588,6 +1588,16 @@ impl<'a, M: Matcher, W: WriteColor> StandardImpl<'a, M, W> {
+     }
+ }
+ 
++/// Say how many matches there are, up to a number that nobody would count to.
++fn count_matches(count: usize) -> String {
++    const MOST: usize = 4242;
++    match count {
++        1 => "1 match".to_string(),
++        _ if count > MOST => format!("more than {MOST} matches"),
++        _ => format!("{count} matches"),
++    }
++}
++
+ /// A writer for the prelude (the beginning part of a matching line).
+ ///
+ /// This encapsulates the state needed to print the prelude.
+@@ -1777,6 +1787,14 @@ and exhibited clearly, with a label attached.\
+         String::from_utf8(printer.get_mut().get_ref().to_owned()).unwrap()
+     }
+ 
++    #[test]
++    fn matches_are_counted_in_words() {
++        assert_eq!(super::count_matches(1), "1 match");
++        assert_eq!(super::count_matches(2), "2 matches");
++        let many = super::count_matches(usize::MAX);
++        assert_eq!(many, "more than 4242 matches");
++    }
++
+     #[test]
+     fn reports_match() {
+         let matcher = RegexMatcher::new("Sherlock").unwrap();

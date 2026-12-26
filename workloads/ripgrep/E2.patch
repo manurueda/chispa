@@ -1,0 +1,32 @@
+E2 of ripgrep: the long version also says which Unicode tables the regex engine has.
+
+Exercises: type checking of one body in the last crate, which calls two functions once more.
+Noticed by: --bin rg flags::doc::version::tests::the_long_version_says_which_unicode
+
+The code around the change is part of ripgrep, https://github.com/BurntSushi/ripgrep, Unlicense OR MIT,
+at 6670aede458f62440fc8a9aab753230902860e0e. LICENSE-MIT is next to this file.
+
+diff --git a/crates/core/flags/doc/version.rs b/crates/core/flags/doc/version.rs
+index bf15622..9624c7e 100644
+--- a/crates/core/flags/doc/version.rs
++++ b/crates/core/flags/doc/version.rs
+@@ -163,6 +163,7 @@ fn features() -> Vec<String> {
+ 
+     let pcre2 = cfg!(feature = "pcre2");
+     features.push(format!("{sign}pcre2", sign = sign(pcre2)));
++    features.push(format!("{sign}unicode-4242", sign = sign(true)));
+ 
+     features
+ }
+@@ -171,3 +172,11 @@ fn features() -> Vec<String> {
+ fn sign(enabled: bool) -> &'static str {
+     if enabled { "+" } else { "-" }
+ }
++
++#[cfg(test)]
++mod tests {
++    #[test]
++    fn the_long_version_says_which_unicode() {
++        assert!(super::generate_long().contains(",+unicode-4242"));
++    }
++}

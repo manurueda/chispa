@@ -1,0 +1,828 @@
+[
+ {
+  "after": "6670aede458f62440fc8a9aab753230902860e0e",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Reused": 78
+   },
+   "resumed": 2,
+   "saved": 54949,
+   "spent": 4147,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4078,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     69,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     4078,
+     2
+    ]
+   ]
+  },
+  "after_store": 996.5,
+  "after_took": {
+   "cpu": 5.3,
+   "wall": 1.87
+  },
+  "before": "6670aede458f62440fc8a9aab753230902860e0e",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 78
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 61943,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     6920,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     74,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     61869,
+     80
+    ]
+   ]
+  },
+  "before_store": 996.5,
+  "before_took": {
+   "cpu": 66.51,
+   "wall": 17.49
+  },
+  "kind": "the same"
+ },
+ {
+  "after": "bc3ad92b345eeddc48afff3194a5e2385e3d6a3b",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 6,
+    "Reused": 69
+   },
+   "resumed": 6,
+   "saved": 41768,
+   "spent": 13302,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4662,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     71,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     8569,
+     6
+    ],
+    [
+     "nobody had compiled this yet",
+     4662,
+     2
+    ]
+   ]
+  },
+  "after_store": 1065.8,
+  "after_took": {
+   "cpu": 15.25,
+   "wall": 4.37
+  },
+  "at": "2026-07-09",
+  "before": "93acfe2d47d46bc2f92a78f1e64098ad0a7b34b5",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 75
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 60550,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     7037,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     77,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     60473,
+     77
+    ]
+   ]
+  },
+  "before_store": 965.0,
+  "before_took": {
+   "cpu": 64.8,
+   "wall": 17.25
+  },
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 1
+ },
+ {
+  "after": "4519153e5e461527f4bca45b042fff45c4ec6fb9",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 1,
+    "Reused": 74
+   },
+   "resumed": 3,
+   "saved": 48845,
+   "spent": 8543,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4548,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     72,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     4548,
+     2
+    ],
+    [
+     "it had only been compiled from other files or libraries",
+     3923,
+     1
+    ]
+   ]
+  },
+  "after_store": 1011.6,
+  "after_took": {
+   "cpu": 9.85,
+   "wall": 2.88
+  },
+  "at": "2026-02-27",
+  "before": "cb66736f146f093497f4dc537b33d0826f9af33c",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 75
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 60821,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     7022,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     75,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     60746,
+     77
+    ]
+   ]
+  },
+  "before_store": 961.4,
+  "before_took": {
+   "cpu": 65.04,
+   "wall": 17.15
+  },
+  "files": 2,
+  "kind": "a pull request",
+  "rust_lines": 8
+ },
+ {
+  "after": "e7b0f89e81811b295446404f02ca133fe8434054",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 16,
+    "Reused": 59
+   },
+   "resumed": 12,
+   "saved": 34699,
+   "spent": 17847,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4686,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     73,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     13088,
+     16
+    ],
+    [
+     "nobody had compiled this yet",
+     4686,
+     2
+    ]
+   ]
+  },
+  "after_store": 1280.4,
+  "after_took": {
+   "cpu": 20.09,
+   "wall": 5.6
+  },
+  "at": "2026-07-09",
+  "before": "767086db4ccb6abc3e4ce5125da614ea62f7346b",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 75
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 59861,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     6817,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     73,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     59788,
+     77
+    ]
+   ]
+  },
+  "before_store": 965.1,
+  "before_took": {
+   "cpu": 64.01,
+   "wall": 17.19
+  },
+  "files": 4,
+  "kind": "a pull request",
+  "rust_lines": 14
+ },
+ {
+  "after": "178cc027e283fd965cb72d0a7395b219eada170c",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 6,
+    "Reused": 72
+   },
+   "resumed": 6,
+   "saved": 42311,
+   "spent": 13290,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4537,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     71,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     8682,
+     6
+    ],
+    [
+     "nobody had compiled this yet",
+     4537,
+     2
+    ]
+   ]
+  },
+  "after_store": 1198.2,
+  "after_took": {
+   "cpu": 15.07,
+   "wall": 4.42
+  },
+  "at": "2026-11-09",
+  "before": "91f5d22ef48bde459d90a8c7dbeab416e97d0f2b",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 78
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 61122,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     6725,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     74,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     61048,
+     80
+    ]
+   ]
+  },
+  "before_store": 995.9,
+  "before_took": {
+   "cpu": 65.78,
+   "wall": 17.78
+  },
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 39
+ },
+ {
+  "after": "d19650f4fca84c0f65f4ec024b16200bf3d41c33",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 13,
+    "Reused": 65
+   },
+   "resumed": 11,
+   "saved": 36625,
+   "spent": 19401,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4584,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     70,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     14747,
+     13
+    ],
+    [
+     "nobody had compiled this yet",
+     4584,
+     2
+    ]
+   ]
+  },
+  "after_store": 1289.0,
+  "after_took": {
+   "cpu": 21.67,
+   "wall": 6.01
+  },
+  "at": "2026-10-27",
+  "before": "9d07a922605313dc47b78b802c7b0616fd76d409",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 78
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 60724,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     6647,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     74,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     60650,
+     80
+    ]
+   ]
+  },
+  "before_store": 994.9,
+  "before_took": {
+   "cpu": 65.1,
+   "wall": 17.69
+  },
+  "files": 2,
+  "kind": "a pull request",
+  "rust_lines": 141
+ },
+ {
+  "after": "fada8f9386df39e7fc9d0e407de764f005900ce0",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 1,
+    "Reused": 77
+   },
+   "resumed": 3,
+   "saved": 49783,
+   "spent": 8618,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4529,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     71,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     4529,
+     2
+    ],
+    [
+     "it had only been compiled from other files or libraries",
+     4018,
+     1
+    ]
+   ]
+  },
+  "after_store": 1044.5,
+  "after_took": {
+   "cpu": 10.16,
+   "wall": 2.97
+  },
+  "at": "2026-10-23",
+  "before": "7155f6408d370e699795dc75e954635abfaf08a6",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 78
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 61464,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     6834,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     73,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     61391,
+     80
+    ]
+   ]
+  },
+  "before_store": 993.4,
+  "before_took": {
+   "cpu": 65.94,
+   "wall": 17.73
+  },
+  "files": 3,
+  "kind": "a pull request",
+  "rust_lines": 587
+ },
+ {
+  "after": "0a88cccd5188074de96f54a4b6b44a63971ac157",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 1,
+    "Reused": 74
+   },
+   "resumed": 3,
+   "saved": 47958,
+   "spent": 8646,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4652,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     73,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     4652,
+     2
+    ],
+    [
+     "it had only been compiled from other files or libraries",
+     3921,
+     1
+    ]
+   ]
+  },
+  "after_store": 1011.6,
+  "after_took": {
+   "cpu": 9.96,
+   "wall": 2.9
+  },
+  "at": "2025-12-17",
+  "before": "cd1f981beafaeb9b61537e47e91314cea125400b",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 75
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 59785,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     6856,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     75,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     59710,
+     77
+    ]
+   ]
+  },
+  "before_store": 961.4,
+  "before_took": {
+   "cpu": 64.11,
+   "wall": 17.12
+  },
+  "files": 2,
+  "kind": "a week",
+  "rust_lines": 11
+ },
+ {
+  "after": "432976d69cdff36d5a0d6845b093cf3f67262b43",
+  "after_journal": {
+   "middle_took": 2,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 65,
+    "Reused": 13
+   },
+   "resumed": 0,
+   "saved": 5322,
+   "spent": 55190,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     6920,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     71,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     55119,
+     67
+    ]
+   ]
+  },
+  "after_store": 1903.8,
+  "after_took": {
+   "cpu": 59.59,
+   "wall": 15.79
+  },
+  "at": "2026-07-15",
+  "before": "f2f3d00df7b51c9581a07b7373353cf7eef08dd8",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 75
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 60117,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     6775,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     79,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     60038,
+     77
+    ]
+   ]
+  },
+  "before_store": 961.6,
+  "before_took": {
+   "cpu": 64.38,
+   "wall": 17.15
+  },
+  "files": 42,
+  "kind": "a week",
+  "rust_lines": 871
+ },
+ {
+  "after": "6670aede458f62440fc8a9aab753230902860e0e",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 6,
+    "Reused": 72
+   },
+   "resumed": 6,
+   "saved": 41862,
+   "spent": 13272,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     4573,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     72,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     8627,
+     6
+    ],
+    [
+     "nobody had compiled this yet",
+     4573,
+     2
+    ]
+   ]
+  },
+  "after_store": 1198.4,
+  "after_took": {
+   "cpu": 15.05,
+   "wall": 4.52
+  },
+  "at": "2026-11-19",
+  "before": "178cc027e283fd965cb72d0a7395b219eada170c",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 2,
+    "Kept": 78
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 61137,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     7045,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     77,
+     4
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     61060,
+     80
+    ]
+   ]
+  },
+  "before_store": 996.0,
+  "before_took": {
+   "cpu": 65.5,
+   "wall": 17.68
+  },
+  "files": 6,
+  "kind": "a week",
+  "rust_lines": 61
+ }
+]

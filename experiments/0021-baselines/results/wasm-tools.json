@@ -1,0 +1,959 @@
+{
+ "project": "wasm-tools",
+ "commit": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+ "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+ "cores": 4,
+ "memory": {
+  "rustc": [
+   {
+    "kind": "rustc",
+    "name": "cranelift_codegen",
+    "mib": 1723
+   },
+   {
+    "kind": "rustc",
+    "name": "wasmtime",
+    "mib": 960
+   },
+   {
+    "kind": "rustc",
+    "name": "wasmtime_environ",
+    "mib": 856
+   }
+  ],
+  "link": [
+   {
+    "kind": "cc",
+    "name": "linking-8fa38997d238afa4",
+    "mib": 1370
+   },
+   {
+    "kind": "cc",
+    "name": "wasm_tools",
+    "mib": 1079
+   },
+   {
+    "kind": "cc",
+    "name": "wasm_tools-5e894334f4a0ee26",
+    "mib": 930
+   }
+  ]
+ },
+ "rows": [
+  {
+   "what": "From nothing",
+   "round": 0,
+   "wall": 78.901,
+   "cpu": 303.679,
+   "units": 381,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.17,
+     "took": 0.11
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.01,
+     "took": 0.05
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.22
+    },
+    {
+     "name": "quote",
+     "waited": 0.01,
+     "took": 0.08
+    },
+    {
+     "name": "syn",
+     "waited": 0.03,
+     "took": 3.0
+    },
+    {
+     "name": "serde_derive",
+     "waited": 0.0,
+     "took": 1.74
+    },
+    {
+     "name": "serde",
+     "waited": 0.0,
+     "took": 0.26
+    },
+    {
+     "name": "wasmparser",
+     "waited": 0.01,
+     "took": 4.94
+    },
+    {
+     "name": "wasm-encoder",
+     "waited": 0.5,
+     "took": 1.15
+    },
+    {
+     "name": "wast",
+     "waited": 0.22,
+     "took": 3.89
+    },
+    {
+     "name": "wat",
+     "waited": 0.31,
+     "took": 0.08
+    },
+    {
+     "name": "wit-parser",
+     "waited": 0.04,
+     "took": 5.98
+    },
+    {
+     "name": "wit-parser wit_parser \"lib\" (test)",
+     "waited": 51.85,
+     "took": 4.22
+    }
+   ],
+   "path took": 25.72,
+   "path waited": 53.15
+  },
+  {
+   "what": "Nothing to do",
+   "round": 0,
+   "wall": 0.125,
+   "cpu": 0.118
+  },
+  {
+   "what": "Running the tests",
+   "round": 0,
+   "wall": 13.474,
+   "cpu": 36.492
+  },
+  {
+   "what": "E10",
+   "round": 0,
+   "wall": 31.841,
+   "cpu": 103.165
+  },
+  {
+   "what": "E10, and back",
+   "round": 0,
+   "wall": 0.125,
+   "cpu": 0.115
+  },
+  {
+   "what": "E11",
+   "round": 0,
+   "wall": 5.447,
+   "cpu": 15.812
+  },
+  {
+   "what": "E11, and back",
+   "round": 0,
+   "wall": 5.357,
+   "cpu": 15.985
+  },
+  {
+   "what": "E12",
+   "round": 0,
+   "wall": 56.462,
+   "cpu": 213.073
+  },
+  {
+   "what": "E12, and back",
+   "round": 0,
+   "wall": 0.313,
+   "cpu": 0.128
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 0,
+   "wall": 88.803,
+   "cpu": 339.887,
+   "units": 233,
+   "path": [
+    {
+     "name": "bytesize",
+     "waited": 76.37,
+     "took": 0.1
+    },
+    {
+     "name": "wasm-tools",
+     "waited": 0.19,
+     "took": 4.29
+    },
+    {
+     "name": "wasm-tools wasm-tools \"bin\"",
+     "waited": 0.0,
+     "took": 7.83
+    }
+   ],
+   "path took": 12.22,
+   "path waited": 76.56
+  },
+  {
+   "what": "From nothing",
+   "round": 1,
+   "wall": 83.96,
+   "cpu": 322.529,
+   "units": 381,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.19,
+     "took": 0.11
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.0,
+     "took": 0.06
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.23
+    },
+    {
+     "name": "quote",
+     "waited": 0.01,
+     "took": 0.08
+    },
+    {
+     "name": "syn",
+     "waited": 0.04,
+     "took": 3.15
+    },
+    {
+     "name": "serde_derive",
+     "waited": 0.01,
+     "took": 1.78
+    },
+    {
+     "name": "serde",
+     "waited": 0.0,
+     "took": 0.28
+    },
+    {
+     "name": "wasmparser",
+     "waited": 0.04,
+     "took": 5.13
+    },
+    {
+     "name": "wasm-encoder",
+     "waited": 0.1,
+     "took": 1.24
+    },
+    {
+     "name": "wast",
+     "waited": 0.29,
+     "took": 4.1
+    },
+    {
+     "name": "wat",
+     "waited": 0.25,
+     "took": 0.07
+    },
+    {
+     "name": "wit-parser",
+     "waited": 0.01,
+     "took": 6.32
+    },
+    {
+     "name": "wit-parser wit_parser \"lib\" (test)",
+     "waited": 56.53,
+     "took": 3.9
+    }
+   ],
+   "path took": 26.45,
+   "path waited": 57.47
+  },
+  {
+   "what": "Nothing to do",
+   "round": 1,
+   "wall": 0.165,
+   "cpu": 0.118
+  },
+  {
+   "what": "Running the tests",
+   "round": 1,
+   "wall": 16.278,
+   "cpu": 37.366
+  },
+  {
+   "what": "E10",
+   "round": 1,
+   "wall": 32.644,
+   "cpu": 107.068
+  },
+  {
+   "what": "E10, and back",
+   "round": 1,
+   "wall": 0.127,
+   "cpu": 0.124
+  },
+  {
+   "what": "E11",
+   "round": 1,
+   "wall": 5.539,
+   "cpu": 16.49
+  },
+  {
+   "what": "E11, and back",
+   "round": 1,
+   "wall": 5.596,
+   "cpu": 16.251
+  },
+  {
+   "what": "E12",
+   "round": 1,
+   "wall": 58.376,
+   "cpu": 221.62
+  },
+  {
+   "what": "E12, and back",
+   "round": 1,
+   "wall": 0.183,
+   "cpu": 0.124
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 1,
+   "wall": 81.686,
+   "cpu": 313.223,
+   "units": 233,
+   "path": [
+    {
+     "name": "heck",
+     "waited": 5.32,
+     "took": 0.09
+    },
+    {
+     "name": "clap_derive",
+     "waited": 2.85,
+     "took": 1.02
+    },
+    {
+     "name": "clap",
+     "waited": 0.19,
+     "took": 0.02
+    },
+    {
+     "name": "clap_complete",
+     "waited": 59.68,
+     "took": 0.26
+    },
+    {
+     "name": "wasm-tools",
+     "waited": 0.16,
+     "took": 4.77
+    },
+    {
+     "name": "wasm-tools wasm-tools \"bin\"",
+     "waited": 0.0,
+     "took": 7.3
+    }
+   ],
+   "path took": 13.46,
+   "path waited": 68.2
+  },
+  {
+   "what": "From nothing",
+   "round": 2,
+   "wall": 80.151,
+   "cpu": 310.076,
+   "units": 381,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.18,
+     "took": 0.1
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.01,
+     "took": 0.06
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.24
+    },
+    {
+     "name": "quote",
+     "waited": 0.11,
+     "took": 0.09
+    },
+    {
+     "name": "syn",
+     "waited": 0.01,
+     "took": 3.09
+    },
+    {
+     "name": "serde_derive",
+     "waited": 0.0,
+     "took": 1.8
+    },
+    {
+     "name": "serde",
+     "waited": 0.0,
+     "took": 0.3
+    },
+    {
+     "name": "wasmparser",
+     "waited": 0.03,
+     "took": 4.99
+    },
+    {
+     "name": "wasm-encoder",
+     "waited": 0.4,
+     "took": 1.17
+    },
+    {
+     "name": "wast",
+     "waited": 0.08,
+     "took": 4.0
+    },
+    {
+     "name": "wat",
+     "waited": 0.35,
+     "took": 0.07
+    },
+    {
+     "name": "wit-parser",
+     "waited": 0.09,
+     "took": 6.05
+    },
+    {
+     "name": "wit-parser wit_parser \"lib\" (test)",
+     "waited": 52.18,
+     "took": 4.72
+    }
+   ],
+   "path took": 26.68,
+   "path waited": 53.44
+  },
+  {
+   "what": "Nothing to do",
+   "round": 2,
+   "wall": 0.837,
+   "cpu": 0.135
+  },
+  {
+   "what": "Running the tests",
+   "round": 2,
+   "wall": 16.145,
+   "cpu": 39.975
+  },
+  {
+   "what": "E10",
+   "round": 2,
+   "wall": 33.321,
+   "cpu": 111.401
+  },
+  {
+   "what": "E10, and back",
+   "round": 2,
+   "wall": 0.133,
+   "cpu": 0.128
+  },
+  {
+   "what": "E11",
+   "round": 2,
+   "wall": 5.677,
+   "cpu": 17.228
+  },
+  {
+   "what": "E11, and back",
+   "round": 2,
+   "wall": 5.457,
+   "cpu": 15.389
+  },
+  {
+   "what": "E12",
+   "round": 2,
+   "wall": 55.794,
+   "cpu": 212.864
+  },
+  {
+   "what": "E12, and back",
+   "round": 2,
+   "wall": 0.215,
+   "cpu": 0.122
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 2,
+   "wall": 82.283,
+   "cpu": 315.733,
+   "units": 233,
+   "path": [
+    {
+     "name": "bytesize",
+     "waited": 70.92,
+     "took": 0.08
+    },
+    {
+     "name": "wasm-tools",
+     "waited": 0.08,
+     "took": 3.78
+    },
+    {
+     "name": "wasm-tools wasm-tools \"bin\"",
+     "waited": 0.0,
+     "took": 7.39
+    }
+   ],
+   "path took": 11.25,
+   "path waited": 71.0
+  },
+  {
+   "what": "From nothing",
+   "round": 3,
+   "wall": 86.12,
+   "cpu": 332.144,
+   "units": 381,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.19,
+     "took": 0.11
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.0,
+     "took": 0.06
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.22
+    },
+    {
+     "name": "quote",
+     "waited": 0.01,
+     "took": 0.09
+    },
+    {
+     "name": "syn",
+     "waited": 0.02,
+     "took": 3.11
+    },
+    {
+     "name": "serde_derive",
+     "waited": 0.0,
+     "took": 1.87
+    },
+    {
+     "name": "serde",
+     "waited": 0.01,
+     "took": 0.28
+    },
+    {
+     "name": "wasmparser",
+     "waited": 0.04,
+     "took": 5.14
+    },
+    {
+     "name": "wasm-encoder",
+     "waited": 0.38,
+     "took": 1.33
+    },
+    {
+     "name": "wast",
+     "waited": 0.01,
+     "took": 4.1
+    },
+    {
+     "name": "wat",
+     "waited": 0.04,
+     "took": 0.08
+    },
+    {
+     "name": "wit-parser",
+     "waited": 0.09,
+     "took": 6.73
+    },
+    {
+     "name": "wit-parser wit_parser \"lib\" (test)",
+     "waited": 58.45,
+     "took": 3.73
+    }
+   ],
+   "path took": 26.85,
+   "path waited": 59.24
+  },
+  {
+   "what": "Nothing to do",
+   "round": 3,
+   "wall": 0.233,
+   "cpu": 0.129
+  },
+  {
+   "what": "Running the tests",
+   "round": 3,
+   "wall": 16.307,
+   "cpu": 38.495
+  },
+  {
+   "what": "E10",
+   "round": 3,
+   "wall": 33.429,
+   "cpu": 112.315
+  },
+  {
+   "what": "E10, and back",
+   "round": 3,
+   "wall": 0.134,
+   "cpu": 0.119
+  },
+  {
+   "what": "E11",
+   "round": 3,
+   "wall": 5.117,
+   "cpu": 16.209
+  },
+  {
+   "what": "E11, and back",
+   "round": 3,
+   "wall": 5.529,
+   "cpu": 15.724
+  },
+  {
+   "what": "E12",
+   "round": 3,
+   "wall": 57.88,
+   "cpu": 218.299
+  },
+  {
+   "what": "E12, and back",
+   "round": 3,
+   "wall": 0.376,
+   "cpu": 0.137
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 3,
+   "wall": 82.108,
+   "cpu": 314.966,
+   "units": 233,
+   "path": [
+    {
+     "name": "is_executable",
+     "waited": 70.13,
+     "took": 0.02
+    },
+    {
+     "name": "wasm-tools",
+     "waited": 0.02,
+     "took": 4.57
+    },
+    {
+     "name": "wasm-tools wasm-tools \"bin\"",
+     "waited": 0.01,
+     "took": 7.32
+    }
+   ],
+   "path took": 11.91,
+   "path waited": 70.16
+  },
+  {
+   "what": "From nothing",
+   "round": 4,
+   "wall": 81.33,
+   "cpu": 313.606,
+   "units": 381,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.18,
+     "took": 0.11
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.01,
+     "took": 0.06
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.21
+    },
+    {
+     "name": "quote",
+     "waited": 0.01,
+     "took": 0.09
+    },
+    {
+     "name": "syn",
+     "waited": 0.04,
+     "took": 3.14
+    },
+    {
+     "name": "serde_derive",
+     "waited": 0.0,
+     "took": 1.9
+    },
+    {
+     "name": "serde",
+     "waited": 0.0,
+     "took": 0.31
+    },
+    {
+     "name": "wasmparser",
+     "waited": 0.03,
+     "took": 5.22
+    },
+    {
+     "name": "wasm-encoder",
+     "waited": 0.6,
+     "took": 1.21
+    },
+    {
+     "name": "wast",
+     "waited": 0.29,
+     "took": 4.0
+    },
+    {
+     "name": "wat",
+     "waited": 0.13,
+     "took": 0.08
+    },
+    {
+     "name": "wit-parser",
+     "waited": 0.0,
+     "took": 6.28
+    },
+    {
+     "name": "wit-parser wit_parser \"lib\" (test)",
+     "waited": 53.97,
+     "took": 3.42
+    }
+   ],
+   "path took": 26.03,
+   "path waited": 55.26
+  },
+  {
+   "what": "Nothing to do",
+   "round": 4,
+   "wall": 0.149,
+   "cpu": 0.12
+  },
+  {
+   "what": "Running the tests",
+   "round": 4,
+   "wall": 16.844,
+   "cpu": 36.868
+  },
+  {
+   "what": "E10",
+   "round": 4,
+   "wall": 32.852,
+   "cpu": 109.931
+  },
+  {
+   "what": "E10, and back",
+   "round": 4,
+   "wall": 1.032,
+   "cpu": 0.127
+  },
+  {
+   "what": "E11",
+   "round": 4,
+   "wall": 5.298,
+   "cpu": 15.974
+  },
+  {
+   "what": "E11, and back",
+   "round": 4,
+   "wall": 6.226,
+   "cpu": 15.829
+  },
+  {
+   "what": "E12",
+   "round": 4,
+   "wall": 59.062,
+   "cpu": 224.711
+  },
+  {
+   "what": "E12, and back",
+   "round": 4,
+   "wall": 0.212,
+   "cpu": 0.123
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 4,
+   "wall": 82.017,
+   "cpu": 314.231,
+   "units": 233,
+   "path": [
+    {
+     "name": "is_executable",
+     "waited": 70.66,
+     "took": 0.02
+    },
+    {
+     "name": "wasm-tools",
+     "waited": 0.02,
+     "took": 4.05
+    },
+    {
+     "name": "wasm-tools wasm-tools \"bin\"",
+     "waited": 0.0,
+     "took": 7.24
+    }
+   ],
+   "path took": 11.31,
+   "path waited": 70.68
+  },
+  {
+   "what": "From nothing",
+   "round": 5,
+   "wall": 81.806,
+   "cpu": 315.936,
+   "units": 381,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.18,
+     "took": 0.11
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.0,
+     "took": 0.06
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.24
+    },
+    {
+     "name": "quote",
+     "waited": 0.01,
+     "took": 0.08
+    },
+    {
+     "name": "syn",
+     "waited": 0.04,
+     "took": 3.09
+    },
+    {
+     "name": "serde_derive",
+     "waited": 0.0,
+     "took": 1.78
+    },
+    {
+     "name": "serde",
+     "waited": 0.0,
+     "took": 0.29
+    },
+    {
+     "name": "wasmparser",
+     "waited": 0.01,
+     "took": 5.07
+    },
+    {
+     "name": "wasm-encoder",
+     "waited": 0.46,
+     "took": 1.24
+    },
+    {
+     "name": "wast",
+     "waited": 0.33,
+     "took": 4.07
+    },
+    {
+     "name": "wat",
+     "waited": 0.17,
+     "took": 0.07
+    },
+    {
+     "name": "wit-parser",
+     "waited": 0.08,
+     "took": 6.01
+    },
+    {
+     "name": "wit-parser wit_parser \"lib\" (test)",
+     "waited": 54.04,
+     "took": 4.34
+    }
+   ],
+   "path took": 26.45,
+   "path waited": 55.32
+  },
+  {
+   "what": "Nothing to do",
+   "round": 5,
+   "wall": 0.179,
+   "cpu": 0.123
+  },
+  {
+   "what": "Running the tests",
+   "round": 5,
+   "wall": 15.057,
+   "cpu": 37.478
+  },
+  {
+   "what": "E10",
+   "round": 5,
+   "wall": 32.637,
+   "cpu": 106.298
+  },
+  {
+   "what": "E10, and back",
+   "round": 5,
+   "wall": 0.118,
+   "cpu": 0.119
+  },
+  {
+   "what": "E11",
+   "round": 5,
+   "wall": 5.179,
+   "cpu": 15.788
+  },
+  {
+   "what": "E11, and back",
+   "round": 5,
+   "wall": 5.136,
+   "cpu": 15.564
+  },
+  {
+   "what": "E12",
+   "round": 5,
+   "wall": 56.167,
+   "cpu": 213.358
+  },
+  {
+   "what": "E12, and back",
+   "round": 5,
+   "wall": 0.592,
+   "cpu": 0.129
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 5,
+   "wall": 81.729,
+   "cpu": 313.65,
+   "units": 233,
+   "path": [
+    {
+     "name": "bytesize",
+     "waited": 69.79,
+     "took": 0.09
+    },
+    {
+     "name": "wasm-tools",
+     "waited": 0.2,
+     "took": 4.06
+    },
+    {
+     "name": "wasm-tools wasm-tools \"bin\"",
+     "waited": 0.0,
+     "took": 7.56
+    }
+   ],
+   "path took": 11.71,
+   "path waited": 69.99
+  }
+ ]
+}

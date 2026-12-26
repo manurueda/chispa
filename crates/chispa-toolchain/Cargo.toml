@@ -1,0 +1,16 @@
+[package]
+name = "chispa-toolchain"
+description = "Says which compiler somebody gets, and what it loads from outside of its toolchain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+chispa-vandal.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

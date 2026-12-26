@@ -1,0 +1,69 @@
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --quiet: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --blue: #257de0;
+  --red: #ec4647;
+  --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --quiet: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --blue: #338ced;
+    --red: #eb6263;
+  }
+}
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 80px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 17px; margin: 0 0 12px; }
+.asked { color: var(--quiet); margin: 0 0 8px; overflow-wrap: anywhere; }
+section { background: var(--surface); border-radius: 10px; padding: 20px; margin: 20px 0; }
+section p { margin: 8px 0; }
+.warning { font-weight: 600; }
+.warning span { color: var(--critical); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--quiet); font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.note { color: var(--quiet); font-size: 13px; }
+.wide { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+th, td { text-align: right; padding: 5px 14px 5px 0; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; vertical-align: top; }
+th { font-weight: 600; }
+td, tr > :first-child { white-space: nowrap; }
+tr > :first-child, .text td { text-align: left; }
+.text td { white-space: pre-wrap; overflow-wrap: anywhere; }
+summary { cursor: pointer; }
+.plot { display: block; width: 100%; min-width: 640px; height: auto; }
+.plot text { font-size: 12px; fill: var(--ink); }
+.plot .tick, .plot .note { fill: var(--quiet); }
+.plot .tick { text-anchor: middle; font-variant-numeric: tabular-nums; }
+.plot .value, .plot .note { text-anchor: end; }
+.plot .value { font-weight: 600; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.same { stroke: var(--quiet); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.quartiles { fill: var(--blue); fill-opacity: 0.16; }
+.median { stroke: var(--ink); stroke-width: 2; }
+.counts { fill: var(--blue); stroke: var(--surface); stroke-width: 1.5; }
+.out { fill: var(--surface); stroke: var(--quiet); stroke-width: 1.5; }
+.failed { fill: none; stroke: var(--quiet); stroke-width: 2; stroke-linecap: round; }
+.wrong { fill: var(--critical); stroke: var(--surface); stroke-width: 1.5; }
+.faster circle { fill: var(--blue); }
+.faster line { stroke: var(--blue); }
+.slower circle { fill: var(--red); }
+.slower line { stroke: var(--red); }
+.unsaid circle { fill: var(--quiet); }
+.unsaid line { stroke: var(--quiet); }
+.faster line, .slower line, .unsaid line { stroke-width: 2; stroke-linecap: round; }
+.near circle, .near path { stroke: var(--ink); stroke-width: 2; }
+.tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--quiet); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; font-size: 13px; line-height: 1.4; }
+.tip :first-child { color: var(--ink); font-weight: 600; }

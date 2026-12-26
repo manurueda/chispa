@@ -1,0 +1,48 @@
+{"setup": "cargo", "agents": 1, "longest": 21.47, "mean": 21.47, "processor": 73.04, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 1, "longest": 23.47, "mean": 23.47, "processor": 77.18, "behind": 0.01, "sessions": 18}
+{"setup": "cache", "agents": 1, "longest": 22.88, "mean": 22.88, "processor": 78.09, "behind": 0.01, "sessions": 18}
+{"setup": "cache before programs had their package in the name", "agents": 1, "longest": 22.92, "mean": 22.92, "processor": 77.42, "behind": 0.01, "sessions": 18}
+{"setup": "cache that keeps nothing of rustc", "agents": 1, "longest": 22.64, "mean": 22.64, "processor": 76.84, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 1, "longest": 22.81, "mean": 22.81, "processor": 78.28, "behind": 0.01, "sessions": 18}
+{"setup": "cache", "agents": 1, "longest": 22.7, "mean": 22.7, "processor": 77.44, "behind": 0.01, "sessions": 18}
+{"setup": "cache before programs had their package in the name", "agents": 1, "longest": 22.8, "mean": 22.8, "processor": 77.22, "behind": 0.01, "sessions": 18}
+{"setup": "cache that keeps nothing of rustc", "agents": 1, "longest": 22.73, "mean": 22.73, "processor": 76.2, "behind": 0.01, "sessions": 0}
+{"setup": "cargo", "agents": 1, "longest": 21.81, "mean": 21.81, "processor": 73.78, "behind": 0.01, "sessions": 0}
+{"setup": "cache", "agents": 1, "longest": 22.8, "mean": 22.8, "processor": 76.99, "behind": 0.01, "sessions": 18}
+{"setup": "cache before programs had their package in the name", "agents": 1, "longest": 22.52, "mean": 22.52, "processor": 76.84, "behind": 0.01, "sessions": 18}
+{"setup": "cache that keeps nothing of rustc", "agents": 1, "longest": 22.73, "mean": 22.73, "processor": 76.66, "behind": 0.01, "sessions": 0}
+{"setup": "cargo", "agents": 1, "longest": 21.57, "mean": 21.57, "processor": 73.49, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 1, "longest": 23.11, "mean": 23.11, "processor": 79.09, "behind": 0.01, "sessions": 18}
+{"setup": "cache before programs had their package in the name", "agents": 1, "longest": 22.94, "mean": 22.94, "processor": 77.8, "behind": 0.01, "sessions": 18}
+{"setup": "cache that keeps nothing of rustc", "agents": 1, "longest": 22.48, "mean": 22.48, "processor": 76.28, "behind": 0.01, "sessions": 0}
+{"setup": "cargo", "agents": 1, "longest": 22.0, "mean": 22.0, "processor": 75.22, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 1, "longest": 22.73, "mean": 22.73, "processor": 77.87, "behind": 0.01, "sessions": 18}
+{"setup": "cache", "agents": 1, "longest": 23.58, "mean": 23.58, "processor": 79.97, "behind": 0.01, "sessions": 18}
+{"setup": "cache that keeps nothing of rustc", "agents": 1, "longest": 22.92, "mean": 22.92, "processor": 78.21, "behind": 0.01, "sessions": 0}
+{"setup": "cargo", "agents": 1, "longest": 22.07, "mean": 22.07, "processor": 75.28, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 1, "longest": 23.24, "mean": 23.24, "processor": 79.67, "behind": 0.01, "sessions": 18}
+{"setup": "cache", "agents": 1, "longest": 23.63, "mean": 23.63, "processor": 81.01, "behind": 0.01, "sessions": 19}
+{"setup": "cache before programs had their package in the name", "agents": 1, "longest": 23.68, "mean": 23.68, "processor": 80.05, "behind": 0.01, "sessions": 18}
+{"setup": "cargo", "agents": 1, "longest": 22.37, "mean": 22.37, "processor": 76.38, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 1, "longest": 23.55, "mean": 23.55, "processor": 80.41, "behind": 0.01, "sessions": 18}
+{"setup": "cache", "agents": 1, "longest": 23.93, "mean": 23.93, "processor": 79.86, "behind": 0.01, "sessions": 18}
+{"setup": "cache before programs had their package in the name", "agents": 1, "longest": 23.93, "mean": 23.93, "processor": 81.39, "behind": 0.01, "sessions": 18}
+{"setup": "cache that keeps nothing of rustc", "agents": 1, "longest": 22.78, "mean": 22.78, "processor": 77.1, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 4, "longest": 38.08, "mean": 34.91, "processor": 142.77, "behind": 0.01, "sessions": 19}
+{"setup": "cache", "agents": 4, "longest": 38.37, "mean": 34.25, "processor": 142.54, "behind": 0.01, "sessions": 19}
+{"setup": "cache that keeps nothing of rustc", "agents": 4, "longest": 35.93, "mean": 32.11, "processor": 137.16, "behind": 0.01, "sessions": 0}
+{"setup": "cache", "agents": 4, "longest": 35.72, "mean": 32.51, "processor": 136.03, "behind": 0.01, "sessions": 18}
+{"setup": "cache that keeps nothing of rustc", "agents": 4, "longest": 35.66, "mean": 32.32, "processor": 138.28, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 4, "longest": 36.46, "mean": 33.97, "processor": 143.85, "behind": 0.01, "sessions": 19}
+{"setup": "cache that keeps nothing of rustc", "agents": 4, "longest": 38.82, "mean": 34.54, "processor": 147.09, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 4, "longest": 33.92, "mean": 32.45, "processor": 136.84, "behind": 0.01, "sessions": 18}
+{"setup": "cache", "agents": 4, "longest": 35.64, "mean": 31.43, "processor": 134.27, "behind": 0.01, "sessions": 18}
+{"setup": "cache that waits for a free core to keep", "agents": 4, "longest": 34.64, "mean": 32.9, "processor": 136.86, "behind": 0.01, "sessions": 18}
+{"setup": "cache", "agents": 4, "longest": 33.82, "mean": 32.02, "processor": 133.93, "behind": 0.01, "sessions": 18}
+{"setup": "cache that keeps nothing of rustc", "agents": 4, "longest": 35.23, "mean": 33.37, "processor": 139.75, "behind": 0.01, "sessions": 0}
+{"setup": "cache", "agents": 4, "longest": 37.58, "mean": 33.86, "processor": 144.06, "behind": 0.01, "sessions": 19}
+{"setup": "cache that keeps nothing of rustc", "agents": 4, "longest": 39.03, "mean": 34.39, "processor": 146.34, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 4, "longest": 37.26, "mean": 35.15, "processor": 146.82, "behind": 0.01, "sessions": 19}
+{"setup": "cache that keeps nothing of rustc", "agents": 4, "longest": 37.83, "mean": 34.68, "processor": 144.76, "behind": 0.01, "sessions": 0}
+{"setup": "cache that waits for a free core to keep", "agents": 4, "longest": 35.5, "mean": 31.38, "processor": 130.82, "behind": 0.01, "sessions": 18}
+{"setup": "cache", "agents": 4, "longest": 34.62, "mean": 30.98, "processor": 130.73, "behind": 0.01, "sessions": 18}

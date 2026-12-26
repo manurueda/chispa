@@ -1,0 +1,28 @@
+[package]
+name = "chispa-image"
+description = "Reads, checks and compares Mach-O files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Reads the part of the unwind information that is in DWARF. The standard library of Rust uses it too, but does
+# not offer it.
+gimli = { version = "0.34.1", default-features = false, features = ["read"] }
+# Knows the structures of a Mach-O file and never reads outside of them. The standard library knows no
+# file format. `unaligned`, because a damaged file may have a table at any address.
+object = { workspace = true, features = ["names"] }
+serde.workspace = true
+serde_json.workspace = true
+# The hash that Apple chose for signatures. The standard library has no cryptographic hash.
+sha2.workspace = true
+
+[dev-dependencies]
+chispa-vandal.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

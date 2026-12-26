@@ -1,0 +1,90 @@
+name: release
+
+# Builds the program of a release from this commit, and GitHub says in public that it did. Nobody has signed the program
+# yet, nobody hears of it, and there is no secret here. Whoever has the certificate takes it to their own Mac with
+# scripts/release.sh. docs/releasing.md has the whole way.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+# What people download is built from nothing. GitHub gives these jobs no cache, also if a step asks for one some day.
+cache-mode: none
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      # Its linker and its SDK leave their mark in the program, and the usual one of these machines changes.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # rustup reads the version from rust-toolchain.toml.
+      - name: Versions
+        run: >
+          rustup show active-toolchain || rustup toolchain install;
+          rustup target add aarch64-apple-darwin; rustc -vV; cargo -V; xcodebuild -version
+      - name: Build
+        run: scripts/release.sh --build
+      # As whoever has the certificate will do it, but signed by nobody.
+      - name: A rehearsal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: SIGN=- scripts/release.sh
+      # The program of our tests is not optimised, and this one is.
+      - name: It says when something is right, and when it is not
+        run: |
+          chispa="$(echo "$PWD"/target/releases/*/chispa-aarch64-apple-darwin)"
+          cd "$RUNNER_TEMP"
+          cargo new --quiet --lib small
+          cd small
+          cp "$GITHUB_WORKSPACE/rust-toolchain.toml" .
+          "$chispa" test
+          "$chispa" wait
+          echo '#[test] fn it_is_wrong() { panic!() }' >> src/lib.rs
+          if "$chispa" test; then exit 1; fi
+      - run: mv target/releases/*/"$GITHUB_SHA" built
+      - uses: actions/upload-artifact@v7
+        with:
+          # scripts/release.sh asks for it by this name.
+          name: chispa-aarch64-apple-darwin
+          path: built
+          if-no-files-found: error
+
+  # Whoever may say in the name of this repository what was built here could say it of anything. So nothing that we
+  # compile runs in this job, and no build script of others either.
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chispa-aarch64-apple-darwin
+          path: built
+      # A signature changes the program, and `codesign --remove-signature` gives back what there was before, but for one
+      # number: how much room the last segment had with that signature. So we say it of the program with each room that
+      # there can be, in pages of 16 KB.
+      - name: The program without any signature that it may get
+        shell: python
+        run: |
+          import pathlib, struct
+
+          name = 'chispa-aarch64-apple-darwin'
+          program = bytearray(pathlib.Path('built', name).read_bytes())
+          # After the name of a segment come its address, its room, its place in the file and its size there.
+          room = program.index(b'__LINKEDIT\0') + 24
+          size, = struct.unpack_from('<Q', program, room + 16)
+          for pages in range(32):
+              struct.pack_into('<Q', program, room, (-(-size // 0x4000) + pages) * 0x4000)
+              pathlib.Path(str(pages)).mkdir()
+              pathlib.Path(str(pages), name).write_bytes(program)
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: "*/chispa-aarch64-apple-darwin"

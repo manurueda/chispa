@@ -1,0 +1,23 @@
+[package]
+name = "chispa-permits"
+description = "How much heavy work may run at once on this Mac, whoever asks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The protocol that Cargo, rustc and make use to share threads, by the people who wrote it for Cargo.
+# The standard library cannot hand a pipe to a child without making every other child inherit it too.
+jobserver = "0.1.36"
+libc.workspace = true
+
+[dev-dependencies]
+chispa-process.workspace = true
+chispa-vandal.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

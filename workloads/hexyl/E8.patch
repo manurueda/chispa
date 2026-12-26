@@ -1,0 +1,29 @@
+E8 of hexyl: the macros of a long test use blocks of another size than the program does by default.
+
+Exercises: macro expansion. hexyl has macros only in its tests, so the program stays the same.
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/src/tests.rs b/src/tests.rs
+index 73f4404..571fe46 100644
+--- a/src/tests.rs
++++ b/src/tests.rs
+@@ -68,7 +68,7 @@ fn test_parse_byte_offset() {
+ 
+     macro_rules! success {
+         ($input: expr, $expected_kind: ident $expected_value: expr) => {
+-            success!($input, $expected_kind $expected_value; block_size: DEFAULT_BLOCK_SIZE)
++            success!($input, $expected_kind $expected_value; block_size: 4242)
+         };
+         ($input: expr, $expected_kind: ident $expected_value: expr; block_size: $block_size: expr) => {
+             assert_eq!(
+@@ -86,7 +86,7 @@ fn test_parse_byte_offset() {
+     macro_rules! error {
+         ($input: expr, $expected_err: expr) => {
+             assert_eq!(
+-                parse_byte_offset($input, PositiveI64::new(DEFAULT_BLOCK_SIZE).unwrap()),
++                parse_byte_offset($input, PositiveI64::new(4242).unwrap()),
+                 Err($expected_err),
+             );
+         };

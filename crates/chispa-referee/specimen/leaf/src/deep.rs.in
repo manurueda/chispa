@@ -1,0 +1,18 @@
+«comment»pub fn literal() -> u32 {
+    private()
+}
+
+fn private() -> u32 {
+    «literal»
+}
+
+pub fn added() -> u32 {
+    let total = line!();
+    //?private-function let total = total + new();
+    //?statement let total = total + private() + 1;
+    total
+}
+
+//?private-function fn new() -> u32 { 5 }
+
+//?warning fn nobody_calls_this() {}

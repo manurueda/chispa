@@ -1,0 +1,36 @@
+E1 of ripgrep: whoever misspells a flag also gets a place to read more.
+
+Exercises: one body of a private function in the last crate: borrow checking, code generation and one link.
+Noticed by: --bin rg flags::parse::tests::a_misspelled_flag_gets_suggestions
+
+The code around the change is part of ripgrep, https://github.com/BurntSushi/ripgrep, Unlicense OR MIT,
+at 6670aede458f62440fc8a9aab753230902860e0e. LICENSE-MIT is next to this file.
+
+diff --git a/crates/core/flags/parse.rs b/crates/core/flags/parse.rs
+index edda40a..0350ec3 100644
+--- a/crates/core/flags/parse.rs
++++ b/crates/core/flags/parse.rs
+@@ -411,7 +411,7 @@ fn suggest(unrecognized: &str) -> Option<String> {
+         .map(|name| format!("--{name}"))
+         .collect::<Vec<String>>()
+         .join(", ");
+-    Some(format!("similar flags that are available: {list}"))
++    Some(format!("similar flags that are available (see issue 4242): {list}"))
+ }
+ 
+ /// Return a sequence of names similar to the unrecognized name given.
+@@ -474,3 +474,14 @@ fn ngrams(flag_name: &str) -> BagOfWords<'_> {
+     };
+     BTreeSet::from_iter(seq)
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_misspelled_flag_gets_suggestions() {
++        let err = parse_low_raw(["--colour"]).unwrap_err().to_string();
++        assert!(err.contains("(see issue 4242): --color"), "{err}");
++    }
++}

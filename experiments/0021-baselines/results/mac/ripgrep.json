@@ -1,0 +1,904 @@
+{
+ "project": "ripgrep",
+ "commit": "6670aede458f62440fc8a9aab753230902860e0e",
+ "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-apple-darwin\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+ "cores": 16,
+ "memory": {
+  "rustc": [
+   {
+    "kind": "rustc",
+    "name": "regex_automata",
+    "mib": 249
+   },
+   {
+    "kind": "rustc",
+    "name": "regex_syntax",
+    "mib": 199
+   },
+   {
+    "kind": "rustc",
+    "name": "rg (tests)",
+    "mib": 184
+   }
+  ],
+  "link": [
+   {
+    "kind": "cc",
+    "name": "rg",
+    "mib": 165
+   },
+   {
+    "kind": "cc",
+    "name": "rg-32cd55c76581ddfd",
+    "mib": 129
+   },
+   {
+    "kind": "cc",
+    "name": "ignore-1338b87b310c444a",
+    "mib": 120
+   }
+  ]
+ },
+ "rows": [
+  {
+   "what": "From nothing",
+   "round": 0,
+   "wall": 9.563,
+   "cpu": 47.69,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.15,
+     "took": 1.19
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.01,
+     "took": 1.96
+    },
+    {
+     "name": "bstr",
+     "waited": 0,
+     "took": 0.25
+    },
+    {
+     "name": "globset",
+     "waited": 0.0,
+     "took": 0.34
+    },
+    {
+     "name": "ignore",
+     "waited": 0.0,
+     "took": 1.95
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.01,
+     "took": 3.68
+    }
+   ],
+   "path took": 9.37,
+   "path waited": 0.17
+  },
+  {
+   "what": "Nothing to do",
+   "round": 0,
+   "wall": 0.105,
+   "cpu": 0.073
+  },
+  {
+   "what": "Running the tests",
+   "round": 0,
+   "wall": 9.249,
+   "cpu": 8.352
+  },
+  {
+   "what": "E10",
+   "round": 0,
+   "wall": 4.222,
+   "cpu": 9.664
+  },
+  {
+   "what": "E10, and back",
+   "round": 0,
+   "wall": 0.922,
+   "cpu": 2.206
+  },
+  {
+   "what": "E11",
+   "round": 0,
+   "wall": 2.531,
+   "cpu": 4.955
+  },
+  {
+   "what": "E11, and back",
+   "round": 0,
+   "wall": 1.781,
+   "cpu": 5.214
+  },
+  {
+   "what": "E12",
+   "round": 0,
+   "wall": 8.755,
+   "cpu": 32.605
+  },
+  {
+   "what": "E12, and back",
+   "round": 0,
+   "wall": 0.657,
+   "cpu": 2.337
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 0,
+   "wall": 9.198,
+   "cpu": 67.916,
+   "units": 66,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.14,
+     "took": 0.24
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0.02,
+     "took": 0.27
+    },
+    {
+     "name": "libc",
+     "waited": 0.0,
+     "took": 0.35
+    },
+    {
+     "name": "jobserver",
+     "waited": 0.01,
+     "took": 0.22
+    },
+    {
+     "name": "cc",
+     "waited": 0.07,
+     "took": 0.71
+    },
+    {
+     "name": "pcre2-sys build-script",
+     "waited": 0,
+     "took": 0.11
+    },
+    {
+     "name": "pcre2-sys build-script (run)",
+     "waited": 0.0,
+     "took": 6.69
+    },
+    {
+     "name": "pcre2-sys",
+     "waited": 0.0,
+     "took": 0.05
+    },
+    {
+     "name": "pcre2",
+     "waited": 0.0,
+     "took": 0.3
+    }
+   ],
+   "path took": 8.94,
+   "path waited": 0.24
+  },
+  {
+   "what": "From nothing",
+   "round": 1,
+   "wall": 4.927,
+   "cpu": 43.75,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.14,
+     "took": 0.86
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.0,
+     "took": 1.07
+    },
+    {
+     "name": "bstr",
+     "waited": 0,
+     "took": 0.18
+    },
+    {
+     "name": "globset",
+     "waited": 0.0,
+     "took": 0.19
+    },
+    {
+     "name": "ignore",
+     "waited": 0.0,
+     "took": 1.15
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.0,
+     "took": 1.31
+    }
+   ],
+   "path took": 4.76,
+   "path waited": 0.14
+  },
+  {
+   "what": "Nothing to do",
+   "round": 1,
+   "wall": 0.062,
+   "cpu": 0.057
+  },
+  {
+   "what": "Running the tests",
+   "round": 1,
+   "wall": 7.249,
+   "cpu": 8.181
+  },
+  {
+   "what": "E10",
+   "round": 1,
+   "wall": 1.802,
+   "cpu": 9.498
+  },
+  {
+   "what": "E10, and back",
+   "round": 1,
+   "wall": 0.57,
+   "cpu": 2.834
+  },
+  {
+   "what": "E11",
+   "round": 1,
+   "wall": 0.976,
+   "cpu": 5.529
+  },
+  {
+   "what": "E11, and back",
+   "round": 1,
+   "wall": 1.047,
+   "cpu": 5.245
+  },
+  {
+   "what": "E12",
+   "round": 1,
+   "wall": 5.191,
+   "cpu": 30.169
+  },
+  {
+   "what": "E12, and back",
+   "round": 1,
+   "wall": 0.602,
+   "cpu": 2.731
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 1,
+   "wall": 8.838,
+   "cpu": 67.308,
+   "units": 66,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.14,
+     "took": 1.34
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.03,
+     "took": 2.39
+    },
+    {
+     "name": "bstr",
+     "waited": 0.01,
+     "took": 0.23
+    },
+    {
+     "name": "globset",
+     "waited": 0,
+     "took": 0.24
+    },
+    {
+     "name": "ignore",
+     "waited": 0.0,
+     "took": 1.41
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.0,
+     "took": 3.02
+    }
+   ],
+   "path took": 8.63,
+   "path waited": 0.18
+  },
+  {
+   "what": "From nothing",
+   "round": 2,
+   "wall": 5.866,
+   "cpu": 44.801,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.14,
+     "took": 1.14
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.0,
+     "took": 1.51
+    },
+    {
+     "name": "bstr",
+     "waited": 0.01,
+     "took": 0.21
+    },
+    {
+     "name": "globset",
+     "waited": 0,
+     "took": 0.18
+    },
+    {
+     "name": "ignore",
+     "waited": 0.01,
+     "took": 1.23
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.0,
+     "took": 1.42
+    }
+   ],
+   "path took": 5.69,
+   "path waited": 0.16
+  },
+  {
+   "what": "Nothing to do",
+   "round": 2,
+   "wall": 0.059,
+   "cpu": 0.053
+  },
+  {
+   "what": "Running the tests",
+   "round": 2,
+   "wall": 7.669,
+   "cpu": 8.289
+  },
+  {
+   "what": "E10",
+   "round": 2,
+   "wall": 1.65,
+   "cpu": 8.892
+  },
+  {
+   "what": "E10, and back",
+   "round": 2,
+   "wall": 0.542,
+   "cpu": 3.079
+  },
+  {
+   "what": "E11",
+   "round": 2,
+   "wall": 0.922,
+   "cpu": 5.404
+  },
+  {
+   "what": "E11, and back",
+   "round": 2,
+   "wall": 0.93,
+   "cpu": 5.435
+  },
+  {
+   "what": "E12",
+   "round": 2,
+   "wall": 5.228,
+   "cpu": 28.625
+  },
+  {
+   "what": "E12, and back",
+   "round": 2,
+   "wall": 0.548,
+   "cpu": 3.554
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 2,
+   "wall": 19.442,
+   "cpu": 72.076,
+   "units": 66,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.12,
+     "took": 0.24
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0.01,
+     "took": 0.07
+    },
+    {
+     "name": "libc",
+     "waited": 0.0,
+     "took": 0.85
+    },
+    {
+     "name": "jobserver",
+     "waited": 0.0,
+     "took": 0.23
+    },
+    {
+     "name": "cc",
+     "waited": 0.01,
+     "took": 1.37
+    },
+    {
+     "name": "pcre2-sys build-script",
+     "waited": 0.01,
+     "took": 0.25
+    },
+    {
+     "name": "pcre2-sys build-script (run)",
+     "waited": 0,
+     "took": 15.47
+    },
+    {
+     "name": "pcre2-sys",
+     "waited": 0.0,
+     "took": 0.07
+    },
+    {
+     "name": "pcre2",
+     "waited": 0.0,
+     "took": 0.45
+    },
+    {
+     "name": "grep-pcre2",
+     "waited": 0.01,
+     "took": 0.27
+    }
+   ],
+   "path took": 19.27,
+   "path waited": 0.16
+  },
+  {
+   "what": "From nothing",
+   "round": 3,
+   "wall": 13.999,
+   "cpu": 50.19,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.19,
+     "took": 2.26
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0.0,
+     "took": 3.2
+    },
+    {
+     "name": "bstr",
+     "waited": 0.0,
+     "took": 0.25
+    },
+    {
+     "name": "globset",
+     "waited": 0.0,
+     "took": 0.45
+    },
+    {
+     "name": "ignore",
+     "waited": 0,
+     "took": 2.81
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.01,
+     "took": 4.69
+    }
+   ],
+   "path took": 13.66,
+   "path waited": 0.2
+  },
+  {
+   "what": "Nothing to do",
+   "round": 3,
+   "wall": 0.121,
+   "cpu": 0.091
+  },
+  {
+   "what": "Running the tests",
+   "round": 3,
+   "wall": 8.553,
+   "cpu": 8.828
+  },
+  {
+   "what": "E10",
+   "round": 3,
+   "wall": 1.7,
+   "cpu": 8.964
+  },
+  {
+   "what": "E10, and back",
+   "round": 3,
+   "wall": 0.588,
+   "cpu": 3.018
+  },
+  {
+   "what": "E11",
+   "round": 3,
+   "wall": 0.962,
+   "cpu": 5.433
+  },
+  {
+   "what": "E11, and back",
+   "round": 3,
+   "wall": 0.997,
+   "cpu": 5.411
+  },
+  {
+   "what": "E12",
+   "round": 3,
+   "wall": 5.27,
+   "cpu": 30.391
+  },
+  {
+   "what": "E12, and back",
+   "round": 3,
+   "wall": 0.574,
+   "cpu": 2.463
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 3,
+   "wall": 9.19,
+   "cpu": 67.238,
+   "units": 66,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.17,
+     "took": 0.46
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0,
+     "took": 0.08
+    },
+    {
+     "name": "libc",
+     "waited": 0.0,
+     "took": 0.48
+    },
+    {
+     "name": "jobserver",
+     "waited": 0.0,
+     "took": 0.1
+    },
+    {
+     "name": "cc",
+     "waited": 0.0,
+     "took": 0.68
+    },
+    {
+     "name": "pcre2-sys build-script",
+     "waited": 0.0,
+     "took": 0.17
+    },
+    {
+     "name": "pcre2-sys build-script (run)",
+     "waited": 0.0,
+     "took": 6.69
+    },
+    {
+     "name": "pcre2-sys",
+     "waited": 0.0,
+     "took": 0.05
+    },
+    {
+     "name": "pcre2",
+     "waited": 0,
+     "took": 0.3
+    }
+   ],
+   "path took": 9.01,
+   "path waited": 0.17
+  },
+  {
+   "what": "From nothing",
+   "round": 4,
+   "wall": 8.221,
+   "cpu": 47.513,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.18,
+     "took": 1.64
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0,
+     "took": 1.86
+    },
+    {
+     "name": "bstr",
+     "waited": 0.01,
+     "took": 0.22
+    },
+    {
+     "name": "globset",
+     "waited": 0,
+     "took": 0.5
+    },
+    {
+     "name": "ignore",
+     "waited": 0,
+     "took": 1.76
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.01,
+     "took": 2.02
+    }
+   ],
+   "path took": 8.0,
+   "path waited": 0.2
+  },
+  {
+   "what": "Nothing to do",
+   "round": 4,
+   "wall": 0.064,
+   "cpu": 0.059
+  },
+  {
+   "what": "Running the tests",
+   "round": 4,
+   "wall": 7.582,
+   "cpu": 8.43
+  },
+  {
+   "what": "E10",
+   "round": 4,
+   "wall": 1.89,
+   "cpu": 9.553
+  },
+  {
+   "what": "E10, and back",
+   "round": 4,
+   "wall": 0.549,
+   "cpu": 2.59
+  },
+  {
+   "what": "E11",
+   "round": 4,
+   "wall": 0.986,
+   "cpu": 5.415
+  },
+  {
+   "what": "E11, and back",
+   "round": 4,
+   "wall": 0.953,
+   "cpu": 5.225
+  },
+  {
+   "what": "E12",
+   "round": 4,
+   "wall": 4.895,
+   "cpu": 30.046
+  },
+  {
+   "what": "E12, and back",
+   "round": 4,
+   "wall": 0.563,
+   "cpu": 2.764
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 4,
+   "wall": 9.459,
+   "cpu": 67.624,
+   "units": 66,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.13,
+     "took": 0.25
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0.01,
+     "took": 0.11
+    },
+    {
+     "name": "libc",
+     "waited": 0.0,
+     "took": 0.3
+    },
+    {
+     "name": "jobserver",
+     "waited": 0.04,
+     "took": 0.11
+    },
+    {
+     "name": "cc",
+     "waited": 0.0,
+     "took": 0.83
+    },
+    {
+     "name": "pcre2-sys build-script",
+     "waited": 0.01,
+     "took": 0.16
+    },
+    {
+     "name": "pcre2-sys build-script (run)",
+     "waited": 0,
+     "took": 7.14
+    },
+    {
+     "name": "pcre2-sys",
+     "waited": 0.0,
+     "took": 0.05
+    },
+    {
+     "name": "pcre2",
+     "waited": 0.0,
+     "took": 0.3
+    }
+   ],
+   "path took": 9.25,
+   "path waited": 0.19
+  },
+  {
+   "what": "From nothing",
+   "round": 5,
+   "wall": 6.37,
+   "cpu": 46.57,
+   "units": 93,
+   "path": [
+    {
+     "name": "regex-syntax",
+     "waited": 0.14,
+     "took": 1.08
+    },
+    {
+     "name": "regex-automata",
+     "waited": 0,
+     "took": 1.17
+    },
+    {
+     "name": "bstr",
+     "waited": 0.0,
+     "took": 0.23
+    },
+    {
+     "name": "globset",
+     "waited": 0.0,
+     "took": 0.37
+    },
+    {
+     "name": "ignore",
+     "waited": 0.0,
+     "took": 1.52
+    },
+    {
+     "name": "ripgrep rg \"bin\"",
+     "waited": 0.0,
+     "took": 1.84
+    }
+   ],
+   "path took": 6.21,
+   "path waited": 0.14
+  },
+  {
+   "what": "Nothing to do",
+   "round": 5,
+   "wall": 0.059,
+   "cpu": 0.053
+  },
+  {
+   "what": "Running the tests",
+   "round": 5,
+   "wall": 7.421,
+   "cpu": 8.323
+  },
+  {
+   "what": "E10",
+   "round": 5,
+   "wall": 2.425,
+   "cpu": 9.854
+  },
+  {
+   "what": "E10, and back",
+   "round": 5,
+   "wall": 0.791,
+   "cpu": 2.461
+  },
+  {
+   "what": "E11",
+   "round": 5,
+   "wall": 1.205,
+   "cpu": 5.118
+  },
+  {
+   "what": "E11, and back",
+   "round": 5,
+   "wall": 1.024,
+   "cpu": 5.271
+  },
+  {
+   "what": "E12",
+   "round": 5,
+   "wall": 4.798,
+   "cpu": 28.953
+  },
+  {
+   "what": "E12, and back",
+   "round": 5,
+   "wall": 0.679,
+   "cpu": 2.961
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 5,
+   "wall": 10.831,
+   "cpu": 67.455,
+   "units": 66,
+   "path": [
+    {
+     "name": "libc build-script",
+     "waited": 0.13,
+     "took": 0.3
+    },
+    {
+     "name": "libc build-script (run)",
+     "waited": 0.01,
+     "took": 0.23
+    },
+    {
+     "name": "libc",
+     "waited": 0.0,
+     "took": 0.4
+    },
+    {
+     "name": "jobserver",
+     "waited": 0.0,
+     "took": 0.23
+    },
+    {
+     "name": "cc",
+     "waited": 0.0,
+     "took": 0.7
+    },
+    {
+     "name": "pcre2-sys build-script",
+     "waited": 0,
+     "took": 0.32
+    },
+    {
+     "name": "pcre2-sys build-script (run)",
+     "waited": 0.01,
+     "took": 8.02
+    },
+    {
+     "name": "pcre2-sys",
+     "waited": 0.0,
+     "took": 0.05
+    },
+    {
+     "name": "pcre2",
+     "waited": 0.01,
+     "took": 0.4
+    }
+   ],
+   "path took": 10.65,
+   "path waited": 0.16
+  }
+ ]
+}

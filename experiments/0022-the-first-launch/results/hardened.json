@@ -1,0 +1,19 @@
+{
+ "first launch, nobody has asked": 134.2,
+ "what macOS answers to asks": [
+  "no",
+  "no",
+  "no",
+  "no",
+  "no"
+ ],
+ "first launch, somebody has": 5.5,
+ "what macOS answers to asks-hardened": [
+  "no",
+  "no",
+  "no",
+  "no",
+  "no"
+ ],
+ "first launch, somebody with the hardened runtime has": 5.8
+}

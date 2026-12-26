@@ -1,0 +1,121 @@
+name: night
+
+# Says every night what everything costs that people ask all the time, and since when, if it is not what it was. How it is
+# measured is in docs/benchmark-protocol.md. The results are in the branch `nights`, a line of JSON for each question, and
+# one for each hunt of referee.yml. So this begins when those of the night have ended, however that went.
+#
+# `news` fails if something is worse since the last night, and the next night it does not fail for the same thing. To find
+# the commit that did it, measure some of those in between:
+#
+#   gh workflow run night.yml -f commit=COMMIT
+on:
+  workflow_run:
+    workflows: [referee]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit of main to measure. Without it, the last one.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    # Not after a hunt that somebody has asked for.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # To read what the hunts have left.
+      actions: read
+    # The first whole night took 5 minutes, and the build before it 2.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # How many commits a commit has before it says where it goes.
+          fetch-depth: 0
+      - name: Versions
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup toolchain install stable nightly --profile minimal
+          sudo apt-get update && sudo apt-get install -y strace
+      # Whoever asks is always the newest one, so that everybody is asked the same.
+      - name: Build
+        env:
+          COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha || 'HEAD' }}
+        run: |
+          git worktree add --detach ../subject "$COMMIT"
+          (cd ../subject && cargo build --release --locked -p chispa)
+          cargo build --release --locked -p chispa-bench
+      - name: Measure
+        # rustup says to whatever Cargo runs which Rust is ours.
+        run: |
+          commit="$(git -C ../subject rev-parse HEAD)"
+          number="$(git -C ../subject rev-list --count --first-parent HEAD)"
+          cargo run --release --locked -p chispa-bench -- \
+            night ../subject/target/release/chispa "$commit" "$number" stable nightly > night.jsonl
+      - name: What the hunts have left
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          pattern: reports-*
+          path: hunts
+      - name: How many answers they compared, and how many were wrong
+        if: github.event_name == 'workflow_run'
+        # Without them the night still has all the rest.
+        run: |
+          target/release/chispa-bench hunts night.jsonl hunts > hunts.jsonl || echo "::warning::nobody knows how the hunts went"
+          cat hunts.jsonl >> night.jsonl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: night
+          path: |
+            night.jsonl
+            target/release/chispa-bench
+
+  # It can write in the repository, so it runs nothing but Git.
+  keep:
+    needs: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: night
+      - name: Add it to the other nights
+        env:
+          REPOSITORY: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+        run: |
+          git init -q -b nights nights
+          cd nights
+          # The first night there is no such branch.
+          git pull -q "$REPOSITORY" nights || true
+          cat ../night.jsonl >> nights.jsonl
+          git add nights.jsonl
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "A night of ${GITHUB_SHA:0:10}"
+          git push -q "$REPOSITORY" nights
+
+  news:
+    needs: keep
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: night
+      - name: What has changed
+        # With `pipefail`, unlike the usual one.
+        shell: bash
+        run: |
+          git clone -q --depth 1 --branch nights "https://github.com/$GITHUB_REPOSITORY" nights
+          chmod +x target/release/chispa-bench
+          target/release/chispa-bench news nights/nights.jsonl | tee "$GITHUB_STEP_SUMMARY"

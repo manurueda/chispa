@@ -1,0 +1,379 @@
+[
+ {
+  "after": "c4f91959efc0b67f6b944fb6e7212073ed091d3b",
+  "before": "c4f91959efc0b67f6b944fb6e7212073ed091d3b",
+  "kind": "the same",
+  "sums": {
+   "come": 22379,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 499,
+     "neutral": 499,
+     "total": 499,
+     "units": 10
+    },
+    "others": {
+     "come": 22379,
+     "ideal": 22379,
+     "neutral": 22379,
+     "total": 22379,
+     "units": 67
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 1559,
+     "neutral": 1559,
+     "total": 1559,
+     "units": 6
+    }
+   },
+   "ideal": 24437,
+   "neutral": 24437,
+   "only_paths": {
+    "build scripts at work": 499,
+    "the project": 1559
+   },
+   "other_bytes": {},
+   "spared": {},
+   "total": 24437,
+   "units": 83,
+   "why": {}
+  }
+ },
+ {
+  "after": "f8601e5bc9a16e9c09dc6d87241ebf2a34aa8026",
+  "at": "2022-12-05",
+  "before": "9770b89cf4ba8d42b226b73e9d2771de4b131b70",
+  "files": 4,
+  "kind": "a pull request",
+  "rust_lines": 9,
+  "sums": {
+   "come": 11100,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 264,
+     "neutral": 249,
+     "total": 336,
+     "units": 11
+    },
+    "others": {
+     "come": 11100,
+     "ideal": 11100,
+     "neutral": 11100,
+     "total": 19050,
+     "units": 58
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 0,
+     "neutral": 0,
+     "total": 1604,
+     "units": 6
+    }
+   },
+   "ideal": 11364,
+   "neutral": 11349,
+   "only_paths": {
+    "build scripts at work": 249
+   },
+   "other_bytes": {},
+   "spared": {
+    "another version of the package": 15
+   },
+   "total": 20990,
+   "units": 75,
+   "why": {
+    "another version of the package": 7238,
+    "its own source": 1180,
+    "only something below it": 1223
+   }
+  }
+ },
+ {
+  "after": "4833c2afe4085a520c4505c33375a371917f39f7",
+  "at": "2022-12-07",
+  "before": "1df35eeb6312ff642922ca2185b53fd2f06d3ef7",
+  "files": 4,
+  "kind": "a pull request",
+  "rust_lines": 121,
+  "sums": {
+   "come": 15073,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 305,
+     "neutral": 305,
+     "total": 340,
+     "units": 11
+    },
+    "others": {
+     "come": 15073,
+     "ideal": 15073,
+     "neutral": 15073,
+     "total": 19494,
+     "units": 61
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 0,
+     "neutral": 0,
+     "total": 1550,
+     "units": 6
+    }
+   },
+   "ideal": 15378,
+   "neutral": 15378,
+   "only_paths": {
+    "build scripts at work": 305
+   },
+   "other_bytes": {},
+   "spared": {},
+   "total": 21384,
+   "units": 78,
+   "why": {
+    "another version of the package": 799,
+    "its own source": 1148,
+    "only something below it": 3422,
+    "there was no such crate, program or test": 637
+   }
+  }
+ },
+ {
+  "after": "ce70246f8060cc73ae1c34822de08a799b8ae8f2",
+  "at": "2023-08-21",
+  "before": "a306c820248f3bb0bd4a9155e3923c95999bb839",
+  "files": 2,
+  "kind": "a pull request",
+  "rust_lines": 156,
+  "sums": {
+   "come": 22990,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 570,
+     "neutral": 570,
+     "total": 570,
+     "units": 10
+    },
+    "others": {
+     "come": 22990,
+     "ideal": 22990,
+     "neutral": 22990,
+     "total": 22990,
+     "units": 68
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 857,
+     "neutral": 857,
+     "total": 1613,
+     "units": 6
+    }
+   },
+   "ideal": 24417,
+   "neutral": 24417,
+   "only_paths": {
+    "build scripts at work": 570,
+    "the project": 857
+   },
+   "other_bytes": {},
+   "spared": {},
+   "total": 25173,
+   "units": 84,
+   "why": {
+    "its own source": 756
+   }
+  }
+ },
+ {
+  "after": "9770b89cf4ba8d42b226b73e9d2771de4b131b70",
+  "at": "2022-12-05",
+  "before": "8d3aa651340b3dec294c3ec49647af17a02c4bf2",
+  "files": 3,
+  "kind": "a pull request",
+  "rust_lines": 181,
+  "sums": {
+   "come": 20049,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 393,
+     "neutral": 393,
+     "total": 393,
+     "units": 13
+    },
+    "others": {
+     "come": 20049,
+     "ideal": 20049,
+     "neutral": 20049,
+     "total": 20049,
+     "units": 64
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 0,
+     "neutral": 0,
+     "total": 1564,
+     "units": 6
+    }
+   },
+   "ideal": 20442,
+   "neutral": 20442,
+   "only_paths": {
+    "build scripts at work": 393
+   },
+   "other_bytes": {},
+   "spared": {},
+   "total": 22006,
+   "units": 83,
+   "why": {
+    "its own source": 1386,
+    "only something below it": 178
+   }
+  }
+ },
+ {
+  "after": "c24280620a5bac5a32e7676410ba6bbd605496ae",
+  "at": "2023-04-21",
+  "before": "d6af23269128cc6544385954d08a0034b64b5915",
+  "files": 2,
+  "kind": "a week",
+  "rust_lines": 0,
+  "sums": {
+   "come": 19261,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 328,
+     "neutral": 328,
+     "total": 328,
+     "units": 11
+    },
+    "others": {
+     "come": 19261,
+     "ideal": 19261,
+     "neutral": 19261,
+     "total": 19261,
+     "units": 61
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 1482,
+     "neutral": 1482,
+     "total": 1482,
+     "units": 6
+    }
+   },
+   "ideal": 21071,
+   "neutral": 21071,
+   "only_paths": {
+    "build scripts at work": 328,
+    "the project": 1482
+   },
+   "other_bytes": {},
+   "spared": {},
+   "total": 21071,
+   "units": 78,
+   "why": {}
+  }
+ },
+ {
+  "after": "5981fc87250ed4fe4d95c5c9dc8bc8c8e92e309c",
+  "at": "2023-07-26",
+  "before": "2a534483c8b186622d85cd79bde0edf3d98b862c",
+  "files": 7,
+  "kind": "a week",
+  "rust_lines": 22,
+  "sums": {
+   "come": 2148,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 13,
+     "neutral": 13,
+     "total": 560,
+     "units": 10
+    },
+    "others": {
+     "come": 2148,
+     "ideal": 2148,
+     "neutral": 2148,
+     "total": 22745,
+     "units": 68
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 0,
+     "neutral": 0,
+     "total": 1538,
+     "units": 6
+    }
+   },
+   "ideal": 2161,
+   "neutral": 2161,
+   "only_paths": {
+    "build scripts at work": 13
+   },
+   "other_bytes": {},
+   "spared": {},
+   "total": 24843,
+   "units": 84,
+   "why": {
+    "another version of the package": 18359,
+    "only something below it": 1029,
+    "there was no such crate, program or test": 3294
+   }
+  }
+ },
+ {
+  "after": "c4f91959efc0b67f6b944fb6e7212073ed091d3b",
+  "at": "2023-12-10",
+  "before": "663e4c19ffb79ff12f5e336cda1d064d0e8fb623",
+  "files": 4,
+  "kind": "a week",
+  "rust_lines": 106,
+  "sums": {
+   "come": 22426,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 513,
+     "neutral": 513,
+     "total": 513,
+     "units": 10
+    },
+    "others": {
+     "come": 22426,
+     "ideal": 22426,
+     "neutral": 22426,
+     "total": 22426,
+     "units": 67
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 268,
+     "neutral": 0,
+     "total": 1590,
+     "units": 6
+    }
+   },
+   "ideal": 23207,
+   "neutral": 22939,
+   "only_paths": {
+    "build scripts at work": 513
+   },
+   "other_bytes": {},
+   "spared": {
+    "only something below it": 268
+   },
+   "total": 24529,
+   "units": 83,
+   "why": {
+    "its own source": 1153,
+    "only something below it": 437
+   }
+  }
+ }
+]

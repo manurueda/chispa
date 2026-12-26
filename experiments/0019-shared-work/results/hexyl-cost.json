@@ -1,0 +1,323 @@
+[
+ {
+  "block": 0,
+  "cpu": 28.95,
+  "how": "without",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {},
+   "resumed": 0,
+   "saved": 0,
+   "spent": 0,
+   "unshared": [],
+   "why": []
+  },
+  "wall": 7.71
+ },
+ {
+  "block": 0,
+  "cpu": 30.05,
+  "how": "empty",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 5,
+    "Kept": 66
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 28249,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     2644,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     101,
+     7
+    ],
+    [
+     "it does not say what it reads",
+     39,
+     2
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     28,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     28109,
+     73
+    ]
+   ]
+  },
+  "wall": 8.23
+ },
+ {
+  "block": 0,
+  "cpu": 3.52,
+  "how": "full",
+  "journal": {
+   "middle_took": 2,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 5,
+    "Reused": 66
+   },
+   "resumed": 1,
+   "saved": 25437,
+   "spent": 2717,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     2552,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     100,
+     7
+    ],
+    [
+     "it does not say what it reads",
+     37,
+     2
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     28,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     2580,
+     7
+    ]
+   ]
+  },
+  "wall": 1.17
+ },
+ {
+  "block": 1,
+  "cpu": 28.86,
+  "how": "without",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {},
+   "resumed": 0,
+   "saved": 0,
+   "spent": 0,
+   "unshared": [],
+   "why": []
+  },
+  "wall": 7.63
+ },
+ {
+  "block": 1,
+  "cpu": 30.12,
+  "how": "empty",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 5,
+    "Kept": 66
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 28454,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     2742,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     106,
+     7
+    ],
+    [
+     "it does not say what it reads",
+     38,
+     2
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     30,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     28310,
+     73
+    ]
+   ]
+  },
+  "wall": 8.07
+ },
+ {
+  "block": 1,
+  "cpu": 3.62,
+  "how": "full",
+  "journal": {
+   "middle_took": 2,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 5,
+    "Reused": 66
+   },
+   "resumed": 1,
+   "saved": 25538,
+   "spent": 2737,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     2574,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     101,
+     7
+    ],
+    [
+     "it does not say what it reads",
+     35,
+     2
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     27,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     2601,
+     7
+    ]
+   ]
+  },
+  "wall": 1.19
+ },
+ {
+  "block": 2,
+  "cpu": 28.91,
+  "how": "without",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {},
+   "resumed": 0,
+   "saved": 0,
+   "spent": 0,
+   "unshared": [],
+   "why": []
+  },
+  "wall": 7.64
+ },
+ {
+  "block": 2,
+  "cpu": 30.19,
+  "how": "empty",
+  "journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 5,
+    "Kept": 66
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 28408,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     2731,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     103,
+     7
+    ],
+    [
+     "it does not say what it reads",
+     39,
+     2
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     28,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     28266,
+     73
+    ]
+   ]
+  },
+  "wall": 8.15
+ },
+ {
+  "block": 2,
+  "cpu": 3.79,
+  "how": "full",
+  "journal": {
+   "middle_took": 2,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 5,
+    "Reused": 66
+   },
+   "resumed": 2,
+   "saved": 25507,
+   "spent": 2858,
+   "unshared": [
+    [
+     "we cannot see what its macros do here",
+     2683,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     108,
+     7
+    ],
+    [
+     "it does not say what it reads",
+     39,
+     2
+    ],
+    [
+     "its macros know where Cargo builds, and we cannot see what they do here",
+     28,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     2711,
+     7
+    ]
+   ]
+  },
+  "wall": 1.25
+ }
+]

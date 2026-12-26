@@ -1,0 +1,5 @@
+# Crates of others that compile C, C++ or assembly in their build scripts, each in its own way, and one of ours that does
+# all that a crate can do to write down where it is.
+[workspace]
+members = ["here", "odd"]
+resolver = "2"

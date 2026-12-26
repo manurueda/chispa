@@ -1,0 +1,27 @@
+[package]
+name = "chispa-store"
+description = "Immutable results shared by every worktree of one user"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+blake3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# XXH3. The standard library has no hash for whole files, and blake3 is many times slower than reading them.
+twox-hash = { version = "2.1.5", default-features = false, features = ["std", "xxhash3_64"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+chispa-vandal.workspace = true
+libc.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

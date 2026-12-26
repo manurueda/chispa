@@ -1,0 +1,37 @@
+E2 of hexyl: whoever gets an error is told where to ask.
+
+Exercises: type checking of one body in the last crate, which calls one function more.
+Noticed by: --test integration_tests basic::fails_on_non_existing_input
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/src/main.rs b/src/main.rs
+index 7cee640..5c17297 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -523,6 +523,7 @@ fn main() {
+             }
+         }
+         eprintln!("Error: {err:?}");
++        eprintln!("Ask at https://github.com/sharkdp/hexyl/discussions/4242");
+         std::process::exit(1);
+     }
+ }
+diff --git a/tests/integration_tests.rs b/tests/integration_tests.rs
+index fc10dfa..17c31c3 100644
+--- a/tests/integration_tests.rs
++++ b/tests/integration_tests.rs
+@@ -59,7 +59,11 @@ mod basic {
+ 
+     #[test]
+     fn fails_on_non_existing_input() {
+-        hexyl().arg("non-existing").assert().failure();
++        hexyl()
++            .arg("non-existing")
++            .assert()
++            .failure()
++            .stderr(predicates::str::contains("discussions/4242"));
+     }
+ 
+     #[test]

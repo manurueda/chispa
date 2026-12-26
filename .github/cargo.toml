@@ -1,0 +1,13 @@
+# What the machines of GitHub say to Cargo (`cargo --config .github/cargo.toml`). It is here and not in variables because
+# our tests start Cargo too, and what they start would hear it.
+
+[build]
+# Every machine starts from nothing, and nobody compiles there again.
+incremental = false
+
+[profile.dev]
+# Nobody debugs there. Without it there is less to write and to link, and their disk has 14 GB.
+debug = false
+
+[term]
+color = "always"

@@ -1,0 +1,25 @@
+[package]
+name = "chispa-ld"
+description = "Links the part of a program that changes, for quick answers on a Mac with an Apple processor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Knows the structures of Mach-O files and archives and never reads outside of them. The standard library knows no
+# file format. `unaligned`, because the members of an archive are at any even address.
+object.workspace = true
+serde.workspace = true
+# The hash that Apple chose for signatures. The standard library has no cryptographic hash.
+sha2.workspace = true
+
+[dev-dependencies]
+chispa-image.workspace = true
+chispa-vandal.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

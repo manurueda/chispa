@@ -1,0 +1,6 @@
+# Moved by hand, in a change of its own. Not 1.94 to 1.96.0: they compile some safe code wrongly
+# (https://github.com/rust-lang/rust/issues/158206). From 1.99 on so does this one, without .cargo/config.toml.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

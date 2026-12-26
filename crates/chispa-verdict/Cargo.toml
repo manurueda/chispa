@@ -1,0 +1,24 @@
+[package]
+name = "chispa-verdict"
+description = "What a fast answer is worth, and what the Rust that a project pins says about it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Names entries on disk and notices when one was edited or moved. The standard library has no keyed hash.
+blake3.workspace = true
+chispa-engine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+chispa-trace.workspace = true
+chispa-vandal.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

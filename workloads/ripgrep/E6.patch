@@ -1,0 +1,41 @@
+E6 of ripgrep: the core of every search says something else in the log.
+
+Exercises: the body of a generic function, which is compiled again for each matcher with each printer.
+Noticed by: --test integration misc::trace_says_how_lines_are_searched
+
+The code around the change is part of ripgrep, https://github.com/BurntSushi/ripgrep, Unlicense OR MIT,
+at 6670aede458f62440fc8a9aab753230902860e0e. LICENSE-MIT is next to this file.
+
+diff --git a/crates/searcher/src/searcher/core.rs b/crates/searcher/src/searcher/core.rs
+index e0693c0..126c885 100644
+--- a/crates/searcher/src/searcher/core.rs
++++ b/crates/searcher/src/searcher/core.rs
+@@ -64,7 +64,9 @@ impl<'s, M: Matcher, S: Sink> Core<'s, M, S> {
+         };
+         if !core.searcher.multi_line_with_matcher(&core.matcher) {
+             if core.is_line_by_line_fast() {
+-                log::trace!("searcher core: will use fast line searcher");
++                log::trace!(
++                    "searcher core: will use fast line searcher (issue 4242)"
++                );
+             } else {
+                 log::trace!("searcher core: will use slow line searcher");
+             }
+diff --git a/tests/misc.rs b/tests/misc.rs
+index 268e464..d9dd9db 100644
+--- a/tests/misc.rs
++++ b/tests/misc.rs
+@@ -28,6 +28,13 @@ sherlock:be, to a very large extent, the result of luck. Sherlock Holmes
+     eqnice!(expected, cmd.arg("Sherlock").stdout());
+ });
+ 
++rgtest!(trace_says_how_lines_are_searched, |dir: Dir, mut cmd: TestCommand| {
++    dir.create("sherlock", SHERLOCK);
++    let output = cmd.args(["--trace", "Sherlock", "sherlock"]).output();
++    let stderr = String::from_utf8_lossy(&output.stderr);
++    assert!(stderr.contains("fast line searcher (issue 4242)"), "{stderr}");
++});
++
+ rgtest!(line_numbers, |dir: Dir, mut cmd: TestCommand| {
+     dir.create("sherlock", SHERLOCK);
+ 

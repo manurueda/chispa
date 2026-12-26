@@ -1,0 +1,39 @@
+//! What other crates use, directly, copied into them or inlined.
+
+#[macro_export]
+macro_rules! offset {
+    ($value:expr) => {
+        $value + «macro»
+    };
+}
+
+mod flat;
+mod nested;
+
+pub use flat::{inlined, line, literal, statement, widen};
+pub use nested::{added, scaled};
+
+pub const FEATURE: &str = if cfg!(feature = "extra") { "on" } else { "off" };
+
+#[allow(unexpected_cfgs, reason = "somebody gives it with RUSTFLAGS")]
+pub const FLAG: &str = if cfg!(other) { "on" } else { "off" };
+
+pub const FOLDER: &str = macros::folder_quietly!("folder");
+
+pub struct Pair {
+    pub first: u8,
+    //?fields pub extra: u64,
+    pub second: u32,
+}
+
+pub trait Speak {
+    fn say(&self) -> u32 {
+        1
+    }
+}
+
+impl Speak for Pair {
+    //?method fn say(&self) -> u32 { 2 }
+}
+
+macros::pause!();

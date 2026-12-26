@@ -1,0 +1,65 @@
+[
+ {
+  "after": "570e1867af23ea2d32af78e00f4b463dc14755ea",
+  "before": "570e1867af23ea2d32af78e00f4b463dc14755ea",
+  "kind": "the same",
+  "sums": {
+   "come": 18623,
+   "groups": {
+    "build scripts at work": {
+     "come": 0,
+     "ideal": 251887,
+     "neutral": 251887,
+     "total": 251887,
+     "units": 24
+    },
+    "others": {
+     "come": 18623,
+     "ideal": 23703,
+     "neutral": 23383,
+     "total": 24172,
+     "units": 77
+    },
+    "the project": {
+     "come": 0,
+     "ideal": 886,
+     "neutral": 549,
+     "total": 886,
+     "units": 6
+    }
+   },
+   "ideal": 276476,
+   "neutral": 275819,
+   "only_paths": {
+    "build scripts at work": 251887,
+    "others: bindgen": 2515,
+    "others: blake3": 223,
+    "others: constant_time_eq": 145,
+    "others: libsqlite3-sys": 103,
+    "others: onig_sys": 441,
+    "others: psm": 42,
+    "others: ring": 925,
+    "others: rustversion": 312,
+    "others: zstd-sys": 54,
+    "the project": 549
+   },
+   "other_bytes": {
+    "aws-lc-sys build script run": 23514,
+    "here here rlib": 120,
+    "here here test": 140,
+    "libgit2-sys build script run": 14921,
+    "libz-ng-sys build script run": 7955,
+    "openssl-sys build script run": 141834,
+    "tikv-jemalloc-sys build script run": 50342
+   },
+   "spared": {
+    "what its build script made": 657
+   },
+   "total": 276945,
+   "units": 107,
+   "why": {
+    "what its build script made": 1126
+   }
+  }
+ }
+]

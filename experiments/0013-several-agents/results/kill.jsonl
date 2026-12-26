@@ -1,0 +1,23 @@
+{"setup": "cargo", "what": "from nothing, and one is killed", "agent": 2, "seconds": 105.77, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "from nothing, and one is killed", "agent": 1, "seconds": 106.91, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "from nothing, and one is killed", "agent": 3, "seconds": 105.32, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cargo", "what": "what it had started is gone", "seconds": 9.9, "processes": 5}
+{"setup": "cargo", "what": "from nothing, once more after it was killed", "agent": 0, "seconds": 92.36, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "cache", "what": "from nothing, and one is killed", "agent": 3, "seconds": 40.96, "exit": 0, "some_wait_for_a_turn": 2.72, "some_wait_for_the_same": 23.2, "all_wait_for_a_turn": 2.22, "all_wait_for_the_same": 10.69}
+{"setup": "cache", "what": "from nothing, and one is killed", "agent": 1, "seconds": 45.98, "exit": 0, "some_wait_for_a_turn": 4.34, "some_wait_for_the_same": 21.48, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 3.23}
+{"setup": "cache", "what": "what it had started is gone", "seconds": 0.11, "processes": 9}
+{"setup": "cache", "what": "from nothing, once more after it was killed", "agent": 0, "seconds": 39.6, "exit": 0, "some_wait_for_a_turn": 3.22, "some_wait_for_the_same": 22.98, "all_wait_for_a_turn": 1.31, "all_wait_for_the_same": 11.49}
+{"setup": "cache", "what": "from nothing, and one is killed", "agent": 2, "seconds": 46.41, "exit": 0, "some_wait_for_a_turn": 7.57, "some_wait_for_the_same": 29.96, "all_wait_for_a_turn": 2.72, "all_wait_for_the_same": 16.34}
+{"setup": "chispa", "what": "from nothing, and one is killed", "agent": 2, "seconds": 36.62, "exit": 0, "some_wait_for_a_turn": 8.67, "some_wait_for_the_same": 23.5, "all_wait_for_a_turn": 1.11, "all_wait_for_the_same": 4.54}
+{"setup": "chispa", "what": "what it had started is gone", "seconds": 0.04, "processes": 10}
+{"setup": "chispa", "what": "from nothing, once more after it was killed", "agent": 0, "seconds": 35.18, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 19.77, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 13.48}
+{"setup": "chispa", "what": "from nothing, and one is killed", "agent": 3, "seconds": 42.75, "exit": 0, "some_wait_for_a_turn": 5.46, "some_wait_for_the_same": 26.08, "all_wait_for_a_turn": 2.93, "all_wait_for_the_same": 9.2}
+{"setup": "chispa", "what": "from nothing, and one is killed", "agent": 1, "seconds": 47.22, "exit": 0, "some_wait_for_a_turn": 6.05, "some_wait_for_the_same": 27.95, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 8.88}
+{"setup": "chispa", "what": "an edit, and nobody is killed", "agent": 0, "seconds": 7.49, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "stock Rust confirms, and nobody is killed", "agent": 0, "seconds": 12.33, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "quiet after that, and nobody is killed", "seconds": 0.0}
+{"setup": "chispa", "what": "an edit, and whoever confirms is killed", "agent": 0, "seconds": 4.81, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "killed behind", "processes": 6}
+{"setup": "chispa", "what": "stock Rust confirms, and whoever confirms is killed", "agent": 0, "seconds": 7.68, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}
+{"setup": "chispa", "what": "quiet after that, and whoever confirms is killed", "seconds": 0.0}
+{"setup": "chispa", "what": "the next edit", "agent": 0, "seconds": 3.08, "exit": 0, "some_wait_for_a_turn": 0.0, "some_wait_for_the_same": 0.0, "all_wait_for_a_turn": 0.0, "all_wait_for_the_same": 0.0}

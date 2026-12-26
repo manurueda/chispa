@@ -1,0 +1,3 @@
+#ifndef NUMBER
+#define NUMBER "0000"
+#endif

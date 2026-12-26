@@ -1,0 +1,20 @@
+# Only what is downloaded: Cargo adds the rest. A cache can read here what is going to be needed, before Cargo asks for it.
+version = 3
+
+[[package]]
+name = "fetched"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "stone"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "wall"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = [
+ "stone",
+]

@@ -1,0 +1,154 @@
+[
+ {
+  "after": "570e1867af23ea2d32af78e00f4b463dc14755ea",
+  "after_journal": {
+   "middle_took": 35,
+   "outcomes": {
+    "Alone": 8,
+    "Kept": 2,
+    "Reused": 92,
+    "Tied": 3
+   },
+   "resumed": 0,
+   "saved": 47771,
+   "spent": 217716,
+   "unshared": [
+    [
+     "it runs perl",
+     134859,
+     1
+    ],
+    [
+     "it runs sh",
+     47849,
+     1
+    ],
+    [
+     "it links something with cc",
+     22858,
+     1
+    ],
+    [
+     "it runs cmake",
+     7928,
+     1
+    ],
+    [
+     "it loads a library",
+     2874,
+     1
+    ],
+    [
+     "here/src/lib.rs may have the assembler read a file that nobody names",
+     405,
+     2
+    ],
+    [
+     "it has its own directory inside",
+     353,
+     3
+    ],
+    [
+     "it compiles C with -lz",
+     176,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     767,
+     5
+    ],
+    [
+     "nobody had compiled this yet",
+     405,
+     2
+    ]
+   ]
+  },
+  "after_store": 344.1,
+  "after_took": {
+   "cpu": 228.64,
+   "wall": 256.63
+  },
+  "before": "570e1867af23ea2d32af78e00f4b463dc14755ea",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 10,
+    "Failed": 1,
+    "Kept": 94,
+    "Tied": 3
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 265616,
+   "unshared": [
+    [
+     "it runs perl",
+     134859,
+     1
+    ],
+    [
+     "it runs sh",
+     47849,
+     1
+    ],
+    [
+     "it links something with cc",
+     22858,
+     1
+    ],
+    [
+     "it runs cmake",
+     7928,
+     1
+    ],
+    [
+     "it loads a library",
+     2874,
+     1
+    ],
+    [
+     "it has its own directory inside",
+     380,
+     3
+    ],
+    [
+     "here/src/lib.rs may have the assembler read a file that nobody names",
+     346,
+     2
+    ],
+    [
+     "it compiles C with -lz",
+     176,
+     1
+    ],
+    [
+     "it does not say what it writes",
+     108,
+     3
+    ]
+   ],
+   "why": [
+    [
+     "nobody had run it like this yet",
+     240296,
+     22
+    ],
+    [
+     "nobody had compiled this yet",
+     25212,
+     83
+    ]
+   ]
+  },
+  "before_store": 302.7,
+  "before_took": {
+   "cpu": 269.17,
+   "wall": 203.4
+  },
+  "kind": "the same"
+ }
+]

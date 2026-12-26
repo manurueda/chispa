@@ -1,0 +1,18 @@
+//! A file that only the assembler reads, and it tells nobody.
+
+std::arch::global_asm!(
+    ".globl assembled",
+    "assembled:",
+    concat!(".incbin \"", env!("CARGO_MANIFEST_DIR"), "/number.txt\""),
+);
+
+extern "C" {
+    // Exactly this name, without what some systems put in front.
+    #[link_name = "\u{1}assembled"]
+    static ASSEMBLED: [u8; 4];
+}
+
+pub fn assembled() -> &'static str {
+    // SAFETY: the file always starts with four digits, and nobody writes there.
+    std::str::from_utf8(unsafe { &*std::ptr::addr_of!(ASSEMBLED) }).unwrap()
+}

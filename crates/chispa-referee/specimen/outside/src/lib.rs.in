@@ -1,0 +1,15 @@
+//! A package that the workspace uses and that is not in it.
+
+pub fn literal() -> u32 {
+    «outside»
+}
+
+/// For a package like this one it is the whole path, and every worktree has its own.
+pub fn place() -> &'static str {
+    file!()
+}
+
+pub type Answer = Vec<Option<Result<String, std::io::Error>>>;
+
+// The warning about this one has to say its type, which is so long that rustc writes it in a file.
+//?!long-type pub fn forget(all: &(Answer, Answer, Answer, Answer, Answer, Answer)) { drop(all) }

@@ -1,0 +1,17 @@
+//! What another crate makes of `leaf`: with a copy of its code, or only with its shape.
+
+pub use leaf::library;
+
+pub fn all() -> String {
+    format!(
+        "{} {} {} {} {} {} {}",
+        leaf::literal(),
+        leaf::added(),
+        leaf::scaled(3u32),
+        leaf::inlined(),
+        //?!signature leaf::widen(7u32),
+        //?signature leaf::widen(7u8),
+        std::mem::size_of::<leaf::Pair>(),
+        leaf::offset!(0),
+    )
+}

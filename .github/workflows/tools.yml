@@ -1,0 +1,43 @@
+name: tools
+
+# Once a week, the tools that people use next to Cargo, without us and with us. A failure means that one of them gets
+# something else because of us, or that it calls Cargo in another way than we know: docs/supported.md says how each one
+# does it. It takes the versions that scripts/try_tools.py says, and somebody moves them there.
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/try_tools.py
+      - .github/workflows/tools.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Versions
+        run: rustup show active-toolchain || rustup toolchain install; rustc -vV; cargo -V
+      - name: Build
+        run: cargo --config .github/cargo.toml build --locked -p chispa-cache
+      - name: Try them
+        env:
+          # So that the next step finds what they said.
+          TMPDIR: ${{ runner.temp }}
+        run: python3 scripts/try_tools.py target/debug/chispa-rustc
+      - name: Keep what they said
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tools
+          path: |
+            ${{ runner.temp }}/chispa-tools-*/*.log
+            ${{ runner.temp }}/chispa-tools-*/cache-*/journal
+          if-no-files-found: ignore

@@ -1,0 +1,42 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+use std::{env, fs};
+
+fn main() {
+    println!("cargo:rerun-if-changed=declared.txt");
+    println!("cargo:rerun-if-changed=native.txt");
+    let declared = fs::read_to_string("declared.txt").unwrap();
+    // Nobody is told that this one matters.
+    let quiet = fs::read_to_string("quiet.txt").unwrap();
+    println!("cargo:rustc-env=STAMP={}", declared.trim());
+    // The warning about the function that nobody calls has the path of this file.
+    let table = format!(
+        "pub const TABLE: [&str; 2] = [{:?}, {:?}];\nfn nobody_calls_this() {{}}\n",
+        declared.trim(),
+        quiet.trim()
+    );
+    let out: PathBuf = env::var_os("OUT_DIR").unwrap().into();
+    fs::write(out.join("table.rs"), table).unwrap();
+    native(&out, fs::read_to_string("native.txt").unwrap().trim());
+}
+
+/// A library in C, as many packages have one. It is always in the same place and as long and as old as before, so only
+/// whoever reads it knows that it is another one. Nothing else there is called like a library: whoever looks at all of
+/// them would notice.
+fn native(out: &Path, number: &str) {
+    fs::write(out.join("number.c"), format!("const char NUMBER[] = \"{number}\";\n")).unwrap();
+    for line in ["cc -c number.c -o number.o", "ar rc new number.o"] {
+        let mut words = line.split(' ');
+        let mut command = Command::new(words.next().unwrap());
+        // Apple's writes the time in the archive if nobody says this.
+        let status = command.args(words).env("ZERO_AR_DATE", "1").current_dir(out).status();
+        assert!(status.unwrap().success(), "{line}");
+    }
+    let library = out.join("libnumber.a");
+    fs::write(&library, fs::read(out.join("new")).unwrap()).unwrap();
+    let always = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    fs::File::options().write(true).open(&library).unwrap().set_modified(always).unwrap();
+    println!("cargo:rustc-link-lib=static=number");
+    println!("cargo:rustc-link-search=native={}", out.display());
+}

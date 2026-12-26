@@ -1,0 +1,40 @@
+tokio-rs/tokio 1aa0232aa3d476e65c2de473a59912fdce2a6b83
+COUNT	tokio	{"its Cargo.toml changed too": 21, "nothing to compile": 7, "only positions": 45, "only this crate": 9, "others too": 254}
+helix-editor/helix ffcec2edeb996a0169ca50e5d3e707cf1a1fb4b4
+COUNT	helix	{"its Cargo.toml changed too": 25, "nothing to compile": 3, "only positions": 2, "only this crate": 105, "others too": 106}
+BurntSushi/ripgrep 496a9db8afade4e21334133af92fabff15f7cf4e
+COUNT	ripgrep	{"its Cargo.toml changed too": 5, "nothing to compile": 9, "only positions": 9, "only this crate": 77, "others too": 75}
+rust-lang/rust-analyzer ccf1f4271bd2c72c4e70e963361b5c093e00cbbf
+COUNT	rust-analyzer	{"its Cargo.toml changed too": 29, "nothing to compile": 41, "only positions": 6, "only this crate": 136, "others too": 418}
+rust-lang/cargo 64e6e5bc50d9a2a6f93436bba4e16e6e9bc8ed80
+COUNT	cargo	{"its Cargo.toml changed too": 53, "nothing to compile": 15, "only positions": 3, "only this crate": 64, "others too": 231}
+astral-sh/ruff c43b2afd786a3169a2dae50238f41932bfa81474
+COUNT	ruff	{"its Cargo.toml changed too": 14, "nothing to compile": 26, "only positions": 4, "only this crate": 67, "others too": 284}
+astral-sh/uv 26bb5c78b06c26b55bf29f766eeb5ab703ad0f1d
+COUNT	uv	{"its Cargo.toml changed too": 76, "nothing to compile": 22, "only positions": 19, "only this crate": 76, "others too": 446}
+nushell/nushell a0bd45169e473216cd1b5e7cb5de1d2effa17548
+COUNT	nushell	{"its Cargo.toml changed too": 22, "nothing to compile": 6, "only positions": 2, "only this crate": 313, "others too": 189}
+tokio-rs/axum 6627d33b94464b7393b243dc6ed6d928e4a2e4e7
+COUNT	axum	{"its Cargo.toml changed too": 49, "nothing to compile": 13, "only positions": 20, "only this crate": 6, "others too": 164}
+hyperium/hyper c8161f4358fd8f09949785c93d57fca852491bdf
+COUNT	hyper	{"its Cargo.toml changed too": 50, "nothing to compile": 11, "only positions": 21, "only this crate": 19, "others too": 75}
+serde-rs/serde 8efca92505350244fc238dedb719d9d28b00bb21
+COUNT	serde	{"its Cargo.toml changed too": 75, "nothing to compile": 4, "only positions": 4, "only this crate": 6, "others too": 101}
+clap-rs/clap 275db34ea9ac56b0f07bba784ab77a535bb492cc
+COUNT	clap	{"its Cargo.toml changed too": 62, "nothing to compile": 6, "only positions": 27, "only this crate": 67, "others too": 65}
+launchbadge/sqlx b509740f5f65c31547f9565ffbb69809926abdda
+MACROS	sqlx	{"libraries changed": 382, "macros are made with it": 349, "and somebody only uses the macros": 31}
+tauri-apps/tauri 3da58562fd5bf671610d2d71d169665b44710498
+MACROS	tauri	{"libraries changed": 299, "macros are made with it": 51, "and somebody only uses the macros": 0}
+PyO3/pyo3 e32623c88aca68013e641ea47f052f3b8a9463fe
+MACROS	pyo3	{"libraries changed": 331, "macros are made with it": 48, "and somebody only uses the macros": 48}
+diesel-rs/diesel 7418251144f204db416ca29eb76fcd0bdf121d6f
+MACROS	diesel	{"libraries changed": 317, "macros are made with it": 3, "and somebody only uses the macros": 2}
+bevyengine/bevy e715d2d183c4a01b0d105338288f6facd53ae6e8
+MACROS	bevy	{"libraries changed": 473, "macros are made with it": 2, "and somebody only uses the macros": 2}
+wasm-bindgen/wasm-bindgen 8b1d0ffa7a9ac8cf50caa1faf43351628d0d889f
+MACROS	wasm-bindgen	{"libraries changed": 448, "macros are made with it": 97, "and somebody only uses the macros": 75}
+leptos-rs/leptos 71090221cef070cdc0cb6de84fc95261fa14a0d2
+MACROS	leptos	{"libraries changed": 411, "macros are made with it": 12, "and somebody only uses the macros": 9}
+DioxusLabs/dioxus 6fb42d6b6444db1606b198111ce5cc4eb26fb058
+MACROS	dioxus	{"libraries changed": 262, "macros are made with it": 14, "and somebody only uses the macros": 1}

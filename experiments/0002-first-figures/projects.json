@@ -1,0 +1,474 @@
+{
+  "ripgrep": {
+    "url": "https://github.com/BurntSushi/ripgrep",
+    "commit": "6670aede458f62440fc8a9aab753230902860e0e",
+    "args": [
+      "--workspace",
+      "--locked"
+    ],
+    "edits": [
+      {
+        "name": "new-1",
+        "worktree": "two",
+        "step": "The first edit there: inside a function of `ignore`",
+        "commit": "7c7ffc02b0a598b4038380e676fd2233d384add2"
+      },
+      {
+        "name": "inside-1",
+        "worktree": "one",
+        "step": "An edit inside a function of `grep-printer`",
+        "commit": "7fa391dd8c628db7e3689267a877dbf67bf7138c"
+      },
+      {
+        "name": "inside-2",
+        "worktree": "one",
+        "step": "An edit inside a function of `grep-cli`",
+        "commit": "e082e98b66bd7625d196e1696d33d113dd584264"
+      },
+      {
+        "name": "inside-3",
+        "worktree": "one",
+        "step": "An edit inside some functions of `grep-searcher`",
+        "commit": "991405e86e94c2b1e00e98cc6315728694d59eda",
+        "files": [
+          "crates/searcher/src/searcher/core.rs"
+        ]
+      },
+      {
+        "name": "seen-1",
+        "worktree": "one",
+        "step": "Others see it: another method in `grep-searcher`",
+        "commit": "05f8e5a7353273540e494670e689ce5d60f925f2",
+        "files": [
+          "crates/searcher/src/lines.rs:1"
+        ]
+      },
+      {
+        "name": "seen-2",
+        "worktree": "one",
+        "step": "Others see it: another kind of error in `globset`",
+        "commit": "48242a714bcd711e9f7dc0450d339e3aaf4a9c0a",
+        "files": [
+          "crates/globset/src/glob.rs:1",
+          "crates/globset/src/lib.rs"
+        ]
+      },
+      {
+        "name": "seen-3",
+        "worktree": "one",
+        "step": "Others see it: how something of `globset` is shown",
+        "commit": "bc1bf5ee1bd35d2d68a5603b917e591a9c1c5fc6"
+      },
+      {
+        "name": "test-1",
+        "worktree": "one",
+        "step": "Only the tests inside `grep-searcher`",
+        "commit": "05f8e5a7353273540e494670e689ce5d60f925f2",
+        "files": [
+          "crates/searcher/src/lines.rs:2,3"
+        ]
+      },
+      {
+        "name": "test-2",
+        "worktree": "one",
+        "step": "Only the tests inside `grep-cli`",
+        "commit": "4961cab7c2b31106e03b1925c1600d3f16582bf8"
+      },
+      {
+        "name": "test-3",
+        "worktree": "one",
+        "step": "Only a file of `tests/`",
+        "commit": "991405e86e94c2b1e00e98cc6315728694d59eda",
+        "files": [
+          "tests/regression.rs"
+        ]
+      },
+      {
+        "name": "breaks",
+        "worktree": "one",
+        "step": "A test that fails: `globset` does not do what it asks yet",
+        "commit": "65da28ed8056bed0fafb71f40be364bee26cf29d",
+        "files": [
+          "crates/globset/src/lib.rs:2"
+        ],
+        "fails": true
+      },
+      {
+        "name": "still-broken",
+        "worktree": "one",
+        "step": "Another edit in `globset`, and it still fails",
+        "commit": "41d3959a80570725e8c7ac887099721718ee4bc4",
+        "fails": true
+      },
+      {
+        "name": "mended",
+        "worktree": "one",
+        "step": "The mend in `globset`, and it passes again",
+        "commit": "65da28ed8056bed0fafb71f40be364bee26cf29d",
+        "files": [
+          "crates/globset/src/lib.rs:1"
+        ]
+      },
+      {
+        "name": "breaks-slow",
+        "worktree": "one",
+        "step": "A test that fails in `tests/`: the program does not do what it asks yet",
+        "commit": "b674410666d5aa3fd66c9d4683791ae811fe4fae",
+        "files": [
+          "tests/feature.rs"
+        ],
+        "fails": true
+      },
+      {
+        "name": "mended-slow",
+        "worktree": "one",
+        "step": "The mend in the program, and it passes again",
+        "commit": "b674410666d5aa3fd66c9d4683791ae811fe4fae",
+        "files": [
+          "crates/core/flags/defs.rs",
+          "crates/core/flags/hiargs.rs"
+        ]
+      },
+      {
+        "name": "new-2",
+        "worktree": "three",
+        "step": "Two more new worktrees at once, each with an edit",
+        "commit": "144ea1e95d73ae79ffa3fd839f2c6b67c5416d28"
+      },
+      {
+        "name": "new-3",
+        "worktree": "four",
+        "step": "Two more new worktrees at once, each with an edit",
+        "commit": "96fbf60f427d206681e013dbadb0cff962460b1d"
+      },
+      {
+        "name": "crowd-1",
+        "worktree": "one",
+        "step": "Four worktrees at once, each with another edit",
+        "commit": "e8b49b6758d49d67428d3510e3fc4270515f2b11"
+      },
+      {
+        "name": "crowd-2",
+        "worktree": "two",
+        "step": "Four worktrees at once, each with another edit",
+        "commit": "65da28ed8056bed0fafb71f40be364bee26cf29d"
+      },
+      {
+        "name": "crowd-3",
+        "worktree": "three",
+        "step": "Four worktrees at once, each with another edit",
+        "commit": "05f8e5a7353273540e494670e689ce5d60f925f2"
+      },
+      {
+        "name": "crowd-4",
+        "worktree": "four",
+        "step": "Four worktrees at once, each with another edit",
+        "commit": "3860ead1e5b8ea614ef417b28f8e0ab869ab91f4"
+      }
+    ]
+  },
+  "hexyl": {
+    "url": "https://github.com/sharkdp/hexyl",
+    "commit": "c4f91959efc0b67f6b944fb6e7212073ed091d3b",
+    "args": [
+      "--locked"
+    ],
+    "edits": [
+      {
+        "name": "new-1",
+        "worktree": "two",
+        "step": "The first edit there: inside a function of the library",
+        "commit": "8d5b355b76d47fb4de962ecc0f6284c21414d693"
+      },
+      {
+        "name": "inside-1",
+        "worktree": "one",
+        "step": "An edit inside a table of the library",
+        "commit": "10ddbbad7d5cb378a49e0dcb1d09a45036bbc375"
+      },
+      {
+        "name": "inside-2",
+        "worktree": "one",
+        "step": "An edit inside a function of the library",
+        "commit": "33d5b4dbda757afdc40985651f5265fdb3471838"
+      },
+      {
+        "name": "inside-3",
+        "worktree": "one",
+        "step": "An edit inside a function of the program",
+        "commit": "78477a90c988fe2976909472e5b9b8e605a87570"
+      },
+      {
+        "name": "seen-1",
+        "worktree": "one",
+        "step": "Others see it: a type that may get more cases",
+        "commit": "0c192e979bbc56f55cd510583331d8a7cc333f73"
+      },
+      {
+        "name": "seen-2",
+        "worktree": "one",
+        "step": "Others see it: a type with another name",
+        "commit": "29e3350e690795b19e6abe7a911f48001909470c"
+      },
+      {
+        "name": "test-1",
+        "worktree": "one",
+        "step": "Only a file of `tests/`",
+        "commit": "7ef8e5aae49ec8fd83cf5182afdc064a099881d3"
+      },
+      {
+        "name": "breaks",
+        "worktree": "one",
+        "step": "A test that fails: the library does not do what it asks yet",
+        "commit": "630d92fb8f68b2d12b7d6ecef127ca96ec31f94d",
+        "files": [
+          "src/lib.rs:2"
+        ],
+        "fails": true
+      },
+      {
+        "name": "still-broken",
+        "worktree": "one",
+        "step": "Another edit in the library, and it still fails",
+        "commit": "8d5b355b76d47fb4de962ecc0f6284c21414d693",
+        "fails": true
+      },
+      {
+        "name": "mended",
+        "worktree": "one",
+        "step": "The mend in the library, and it passes again",
+        "commit": "630d92fb8f68b2d12b7d6ecef127ca96ec31f94d",
+        "files": [
+          "src/lib.rs:1"
+        ]
+      },
+      {
+        "name": "new-2",
+        "worktree": "three",
+        "step": "Two more new worktrees at once, each with an edit",
+        "commit": "0c192e979bbc56f55cd510583331d8a7cc333f73"
+      },
+      {
+        "name": "new-3",
+        "worktree": "four",
+        "step": "Two more new worktrees at once, each with an edit",
+        "commit": "33d5b4dbda757afdc40985651f5265fdb3471838"
+      },
+      {
+        "name": "crowd-1",
+        "worktree": "one",
+        "step": "Four worktrees at once, each with another edit",
+        "commit": "4bf875095c82b46093fbdbcd40cdd6dd63a25442"
+      },
+      {
+        "name": "crowd-2",
+        "worktree": "two",
+        "step": "Four worktrees at once, each with another edit",
+        "commit": "10ddbbad7d5cb378a49e0dcb1d09a45036bbc375"
+      },
+      {
+        "name": "crowd-3",
+        "worktree": "three",
+        "step": "Four worktrees at once, each with another edit",
+        "commit": "29e3350e690795b19e6abe7a911f48001909470c"
+      },
+      {
+        "name": "crowd-4",
+        "worktree": "four",
+        "step": "Four worktrees at once, each with another edit",
+        "commit": "78477a90c988fe2976909472e5b9b8e605a87570"
+      }
+    ]
+  },
+  "helix": {
+    "url": "https://github.com/helix-editor/helix",
+    "commit": "92ba4c070e79e8c1cfaf609dc3588dac0ef187a6",
+    "args": [
+      "--workspace",
+      "--locked"
+    ],
+    "env": {
+      "HELIX_DISABLE_AUTO_GRAMMAR_BUILD": "1",
+      "XDG_CONFIG_HOME": "{here}/config"
+    },
+    "prepare": [
+      [
+        "mkdir",
+        "-p",
+        "config/helix/runtime/grammars"
+      ],
+      [
+        "git",
+        "clone",
+        "--quiet",
+        "https://github.com/tree-sitter/tree-sitter-rust",
+        "grammar-rust"
+      ],
+      [
+        "git",
+        "-C",
+        "grammar-rust",
+        "checkout",
+        "--quiet",
+        "77a3747266f4d621d0757825e6b11edcbf991ca5"
+      ],
+      [
+        "cc",
+        "-shared",
+        "-fPIC",
+        "-O2",
+        "-Igrammar-rust/src",
+        "-o",
+        "config/helix/runtime/grammars/rust.so",
+        "grammar-rust/src/parser.c",
+        "grammar-rust/src/scanner.c"
+      ],
+      [
+        "cp",
+        "config/helix/runtime/grammars/rust.so",
+        "config/helix/runtime/grammars/rust.dylib"
+      ],
+      [
+        "git",
+        "clone",
+        "--quiet",
+        "https://github.com/tree-sitter/tree-sitter-ruby",
+        "grammar-ruby"
+      ],
+      [
+        "git",
+        "-C",
+        "grammar-ruby",
+        "checkout",
+        "--quiet",
+        "ad907a69da0c8a4f7a943a7fe012712208da6dee"
+      ],
+      [
+        "cc",
+        "-shared",
+        "-fPIC",
+        "-O2",
+        "-Igrammar-ruby/src",
+        "-o",
+        "config/helix/runtime/grammars/ruby.so",
+        "grammar-ruby/src/parser.c",
+        "grammar-ruby/src/scanner.c"
+      ],
+      [
+        "cp",
+        "config/helix/runtime/grammars/ruby.so",
+        "config/helix/runtime/grammars/ruby.dylib"
+      ],
+      [
+        "git",
+        "clone",
+        "--quiet",
+        "https://github.com/tree-sitter/tree-sitter-cpp",
+        "grammar-cpp"
+      ],
+      [
+        "git",
+        "-C",
+        "grammar-cpp",
+        "checkout",
+        "--quiet",
+        "8b5b49eb196bec7040441bee33b2c9a4838d6967"
+      ],
+      [
+        "cc",
+        "-shared",
+        "-fPIC",
+        "-O2",
+        "-Igrammar-cpp/src",
+        "-o",
+        "config/helix/runtime/grammars/cpp.so",
+        "grammar-cpp/src/parser.c",
+        "grammar-cpp/src/scanner.c"
+      ],
+      [
+        "cp",
+        "config/helix/runtime/grammars/cpp.so",
+        "config/helix/runtime/grammars/cpp.dylib"
+      ]
+    ],
+    "edits": [
+      {
+        "name": "new-1",
+        "worktree": "two",
+        "step": "The first edit there: inside a function of `helix-lsp`",
+        "commit": "627dca33b8fac743e291f82d620794748b286b65"
+      },
+      {
+        "name": "inside-1",
+        "worktree": "one",
+        "step": "An edit inside a function of `helix-core`",
+        "commit": "c091a1c719a83cea168a38e8ec3661684ea78ad1"
+      },
+      {
+        "name": "inside-2",
+        "worktree": "one",
+        "step": "An edit inside some functions of `helix-view`",
+        "commit": "7330140921171c253a195cf085d732756cf9941b"
+      },
+      {
+        "name": "inside-3",
+        "worktree": "one",
+        "step": "An edit inside some functions of `helix-term`",
+        "commit": "e0f3be99bc5fe378445f98a96395ccf96662ed6d"
+      },
+      {
+        "name": "inside-4",
+        "worktree": "one",
+        "step": "Another edit inside a function of `helix-core`",
+        "commit": "199fb1bd8a5dd5248989f6d3459cfcb8abcca71a",
+        "files": [
+          "helix-core/src/history.rs:1"
+        ]
+      },
+      {
+        "name": "seen-1",
+        "worktree": "one",
+        "step": "Others see it: another method in `helix-core`",
+        "commit": "60888781051e87b0aef603c3d6d8ad909d230967",
+        "files": [
+          "helix-core/src/syntax.rs",
+          "helix-term/src/commands.rs"
+        ]
+      },
+      {
+        "name": "seen-2",
+        "worktree": "one",
+        "step": "Others see it: another field in `helix-dap-types`",
+        "commit": "69d4e1c1837ea0b45e717ac0076f9b15964f61ec"
+      },
+      {
+        "name": "test-1",
+        "worktree": "one",
+        "step": "Only the tests inside `helix-core`",
+        "commit": "199fb1bd8a5dd5248989f6d3459cfcb8abcca71a",
+        "files": [
+          "helix-core/src/history.rs:2"
+        ]
+      },
+      {
+        "name": "breaks",
+        "worktree": "one",
+        "step": "A test that fails: `helix-core` does not do what it asks yet",
+        "commit": "2817963eaf592eaaf0a4b67066251a270d3209bb",
+        "files": [
+          "helix-core/src/transaction.rs:2"
+        ],
+        "fails": true
+      },
+      {
+        "name": "mended",
+        "worktree": "one",
+        "step": "The mend in `helix-core`, and it passes again",
+        "commit": "2817963eaf592eaaf0a4b67066251a270d3209bb",
+        "files": [
+          "helix-core/src/transaction.rs:1"
+        ]
+      }
+    ]
+  }
+}

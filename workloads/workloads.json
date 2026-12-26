@@ -1,0 +1,26 @@
+{
+  "hexyl": {
+    "url": "https://github.com/sharkdp/hexyl",
+    "commit": "c4f91959efc0b67f6b944fb6e7212073ed091d3b",
+    "licence": "MIT OR Apache-2.0",
+    "args": [],
+    "env": {}
+  },
+  "ripgrep": {
+    "url": "https://github.com/BurntSushi/ripgrep",
+    "commit": "6670aede458f62440fc8a9aab753230902860e0e",
+    "licence": "Unlicense OR MIT",
+    "args": ["--workspace"],
+    "env": {}
+  },
+  "wasm-tools": {
+    "url": "https://github.com/bytecodealliance/wasm-tools",
+    "commit": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+    "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+    "args": [
+      "-p", "wasm-tools", "-p", "wasmparse[r]", "-p", "wasmprinte[r]", "-p", "wasm-encode[r]", "-p", "wasm-metadat[a]",
+      "-p", "wast", "-p", "wat", "-p", "wit-parse[r]", "-p", "wit-componen[t]"
+    ],
+    "env": {}
+  }
+}

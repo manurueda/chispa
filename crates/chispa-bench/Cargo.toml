@@ -1,0 +1,24 @@
+[package]
+name = "chispa-bench"
+description = "Measures builds by the benchmark protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+chispa-process.workspace = true
+chispa-trace.workspace = true
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# People write scenarios by hand and comment them. The standard library reads no format that allows it.
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "chispa-process"
+description = "Runs a program to its end, or stops it with everything it started"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc.workspace = true
+# The standard library cannot tell when somebody presses Ctrl-C, and doing it by hand needs unsafe code.
+signal-hook = { version = "0.4.6", default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

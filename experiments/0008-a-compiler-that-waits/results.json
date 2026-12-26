@@ -1,0 +1,3137 @@
+{
+ "unit": "milliseconds, unless the name says another one; the median and the 10th and 90th percentiles",
+ "rustc": "rustc 1.100.1",
+ "where": "ubuntu-latest of GitHub Actions, x86_64, 4 cores, 24 December 2026",
+ "life": {
+  "true": {
+   "median": 0.44,
+   "p10": 0.42,
+   "p90": 0.48,
+   "n": 200
+  },
+  "true, until spawn returns": {
+   "median": 0.14,
+   "p10": 0.13,
+   "p90": 0.16,
+   "n": 200
+  },
+  "rustc -vV": {
+   "median": 3.75,
+   "p10": 3.56,
+   "p90": 3.85,
+   "n": 200
+  },
+  "rustc -vV, processor": {
+   "median": 3.82,
+   "p10": 3.63,
+   "p90": 3.9,
+   "n": 200
+  },
+  "from its start until it reads its arguments": {
+   "median": 3.85,
+   "p10": 3.65,
+   "p90": 4.03,
+   "n": 200
+  },
+  "from there to its first source, at once": {
+   "median": 1.06,
+   "p10": 1.02,
+   "p90": 1.09,
+   "n": 100
+  },
+  "from there to its first source, rested": {
+   "median": 1.13,
+   "p10": 1.08,
+   "p90": 1.26,
+   "n": 100
+  },
+  "from its first source, empty, to its end": {
+   "median": 4.14,
+   "p10": 4.02,
+   "p90": 4.24,
+   "n": 100
+  },
+  "from its first source, empty, to its end, rested": {
+   "median": 4.22,
+   "p10": 4.1,
+   "p90": 4.39,
+   "n": 100
+  },
+  "processor, all of it": {
+   "median": 9.61,
+   "p10": 9.32,
+   "p90": 9.94,
+   "n": 200
+  },
+  "processor of one that is stopped at the gate": {
+   "median": 3.08,
+   "p10": 3.05,
+   "p90": 3.13,
+   "n": 100
+  },
+  "the most memory of it, MB": {
+   "median": 77.84,
+   "p10": 77.79,
+   "p90": 77.87,
+   "n": 100
+  },
+  "until one that is stopped is gone": {
+   "median": 0.24,
+   "p10": 0.24,
+   "p90": 0.26,
+   "n": 100
+  }
+ },
+ "waiting": {
+  "1": {
+   "own_kb": [
+    77852
+   ],
+   "until_all_wait": {
+    "median": 3.28,
+    "p10": 3.18,
+    "p90": 3.36
+   }
+  },
+  "2": {
+   "own_kb": [
+    5180,
+    5184
+   ],
+   "until_all_wait": {
+    "median": 3.57,
+    "p10": 3.42,
+    "p90": 4.3
+   }
+  },
+  "4": {
+   "own_kb": [
+    5180,
+    5180,
+    5180,
+    5184
+   ],
+   "until_all_wait": {
+    "median": 5.39,
+    "p10": 5.13,
+    "p90": 5.59
+   }
+  },
+  "8": {
+   "own_kb": [
+    5184,
+    5184,
+    5176,
+    5180,
+    5180,
+    5180,
+    5184,
+    5184
+   ],
+   "until_all_wait": {
+    "median": 10.07,
+    "p10": 9.42,
+    "p90": 10.75
+   }
+  }
+ },
+ "edits": {
+  "small, an edit: part2-lib and part2-test at the same time": {
+   "part2-lib, cold": {
+    "metadata": {
+     "median": 11.6,
+     "p10": 10.32,
+     "p90": 14.54
+    },
+    "link": {
+     "median": 14.3,
+     "p10": 12.82,
+     "p90": 22.35
+    },
+    "exit": {
+     "median": 15.24,
+     "p10": 13.69,
+     "p90": 23.28
+    },
+    "after_link": {
+     "median": 1.09,
+     "p10": 0.89,
+     "p90": 1.36
+    },
+    "processor": {
+     "median": 16.08,
+     "p10": 14.5,
+     "p90": 17.64
+    },
+    "most_mb": 178,
+    "n": 40,
+    "failed": 0
+   },
+   "part2-lib, at the gate, and at once": {
+    "metadata": {
+     "median": 11.69,
+     "p10": 10.65,
+     "p90": 19.82
+    },
+    "link": {
+     "median": 14.43,
+     "p10": 13.22,
+     "p90": 28.4
+    },
+    "exit": {
+     "median": 15.58,
+     "p10": 14.26,
+     "p90": 29.88
+    },
+    "after_link": {
+     "median": 1.11,
+     "p10": 0.87,
+     "p90": 1.49
+    },
+    "processor": {
+     "median": 16.23,
+     "p10": 15.04,
+     "p90": 17.85
+    },
+    "most_mb": 178,
+    "n": 40,
+    "failed": 0
+   },
+   "part2-lib, loaded": {
+    "metadata": {
+     "median": 6.73,
+     "p10": 6.06,
+     "p90": 11.08
+    },
+    "link": {
+     "median": 9.6,
+     "p10": 8.6,
+     "p90": 17.99
+    },
+    "exit": {
+     "median": 10.9,
+     "p10": 9.66,
+     "p90": 19.15
+    },
+    "after_link": {
+     "median": 1.13,
+     "p10": 0.82,
+     "p90": 1.36
+    },
+    "processor": {
+     "median": 15.91,
+     "p10": 15.06,
+     "p90": 17.89
+    },
+    "most_mb": 178,
+    "n": 40,
+    "failed": 0
+   },
+   "part2-test, cold": {
+    "link": {
+     "median": 45.61,
+     "p10": 42.83,
+     "p90": 49.97
+    },
+    "exit": {
+     "median": 47.17,
+     "p10": 44.32,
+     "p90": 51.63
+    },
+    "after_link": {
+     "median": 1.58,
+     "p10": 1.44,
+     "p90": 1.77
+    },
+    "processor": {
+     "median": 63.1,
+     "p10": 60.54,
+     "p90": 65.47
+    },
+    "most_mb": 204,
+    "n": 40,
+    "failed": 0
+   },
+   "part2-test, at the gate, and at once": {
+    "link": {
+     "median": 45.88,
+     "p10": 43.34,
+     "p90": 52.6
+    },
+    "exit": {
+     "median": 47.45,
+     "p10": 44.97,
+     "p90": 54.57
+    },
+    "after_link": {
+     "median": 1.59,
+     "p10": 1.45,
+     "p90": 1.85
+    },
+    "processor": {
+     "median": 62.87,
+     "p10": 60.58,
+     "p90": 65.8
+    },
+    "most_mb": 207,
+    "n": 40,
+    "failed": 0
+   },
+   "part2-test, loaded": {
+    "link": {
+     "median": 41.13,
+     "p10": 39.12,
+     "p90": 44.97
+    },
+    "exit": {
+     "median": 42.8,
+     "p10": 40.66,
+     "p90": 46.6
+    },
+    "after_link": {
+     "median": 1.63,
+     "p10": 1.5,
+     "p90": 1.78
+    },
+    "processor": {
+     "median": 62.74,
+     "p10": 59.97,
+     "p90": 65.73
+    },
+    "most_mb": 207,
+    "n": 40,
+    "failed": 0
+   }
+  },
+  "small, only the tests": {
+   "part2-test, cold": {
+    "link": {
+     "median": 48.67,
+     "p10": 47.52,
+     "p90": 49.52
+    },
+    "exit": {
+     "median": 50.45,
+     "p10": 49.41,
+     "p90": 51.36
+    },
+    "after_link": {
+     "median": 1.85,
+     "p10": 1.72,
+     "p90": 1.94
+    },
+    "processor": {
+     "median": 67.74,
+     "p10": 66.6,
+     "p90": 68.99
+    },
+    "most_mb": 206,
+    "n": 40,
+    "failed": 0
+   },
+   "part2-test, at the gate, and at once": {
+    "link": {
+     "median": 48.35,
+     "p10": 47.59,
+     "p90": 49.13
+    },
+    "exit": {
+     "median": 50.24,
+     "p10": 49.41,
+     "p90": 51.03
+    },
+    "after_link": {
+     "median": 1.84,
+     "p10": 1.72,
+     "p90": 2.06
+    },
+    "processor": {
+     "median": 67.64,
+     "p10": 66.39,
+     "p90": 68.86
+    },
+    "most_mb": 207,
+    "n": 40,
+    "failed": 0
+   },
+   "part2-test, loaded": {
+    "link": {
+     "median": 43.73,
+     "p10": 42.97,
+     "p90": 44.39
+    },
+    "exit": {
+     "median": 45.56,
+     "p10": 44.75,
+     "p90": 46.39
+    },
+    "after_link": {
+     "median": 1.84,
+     "p10": 1.76,
+     "p90": 2.12
+    },
+    "processor": {
+     "median": 68.09,
+     "p10": 66.47,
+     "p90": 68.86
+    },
+    "most_mb": 207,
+    "n": 40,
+    "failed": 0
+   }
+  },
+  "large, an edit: part59-lib and part59-test at the same time": {
+   "part59-lib, cold": {
+    "metadata": {
+     "median": 22.9,
+     "p10": 22.48,
+     "p90": 23.27
+    },
+    "link": {
+     "median": 31.37,
+     "p10": 30.08,
+     "p90": 32.22
+    },
+    "exit": {
+     "median": 33.06,
+     "p10": 31.79,
+     "p90": 34.32
+    },
+    "after_link": {
+     "median": 1.68,
+     "p10": 1.48,
+     "p90": 1.98
+    },
+    "processor": {
+     "median": 36.2,
+     "p10": 35.47,
+     "p90": 37.08
+    },
+    "most_mb": 191,
+    "n": 40,
+    "failed": 0
+   },
+   "part59-lib, at the gate, and at once": {
+    "metadata": {
+     "median": 22.96,
+     "p10": 22.38,
+     "p90": 23.48
+    },
+    "link": {
+     "median": 31.54,
+     "p10": 30.56,
+     "p90": 32.6
+    },
+    "exit": {
+     "median": 33.2,
+     "p10": 32.34,
+     "p90": 34.17
+    },
+    "after_link": {
+     "median": 1.62,
+     "p10": 1.46,
+     "p90": 1.96
+    },
+    "processor": {
+     "median": 36.42,
+     "p10": 35.77,
+     "p90": 37.61
+    },
+    "most_mb": 189,
+    "n": 40,
+    "failed": 0
+   },
+   "part59-lib, loaded": {
+    "metadata": {
+     "median": 17.51,
+     "p10": 17.21,
+     "p90": 21.58
+    },
+    "link": {
+     "median": 26.23,
+     "p10": 25.4,
+     "p90": 31.75
+    },
+    "exit": {
+     "median": 28.09,
+     "p10": 27.26,
+     "p90": 33.66
+    },
+    "after_link": {
+     "median": 1.8,
+     "p10": 1.62,
+     "p90": 2.02
+    },
+    "processor": {
+     "median": 37.12,
+     "p10": 35.96,
+     "p90": 40.92
+    },
+    "most_mb": 189,
+    "n": 40,
+    "failed": 0
+   },
+   "part59-test, cold": {
+    "link": {
+     "median": 61.95,
+     "p10": 60.18,
+     "p90": 63.4
+    },
+    "exit": {
+     "median": 63.96,
+     "p10": 62.07,
+     "p90": 65.43
+    },
+    "after_link": {
+     "median": 1.95,
+     "p10": 1.83,
+     "p90": 2.15
+    },
+    "processor": {
+     "median": 82.86,
+     "p10": 81.16,
+     "p90": 84.24
+    },
+    "most_mb": 214,
+    "n": 40,
+    "failed": 0
+   },
+   "part59-test, at the gate, and at once": {
+    "link": {
+     "median": 62.39,
+     "p10": 60.88,
+     "p90": 63.47
+    },
+    "exit": {
+     "median": 64.45,
+     "p10": 62.85,
+     "p90": 65.48
+    },
+    "after_link": {
+     "median": 1.98,
+     "p10": 1.86,
+     "p90": 2.31
+    },
+    "processor": {
+     "median": 83.06,
+     "p10": 81.44,
+     "p90": 84.94
+    },
+    "most_mb": 215,
+    "n": 40,
+    "failed": 0
+   },
+   "part59-test, loaded": {
+    "link": {
+     "median": 57.4,
+     "p10": 55.69,
+     "p90": 60.43
+    },
+    "exit": {
+     "median": 59.51,
+     "p10": 57.65,
+     "p90": 62.47
+    },
+    "after_link": {
+     "median": 2.02,
+     "p10": 1.84,
+     "p90": 2.37
+    },
+    "processor": {
+     "median": 82.84,
+     "p10": 81.3,
+     "p90": 87.58
+    },
+    "most_mb": 212,
+    "n": 40,
+    "failed": 0
+   }
+  },
+  "large, only the tests": {
+   "part59-test, cold": {
+    "link": {
+     "median": 58.65,
+     "p10": 57.16,
+     "p90": 61.19
+    },
+    "exit": {
+     "median": 60.44,
+     "p10": 58.89,
+     "p90": 63.13
+    },
+    "after_link": {
+     "median": 1.9,
+     "p10": 1.74,
+     "p90": 2.29
+    },
+    "processor": {
+     "median": 81.46,
+     "p10": 79.14,
+     "p90": 84.46
+    },
+    "most_mb": 215,
+    "n": 40,
+    "failed": 0
+   },
+   "part59-test, at the gate, and at once": {
+    "link": {
+     "median": 58.49,
+     "p10": 57.19,
+     "p90": 60.92
+    },
+    "exit": {
+     "median": 60.34,
+     "p10": 59.12,
+     "p90": 62.99
+    },
+    "after_link": {
+     "median": 1.93,
+     "p10": 1.75,
+     "p90": 2.28
+    },
+    "processor": {
+     "median": 81.41,
+     "p10": 78.73,
+     "p90": 84.45
+    },
+    "most_mb": 215,
+    "n": 40,
+    "failed": 0
+   },
+   "part59-test, loaded": {
+    "link": {
+     "median": 54.67,
+     "p10": 52.6,
+     "p90": 56.89
+    },
+    "exit": {
+     "median": 56.7,
+     "p10": 54.4,
+     "p90": 59.07
+    },
+    "after_link": {
+     "median": 1.98,
+     "p10": 1.83,
+     "p90": 2.21
+    },
+    "processor": {
+     "median": 82.23,
+     "p10": 78.92,
+     "p90": 85.41
+    },
+    "most_mb": 215,
+    "n": 40,
+    "failed": 0
+   }
+  },
+  "helix, an edit: helix_core-lib and helix_core-test at the same time": {
+   "helix_core-lib, cold": {
+    "metadata": {
+     "median": 356.08,
+     "p10": 355.84,
+     "p90": 357.82
+    },
+    "link": {
+     "median": 494.8,
+     "p10": 485.12,
+     "p90": 505.02
+    },
+    "exit": {
+     "median": 502.36,
+     "p10": 493.73,
+     "p90": 512.92
+    },
+    "after_link": {
+     "median": 7.61,
+     "p10": 7.21,
+     "p90": 8.61
+    },
+    "processor": {
+     "median": 543.72,
+     "p10": 536.07,
+     "p90": 555.03
+    },
+    "most_mb": 392,
+    "n": 8,
+    "failed": 0
+   },
+   "helix_core-lib, at the gate, and at once": {
+    "metadata": {
+     "median": 355.89,
+     "p10": 351.03,
+     "p90": 356.92
+    },
+    "link": {
+     "median": 497.51,
+     "p10": 489.65,
+     "p90": 497.71
+    },
+    "exit": {
+     "median": 506.66,
+     "p10": 499.33,
+     "p90": 508.99
+    },
+    "after_link": {
+     "median": 9.97,
+     "p10": 8.97,
+     "p90": 10.26
+    },
+    "processor": {
+     "median": 547.56,
+     "p10": 537.94,
+     "p90": 550.33
+    },
+    "most_mb": 392,
+    "n": 8,
+    "failed": 0
+   },
+   "helix_core-lib, loaded": {
+    "metadata": {
+     "median": 350.99,
+     "p10": 344.21,
+     "p90": 353.33
+    },
+    "link": {
+     "median": 492.26,
+     "p10": 479.45,
+     "p90": 504.37
+    },
+    "exit": {
+     "median": 500.24,
+     "p10": 487.07,
+     "p90": 514.37
+    },
+    "after_link": {
+     "median": 7.97,
+     "p10": 7.47,
+     "p90": 8.8
+    },
+    "processor": {
+     "median": 547.18,
+     "p10": 533.88,
+     "p90": 561.56
+    },
+    "most_mb": 392,
+    "n": 8,
+    "failed": 0
+   },
+   "helix_core-test, cold": {
+    "link": {
+     "median": 723.84,
+     "p10": 715.5,
+     "p90": 735.22
+    },
+    "exit": {
+     "median": 732.81,
+     "p10": 725.99,
+     "p90": 743.3
+    },
+    "after_link": {
+     "median": 9.97,
+     "p10": 8.07,
+     "p90": 10.71
+    },
+    "processor": {
+     "median": 1047.01,
+     "p10": 1038.43,
+     "p90": 1059.91
+    },
+    "most_mb": 483,
+    "n": 8,
+    "failed": 0
+   },
+   "helix_core-test, at the gate, and at once": {
+    "link": {
+     "median": 719.29,
+     "p10": 715.23,
+     "p90": 726.3
+    },
+    "exit": {
+     "median": 727.46,
+     "p10": 723.99,
+     "p90": 735.59
+    },
+    "after_link": {
+     "median": 9.29,
+     "p10": 7.92,
+     "p90": 9.57
+    },
+    "processor": {
+     "median": 1048.24,
+     "p10": 1040.39,
+     "p90": 1056.49
+    },
+    "most_mb": 483,
+    "n": 8,
+    "failed": 0
+   },
+   "helix_core-test, loaded": {
+    "link": {
+     "median": 719.69,
+     "p10": 704.18,
+     "p90": 728.84
+    },
+    "exit": {
+     "median": 727.48,
+     "p10": 713.57,
+     "p90": 736.2
+    },
+    "after_link": {
+     "median": 8.44,
+     "p10": 7.36,
+     "p90": 9.39
+    },
+    "processor": {
+     "median": 1040.0,
+     "p10": 1029.88,
+     "p90": 1056.85
+    },
+    "most_mb": 484,
+    "n": 8,
+    "failed": 0
+   }
+  },
+  "helix, only the tests": {
+   "helix_core-test, cold": {
+    "link": {
+     "median": 713.19,
+     "p10": 703.94,
+     "p90": 714.37
+    },
+    "exit": {
+     "median": 721.35,
+     "p10": 712.44,
+     "p90": 724.63
+    },
+    "after_link": {
+     "median": 9.27,
+     "p10": 8.03,
+     "p90": 10.42
+    },
+    "processor": {
+     "median": 1042.64,
+     "p10": 1032.56,
+     "p90": 1049.95
+    },
+    "most_mb": 484,
+    "n": 8,
+    "failed": 0
+   },
+   "helix_core-test, at the gate, and at once": {
+    "link": {
+     "median": 712.72,
+     "p10": 701.18,
+     "p90": 716.15
+    },
+    "exit": {
+     "median": 722.95,
+     "p10": 709.12,
+     "p90": 726.12
+    },
+    "after_link": {
+     "median": 8.49,
+     "p10": 8.17,
+     "p90": 9.97
+    },
+    "processor": {
+     "median": 1044.16,
+     "p10": 1031.23,
+     "p90": 1049.73
+    },
+    "most_mb": 483,
+    "n": 8,
+    "failed": 0
+   },
+   "helix_core-test, loaded": {
+    "link": {
+     "median": 704.24,
+     "p10": 697.79,
+     "p90": 710.42
+    },
+    "exit": {
+     "median": 712.09,
+     "p10": 707.99,
+     "p90": 719.91
+    },
+    "after_link": {
+     "median": 9.49,
+     "p10": 8.17,
+     "p90": 10.2
+    },
+    "processor": {
+     "median": 1046.65,
+     "p10": 1034.42,
+     "p90": 1051.12
+    },
+    "most_mb": 483,
+    "n": 8,
+    "failed": 0
+   }
+  }
+ },
+ "passes": {
+  "part2-lib": {
+   "whole": {
+    "median": 13.73,
+    "p10": 13.4,
+    "p90": 14.03,
+    "n": 20
+   },
+   "passes": {
+    "parse_crate": {
+     "median": 0.07,
+     "p10": 0.07,
+     "p90": 0.08
+    },
+    "incr_comp_prepare_session_directory": {
+     "median": 0.06,
+     "p10": 0.06,
+     "p90": 0.07
+    },
+    "incr_comp_garbage_collect_session_directories": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.02
+    },
+    "crate_injection": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.02
+    },
+    "expand_crate": {
+     "median": 0.88,
+     "p10": 0.85,
+     "p90": 0.91
+    },
+    "check_unused_macros": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "macro_expand_crate": {
+     "median": 0.9,
+     "p10": 0.87,
+     "p90": 0.93
+    },
+    "maybe_building_test_harness": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "AST_validation": {
+     "median": 0.06,
+     "p10": 0.06,
+     "p90": 0.06
+    },
+    "maybe_create_a_macro_crate": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "finalize_imports": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "compute_effective_visibilities": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "lint_reexports": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "finalize_macro_resolutions": {
+     "median": 0.07,
+     "p10": 0.07,
+     "p90": 0.09
+    },
+    "late_resolve_crate": {
+     "median": 0.26,
+     "p10": 0.24,
+     "p90": 0.29
+    },
+    "resolve_main": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "resolve_check_unused": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "resolve_report_errors": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "resolve_postprocess": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "resolve_crate": {
+     "median": 0.43,
+     "p10": 0.41,
+     "p90": 0.46
+    },
+    "write_dep_info": {
+     "median": 0.09,
+     "p10": 0.08,
+     "p90": 0.09
+    },
+    "complete_gated_feature_checking": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "drop_ast": {
+     "median": 0.06,
+     "p10": 0.06,
+     "p90": 0.07
+    },
+    "looking_for_entry_point": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "check_externally_implementable_items": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "looking_for_derive_registrar": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "unused_lib_feature_checking": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "misc_checking_1": {
+     "median": 0.09,
+     "p10": 0.09,
+     "p90": 0.1
+    },
+    "emit_ast_lowering_delayed_lints": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "coherence_checking": {
+     "median": 0.15,
+     "p10": 0.14,
+     "p90": 0.18
+    },
+    "type_check_crate": {
+     "median": 0.63,
+     "p10": 0.57,
+     "p90": 0.65
+    },
+    "MIR_borrow_checking": {
+     "median": 0.52,
+     "p10": 0.5,
+     "p90": 0.54
+    },
+    "layout_testing": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "abi_testing": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "crate_lints": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.0
+    },
+    "module_lints": {
+     "median": 0.03,
+     "p10": 0.02,
+     "p90": 0.03
+    },
+    "lint_checking": {
+     "median": 0.05,
+     "p10": 0.04,
+     "p90": 0.05
+    },
+    "privacy_checking_modules": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "check_lint_expectations": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "misc_checking_3": {
+     "median": 0.28,
+     "p10": 0.26,
+     "p90": 0.3
+    },
+    "monomorphization_collector_root_collections": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.02
+    },
+    "monomorphization_collector_graph_walk": {
+     "median": 0.15,
+     "p10": 0.14,
+     "p90": 0.16
+    },
+    "partition_and_assert_distinct_symbols": {
+     "median": 0.03,
+     "p10": 0.03,
+     "p90": 0.03
+    },
+    "generate_crate_metadata": {
+     "median": 0.52,
+     "p10": 0.5,
+     "p90": 0.54
+    },
+    "find_cgu_reuse": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "codegen_to_LLVM_IR": {
+     "median": 0.37,
+     "p10": 0.35,
+     "p90": 0.39
+    },
+    "codegen_crate": {
+     "median": 0.67,
+     "p10": 0.64,
+     "p90": 0.7
+    },
+    "assert_dep_graph": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "check_clean": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.0
+    },
+    "incr_comp_persist_dep_graph": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.02
+    },
+    "encode_query_values": {
+     "median": 0.04,
+     "p10": 0.04,
+     "p90": 0.04
+    },
+    "incr_comp_serialize_result_cache": {
+     "median": 0.07,
+     "p10": 0.07,
+     "p90": 0.07
+    },
+    "incr_comp_persist_result_cache": {
+     "median": 0.19,
+     "p10": 0.18,
+     "p90": 0.21
+    },
+    "serialize_dep_graph": {
+     "median": 0.25,
+     "p10": 0.23,
+     "p90": 0.27
+    },
+    "LLVM_passes": {
+     "median": 1.52,
+     "p10": 1.49,
+     "p90": 1.58
+    },
+    "join_worker_thread": {
+     "median": 0.05,
+     "p10": 0.04,
+     "p90": 0.05
+    },
+    "copy_all_cgu_workproducts_to_incr_comp_cache_dir": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.02
+    },
+    "finish_ongoing_codegen": {
+     "median": 0.6,
+     "p10": 0.56,
+     "p90": 0.65
+    },
+    "serialize_work_products": {
+     "median": 0.04,
+     "p10": 0.04,
+     "p90": 0.04
+    },
+    "incr_comp_finalize_session_directory": {
+     "median": 0.1,
+     "p10": 0.09,
+     "p90": 0.11
+    },
+    "check_externally_implementable_item_linkage": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.0
+    },
+    "link_binary_check_files_are_writeable": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "link_rlib": {
+     "median": 0.18,
+     "p10": 0.17,
+     "p90": 0.19
+    },
+    "link_binary_remove_temps": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "link_binary": {
+     "median": 0.27,
+     "p10": 0.26,
+     "p90": 0.29
+    },
+    "link_crate": {
+     "median": 0.3,
+     "p10": 0.28,
+     "p90": 0.32
+    },
+    "link": {
+     "median": 0.47,
+     "p10": 0.44,
+     "p90": 0.48
+    },
+    "total": {
+     "median": 9.02,
+     "p10": 8.78,
+     "p90": 9.19
+    }
+   },
+   "where": {
+    "start and end": 4.7,
+    "reading, macros and names": 1.5,
+    "types, borrows and other checks": 1.5,
+    "metadata and code": 1.8,
+    "saving what it remembers": 0.4,
+    "the linker": 0,
+    "the rest": 3.9
+   }
+  },
+  "part2-test": {
+   "whole": {
+    "median": 48.86,
+    "p10": 47.83,
+    "p90": 49.86,
+    "n": 20
+   },
+   "passes": {
+    "parse_crate": {
+     "median": 0.08,
+     "p10": 0.08,
+     "p90": 0.09
+    },
+    "incr_comp_prepare_session_directory": {
+     "median": 0.07,
+     "p10": 0.07,
+     "p90": 0.07
+    },
+    "incr_comp_garbage_collect_session_directories": {
+     "median": 0.03,
+     "p10": 0.02,
+     "p90": 0.03
+    },
+    "crate_injection": {
+     "median": 0.02,
+     "p10": 0.01,
+     "p90": 0.02
+    },
+    "expand_crate": {
+     "median": 1.51,
+     "p10": 1.46,
+     "p90": 1.56
+    },
+    "check_unused_macros": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "macro_expand_crate": {
+     "median": 1.53,
+     "p10": 1.48,
+     "p90": 1.58
+    },
+    "maybe_building_test_harness": {
+     "median": 0.08,
+     "p10": 0.08,
+     "p90": 0.09
+    },
+    "AST_validation": {
+     "median": 0.07,
+     "p10": 0.06,
+     "p90": 0.08
+    },
+    "maybe_create_a_macro_crate": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "finalize_imports": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "compute_effective_visibilities": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "lint_reexports": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "finalize_macro_resolutions": {
+     "median": 0.03,
+     "p10": 0.02,
+     "p90": 0.03
+    },
+    "late_resolve_crate": {
+     "median": 0.7,
+     "p10": 0.68,
+     "p90": 0.72
+    },
+    "resolve_main": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "resolve_check_unused": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "resolve_report_errors": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "resolve_postprocess": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "resolve_crate": {
+     "median": 0.84,
+     "p10": 0.82,
+     "p90": 0.85
+    },
+    "write_dep_info": {
+     "median": 0.1,
+     "p10": 0.09,
+     "p90": 0.11
+    },
+    "complete_gated_feature_checking": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "drop_ast": {
+     "median": 0.11,
+     "p10": 0.1,
+     "p90": 0.11
+    },
+    "looking_for_entry_point": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "check_externally_implementable_items": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "looking_for_derive_registrar": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "unused_lib_feature_checking": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.02
+    },
+    "misc_checking_1": {
+     "median": 0.13,
+     "p10": 0.12,
+     "p90": 0.15
+    },
+    "emit_ast_lowering_delayed_lints": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "coherence_checking": {
+     "median": 0.33,
+     "p10": 0.31,
+     "p90": 0.35
+    },
+    "type_check_crate": {
+     "median": 0.96,
+     "p10": 0.93,
+     "p90": 1.04
+    },
+    "MIR_borrow_checking": {
+     "median": 0.78,
+     "p10": 0.75,
+     "p90": 0.8
+    },
+    "layout_testing": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "abi_testing": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "crate_lints": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.0
+    },
+    "module_lints": {
+     "median": 0.06,
+     "p10": 0.05,
+     "p90": 0.06
+    },
+    "lint_checking": {
+     "median": 0.08,
+     "p10": 0.07,
+     "p90": 0.08
+    },
+    "privacy_checking_modules": {
+     "median": 0.03,
+     "p10": 0.03,
+     "p90": 0.03
+    },
+    "check_lint_expectations": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "misc_checking_3": {
+     "median": 0.55,
+     "p10": 0.52,
+     "p90": 0.56
+    },
+    "monomorphization_collector_root_collections": {
+     "median": 0.15,
+     "p10": 0.14,
+     "p90": 0.16
+    },
+    "monomorphization_collector_graph_walk": {
+     "median": 1.53,
+     "p10": 1.49,
+     "p90": 1.57
+    },
+    "partition_and_assert_distinct_symbols": {
+     "median": 0.21,
+     "p10": 0.21,
+     "p90": 0.24
+    },
+    "write_allocator_module": {
+     "median": 0.17,
+     "p10": 0.16,
+     "p90": 0.18
+    },
+    "find_cgu_reuse": {
+     "median": 0.2,
+     "p10": 0.19,
+     "p90": 0.22
+    },
+    "codegen_to_LLVM_IR": {
+     "median": 1.03,
+     "p10": 0.97,
+     "p90": 1.07
+    },
+    "codegen_crate": {
+     "median": 4.78,
+     "p10": 4.6,
+     "p90": 4.91
+    },
+    "assert_dep_graph": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "check_clean": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "incr_comp_persist_dep_graph": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.02
+    },
+    "encode_query_values": {
+     "median": 0.12,
+     "p10": 0.11,
+     "p90": 0.14
+    },
+    "incr_comp_serialize_result_cache": {
+     "median": 0.22,
+     "p10": 0.2,
+     "p90": 0.27
+    },
+    "incr_comp_persist_result_cache": {
+     "median": 0.63,
+     "p10": 0.59,
+     "p90": 0.74
+    },
+    "serialize_dep_graph": {
+     "median": 0.69,
+     "p10": 0.64,
+     "p90": 0.81
+    },
+    "LLVM_passes": {
+     "median": 3.67,
+     "p10": 3.45,
+     "p90": 3.8
+    },
+    "join_worker_thread": {
+     "median": 0.09,
+     "p10": 0.09,
+     "p90": 0.11
+    },
+    "copy_all_cgu_workproducts_to_incr_comp_cache_dir": {
+     "median": 0.1,
+     "p10": 0.09,
+     "p90": 0.11
+    },
+    "finish_ongoing_codegen": {
+     "median": 1.3,
+     "p10": 1.2,
+     "p90": 1.35
+    },
+    "serialize_work_products": {
+     "median": 0.04,
+     "p10": 0.04,
+     "p90": 0.06
+    },
+    "incr_comp_finalize_session_directory": {
+     "median": 0.17,
+     "p10": 0.16,
+     "p90": 0.18
+    },
+    "check_externally_implementable_item_linkage": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.0
+    },
+    "link_binary_check_files_are_writeable": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.02
+    },
+    "run_linker": {
+     "median": 25.76,
+     "p10": 25.18,
+     "p90": 26.33
+    },
+    "link_binary_remove_temps": {
+     "median": 0.06,
+     "p10": 0.06,
+     "p90": 0.07
+    },
+    "link_binary": {
+     "median": 26.39,
+     "p10": 25.8,
+     "p90": 26.97
+    },
+    "link_crate": {
+     "median": 26.4,
+     "p10": 25.82,
+     "p90": 26.99
+    },
+    "link": {
+     "median": 26.66,
+     "p10": 26.05,
+     "p90": 27.23
+    },
+    "total": {
+     "median": 43.58,
+     "p10": 42.64,
+     "p90": 44.62
+    }
+   },
+   "where": {
+    "start and end": 5.3,
+    "reading, macros and names": 2.6,
+    "types, borrows and other checks": 2.4,
+    "metadata and code": 6.1,
+    "saving what it remembers": 0.9,
+    "the linker": 25.8,
+    "the rest": 5.9
+   }
+  },
+  "part59-lib": {
+   "whole": {
+    "median": 33.06,
+    "p10": 32.79,
+    "p90": 33.78,
+    "n": 20
+   },
+   "passes": {
+    "parse_crate": {
+     "median": 0.09,
+     "p10": 0.09,
+     "p90": 0.11
+    },
+    "incr_comp_prepare_session_directory": {
+     "median": 0.07,
+     "p10": 0.06,
+     "p90": 0.08
+    },
+    "incr_comp_garbage_collect_session_directories": {
+     "median": 0.03,
+     "p10": 0.03,
+     "p90": 0.03
+    },
+    "crate_injection": {
+     "median": 0.02,
+     "p10": 0.01,
+     "p90": 0.02
+    },
+    "expand_crate": {
+     "median": 2.35,
+     "p10": 2.31,
+     "p90": 2.38
+    },
+    "check_unused_macros": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "macro_expand_crate": {
+     "median": 2.37,
+     "p10": 2.34,
+     "p90": 2.41
+    },
+    "maybe_building_test_harness": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "AST_validation": {
+     "median": 0.08,
+     "p10": 0.07,
+     "p90": 0.08
+    },
+    "maybe_create_a_macro_crate": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "finalize_imports": {
+     "median": 0.03,
+     "p10": 0.03,
+     "p90": 0.03
+    },
+    "compute_effective_visibilities": {
+     "median": 0.03,
+     "p10": 0.03,
+     "p90": 0.03
+    },
+    "lint_reexports": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "finalize_macro_resolutions": {
+     "median": 0.09,
+     "p10": 0.08,
+     "p90": 0.09
+    },
+    "late_resolve_crate": {
+     "median": 1.55,
+     "p10": 1.53,
+     "p90": 1.58
+    },
+    "resolve_main": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "resolve_check_unused": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "resolve_report_errors": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "resolve_postprocess": {
+     "median": 0.04,
+     "p10": 0.04,
+     "p90": 0.04
+    },
+    "resolve_crate": {
+     "median": 1.82,
+     "p10": 1.8,
+     "p90": 1.87
+    },
+    "write_dep_info": {
+     "median": 0.12,
+     "p10": 0.11,
+     "p90": 0.13
+    },
+    "complete_gated_feature_checking": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.02
+    },
+    "drop_ast": {
+     "median": 1.82,
+     "p10": 1.76,
+     "p90": 1.88
+    },
+    "looking_for_entry_point": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "check_externally_implementable_items": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "looking_for_derive_registrar": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "unused_lib_feature_checking": {
+     "median": 0.02,
+     "p10": 0.01,
+     "p90": 0.02
+    },
+    "misc_checking_1": {
+     "median": 0.16,
+     "p10": 0.15,
+     "p90": 0.17
+    },
+    "emit_ast_lowering_delayed_lints": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "coherence_checking": {
+     "median": 0.5,
+     "p10": 0.48,
+     "p90": 0.51
+    },
+    "type_check_crate": {
+     "median": 1.26,
+     "p10": 1.23,
+     "p90": 1.31
+    },
+    "MIR_borrow_checking": {
+     "median": 1.35,
+     "p10": 1.33,
+     "p90": 1.41
+    },
+    "layout_testing": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "abi_testing": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "crate_lints": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.0
+    },
+    "module_lints": {
+     "median": 0.15,
+     "p10": 0.14,
+     "p90": 0.16
+    },
+    "lint_checking": {
+     "median": 0.17,
+     "p10": 0.17,
+     "p90": 0.19
+    },
+    "privacy_checking_modules": {
+     "median": 0.03,
+     "p10": 0.03,
+     "p90": 0.03
+    },
+    "check_lint_expectations": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "misc_checking_3": {
+     "median": 1.48,
+     "p10": 1.39,
+     "p90": 1.51
+    },
+    "monomorphization_collector_root_collections": {
+     "median": 0.21,
+     "p10": 0.2,
+     "p90": 0.23
+    },
+    "monomorphization_collector_graph_walk": {
+     "median": 0.56,
+     "p10": 0.54,
+     "p90": 0.57
+    },
+    "partition_and_assert_distinct_symbols": {
+     "median": 0.41,
+     "p10": 0.38,
+     "p90": 0.43
+    },
+    "generate_crate_metadata": {
+     "median": 2.73,
+     "p10": 2.64,
+     "p90": 2.79
+    },
+    "find_cgu_reuse": {
+     "median": 0.05,
+     "p10": 0.04,
+     "p90": 0.05
+    },
+    "codegen_to_LLVM_IR": {
+     "median": 0.4,
+     "p10": 0.39,
+     "p90": 0.42
+    },
+    "codegen_crate": {
+     "median": 3.07,
+     "p10": 2.85,
+     "p90": 3.27
+    },
+    "assert_dep_graph": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "check_clean": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "incr_comp_persist_dep_graph": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.03
+    },
+    "encode_query_values": {
+     "median": 0.44,
+     "p10": 0.42,
+     "p90": 0.45
+    },
+    "incr_comp_serialize_result_cache": {
+     "median": 0.5,
+     "p10": 0.48,
+     "p90": 0.52
+    },
+    "incr_comp_persist_result_cache": {
+     "median": 1.1,
+     "p10": 1.06,
+     "p90": 1.11
+    },
+    "serialize_dep_graph": {
+     "median": 1.16,
+     "p10": 1.11,
+     "p90": 1.17
+    },
+    "LLVM_passes": {
+     "median": 2.94,
+     "p10": 2.75,
+     "p90": 3.87
+    },
+    "join_worker_thread": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "copy_all_cgu_workproducts_to_incr_comp_cache_dir": {
+     "median": 0.18,
+     "p10": 0.17,
+     "p90": 0.19
+    },
+    "finish_ongoing_codegen": {
+     "median": 0.22,
+     "p10": 0.21,
+     "p90": 0.23
+    },
+    "serialize_work_products": {
+     "median": 0.05,
+     "p10": 0.04,
+     "p90": 0.05
+    },
+    "incr_comp_finalize_session_directory": {
+     "median": 0.29,
+     "p10": 0.27,
+     "p90": 0.32
+    },
+    "check_externally_implementable_item_linkage": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.0
+    },
+    "link_binary_check_files_are_writeable": {
+     "median": 0.03,
+     "p10": 0.03,
+     "p90": 0.03
+    },
+    "link_rlib": {
+     "median": 0.89,
+     "p10": 0.87,
+     "p90": 0.9
+    },
+    "link_binary_remove_temps": {
+     "median": 0.08,
+     "p10": 0.08,
+     "p90": 0.1
+    },
+    "link_binary": {
+     "median": 1.09,
+     "p10": 1.07,
+     "p90": 1.11
+    },
+    "link_crate": {
+     "median": 1.12,
+     "p10": 1.09,
+     "p90": 1.14
+    },
+    "link": {
+     "median": 1.5,
+     "p10": 1.45,
+     "p90": 1.54
+    },
+    "total": {
+     "median": 27.96,
+     "p10": 27.65,
+     "p90": 28.59
+    }
+   },
+   "where": {
+    "start and end": 5.1,
+    "reading, macros and names": 6.1,
+    "types, borrows and other checks": 4.2,
+    "metadata and code": 6.0,
+    "saving what it remembers": 1.5,
+    "the linker": 0,
+    "the rest": 10.1
+   }
+  },
+  "part59-test": {
+   "whole": {
+    "median": 65.85,
+    "p10": 64.13,
+    "p90": 67.28,
+    "n": 20
+   },
+   "passes": {
+    "parse_crate": {
+     "median": 0.11,
+     "p10": 0.1,
+     "p90": 0.11
+    },
+    "incr_comp_prepare_session_directory": {
+     "median": 0.07,
+     "p10": 0.07,
+     "p90": 0.08
+    },
+    "incr_comp_garbage_collect_session_directories": {
+     "median": 0.03,
+     "p10": 0.03,
+     "p90": 0.03
+    },
+    "crate_injection": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.02
+    },
+    "expand_crate": {
+     "median": 2.94,
+     "p10": 2.82,
+     "p90": 2.99
+    },
+    "check_unused_macros": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "macro_expand_crate": {
+     "median": 2.97,
+     "p10": 2.85,
+     "p90": 3.01
+    },
+    "maybe_building_test_harness": {
+     "median": 0.13,
+     "p10": 0.12,
+     "p90": 0.15
+    },
+    "AST_validation": {
+     "median": 0.09,
+     "p10": 0.08,
+     "p90": 0.1
+    },
+    "maybe_create_a_macro_crate": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "finalize_imports": {
+     "median": 0.03,
+     "p10": 0.03,
+     "p90": 0.03
+    },
+    "compute_effective_visibilities": {
+     "median": 0.04,
+     "p10": 0.04,
+     "p90": 0.04
+    },
+    "lint_reexports": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "finalize_macro_resolutions": {
+     "median": 0.03,
+     "p10": 0.03,
+     "p90": 0.04
+    },
+    "late_resolve_crate": {
+     "median": 2.29,
+     "p10": 2.25,
+     "p90": 2.34
+    },
+    "resolve_main": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "resolve_check_unused": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "resolve_report_errors": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "resolve_postprocess": {
+     "median": 0.04,
+     "p10": 0.04,
+     "p90": 0.05
+    },
+    "resolve_crate": {
+     "median": 2.51,
+     "p10": 2.47,
+     "p90": 2.57
+    },
+    "write_dep_info": {
+     "median": 0.12,
+     "p10": 0.11,
+     "p90": 0.13
+    },
+    "complete_gated_feature_checking": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.02
+    },
+    "drop_ast": {
+     "median": 1.84,
+     "p10": 1.82,
+     "p90": 1.92
+    },
+    "looking_for_entry_point": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "check_externally_implementable_items": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "looking_for_derive_registrar": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "unused_lib_feature_checking": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "misc_checking_1": {
+     "median": 0.17,
+     "p10": 0.16,
+     "p90": 0.18
+    },
+    "emit_ast_lowering_delayed_lints": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "coherence_checking": {
+     "median": 0.71,
+     "p10": 0.68,
+     "p90": 0.74
+    },
+    "type_check_crate": {
+     "median": 1.65,
+     "p10": 1.57,
+     "p90": 1.69
+    },
+    "MIR_borrow_checking": {
+     "median": 1.52,
+     "p10": 1.46,
+     "p90": 1.54
+    },
+    "layout_testing": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "abi_testing": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "crate_lints": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "module_lints": {
+     "median": 0.17,
+     "p10": 0.16,
+     "p90": 0.18
+    },
+    "lint_checking": {
+     "median": 0.2,
+     "p10": 0.19,
+     "p90": 0.22
+    },
+    "privacy_checking_modules": {
+     "median": 0.04,
+     "p10": 0.04,
+     "p90": 0.05
+    },
+    "check_lint_expectations": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "misc_checking_3": {
+     "median": 1.71,
+     "p10": 1.61,
+     "p90": 1.76
+    },
+    "monomorphization_collector_root_collections": {
+     "median": 0.36,
+     "p10": 0.32,
+     "p90": 0.38
+    },
+    "monomorphization_collector_graph_walk": {
+     "median": 1.62,
+     "p10": 1.57,
+     "p90": 1.67
+    },
+    "partition_and_assert_distinct_symbols": {
+     "median": 0.24,
+     "p10": 0.23,
+     "p90": 0.27
+    },
+    "write_allocator_module": {
+     "median": 0.19,
+     "p10": 0.18,
+     "p90": 0.21
+    },
+    "find_cgu_reuse": {
+     "median": 0.2,
+     "p10": 0.19,
+     "p90": 0.21
+    },
+    "codegen_to_LLVM_IR": {
+     "median": 1.09,
+     "p10": 1.05,
+     "p90": 1.11
+    },
+    "codegen_crate": {
+     "median": 5.4,
+     "p10": 5.19,
+     "p90": 5.61
+    },
+    "assert_dep_graph": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "check_clean": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "incr_comp_persist_dep_graph": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.02
+    },
+    "encode_query_values": {
+     "median": 0.33,
+     "p10": 0.29,
+     "p90": 0.43
+    },
+    "incr_comp_serialize_result_cache": {
+     "median": 0.46,
+     "p10": 0.4,
+     "p90": 0.61
+    },
+    "incr_comp_persist_result_cache": {
+     "median": 1.28,
+     "p10": 1.15,
+     "p90": 1.45
+    },
+    "serialize_dep_graph": {
+     "median": 1.35,
+     "p10": 1.22,
+     "p90": 1.51
+    },
+    "LLVM_passes": {
+     "median": 3.35,
+     "p10": 3.21,
+     "p90": 3.6
+    },
+    "join_worker_thread": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "copy_all_cgu_workproducts_to_incr_comp_cache_dir": {
+     "median": 0.09,
+     "p10": 0.09,
+     "p90": 0.11
+    },
+    "finish_ongoing_codegen": {
+     "median": 0.13,
+     "p10": 0.13,
+     "p90": 0.16
+    },
+    "serialize_work_products": {
+     "median": 0.04,
+     "p10": 0.04,
+     "p90": 0.06
+    },
+    "incr_comp_finalize_session_directory": {
+     "median": 0.25,
+     "p10": 0.24,
+     "p90": 0.28
+    },
+    "check_externally_implementable_item_linkage": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.0
+    },
+    "link_binary_check_files_are_writeable": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.02
+    },
+    "run_linker": {
+     "median": 29.17,
+     "p10": 28.51,
+     "p90": 29.9
+    },
+    "link_binary_remove_temps": {
+     "median": 0.06,
+     "p10": 0.05,
+     "p90": 0.06
+    },
+    "link_binary": {
+     "median": 30.05,
+     "p10": 29.36,
+     "p90": 30.8
+    },
+    "link_crate": {
+     "median": 30.07,
+     "p10": 29.37,
+     "p90": 30.82
+    },
+    "link": {
+     "median": 30.4,
+     "p10": 29.68,
+     "p90": 31.15
+    },
+    "total": {
+     "median": 60.5,
+     "p10": 58.82,
+     "p90": 61.78
+    }
+   },
+   "where": {
+    "start and end": 5.3,
+    "reading, macros and names": 7.4,
+    "types, borrows and other checks": 5.0,
+    "metadata and code": 5.5,
+    "saving what it remembers": 1.6,
+    "the linker": 29.2,
+    "the rest": 11.7
+   }
+  },
+  "helix_core-lib": {
+   "whole": {
+    "median": 535.89,
+    "p10": 529.41,
+    "p90": 551.87,
+    "n": 6
+   },
+   "passes": {
+    "parse_crate": {
+     "median": 0.1,
+     "p10": 0.1,
+     "p90": 0.1
+    },
+    "incr_comp_prepare_session_directory": {
+     "median": 0.08,
+     "p10": 0.08,
+     "p90": 0.09
+    },
+    "incr_comp_garbage_collect_session_directories": {
+     "median": 0.05,
+     "p10": 0.05,
+     "p90": 0.05
+    },
+    "crate_injection": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.03
+    },
+    "expand_crate": {
+     "median": 68.03,
+     "p10": 67.46,
+     "p90": 69.0
+    },
+    "check_unused_macros": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.03
+    },
+    "macro_expand_crate": {
+     "median": 68.06,
+     "p10": 67.51,
+     "p90": 69.04
+    },
+    "maybe_building_test_harness": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "AST_validation": {
+     "median": 1.48,
+     "p10": 1.34,
+     "p90": 1.53
+    },
+    "maybe_create_a_macro_crate": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "finalize_imports": {
+     "median": 1.04,
+     "p10": 0.95,
+     "p90": 1.08
+    },
+    "compute_effective_visibilities": {
+     "median": 0.26,
+     "p10": 0.24,
+     "p90": 0.28
+    },
+    "lint_reexports": {
+     "median": 0.05,
+     "p10": 0.05,
+     "p90": 0.06
+    },
+    "finalize_macro_resolutions": {
+     "median": 0.59,
+     "p10": 0.58,
+     "p90": 0.61
+    },
+    "late_resolve_crate": {
+     "median": 19.64,
+     "p10": 19.04,
+     "p90": 19.99
+    },
+    "resolve_main": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "resolve_check_unused": {
+     "median": 0.18,
+     "p10": 0.16,
+     "p90": 0.2
+    },
+    "resolve_report_errors": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "resolve_postprocess": {
+     "median": 1.33,
+     "p10": 1.28,
+     "p90": 1.38
+    },
+    "resolve_crate": {
+     "median": 23.12,
+     "p10": 22.41,
+     "p90": 23.59
+    },
+    "write_dep_info": {
+     "median": 0.85,
+     "p10": 0.84,
+     "p90": 0.89
+    },
+    "complete_gated_feature_checking": {
+     "median": 0.68,
+     "p10": 0.68,
+     "p90": 0.69
+    },
+    "drop_ast": {
+     "median": 26.01,
+     "p10": 24.91,
+     "p90": 26.82
+    },
+    "looking_for_entry_point": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "check_externally_implementable_items": {
+     "median": 0.03,
+     "p10": 0.02,
+     "p90": 0.03
+    },
+    "looking_for_derive_registrar": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "misc_checking_1": {
+     "median": 11.53,
+     "p10": 10.44,
+     "p90": 11.68
+    },
+    "emit_ast_lowering_delayed_lints": {
+     "median": 0.1,
+     "p10": 0.1,
+     "p90": 0.11
+    },
+    "coherence_checking": {
+     "median": 20.62,
+     "p10": 19.65,
+     "p90": 21.08
+    },
+    "type_check_crate": {
+     "median": 25.94,
+     "p10": 25.15,
+     "p90": 26.55
+    },
+    "MIR_borrow_checking": {
+     "median": 22.04,
+     "p10": 21.67,
+     "p90": 22.08
+    },
+    "layout_testing": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "abi_testing": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "crate_lints": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "module_lints": {
+     "median": 2.72,
+     "p10": 2.65,
+     "p90": 3.1
+    },
+    "lint_checking": {
+     "median": 2.76,
+     "p10": 2.68,
+     "p90": 3.13
+    },
+    "privacy_checking_modules": {
+     "median": 1.28,
+     "p10": 1.26,
+     "p90": 1.4
+    },
+    "check_lint_expectations": {
+     "median": 0.04,
+     "p10": 0.03,
+     "p90": 0.04
+    },
+    "misc_checking_3": {
+     "median": 25.1,
+     "p10": 24.94,
+     "p90": 26.43
+    },
+    "monomorphization_collector_root_collections": {
+     "median": 1.28,
+     "p10": 1.19,
+     "p90": 1.34
+    },
+    "monomorphization_collector_graph_walk": {
+     "median": 48.14,
+     "p10": 46.53,
+     "p90": 48.58
+    },
+    "partition_and_assert_distinct_symbols": {
+     "median": 29.58,
+     "p10": 28.17,
+     "p90": 30.32
+    },
+    "generate_crate_metadata": {
+     "median": 125.84,
+     "p10": 121.67,
+     "p90": 129.7
+    },
+    "find_cgu_reuse": {
+     "median": 6.14,
+     "p10": 6.0,
+     "p90": 6.35
+    },
+    "codegen_to_LLVM_IR": {
+     "median": 22.12,
+     "p10": 21.06,
+     "p90": 23.5
+    },
+    "codegen_crate": {
+     "median": 46.67,
+     "p10": 44.81,
+     "p90": 47.72
+    },
+    "assert_dep_graph": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "check_clean": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "incr_comp_persist_dep_graph": {
+     "median": 0.02,
+     "p10": 0.02,
+     "p90": 0.03
+    },
+    "LLVM_passes": {
+     "median": 49.74,
+     "p10": 48.18,
+     "p90": 54.69
+    },
+    "encode_query_values": {
+     "median": 17.91,
+     "p10": 17.62,
+     "p90": 18.45
+    },
+    "incr_comp_serialize_result_cache": {
+     "median": 19.51,
+     "p10": 19.1,
+     "p90": 19.97
+    },
+    "incr_comp_persist_result_cache": {
+     "median": 35.66,
+     "p10": 34.92,
+     "p90": 40.04
+    },
+    "serialize_dep_graph": {
+     "median": 35.73,
+     "p10": 34.97,
+     "p90": 40.12
+    },
+    "join_worker_thread": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "copy_all_cgu_workproducts_to_incr_comp_cache_dir": {
+     "median": 1.72,
+     "p10": 1.7,
+     "p90": 1.75
+    },
+    "finish_ongoing_codegen": {
+     "median": 1.81,
+     "p10": 1.78,
+     "p90": 1.82
+    },
+    "serialize_work_products": {
+     "median": 0.13,
+     "p10": 0.13,
+     "p90": 0.15
+    },
+    "incr_comp_finalize_session_directory": {
+     "median": 3.55,
+     "p10": 3.25,
+     "p90": 3.75
+    },
+    "check_externally_implementable_item_linkage": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "link_binary_check_files_are_writeable": {
+     "median": 0.3,
+     "p10": 0.29,
+     "p90": 0.3
+    },
+    "link_rlib": {
+     "median": 29.36,
+     "p10": 28.69,
+     "p90": 31.4
+    },
+    "link_binary_remove_temps": {
+     "median": 0.72,
+     "p10": 0.69,
+     "p90": 0.74
+    },
+    "link_binary": {
+     "median": 30.56,
+     "p10": 29.85,
+     "p90": 32.55
+    },
+    "link_crate": {
+     "median": 30.65,
+     "p10": 29.96,
+     "p90": 32.66
+    },
+    "link": {
+     "median": 37.27,
+     "p10": 36.26,
+     "p90": 38.72
+    },
+    "total": {
+     "median": 529.63,
+     "p10": 523.21,
+     "p90": 545.62
+    }
+   },
+   "where": {
+    "start and end": 6.3,
+    "reading, macros and names": 117.3,
+    "types, borrows and other checks": 84.6,
+    "metadata and code": 174.3,
+    "saving what it remembers": 39.4,
+    "the linker": 0,
+    "the rest": 114.0
+   }
+  },
+  "helix_core-test": {
+   "whole": {
+    "median": 759.81,
+    "p10": 748.26,
+    "p90": 780.09,
+    "n": 6
+   },
+   "passes": {
+    "parse_crate": {
+     "median": 0.1,
+     "p10": 0.1,
+     "p90": 0.11
+    },
+    "incr_comp_prepare_session_directory": {
+     "median": 0.09,
+     "p10": 0.09,
+     "p90": 0.1
+    },
+    "incr_comp_garbage_collect_session_directories": {
+     "median": 0.05,
+     "p10": 0.05,
+     "p90": 0.05
+    },
+    "crate_injection": {
+     "median": 0.03,
+     "p10": 0.02,
+     "p90": 0.03
+    },
+    "expand_crate": {
+     "median": 94.4,
+     "p10": 94.01,
+     "p90": 95.75
+    },
+    "check_unused_macros": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.02
+    },
+    "macro_expand_crate": {
+     "median": 94.44,
+     "p10": 94.04,
+     "p90": 95.77
+    },
+    "maybe_building_test_harness": {
+     "median": 3.84,
+     "p10": 3.57,
+     "p90": 3.86
+    },
+    "AST_validation": {
+     "median": 1.35,
+     "p10": 1.34,
+     "p90": 1.36
+    },
+    "maybe_create_a_macro_crate": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "finalize_imports": {
+     "median": 1.25,
+     "p10": 1.13,
+     "p90": 1.28
+    },
+    "compute_effective_visibilities": {
+     "median": 0.41,
+     "p10": 0.37,
+     "p90": 0.42
+    },
+    "lint_reexports": {
+     "median": 0.09,
+     "p10": 0.09,
+     "p90": 0.11
+    },
+    "finalize_macro_resolutions": {
+     "median": 0.93,
+     "p10": 0.93,
+     "p90": 0.95
+    },
+    "late_resolve_crate": {
+     "median": 25.39,
+     "p10": 24.53,
+     "p90": 25.6
+    },
+    "resolve_main": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.03
+    },
+    "resolve_check_unused": {
+     "median": 0.27,
+     "p10": 0.23,
+     "p90": 0.28
+    },
+    "resolve_report_errors": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "resolve_postprocess": {
+     "median": 2.06,
+     "p10": 2.02,
+     "p90": 2.18
+    },
+    "resolve_crate": {
+     "median": 30.51,
+     "p10": 29.35,
+     "p90": 30.81
+    },
+    "write_dep_info": {
+     "median": 1.24,
+     "p10": 1.21,
+     "p90": 1.27
+    },
+    "complete_gated_feature_checking": {
+     "median": 1.06,
+     "p10": 1.06,
+     "p90": 1.09
+    },
+    "drop_ast": {
+     "median": 28.64,
+     "p10": 28.19,
+     "p90": 29.95
+    },
+    "looking_for_entry_point": {
+     "median": 0.02,
+     "p10": 0.01,
+     "p90": 0.02
+    },
+    "check_externally_implementable_items": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "looking_for_derive_registrar": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "misc_checking_1": {
+     "median": 11.85,
+     "p10": 10.74,
+     "p90": 12.09
+    },
+    "emit_ast_lowering_delayed_lints": {
+     "median": 0.12,
+     "p10": 0.09,
+     "p90": 0.14
+    },
+    "coherence_checking": {
+     "median": 23.54,
+     "p10": 22.17,
+     "p90": 24.57
+    },
+    "type_check_crate": {
+     "median": 30.45,
+     "p10": 29.39,
+     "p90": 31.95
+    },
+    "MIR_borrow_checking": {
+     "median": 24.25,
+     "p10": 23.83,
+     "p90": 24.93
+    },
+    "layout_testing": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "abi_testing": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "crate_lints": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "module_lints": {
+     "median": 3.07,
+     "p10": 2.8,
+     "p90": 3.13
+    },
+    "lint_checking": {
+     "median": 3.11,
+     "p10": 2.84,
+     "p90": 3.16
+    },
+    "privacy_checking_modules": {
+     "median": 1.36,
+     "p10": 1.3,
+     "p90": 1.39
+    },
+    "check_lint_expectations": {
+     "median": 0.05,
+     "p10": 0.04,
+     "p90": 0.05
+    },
+    "misc_checking_3": {
+     "median": 32.27,
+     "p10": 30.82,
+     "p90": 33.2
+    },
+    "monomorphization_collector_root_collections": {
+     "median": 1.89,
+     "p10": 1.78,
+     "p90": 1.89
+    },
+    "monomorphization_collector_graph_walk": {
+     "median": 50.0,
+     "p10": 48.86,
+     "p90": 50.85
+    },
+    "partition_and_assert_distinct_symbols": {
+     "median": 34.49,
+     "p10": 33.23,
+     "p90": 35.58
+    },
+    "write_allocator_module": {
+     "median": 0.2,
+     "p10": 0.18,
+     "p90": 0.21
+    },
+    "find_cgu_reuse": {
+     "median": 7.03,
+     "p10": 6.89,
+     "p90": 7.1
+    },
+    "codegen_to_LLVM_IR": {
+     "median": 0.0,
+     "p10": 0.0,
+     "p90": 0.0
+    },
+    "codegen_crate": {
+     "median": 111.22,
+     "p10": 108.07,
+     "p90": 114.08
+    },
+    "assert_dep_graph": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "check_clean": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "incr_comp_persist_dep_graph": {
+     "median": 0.03,
+     "p10": 0.02,
+     "p90": 0.03
+    },
+    "LLVM_passes": {
+     "median": 14.09,
+     "p10": 13.99,
+     "p90": 14.88
+    },
+    "encode_query_values": {
+     "median": 23.21,
+     "p10": 22.08,
+     "p90": 24.55
+    },
+    "incr_comp_serialize_result_cache": {
+     "median": 25.01,
+     "p10": 23.85,
+     "p90": 26.43
+    },
+    "incr_comp_persist_result_cache": {
+     "median": 53.38,
+     "p10": 51.11,
+     "p90": 57.58
+    },
+    "serialize_dep_graph": {
+     "median": 53.45,
+     "p10": 51.2,
+     "p90": 57.66
+    },
+    "join_worker_thread": {
+     "median": 0.01,
+     "p10": 0.01,
+     "p90": 0.01
+    },
+    "copy_all_cgu_workproducts_to_incr_comp_cache_dir": {
+     "median": 1.71,
+     "p10": 1.69,
+     "p90": 1.74
+    },
+    "finish_ongoing_codegen": {
+     "median": 1.78,
+     "p10": 1.76,
+     "p90": 1.81
+    },
+    "serialize_work_products": {
+     "median": 0.14,
+     "p10": 0.13,
+     "p90": 0.15
+    },
+    "incr_comp_finalize_session_directory": {
+     "median": 3.6,
+     "p10": 3.3,
+     "p90": 3.88
+    },
+    "check_externally_implementable_item_linkage": {
+     "median": 0.01,
+     "p10": 0.0,
+     "p90": 0.01
+    },
+    "link_binary_check_files_are_writeable": {
+     "median": 0.3,
+     "p10": 0.29,
+     "p90": 0.31
+    },
+    "run_linker": {
+     "median": 206.35,
+     "p10": 204.68,
+     "p90": 212.35
+    },
+    "link_binary_remove_temps": {
+     "median": 0.83,
+     "p10": 0.82,
+     "p90": 0.84
+    },
+    "link_binary": {
+     "median": 209.64,
+     "p10": 208.11,
+     "p90": 215.89
+    },
+    "link_crate": {
+     "median": 209.72,
+     "p10": 208.21,
+     "p90": 215.97
+    },
+    "link": {
+     "median": 215.39,
+     "p10": 213.75,
+     "p90": 221.6
+    },
+    "total": {
+     "median": 753.7,
+     "p10": 742.39,
+     "p90": 774.02
+    }
+   },
+   "where": {
+    "start and end": 6.1,
+    "reading, macros and names": 153.7,
+    "types, borrows and other checks": 98.8,
+    "metadata and code": 113.0,
+    "saving what it remembers": 57.2,
+    "the linker": 206.3,
+    "the rest": 124.7
+   }
+  }
+ },
+ "whole chispa test, waiting for the end of rustc or not": {
+  "small": {
+   "waits": {
+    "median": 62.6,
+    "p10": 61.0,
+    "p90": 65.4,
+    "n": 50
+   },
+   "goes on": {
+    "median": 62.6,
+    "p10": 61.3,
+    "p90": 67.4,
+    "n": 50
+   },
+   "less, pair by pair": {
+    "median": 0.1,
+    "p10": -2.4,
+    "p90": 3.4,
+    "n": 50
+   }
+  },
+  "small, slow test": {
+   "waits": {
+    "median": 163.9,
+    "p10": 162.3,
+    "p90": 165.8,
+    "n": 50
+   },
+   "goes on": {
+    "median": 162.3,
+    "p10": 161.4,
+    "p90": 165.0,
+    "n": 50
+   },
+   "less, pair by pair": {
+    "median": 1.5,
+    "p10": -1.4,
+    "p90": 4.0,
+    "n": 50
+   }
+  },
+  "large": {
+   "waits": {
+    "median": 104.0,
+    "p10": 101.3,
+    "p90": 106.9,
+    "n": 50
+   },
+   "goes on": {
+    "median": 103.1,
+    "p10": 101.6,
+    "p90": 106.9,
+    "n": 50
+   },
+   "less, pair by pair": {
+    "median": 0.5,
+    "p10": -2.5,
+    "p90": 3.6,
+    "n": 50
+   }
+  },
+  "large, slow test": {
+   "waits": {
+    "median": 200.3,
+    "p10": 197.8,
+    "p90": 232.5,
+    "n": 50
+   },
+   "goes on": {
+    "median": 197.7,
+    "p10": 194.7,
+    "p90": 237.0,
+    "n": 50
+   },
+   "less, pair by pair": {
+    "median": 2.7,
+    "p10": -1.5,
+    "p90": 9.0,
+    "n": 50
+   }
+  },
+  "large, below": {
+   "waits": {
+    "median": 687.6,
+    "p10": 671.1,
+    "p90": 711.9,
+    "n": 50
+   },
+   "goes on": {
+    "median": 680.8,
+    "p10": 669.0,
+    "p90": 715.9,
+    "n": 50
+   },
+   "less, pair by pair": {
+    "median": 5.2,
+    "p10": -14.6,
+    "p90": 23.9,
+    "n": 50
+   }
+  }
+ },
+ "same": {
+  "compared (loaded before: how many)": {
+   "true": 44,
+   "false": 44
+  },
+  "what was different, and in how many": {
+   "true": {
+    "query-cache.bin": 44,
+    "library (.rlib)": 22
+   },
+   "false": {
+    "query-cache.bin": 44,
+    "library (.rlib)": 22
+   }
+  },
+  "all ended well": true
+ }
+}

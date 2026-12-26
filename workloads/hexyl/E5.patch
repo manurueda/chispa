@@ -1,0 +1,72 @@
+E5 of hexyl: the input knows its position, so an error can say that a pipe has none.
+
+Exercises: trait selection: one more method in the implementation of `Seek` for `Input`.
+Noticed by: --test integration_tests skip::fails_if_a_pipe_has_to_go_back
+
+The code around the change is part of hexyl, https://github.com/sharkdp/hexyl, MIT OR Apache-2.0,
+at c4f91959efc0b67f6b944fb6e7212073ed091d3b. LICENSE-MIT is next to this file.
+
+diff --git a/src/input.rs b/src/input.rs
+index 1e6fb06..ae39641 100644
+--- a/src/input.rs
++++ b/src/input.rs
+@@ -17,6 +17,16 @@ impl<'a> Read for Input<'a> {
+ }
+ 
+ impl<'a> Seek for Input<'a> {
++    fn stream_position(&mut self) -> io::Result<u64> {
++        match *self {
++            Input::File(ref mut file) => file.stream_position(),
++            Input::Stdin(_) => Err(io::Error::new(
++                io::ErrorKind::Other,
++                "STDIN has no position, see issue 4242",
++            )),
++        }
++    }
++
+     fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+         fn try_skip<R>(reader: R, pos: SeekFrom, err_desc: &'static str) -> io::Result<u64>
+         where
+diff --git a/src/main.rs b/src/main.rs
+index 7cee640..bb3054b 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -304,12 +304,12 @@ fn run() -> Result<()> {
+                 }
+                 ByteOffsetKind::BackwardFromEnd => SeekFrom::End(value.checked_neg().unwrap()),
+             })
+-            .map_err(|_| {
+-                anyhow!(
++            .map_err(|_| match reader.stream_position() {
++                Ok(_) => anyhow!(
+                     "Failed to jump to the desired input position. \
+-                     This could be caused by a negative offset that is too large or by \
+-                     an input that is not seek-able (e.g. if the input comes from a pipe)."
+-                )
++                     This could be caused by a negative offset that is too large."
++                ),
++                Err(why) => anyhow!("Failed to jump to the desired input position. {why}"),
+             })?
+     } else {
+         0
+diff --git a/tests/integration_tests.rs b/tests/integration_tests.rs
+index fc10dfa..a6ea265 100644
+--- a/tests/integration_tests.rs
++++ b/tests/integration_tests.rs
+@@ -191,6 +191,16 @@ mod skip {
+             .failure()
+             .stderr(predicates::str::contains("Failed to jump"));
+     }
++
++    #[test]
++    fn fails_if_a_pipe_has_to_go_back() {
++        hexyl()
++            .arg("--skip=-1")
++            .write_stdin("abc")
++            .assert()
++            .failure()
++            .stderr(predicates::str::contains("no position, see issue 4242"));
++    }
+ }
+ 
+ mod display_offset {

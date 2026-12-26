@@ -1,0 +1,434 @@
+{"project": "ripgrep", "setup": "nothing", "step": "first", "wait": 13.622, "processor": 50.875, "largest": 427, "compiled": 55, "programs": 14, "disk": 1168}
+{"project": "ripgrep", "setup": "lines", "step": "first", "wait": 11.527, "processor": 43.398, "largest": 421, "compiled": 55, "programs": 14, "disk": 785}
+{"project": "ripgrep", "setup": "none", "step": "first", "wait": 10.423, "processor": 39.349, "largest": 414, "compiled": 55, "programs": 14, "disk": 484}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "first", "wait": 11.111, "processor": 41.91, "largest": 414, "compiled": 55, "programs": 14, "disk": 642}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "first", "wait": 13.653, "processor": 51.258, "largest": 434, "compiled": 55, "programs": 14, "disk": 894}
+{"project": "ripgrep", "setup": "another build directory", "step": "first", "wait": 13.691, "processor": 51.258, "largest": 427, "compiled": 55, "programs": 14, "disk": 1168}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "a line more", "wait": 1.481, "processor": 5.095, "largest": 366, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.695, "processor": 5.687, "largest": 359, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.728, "processor": 5.643, "largest": 359, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.335, "processor": 4.435, "largest": 345, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.49, "processor": 4.71, "largest": 356, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "large pages", "step": "a line more", "wait": 1.606, "processor": 5.412, "largest": 401, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.501, "processor": 4.878, "largest": 356, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.663, "processor": 5.806, "largest": 359, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "lines", "step": "only a number", "wait": 1.198, "processor": 4.11, "largest": 338, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "large pages", "step": "only a number", "wait": 1.339, "processor": 4.407, "largest": 390, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "none", "step": "only a number", "wait": 1.15, "processor": 3.687, "largest": 337, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "only a number", "wait": 1.263, "processor": 3.951, "largest": 337, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "nothing", "step": "only a number", "wait": 1.501, "processor": 4.83, "largest": 338, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "only a number", "wait": 1.316, "processor": 4.131, "largest": 346, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "another build directory", "step": "only a number", "wait": 1.398, "processor": 4.93, "largest": 338, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "nothing, again", "step": "only a number", "wait": 1.411, "processor": 4.917, "largest": 337, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.475, "processor": 4.817, "largest": 357, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.644, "processor": 5.722, "largest": 360, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.724, "processor": 5.636, "largest": 360, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "large pages", "step": "a line more", "wait": 1.639, "processor": 5.5, "largest": 403, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "a line more", "wait": 1.484, "processor": 5.182, "largest": 367, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.711, "processor": 5.692, "largest": 359, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.379, "processor": 4.425, "largest": 346, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.467, "processor": 4.924, "largest": 357, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "only a number", "wait": 1.261, "processor": 4.177, "largest": 345, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "none", "step": "only a number", "wait": 1.156, "processor": 3.682, "largest": 337, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "nothing, again", "step": "only a number", "wait": 1.378, "processor": 4.9, "largest": 337, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "nothing", "step": "only a number", "wait": 1.506, "processor": 4.797, "largest": 338, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "another build directory", "step": "only a number", "wait": 1.433, "processor": 4.906, "largest": 338, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "large pages", "step": "only a number", "wait": 1.405, "processor": 4.499, "largest": 380, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "lines", "step": "only a number", "wait": 1.319, "processor": 4.166, "largest": 338, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "only a number", "wait": 1.266, "processor": 3.958, "largest": 338, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.536, "processor": 4.969, "largest": 357, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "large pages", "step": "a line more", "wait": 1.581, "processor": 5.282, "largest": 402, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.363, "processor": 4.44, "largest": 346, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.738, "processor": 5.837, "largest": 359, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.678, "processor": 5.978, "largest": 360, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "a line more", "wait": 1.531, "processor": 5.129, "largest": 367, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.733, "processor": 5.824, "largest": 359, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.515, "processor": 4.955, "largest": 357, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "nothing, again", "step": "only a number", "wait": 1.462, "processor": 4.954, "largest": 337, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "only a number", "wait": 1.349, "processor": 4.235, "largest": 346, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "another build directory", "step": "only a number", "wait": 1.523, "processor": 5.193, "largest": 338, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "only a number", "wait": 1.205, "processor": 4.163, "largest": 338, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "large pages", "step": "only a number", "wait": 1.359, "processor": 4.618, "largest": 380, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "nothing", "step": "only a number", "wait": 1.467, "processor": 5.153, "largest": 337, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "none", "step": "only a number", "wait": 1.197, "processor": 3.863, "largest": 336, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "lines", "step": "only a number", "wait": 1.317, "processor": 4.443, "largest": 338, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.388, "processor": 4.614, "largest": 346, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "large pages", "step": "a line more", "wait": 1.537, "processor": 5.434, "largest": 404, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "a line more", "wait": 1.597, "processor": 5.46, "largest": 367, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.578, "processor": 5.055, "largest": 357, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.78, "processor": 6.013, "largest": 359, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.692, "processor": 5.902, "largest": 359, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.706, "processor": 5.963, "largest": 360, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.482, "processor": 5.249, "largest": 357, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "large pages", "step": "only a number", "wait": 1.388, "processor": 4.795, "largest": 380, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "nothing", "step": "only a number", "wait": 1.483, "processor": 5.131, "largest": 337, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "another build directory", "step": "only a number", "wait": 1.476, "processor": 5.127, "largest": 338, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "none", "step": "only a number", "wait": 1.182, "processor": 3.953, "largest": 336, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "nothing, again", "step": "only a number", "wait": 1.61, "processor": 5.16, "largest": 338, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "only a number", "wait": 1.198, "processor": 4.102, "largest": 337, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "lines", "step": "only a number", "wait": 1.235, "processor": 4.196, "largest": 338, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "only a number", "wait": 1.318, "processor": 4.382, "largest": 345, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "a line more", "wait": 1.514, "processor": 5.097, "largest": 367, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.694, "processor": 5.778, "largest": 360, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.521, "processor": 4.802, "largest": 357, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.732, "processor": 6.012, "largest": 359, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.398, "processor": 4.64, "largest": 346, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.462, "processor": 5.002, "largest": 357, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "large pages", "step": "a line more", "wait": 1.528, "processor": 5.375, "largest": 399, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.775, "processor": 5.804, "largest": 360, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "only a number", "wait": 1.247, "processor": 4.277, "largest": 345, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "none", "step": "only a number", "wait": 1.144, "processor": 3.824, "largest": 336, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "lines", "step": "only a number", "wait": 1.282, "processor": 4.301, "largest": 338, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "nothing", "step": "only a number", "wait": 1.535, "processor": 5.422, "largest": 337, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "large pages", "step": "only a number", "wait": 1.321, "processor": 4.56, "largest": 384, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "only a number", "wait": 1.282, "processor": 4.107, "largest": 338, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "nothing, again", "step": "only a number", "wait": 1.441, "processor": 5.096, "largest": 337, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "another build directory", "step": "only a number", "wait": 1.547, "processor": 5.02, "largest": 338, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.744, "processor": 5.853, "largest": 360, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.755, "processor": 5.789, "largest": 359, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.367, "processor": 4.451, "largest": 346, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "large pages", "step": "a line more", "wait": 1.59, "processor": 5.231, "largest": 401, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "a line more", "wait": 1.485, "processor": 5.127, "largest": 366, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.508, "processor": 4.781, "largest": 357, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.501, "processor": 4.953, "largest": 357, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.655, "processor": 5.954, "largest": 360, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "another build directory", "step": "only a number", "wait": 1.469, "processor": 4.884, "largest": 338, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "nothing", "step": "only a number", "wait": 1.513, "processor": 4.913, "largest": 338, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "large pages", "step": "only a number", "wait": 1.341, "processor": 4.713, "largest": 384, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "nothing, again", "step": "only a number", "wait": 1.482, "processor": 5.065, "largest": 337, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "lines", "step": "only a number", "wait": 1.371, "processor": 4.294, "largest": 338, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "only a number", "wait": 1.332, "processor": 4.112, "largest": 337, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "only a number", "wait": 1.339, "processor": 4.499, "largest": 345, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "none", "step": "only a number", "wait": 1.21, "processor": 3.882, "largest": 336, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.583, "processor": 5.135, "largest": 357, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.824, "processor": 5.894, "largest": 360, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "a line more", "wait": 1.62, "processor": 5.694, "largest": 367, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.603, "processor": 5.102, "largest": 357, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.493, "processor": 5.0, "largest": 346, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "large pages", "step": "a line more", "wait": 1.662, "processor": 5.873, "largest": 401, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.797, "processor": 5.955, "largest": 359, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.764, "processor": 5.917, "largest": 360, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "none", "step": "only a number", "wait": 1.218, "processor": 3.979, "largest": 336, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "only a number", "wait": 1.478, "processor": 4.91, "largest": 345, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "another build directory", "step": "only a number", "wait": 1.471, "processor": 5.103, "largest": 338, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "large pages", "step": "only a number", "wait": 1.304, "processor": 4.583, "largest": 384, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "only a number", "wait": 1.295, "processor": 4.077, "largest": 338, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "lines", "step": "only a number", "wait": 1.29, "processor": 4.082, "largest": 338, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "nothing", "step": "only a number", "wait": 1.457, "processor": 5.09, "largest": 337, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "nothing, again", "step": "only a number", "wait": 1.478, "processor": 4.988, "largest": 337, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "a line more", "wait": 1.576, "processor": 5.097, "largest": 367, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.664, "processor": 5.841, "largest": 360, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "large pages", "step": "a line more", "wait": 1.727, "processor": 5.72, "largest": 401, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.771, "processor": 5.953, "largest": 360, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.404, "processor": 4.666, "largest": 346, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.597, "processor": 5.233, "largest": 357, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.633, "processor": 5.152, "largest": 357, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.79, "processor": 6.022, "largest": 359, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "all, in files apart", "step": "only a number", "wait": 1.353, "processor": 4.495, "largest": 345, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "none", "step": "only a number", "wait": 1.196, "processor": 4.002, "largest": 336, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "large pages", "step": "only a number", "wait": 1.382, "processor": 4.805, "largest": 382, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "another build directory", "step": "only a number", "wait": 1.512, "processor": 5.154, "largest": 338, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "nothing, again", "step": "only a number", "wait": 1.461, "processor": 5.084, "largest": 337, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "lines", "step": "only a number", "wait": 1.323, "processor": 4.499, "largest": 338, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "nothing", "step": "only a number", "wait": 1.496, "processor": 5.117, "largest": 337, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "only a number", "wait": 1.232, "processor": 4.084, "largest": 338, "compiled": 5, "programs": 14, "round": 7}
+{"step": "profile", "unit": "gitignore_matched_path_or_any_parents_tests, crates ignore tests gitignore_matched_path_or_any_parents_tests.rs, its tests", "all": 203.7, "macros": {"expand_crate": 5.99}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "gitignore_skip_bom, crates ignore tests gitignore_skip_bom.rs, its tests", "all": 209.6, "macros": {"expand_crate": 0.87}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs", "all": 305.5, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 4.77}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs, its tests", "all": 2562.1, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 45.85}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs", "all": 12.3, "macros": {"expand_crate": 0.58}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs, its tests", "all": 96.2, "macros": {"expand_crate": 1.3}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs", "all": 208.9, "macros": {"expand_crate": 4.39}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs, its tests", "all": 177.8, "macros": {"expand_crate": 9.94}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs", "all": 385.6, "macros": {"expand_crate": 17.48}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs, its tests", "all": 781.7, "macros": {"expand_crate": 42.64}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "integration, tests tests.rs, its tests", "all": 719.1, "macros": {"expand_derive_proc_macro_outer": 2.06, "expand_crate": 111.99, "expand_proc_macro": 9.12}, "calls": 10, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs", "all": 807.6, "macros": {"expand_crate": 32.04}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs, its tests", "all": 836.4, "macros": {"expand_crate": 63.5}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "simplegrep, crates grep examples simplegrep.rs", "all": 345.6, "macros": {"expand_crate": 1.39}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "walk, crates ignore examples walk.rs", "all": 357.5, "macros": {"expand_crate": 0.95}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "gitignore_matched_path_or_any_parents_tests, crates ignore tests gitignore_matched_path_or_any_parents_tests.rs, its tests", "all": 202.8, "macros": {"expand_crate": 2.54}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "gitignore_skip_bom, crates ignore tests gitignore_skip_bom.rs, its tests", "all": 233.1, "macros": {"expand_crate": 0.95}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs", "all": 271.6, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 4.72}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs, its tests", "all": 2572.8, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 44.22}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs", "all": 9.2, "macros": {"expand_crate": 0.51}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs, its tests", "all": 96.7, "macros": {"expand_crate": 0.61}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs", "all": 161.6, "macros": {"expand_crate": 4.29}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs, its tests", "all": 181.8, "macros": {"expand_crate": 8.25}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs", "all": 343.7, "macros": {"expand_crate": 16.98}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs, its tests", "all": 687.7, "macros": {"expand_crate": 43.3}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "integration, tests tests.rs, its tests", "all": 754.0, "macros": {"expand_derive_proc_macro_outer": 1.92, "expand_crate": 95.65, "expand_proc_macro": 8.12}, "calls": 10, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs", "all": 915.4, "macros": {"expand_crate": 31.36}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs, its tests", "all": 519.8, "macros": {"expand_crate": 70.05}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "simplegrep, crates grep examples simplegrep.rs", "all": 350.0, "macros": {"expand_crate": 1.21}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "walk, crates ignore examples walk.rs", "all": 375.0, "macros": {"expand_crate": 0.97}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "gitignore_matched_path_or_any_parents_tests, crates ignore tests gitignore_matched_path_or_any_parents_tests.rs, its tests", "all": 228.0, "macros": {"expand_crate": 2.79}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "gitignore_skip_bom, crates ignore tests gitignore_skip_bom.rs, its tests", "all": 178.5, "macros": {"expand_crate": 0.93}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs", "all": 287.7, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 4.76}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs, its tests", "all": 2426.5, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 45.96}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs", "all": 12.3, "macros": {"expand_crate": 0.56}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs, its tests", "all": 93.4, "macros": {"expand_crate": 0.66}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs", "all": 170.1, "macros": {"expand_crate": 4.27}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs, its tests", "all": 250.4, "macros": {"expand_crate": 8.59}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs", "all": 358.7, "macros": {"expand_crate": 16.68}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs, its tests", "all": 753.4, "macros": {"expand_crate": 47.81}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "integration, tests tests.rs, its tests", "all": 795.0, "macros": {"expand_derive_proc_macro_outer": 1.88, "expand_crate": 93.75, "expand_proc_macro": 9.57}, "calls": 10, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs", "all": 861.5, "macros": {"expand_crate": 34.09}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs, its tests", "all": 732.2, "macros": {"expand_crate": 66.23}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "simplegrep, crates grep examples simplegrep.rs", "all": 321.0, "macros": {"expand_crate": 1.14}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "walk, crates ignore examples walk.rs", "all": 329.9, "macros": {"expand_crate": 2.98}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"project": "starship", "setup": "nothing", "step": "first", "wait": 94.088, "processor": 333.34, "largest": 2019, "compiled": 281, "programs": 2, "disk": 3253}
+{"project": "starship", "setup": "macros at 1", "step": "first", "wait": 138.261, "processor": 504.951, "largest": 2021, "compiled": 281, "programs": 2, "disk": 3257}
+{"project": "starship", "setup": "lines", "step": "first", "wait": 84.736, "processor": 294.363, "largest": 1762, "compiled": 281, "programs": 2, "disk": 2115}
+{"project": "starship", "setup": "none", "step": "first", "wait": 78.361, "processor": 271.517, "largest": 1666, "compiled": 281, "programs": 2, "disk": 1611}
+{"project": "starship", "setup": "lines, and none below", "step": "first", "wait": 80.683, "processor": 281.468, "largest": 1794, "compiled": 281, "programs": 2, "disk": 1780}
+{"project": "starship", "setup": "together", "step": "first", "wait": 126.447, "processor": 455.395, "largest": 1791, "compiled": 281, "programs": 2, "disk": 1791}
+{"project": "starship", "setup": "fewer features", "step": "first", "wait": 82.358, "processor": 287.954, "largest": 1959, "compiled": 260, "programs": 2, "disk": 2973}
+{"project": "starship", "setup": "together", "step": "a line more", "wait": 6.208, "processor": 14.172, "largest": 1345, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "nothing, again", "step": "a line more", "wait": 9.937, "processor": 20.302, "largest": 1583, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "nothing", "step": "a line more", "wait": 5.453, "processor": 10.74, "largest": 1585, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "none", "step": "a line more", "wait": 6.31, "processor": 13.303, "largest": 1341, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "lines, and none below", "step": "a line more", "wait": 6.745, "processor": 14.246, "largest": 1357, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "macros at 1", "step": "a line more", "wait": 10.304, "processor": 18.789, "largest": 1584, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "lines", "step": "a line more", "wait": 8.135, "processor": 14.469, "largest": 1318, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "fewer features", "step": "a line more", "wait": 8.735, "processor": 18.231, "largest": 1475, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "lines", "step": "only a number", "wait": 4.656, "processor": 8.426, "largest": 1219, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "macros at 1", "step": "only a number", "wait": 5.064, "processor": 9.895, "largest": 1581, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "none", "step": "only a number", "wait": 5.396, "processor": 8.612, "largest": 1211, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "lines, and none below", "step": "only a number", "wait": 5.6, "processor": 9.226, "largest": 1224, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "nothing", "step": "only a number", "wait": 6.052, "processor": 10.52, "largest": 1582, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "together", "step": "only a number", "wait": 5.91, "processor": 8.714, "largest": 1233, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "fewer features", "step": "only a number", "wait": 5.81, "processor": 10.151, "largest": 1477, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "nothing, again", "step": "only a number", "wait": 5.034, "processor": 9.987, "largest": 1580, "compiled": 1, "programs": 2, "round": 0}
+{"project": "starship", "setup": "lines, and none below", "step": "a line more", "wait": 7.391, "processor": 15.099, "largest": 1323, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "nothing", "step": "a line more", "wait": 7.704, "processor": 17.534, "largest": 1582, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "fewer features", "step": "a line more", "wait": 9.138, "processor": 24.094, "largest": 1476, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "macros at 1", "step": "a line more", "wait": 8.347, "processor": 17.472, "largest": 1584, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "together", "step": "a line more", "wait": 6.871, "processor": 13.309, "largest": 1320, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "nothing, again", "step": "a line more", "wait": 6.131, "processor": 10.879, "largest": 1583, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "none", "step": "a line more", "wait": 6.882, "processor": 12.451, "largest": 1306, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "lines", "step": "a line more", "wait": 7.649, "processor": 15.589, "largest": 1333, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "together", "step": "only a number", "wait": 4.997, "processor": 8.154, "largest": 1230, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "none", "step": "only a number", "wait": 4.618, "processor": 8.155, "largest": 1211, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "nothing, again", "step": "only a number", "wait": 5.356, "processor": 10.237, "largest": 1582, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "nothing", "step": "only a number", "wait": 5.059, "processor": 10.015, "largest": 1580, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "fewer features", "step": "only a number", "wait": 5.825, "processor": 9.982, "largest": 1475, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "macros at 1", "step": "only a number", "wait": 5.737, "processor": 9.916, "largest": 1584, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "lines", "step": "only a number", "wait": 5.415, "processor": 8.737, "largest": 1220, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "lines, and none below", "step": "only a number", "wait": 5.613, "processor": 8.744, "largest": 1221, "compiled": 1, "programs": 2, "round": 1}
+{"project": "starship", "setup": "lines", "step": "a line more", "wait": 6.129, "processor": 13.174, "largest": 1314, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "macros at 1", "step": "a line more", "wait": 6.409, "processor": 15.252, "largest": 1585, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "none", "step": "a line more", "wait": 6.546, "processor": 13.242, "largest": 1291, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "nothing, again", "step": "a line more", "wait": 7.009, "processor": 15.434, "largest": 1583, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "fewer features", "step": "a line more", "wait": 7.693, "processor": 17.127, "largest": 1476, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "together", "step": "a line more", "wait": 6.589, "processor": 12.935, "largest": 1302, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "nothing", "step": "a line more", "wait": 5.704, "processor": 10.951, "largest": 1583, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "lines, and none below", "step": "a line more", "wait": 7.714, "processor": 15.912, "largest": 1321, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "nothing, again", "step": "only a number", "wait": 5.088, "processor": 10.006, "largest": 1582, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "together", "step": "only a number", "wait": 4.501, "processor": 8.06, "largest": 1232, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "fewer features", "step": "only a number", "wait": 5.75, "processor": 9.977, "largest": 1478, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "lines, and none below", "step": "only a number", "wait": 5.492, "processor": 8.524, "largest": 1224, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "macros at 1", "step": "only a number", "wait": 5.645, "processor": 10.078, "largest": 1582, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "nothing", "step": "only a number", "wait": 5.722, "processor": 10.163, "largest": 1585, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "none", "step": "only a number", "wait": 5.253, "processor": 8.436, "largest": 1209, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "lines", "step": "only a number", "wait": 5.411, "processor": 8.767, "largest": 1216, "compiled": 1, "programs": 2, "round": 2}
+{"project": "starship", "setup": "none", "step": "a line more", "wait": 6.096, "processor": 12.712, "largest": 1309, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "macros at 1", "step": "a line more", "wait": 7.6, "processor": 16.093, "largest": 1583, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "together", "step": "a line more", "wait": 6.938, "processor": 13.692, "largest": 1319, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "lines, and none below", "step": "a line more", "wait": 7.323, "processor": 14.617, "largest": 1316, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "nothing", "step": "a line more", "wait": 7.457, "processor": 16.348, "largest": 1582, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "nothing, again", "step": "a line more", "wait": 5.411, "processor": 10.764, "largest": 1582, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "fewer features", "step": "a line more", "wait": 9.218, "processor": 20.894, "largest": 1475, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "lines", "step": "a line more", "wait": 6.929, "processor": 13.787, "largest": 1312, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "macros at 1", "step": "only a number", "wait": 5.694, "processor": 9.894, "largest": 1580, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "nothing", "step": "only a number", "wait": 5.655, "processor": 10.262, "largest": 1582, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "fewer features", "step": "only a number", "wait": 5.899, "processor": 10.106, "largest": 1478, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "none", "step": "only a number", "wait": 5.285, "processor": 8.539, "largest": 1210, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "nothing, again", "step": "only a number", "wait": 5.125, "processor": 10.074, "largest": 1580, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "lines, and none below", "step": "only a number", "wait": 5.601, "processor": 8.661, "largest": 1222, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "lines", "step": "only a number", "wait": 5.447, "processor": 8.732, "largest": 1214, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "together", "step": "only a number", "wait": 5.391, "processor": 8.445, "largest": 1240, "compiled": 1, "programs": 2, "round": 3}
+{"project": "starship", "setup": "together", "step": "a line more", "wait": 6.96, "processor": 15.829, "largest": 1348, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "nothing", "step": "a line more", "wait": 8.059, "processor": 18.054, "largest": 1581, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "lines, and none below", "step": "a line more", "wait": 6.059, "processor": 12.068, "largest": 1286, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "nothing, again", "step": "a line more", "wait": 5.386, "processor": 10.774, "largest": 1584, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "none", "step": "a line more", "wait": 7.794, "processor": 17.613, "largest": 1325, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "lines", "step": "a line more", "wait": 7.094, "processor": 13.184, "largest": 1308, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "macros at 1", "step": "a line more", "wait": 8.81, "processor": 19.105, "largest": 1581, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "fewer features", "step": "a line more", "wait": 8.272, "processor": 17.603, "largest": 1476, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "together", "step": "only a number", "wait": 5.382, "processor": 8.301, "largest": 1232, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "none", "step": "only a number", "wait": 5.339, "processor": 8.413, "largest": 1211, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "lines", "step": "only a number", "wait": 5.383, "processor": 8.832, "largest": 1215, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "nothing", "step": "only a number", "wait": 5.842, "processor": 10.237, "largest": 1583, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "macros at 1", "step": "only a number", "wait": 5.919, "processor": 10.532, "largest": 1584, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "lines, and none below", "step": "only a number", "wait": 5.444, "processor": 8.631, "largest": 1222, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "nothing, again", "step": "only a number", "wait": 5.266, "processor": 10.095, "largest": 1580, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "fewer features", "step": "only a number", "wait": 5.823, "processor": 9.926, "largest": 1474, "compiled": 1, "programs": 2, "round": 4}
+{"project": "starship", "setup": "nothing, again", "step": "a line more", "wait": 9.3, "processor": 23.625, "largest": 1582, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "nothing", "step": "a line more", "wait": 5.335, "processor": 10.734, "largest": 1583, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "none", "step": "a line more", "wait": 7.809, "processor": 17.947, "largest": 1325, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "macros at 1", "step": "a line more", "wait": 10.113, "processor": 24.779, "largest": 1585, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "together", "step": "a line more", "wait": 8.23, "processor": 18.643, "largest": 1346, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "lines, and none below", "step": "a line more", "wait": 8.407, "processor": 19.025, "largest": 1343, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "lines", "step": "a line more", "wait": 8.346, "processor": 18.792, "largest": 1340, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "fewer features", "step": "a line more", "wait": 9.575, "processor": 24.77, "largest": 1477, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "fewer features", "step": "only a number", "wait": 4.99, "processor": 9.679, "largest": 1475, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "nothing", "step": "only a number", "wait": 5.897, "processor": 10.164, "largest": 1583, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "macros at 1", "step": "only a number", "wait": 5.738, "processor": 9.995, "largest": 1581, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "nothing, again", "step": "only a number", "wait": 5.09, "processor": 10.045, "largest": 1583, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "lines", "step": "only a number", "wait": 5.456, "processor": 8.785, "largest": 1215, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "lines, and none below", "step": "only a number", "wait": 5.503, "processor": 8.675, "largest": 1220, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "together", "step": "only a number", "wait": 5.413, "processor": 8.375, "largest": 1232, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "none", "step": "only a number", "wait": 5.315, "processor": 8.331, "largest": 1212, "compiled": 1, "programs": 2, "round": 5}
+{"project": "starship", "setup": "lines, and none below", "step": "a line more", "wait": 6.693, "processor": 15.231, "largest": 1324, "compiled": 1, "programs": 2, "round": 6}
+{"project": "starship", "setup": "nothing, again", "step": "a line more", "wait": 8.43, "processor": 17.701, "largest": 1584, "compiled": 1, "programs": 2, "round": 6}
+{"project": "starship", "setup": "together", "step": "a line more", "wait": 6.547, "processor": 13.494, "largest": 1319, "compiled": 1, "programs": 2, "round": 6}
+{"project": "starship", "setup": "lines", "step": "a line more", "wait": 7.592, "processor": 15.514, "largest": 1330, "compiled": 1, "programs": 2, "round": 6}
+{"project": "starship", "setup": "none", "step": "a line more", "wait": 6.639, "processor": 12.46, "largest": 1305, "compiled": 1, "programs": 2, "round": 6}
+{"project": "starship", "setup": "macros at 1", "step": "a line more", "wait": 8.362, "processor": 17.575, "largest": 1584, "compiled": 1, "programs": 2, "round": 6}
+{"project": "starship", "setup": "nothing", "step": "a line more", "wait": 6.018, "processor": 10.904, "largest": 1582, "compiled": 1, "programs": 2, "round": 6}
+{"project": "starship", "setup": "fewer features", "step": "a line more", "wait": 9.518, "processor": 24.199, "largest": 1477, "compiled": 1, "programs": 2, "round": 6}
+{"project": "helix", "setup": "nothing", "step": "first", "wait": 113.656, "processor": 422.758, "largest": 1937, "compiled": 254, "programs": 26, "disk": 6425}
+{"project": "helix", "setup": "lines", "step": "first", "wait": 90.711, "processor": 345.351, "largest": 1106, "compiled": 254, "programs": 26, "disk": 3261}
+{"project": "helix", "setup": "none", "step": "first", "wait": 81.289, "processor": 312.456, "largest": 1076, "compiled": 254, "programs": 26, "disk": 2231}
+{"project": "helix", "setup": "lines, and none below", "step": "first", "wait": 86.899, "processor": 331.495, "largest": 1106, "compiled": 254, "programs": 26, "disk": 2764}
+{"project": "helix", "setup": "together", "step": "first", "wait": 122.532, "processor": 468.452, "largest": 1104, "compiled": 254, "programs": 26, "disk": 2820}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 7.422, "processor": 23.54, "largest": 847, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 14.652, "processor": 34.803, "largest": 1937, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 11.471, "processor": 34.085, "largest": 1938, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 7.963, "processor": 22.456, "largest": 823, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "large pages", "step": "a line more", "wait": 10.077, "processor": 32.912, "largest": 1938, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 8.301, "processor": 23.611, "largest": 843, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 8.877, "processor": 24.449, "largest": 885, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "lines", "step": "only a number", "wait": 7.334, "processor": 23.528, "largest": 885, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "large pages", "step": "only a number", "wait": 11.739, "processor": 31.906, "largest": 1935, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "together", "step": "only a number", "wait": 7.776, "processor": 22.894, "largest": 827, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "nothing, again", "step": "only a number", "wait": 10.432, "processor": 33.324, "largest": 1932, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "nothing", "step": "only a number", "wait": 11.271, "processor": 33.16, "largest": 1931, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "none", "step": "only a number", "wait": 7.845, "processor": 22.026, "largest": 816, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "lines, and none below", "step": "only a number", "wait": 8.186, "processor": 23.195, "largest": 830, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 12.083, "processor": 33.646, "largest": 1935, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 8.352, "processor": 24.512, "largest": 884, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "large pages", "step": "a line more", "wait": 12.28, "processor": 33.059, "largest": 1934, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 8.139, "processor": 23.31, "largest": 829, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 7.49, "processor": 22.044, "largest": 816, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 12.221, "processor": 34.424, "largest": 1937, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 7.926, "processor": 23.329, "largest": 831, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "nothing, again", "step": "only a number", "wait": 12.153, "processor": 33.472, "largest": 1931, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "nothing", "step": "only a number", "wait": 10.508, "processor": 33.471, "largest": 1936, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "lines, and none below", "step": "only a number", "wait": 7.847, "processor": 22.763, "largest": 830, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "none", "step": "only a number", "wait": 7.642, "processor": 21.757, "largest": 816, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "together", "step": "only a number", "wait": 7.864, "processor": 22.728, "largest": 828, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "lines", "step": "only a number", "wait": 8.183, "processor": 23.738, "largest": 883, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "large pages", "step": "only a number", "wait": 12.216, "processor": 32.262, "largest": 1931, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 10.733, "processor": 34.604, "largest": 1933, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 7.988, "processor": 23.509, "largest": 830, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 8.239, "processor": 24.035, "largest": 880, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 8.222, "processor": 23.322, "largest": 828, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 12.998, "processor": 34.224, "largest": 1935, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "large pages", "step": "a line more", "wait": 11.087, "processor": 32.034, "largest": 1930, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 7.506, "processor": 21.606, "largest": 814, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "together", "step": "only a number", "wait": 7.809, "processor": 22.704, "largest": 828, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "lines", "step": "only a number", "wait": 8.149, "processor": 23.688, "largest": 883, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "lines, and none below", "step": "only a number", "wait": 7.84, "processor": 23.086, "largest": 831, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "large pages", "step": "only a number", "wait": 10.988, "processor": 32.704, "largest": 1930, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "nothing", "step": "only a number", "wait": 10.127, "processor": 33.557, "largest": 1933, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "none", "step": "only a number", "wait": 7.441, "processor": 21.36, "largest": 814, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "nothing, again", "step": "only a number", "wait": 11.644, "processor": 34.064, "largest": 1935, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "large pages", "step": "a line more", "wait": 9.957, "processor": 33.024, "largest": 1934, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 7.632, "processor": 21.885, "largest": 815, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 7.887, "processor": 23.278, "largest": 830, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 12.516, "processor": 34.504, "largest": 1935, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 8.347, "processor": 23.703, "largest": 828, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 8.171, "processor": 24.364, "largest": 882, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 11.821, "processor": 33.946, "largest": 1932, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "large pages", "step": "only a number", "wait": 10.283, "processor": 32.588, "largest": 1935, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "nothing", "step": "only a number", "wait": 10.577, "processor": 33.817, "largest": 1933, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "lines, and none below", "step": "only a number", "wait": 7.77, "processor": 22.901, "largest": 830, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "none", "step": "only a number", "wait": 7.658, "processor": 21.626, "largest": 815, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "nothing, again", "step": "only a number", "wait": 12.244, "processor": 33.776, "largest": 1930, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "together", "step": "only a number", "wait": 7.904, "processor": 22.734, "largest": 828, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "lines", "step": "only a number", "wait": 8.449, "processor": 24.035, "largest": 882, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 7.95, "processor": 23.496, "largest": 830, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 12.167, "processor": 34.555, "largest": 1931, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 7.663, "processor": 22.278, "largest": 815, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 11.623, "processor": 34.436, "largest": 1932, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 8.046, "processor": 23.433, "largest": 829, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "large pages", "step": "a line more", "wait": 11.176, "processor": 33.344, "largest": 1934, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 8.344, "processor": 24.423, "largest": 883, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "none", "step": "only a number", "wait": 7.711, "processor": 21.309, "largest": 815, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "lines, and none below", "step": "only a number", "wait": 7.922, "processor": 22.919, "largest": 830, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "nothing", "step": "only a number", "wait": 13.0, "processor": 33.796, "largest": 1931, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "large pages", "step": "only a number", "wait": 10.57, "processor": 32.291, "largest": 1929, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "nothing, again", "step": "only a number", "wait": 10.248, "processor": 34.118, "largest": 1931, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "lines", "step": "only a number", "wait": 7.996, "processor": 23.717, "largest": 883, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "together", "step": "only a number", "wait": 7.939, "processor": 23.089, "largest": 827, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 13.04, "processor": 34.918, "largest": 1929, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 10.666, "processor": 34.768, "largest": 1934, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 7.555, "processor": 21.977, "largest": 814, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "large pages", "step": "a line more", "wait": 11.686, "processor": 33.167, "largest": 1932, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 8.247, "processor": 23.606, "largest": 829, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 7.859, "processor": 23.276, "largest": 827, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 8.255, "processor": 24.375, "largest": 883, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "none", "step": "only a number", "wait": 7.563, "processor": 21.283, "largest": 815, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "nothing", "step": "only a number", "wait": 11.499, "processor": 33.826, "largest": 1931, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "together", "step": "only a number", "wait": 8.055, "processor": 23.217, "largest": 827, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "nothing, again", "step": "only a number", "wait": 10.913, "processor": 33.871, "largest": 1929, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "lines", "step": "only a number", "wait": 8.158, "processor": 23.881, "largest": 883, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "lines, and none below", "step": "only a number", "wait": 7.776, "processor": 22.719, "largest": 829, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "large pages", "step": "only a number", "wait": 13.088, "processor": 32.41, "largest": 1928, "compiled": 8, "programs": 26, "round": 5}
+{"project": "octocrab", "setup": "nothing", "step": "first", "wait": 103.999, "processor": 223.928, "largest": 2631, "compiled": 201, "programs": 1, "disk": 2331}
+{"project": "octocrab", "setup": "macros at 1", "step": "first", "wait": 137.101, "processor": 363.537, "largest": 2611, "compiled": 201, "programs": 1, "disk": 2309}
+{"project": "octocrab", "setup": "macros at 3", "step": "first", "wait": 162.557, "processor": 470.42, "largest": 2619, "compiled": 201, "programs": 1, "disk": 2319}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 19.89, "processor": 22.618, "largest": 2064, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 18.619, "processor": 21.323, "largest": 2073, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 19.83, "processor": 22.548, "largest": 2071, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "macros at 3", "step": "a line more", "wait": 18.413, "processor": 21.184, "largest": 2073, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "nothing, again", "step": "only a number", "wait": 16.608, "processor": 17.288, "largest": 2015, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "macros at 1", "step": "only a number", "wait": 15.236, "processor": 15.869, "largest": 2006, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "macros at 3", "step": "only a number", "wait": 14.992, "processor": 15.695, "largest": 2016, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "nothing", "step": "only a number", "wait": 16.456, "processor": 17.111, "largest": 2002, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "macros at 3", "step": "a line more", "wait": 18.594, "processor": 21.335, "largest": 2082, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 19.905, "processor": 22.609, "largest": 2072, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 18.599, "processor": 21.364, "largest": 2064, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 19.986, "processor": 22.72, "largest": 2063, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "nothing", "step": "only a number", "wait": 16.47, "processor": 17.113, "largest": 2014, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "macros at 3", "step": "only a number", "wait": 15.99, "processor": 16.739, "largest": 2046, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "nothing, again", "step": "only a number", "wait": 16.353, "processor": 16.985, "largest": 2016, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "macros at 1", "step": "only a number", "wait": 15.114, "processor": 15.786, "largest": 2006, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 20.084, "processor": 22.778, "largest": 2065, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "macros at 3", "step": "a line more", "wait": 18.695, "processor": 21.546, "largest": 2075, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 19.887, "processor": 22.594, "largest": 2066, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 18.736, "processor": 21.523, "largest": 2080, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "macros at 3", "step": "only a number", "wait": 15.128, "processor": 15.782, "largest": 2005, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "nothing", "step": "only a number", "wait": 16.608, "processor": 17.275, "largest": 2004, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "macros at 1", "step": "only a number", "wait": 15.232, "processor": 15.909, "largest": 2002, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "nothing, again", "step": "only a number", "wait": 16.667, "processor": 17.313, "largest": 2002, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 18.858, "processor": 21.655, "largest": 2067, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 20.154, "processor": 22.782, "largest": 2064, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "macros at 3", "step": "a line more", "wait": 18.621, "processor": 21.388, "largest": 2072, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 20.11, "processor": 22.791, "largest": 2065, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "macros at 1", "step": "only a number", "wait": 15.371, "processor": 16.041, "largest": 2005, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "nothing", "step": "only a number", "wait": 16.553, "processor": 17.217, "largest": 2005, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "nothing, again", "step": "only a number", "wait": 16.494, "processor": 17.177, "largest": 2006, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "macros at 3", "step": "only a number", "wait": 15.26, "processor": 15.932, "largest": 2006, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 20.085, "processor": 22.753, "largest": 2071, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 18.794, "processor": 21.629, "largest": 2068, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 20.051, "processor": 22.688, "largest": 2066, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "macros at 3", "step": "a line more", "wait": 18.725, "processor": 21.507, "largest": 2083, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "macros at 1", "step": "only a number", "wait": 15.203, "processor": 15.866, "largest": 2004, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "nothing, again", "step": "only a number", "wait": 16.656, "processor": 17.319, "largest": 2004, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "nothing", "step": "only a number", "wait": 16.437, "processor": 17.088, "largest": 2008, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "macros at 3", "step": "only a number", "wait": 15.355, "processor": 15.981, "largest": 2002, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 20.023, "processor": 22.824, "largest": 2073, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 19.123, "processor": 21.728, "largest": 2074, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 19.982, "processor": 22.723, "largest": 2063, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "macros at 3", "step": "a line more", "wait": 18.724, "processor": 21.423, "largest": 2067, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "nothing", "step": "only a number", "wait": 16.449, "processor": 17.133, "largest": 2008, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "nothing, again", "step": "only a number", "wait": 16.63, "processor": 17.196, "largest": 2008, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "macros at 3", "step": "only a number", "wait": 15.222, "processor": 15.898, "largest": 2007, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "macros at 1", "step": "only a number", "wait": 15.414, "processor": 16.051, "largest": 2010, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 18.802, "processor": 21.455, "largest": 2068, "compiled": 1, "programs": 1, "round": 6}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 20.069, "processor": 22.783, "largest": 2077, "compiled": 1, "programs": 1, "round": 6}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 19.882, "processor": 22.589, "largest": 2065, "compiled": 1, "programs": 1, "round": 6}
+{"project": "octocrab", "setup": "macros at 3", "step": "a line more", "wait": 18.682, "processor": 21.248, "largest": 2067, "compiled": 1, "programs": 1, "round": 6}

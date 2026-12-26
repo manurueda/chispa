@@ -1,0 +1,14 @@
+[package]
+name = "tool"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "tool"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+base = { path = "../base" }
+between = { path = "../between" }
+twig = { path = "../twig" }

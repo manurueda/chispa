@@ -1,0 +1,12 @@
+//! A program that does not say where it was built. The other one does, so nobody else can have that one.
+
+fn main() {
+    println!("literal={}", base::literal());
+    println!("generic={}", base::scaled(3u32));
+    println!("inlined={}", base::inlined());
+    println!("macro={}", base::offset!(0));
+    println!("declared-file={}", between::declared());
+    println!("native={}", between::native());
+    println!("without-macros={}", twig::all());
+    println!("compiler={}", twig::library());
+}

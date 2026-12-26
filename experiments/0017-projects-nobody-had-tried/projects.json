@@ -1,0 +1,57 @@
+{
+  "rust-analyzer": {
+    "url": "https://github.com/rust-lang/rust-analyzer",
+    "commit": "ccf1f4271bd2c72c4e70e963361b5c093e00cbbf",
+    "library": "crates/stdx/src/lib.rs",
+    "minutes": 50,
+    "args": ["--workspace"]
+  },
+  "nushell": {
+    "url": "https://github.com/nushell/nushell",
+    "commit": "c1f5209fa2f0d860f979b84583540185ceaaf96d",
+    "library": "crates/nu-protocol/src/lib.rs",
+    "args": ["--workspace", "--exclude", "nu_plugin_*"]
+  },
+  "ruff": {
+    "url": "https://github.com/astral-sh/ruff",
+    "commit": "c43b2afd786a3169a2dae50238f41932bfa81474",
+    "library": "crates/ruff_python_ast/src/lib.rs",
+    "args": ["-p", "ruff", "-p", "ruff_linter", "-p", "ruff_python_parser", "-p", "ruff_python_formatter", "-p", "ruff_workspace"]
+  },
+  "wasmtime": {
+    "url": "https://github.com/bytecodealliance/wasmtime",
+    "commit": "2984ebe33cde25d67ea118063785fd101690c13b",
+    "library": "cranelift/entity/src/lib.rs",
+    "minutes": 28,
+    "args": ["-p", "wasmtime", "-p", "cranelift-codegen", "-p", "cranelift-frontend"]
+  },
+  "bevy": {
+    "url": "https://github.com/bevyengine/bevy",
+    "commit": "e715d2d183c4a01b0d105338288f6facd53ae6e8",
+    "library": "crates/bevy_ptr/src/lib.rs",
+    "minutes": 19,
+    "args": ["-p", "bevy_ecs", "-p", "bevy_reflect", "-p", "bevy_app", "-p", "bevy_asset", "-p", "bevy_scene"]
+  },
+  "diesel": {
+    "url": "https://github.com/diesel-rs/diesel",
+    "commit": "7418251144f204db416ca29eb76fcd0bdf121d6f",
+    "library": "diesel/src/lib.rs",
+    "minutes": 15,
+    "args": ["--manifest-path", "diesel/Cargo.toml", "--features", "sqlite extras"],
+    "env": {"SQLITE_DATABASE_URL": "/tmp/diesel.db", "BACKEND": "sqlite"},
+    "packages": ["libsqlite3-dev"]
+  },
+  "cargo": {
+    "url": "https://github.com/rust-lang/cargo",
+    "commit": "64e6e5bc50d9a2a6f93436bba4e16e6e9bc8ed80",
+    "library": "crates/cargo-util/src/lib.rs",
+    "args": ["-p", "cargo", "-p", "cargo-util", "-p", "cargo-util-schemas", "-p", "cargo-platform", "--features", "vendored-openssl"],
+    "tests": ["build_script::", "core::", "util::", "ops::"]
+  },
+  "jj": {
+    "url": "https://github.com/jj-vcs/jj",
+    "commit": "4bdf736350aa8edacdd213475eb181f43cfa7f7d",
+    "library": "lib/src/lib.rs",
+    "args": ["--workspace"]
+  }
+}
