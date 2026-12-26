@@ -91,8 +91,8 @@ mod tests {
     fn it_hears_what_somebody_asked_while_it_was_starting() {
         let stand_in = StandIn::new().unwrap();
         raise(SIGTERM).unwrap();
-        let child = Command::new("sleep").arg("60").spawn().unwrap();
-        assert_eq!(stand_in.wait(&child).unwrap().status.signal(), Some(SIGTERM));
+        let ended = Command::new("sleep").arg("60").spawn().and_then(|it| stand_in.wait(&it));
+        assert_eq!(ended.unwrap().status.signal(), Some(SIGTERM));
     }
 
     #[test]
