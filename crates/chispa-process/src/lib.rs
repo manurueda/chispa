@@ -12,7 +12,7 @@ mod sys;
 
 pub use first_launch::Looks;
 pub use hook::{command, is_of_one_command, variables};
-pub use signals::{stand_for, stop_when_asked};
+pub use signals::{StandIn, stop_when_asked};
 pub use sys::{cpu_of_children, largest_child};
 
 use std::io::{self, PipeReader, PipeWriter, Read};

@@ -46,8 +46,13 @@ pub fn reserve(
             command.env(TEST_THREADS, half_the_cores()?.to_string());
         }
     }
+    let stand_in = chispa_process::StandIn::new().map_err(text)?;
+    // What somebody asked before that, only we have heard.
+    if stop.load(Ordering::Relaxed) {
+        return Ok(None);
+    }
     let child = command.spawn().map_err(|error| format!("{name} did not start: {error}"))?;
-    let ended = chispa_process::stand_for(&child).map_err(text)?;
+    let ended = stand_in.wait(&child).map_err(text)?;
     // Not knowing it only makes the next time less exact. Without a permit, that directory may not be only ours.
     if let Some(permit) = &permit {
         _ = permit.remember(&peaks, &name, ended.largest_process, ended.status.success());
