@@ -1,6 +1,6 @@
 # 0021: What does stock Rust take, and where does the time go?
 
-**Label:** measured on 25 December 2026 on two machines of GitHub with Linux (x86-64, 4 processors, 16 GB) and stock Rust 1.100.1, five rounds after one that does not count. The machines are virtual and the rounds are few, so all of it is an [indication](../../CONTRIBUTING.md#rules-for-claims-and-numbers). **Nothing here comes from a Mac**, and nothing of ours was in use.
+**Label:** measured on 25 December 2026 on two machines of GitHub with Linux (x86-64, 4 processors, 16 GB) and stock Rust 1.100.1, five rounds after one that does not count. The machines are virtual and the rounds are few, so all of it is an [indication](../../CONTRIBUTING.md#rules-for-claims-and-numbers). [A Mac](#on-a-mac) came a day later, while others were at work on it. Nothing of ours was in use.
 
 ## Why it matters
 
@@ -25,6 +25,7 @@ Before the rounds there is one build that nobody times. In it our script goes in
 python3 scripts/workloads.py fetch ~/workloads ripgrep
 python3 experiments/0021-baselines/baselines.py ripgrep ~/workloads
 python3 experiments/0021-baselines/baselines.py tables experiments/0021-baselines/results/*.json
+python3 experiments/0021-baselines/baselines.py tables experiments/0021-baselines/results/mac/*.json
 ```
 
 ## Result
@@ -74,6 +75,34 @@ The most that one of them had at once, in a build of the tests from nothing:
 | ripgrep | 415 MiB, `regex-automata` | 301 MiB, `rg` |
 | wasm-tools | 1,723 MiB, `cranelift-codegen` | 1,370 MiB, the tests `linking` |
 
+### On a Mac
+
+An M3 Max with 16 processors, 48 GB and macOS 27.0, on 26 December 2026, with the lowest priority. Others were at work: the load average was 18, 88 and 44 when each project began. So the waits are too long, and the processor time says more. Five rounds, and three in wasm-tools. Seconds, the middle ones:
+
+| | hexyl, wait | Processor | ripgrep, wait | Processor | wasm-tools, wait | Processor |
+|---|---:|---:|---:|---:|---:|---:|
+| From nothing | 3.3 | 20 | 6.4 | 47 | 31 | 242 |
+| From nothing, `--release` | 20 | 16 | 9.5 | 68 | 34 | 261 |
+| Nothing to do | 0.060 | 0.053 | 0.062 | 0.057 | 0.18 | 0.17 |
+| Running the tests | 0.74 | 0.21 | 7.6 | 8.3 | 19 | 35 |
+| E10: another feature | 1.7 | 4.6 | 1.8 | 9.5 | 15 | 85 |
+| E11: another branch | 0.50 | 2.2 | 0.98 | 5.4 | 3.2 | 15 |
+| E12: another version of a dependency | 2.6 | 6.8 | 5.2 | 30 | 34 | 156 |
+
+To go back from E10 and E12 takes about as long there as nothing to do, and 0.57 s in ripgrep. To go back from E11 costs the same as to go.
+
+**What a build from nothing waits for** is another thing there:
+
+| | Processors at work, of 16 | The path itself | Ready, and waiting for a processor | What takes most on the path |
+|---|---:|---:|---:|---|
+| hexyl | 6.1 | 94% | 5% | `clap_builder` 1.2 s |
+| ripgrep | 7.3 | 97% | 2% | The program 1.8 s, `ignore` 1.5 s |
+| wasm-tools | 7.9 | 97% | 3% | `cranelift-codegen` 8.2 s, `wasmtime` 5.3 s, a script that runs 4.5 s |
+
+With `--release` it is 98 and 99%. So a build that is alone on such a Mac is a chain of crates, one after another, and half of the processors have nothing to do.
+
+**Memory:** the largest rustc had 218, 249 and 1,276 MiB, and the largest link 91, 165 and 621. The links take about half of what they do on Linux: Apple's linker does not copy the debug information.
+
 ## Where the time goes
 
 The three largest costs after a small edit, E1, which changes a value inside a function. The shares of the wait are from [0017](../0017-projects-nobody-had-tried/tests.md), with `line-tables-only`. How rustc's work divides is from [0003](../0003-rustc-after-an-edit/README.md#after-the-edits-of-our-workloads), with all the debug information.
@@ -100,11 +129,12 @@ So the three largest are running the tests, linking and the front end. In ripgre
 - **After a small edit, whoever has slow tests gains most by [not running those that cannot change](../../docs/architecture/sharing.md#only-the-tests-that-reach-what-has-changed).** No compiler helps with that.
 - **Then comes linking,** and not generating code.
 - **Work that is not done again is worth more than faster crates** when a worktree is new: with 4 processors, most of the wait is for processors.
+- **On a Mac with 16 that is not so** for one build alone, and we had written that this would change our mind. It changes the reason. The cache takes the crates of the chain away too, and [a second worktree](../0022-the-first-launch/README.md#after-an-edit) of ripgrep took 5.4 seconds there and not 12. And with several agents at once, the processors do run out.
 - **One large link takes over 1 GB.** Four of them at once would leave little of 16 GB, and that is why a [job asks before it starts](../../docs/architecture/sharing.md#threads).
 
 ## What it does not show
 
-- **A Mac.** It has another linker, looks at each new program before it starts, and has more processors.
+- **A Mac that does nothing else.**
 - **How long it takes to fetch the packages,** or a disk that is cold: all of it was read just before.
 - **Small peaks of rustc.** We ask every 5 ms, and what it takes in the last ones can be missing.
 - **Tuned stock Rust from nothing,** or E10 to E12 with it.

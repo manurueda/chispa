@@ -17,7 +17,7 @@ We found no GPU compiler that handles traits, generics or borrow checking, and n
 
 ## Why compilers do not fit
 
-- **The work is small.** The median source of 25 popular crates is [0.31 MB](https://johal.in/crates-io-crate-tarball-anatomy). One core reads that in about 0.3 ms with vector instructions. Asking the GPU anything takes [0.08 to 0.25 ms](https://github.com/vx-lang/Vx/issues/3626) before it starts.
+- **The work is small.** The median source of 25 popular crates is [0.31 MB](https://johal.in/crates-io-crate-tarball-anatomy). One core reads that in about 0.3 ms with vector instructions. Asking the GPU anything takes [0.08 to 0.25 ms](https://github.com/vx-lang/Vx/issues/3626) before it starts. With nothing to do at all it was [0.03 to 0.08](../../experiments/0010-floors/README.md#what-the-mac-adds) on an M3 Max (*indication*).
 - **The GPU is asleep.** After two idle seconds, an M4 Max took [17.8 ms](https://github.com/servil-software-factory/BLAKE3/pull/170) for a job that the processor did in 1.4. Builds come in bursts.
 - **Memory is shared, not faster.** On an M4 Pro both reach [about 250 GB/s](https://db.in.tum.de/~beischl/papers/Evaluating_Apple_Silicon_for_Data_Processing.pdf).
 - **The hard parts are not parallel.** Type inference and trait selection follow pointers and decide what to do next from what they just found.

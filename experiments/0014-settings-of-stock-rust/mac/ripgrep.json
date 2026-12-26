@@ -1,0 +1,122 @@
+{"project": "ripgrep", "setup": "nothing", "step": "first", "wait": 8.941, "processor": 47.519, "largest": 380, "compiled": 54, "programs": 14, "disk": 691}
+{"project": "ripgrep", "setup": "lines", "step": "first", "wait": 7.98, "processor": 43.053, "largest": 358, "compiled": 54, "programs": 14, "disk": 585}
+{"project": "ripgrep", "setup": "none", "step": "first", "wait": 6.82, "processor": 41.33, "largest": 348, "compiled": 54, "programs": 14, "disk": 481}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "first", "wait": 6.238, "processor": 42.673, "largest": 366, "compiled": 54, "programs": 14, "disk": 532}
+{"project": "ripgrep", "setup": "equal functions kept", "step": "first", "wait": 12.814, "processor": 48.709, "largest": 368, "compiled": 54, "programs": 14, "disk": 691}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 2.481, "processor": 7.963, "largest": 237, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 2.733, "processor": 7.483, "largest": 259, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 2.687, "processor": 7.401, "largest": 250, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 2.184, "processor": 7.082, "largest": 243, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "four arenas", "step": "a line more", "wait": 1.977, "processor": 7.175, "largest": 260, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "equal functions kept", "step": "a line more", "wait": 2.588, "processor": 7.779, "largest": 250, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 3.403, "processor": 7.428, "largest": 248, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "no memory given back", "step": "a line more", "wait": 2.398, "processor": 7.024, "largest": 256, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "addresses kept", "step": "a line more", "wait": 2.345, "processor": 7.8, "largest": 253, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 2.509, "processor": 7.692, "largest": 258, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "equal functions kept", "step": "a line more", "wait": 2.097, "processor": 7.717, "largest": 253, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "addresses kept", "step": "a line more", "wait": 2.075, "processor": 7.793, "largest": 258, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 2.07, "processor": 7.75, "largest": 258, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "no memory given back", "step": "a line more", "wait": 2.758, "processor": 8.015, "largest": 260, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 2.766, "processor": 7.649, "largest": 243, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 2.627, "processor": 7.631, "largest": 241, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "four arenas", "step": "a line more", "wait": 1.799, "processor": 7.969, "largest": 257, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 4.712, "processor": 7.6, "largest": 238, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.722, "processor": 7.876, "largest": 243, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 2.084, "processor": 7.753, "largest": 245, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.486, "processor": 7.551, "largest": 244, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.636, "processor": 7.491, "largest": 253, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "addresses kept", "step": "a line more", "wait": 1.662, "processor": 7.701, "largest": 253, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "no memory given back", "step": "a line more", "wait": 1.661, "processor": 7.948, "largest": 251, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.737, "processor": 7.878, "largest": 256, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "equal functions kept", "step": "a line more", "wait": 1.637, "processor": 7.959, "largest": 252, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "four arenas", "step": "a line more", "wait": 1.737, "processor": 7.841, "largest": 253, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "four arenas", "step": "a line more", "wait": 1.717, "processor": 8.115, "largest": 257, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "equal functions kept", "step": "a line more", "wait": 1.443, "processor": 8.373, "largest": 254, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.646, "processor": 8.46, "largest": 244, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.505, "processor": 7.871, "largest": 243, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "no memory given back", "step": "a line more", "wait": 2.352, "processor": 8.867, "largest": 249, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 2.194, "processor": 7.859, "largest": 257, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.832, "processor": 8.629, "largest": 252, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "addresses kept", "step": "a line more", "wait": 1.679, "processor": 7.941, "largest": 250, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.575, "processor": 8.148, "largest": 239, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.974, "processor": 7.911, "largest": 246, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.919, "processor": 8.861, "largest": 255, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "no memory given back", "step": "a line more", "wait": 2.369, "processor": 8.185, "largest": 253, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 3.228, "processor": 7.37, "largest": 253, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "equal functions kept", "step": "a line more", "wait": 2.215, "processor": 7.707, "largest": 258, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "four arenas", "step": "a line more", "wait": 2.59, "processor": 7.899, "largest": 256, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 2.561, "processor": 8.351, "largest": 241, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 3.948, "processor": 6.946, "largest": 243, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "addresses kept", "step": "a line more", "wait": 4.085, "processor": 6.897, "largest": 249, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 2.197, "processor": 7.541, "largest": 253, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 2.905, "processor": 7.102, "largest": 258, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.992, "processor": 7.392, "largest": 247, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.719, "processor": 7.089, "largest": 243, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.942, "processor": 7.865, "largest": 238, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "equal functions kept", "step": "a line more", "wait": 2.671, "processor": 7.826, "largest": 257, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "four arenas", "step": "a line more", "wait": 2.417, "processor": 7.808, "largest": 260, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "no memory given back", "step": "a line more", "wait": 2.399, "processor": 8.168, "largest": 250, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "addresses kept", "step": "a line more", "wait": 2.524, "processor": 7.942, "largest": 252, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 2.145, "processor": 8.066, "largest": 251, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "no memory given back", "step": "a line more", "wait": 1.981, "processor": 7.823, "largest": 254, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "equal functions kept", "step": "a line more", "wait": 1.969, "processor": 7.633, "largest": 254, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "four arenas", "step": "a line more", "wait": 1.884, "processor": 8.313, "largest": 253, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.71, "processor": 8.425, "largest": 242, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.854, "processor": 7.815, "largest": 244, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.856, "processor": 8.0, "largest": 249, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.776, "processor": 8.504, "largest": 256, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "addresses kept", "step": "a line more", "wait": 1.681, "processor": 8.388, "largest": 257, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "none", "step": "a line more", "wait": 1.504, "processor": 8.492, "largest": 238, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.593, "processor": 7.832, "largest": 259, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "lines", "step": "a line more", "wait": 1.661, "processor": 7.653, "largest": 246, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "four arenas", "step": "a line more", "wait": 1.694, "processor": 8.068, "largest": 262, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "no memory given back", "step": "a line more", "wait": 1.707, "processor": 7.992, "largest": 248, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "lines, and none below", "step": "a line more", "wait": 1.803, "processor": 7.719, "largest": 245, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "equal functions kept", "step": "a line more", "wait": 1.698, "processor": 8.269, "largest": 263, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "addresses kept", "step": "a line more", "wait": 1.81, "processor": 7.897, "largest": 254, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.71, "processor": 7.881, "largest": 254, "compiled": 5, "programs": 14, "round": 7}
+{"step": "profile", "unit": "gitignore_matched_path_or_any_parents_tests, crates ignore tests gitignore_matched_path_or_any_parents_tests.rs, its tests", "all": 271.7, "macros": {"expand_crate": 2.8}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "gitignore_skip_bom, crates ignore tests gitignore_skip_bom.rs, its tests", "all": 246.4, "macros": {"expand_crate": 1.6}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs", "all": 443.3, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 4.67}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs, its tests", "all": 3039.5, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 46.05}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs", "all": 23.4, "macros": {"expand_crate": 0.96}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs, its tests", "all": 119.4, "macros": {"expand_crate": 0.87}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs", "all": 334.7, "macros": {"expand_crate": 4.9}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs, its tests", "all": 464.4, "macros": {"expand_crate": 7.5}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs", "all": 895.9, "macros": {"expand_crate": 13.57}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs, its tests", "all": 1618.2, "macros": {"expand_crate": 39.15}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "integration, tests tests.rs, its tests", "all": 1319.8, "macros": {"expand_derive_proc_macro_outer": 1.44, "expand_crate": 201.43, "expand_proc_macro": 4.86}, "calls": 10, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs", "all": 1535.0, "macros": {"expand_crate": 32.5}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs, its tests", "all": 1357.2, "macros": {"expand_crate": 81.99}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "simplegrep, crates grep examples simplegrep.rs", "all": 564.5, "macros": {"expand_crate": 1.29}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "walk, crates ignore examples walk.rs", "all": 450.7, "macros": {"expand_crate": 2.09}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "gitignore_matched_path_or_any_parents_tests, crates ignore tests gitignore_matched_path_or_any_parents_tests.rs, its tests", "all": 249.0, "macros": {"expand_crate": 3.65}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "gitignore_skip_bom, crates ignore tests gitignore_skip_bom.rs, its tests", "all": 226.2, "macros": {"expand_crate": 1.31}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs", "all": 370.0, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 4.57}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs, its tests", "all": 2872.6, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 51.13}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs", "all": 12.2, "macros": {"expand_crate": 0.79}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs, its tests", "all": 173.7, "macros": {"expand_crate": 1.23}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs", "all": 368.9, "macros": {"expand_crate": 4.28}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs, its tests", "all": 397.8, "macros": {"expand_crate": 9.08}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs", "all": 666.3, "macros": {"expand_crate": 13.44}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs, its tests", "all": 1343.0, "macros": {"expand_crate": 69.12}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "integration, tests tests.rs, its tests", "all": 1367.5, "macros": {"expand_derive_proc_macro_outer": 1.5, "expand_crate": 278.15, "expand_proc_macro": 5.21}, "calls": 10, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs", "all": 1378.0, "macros": {"expand_crate": 64.83}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs, its tests", "all": 1277.2, "macros": {"expand_crate": 129.84}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "simplegrep, crates grep examples simplegrep.rs", "all": 523.6, "macros": {"expand_crate": 1.41}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "walk, crates ignore examples walk.rs", "all": 429.3, "macros": {"expand_crate": 2.76}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "gitignore_matched_path_or_any_parents_tests, crates ignore tests gitignore_matched_path_or_any_parents_tests.rs, its tests", "all": 241.1, "macros": {"expand_crate": 2.73}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "gitignore_skip_bom, crates ignore tests gitignore_skip_bom.rs, its tests", "all": 361.7, "macros": {"expand_crate": 2.04}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs", "all": 391.4, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 5.99}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "globset, crates globset src lib.rs, its tests", "all": 2859.6, "macros": {"proc_macro_decls_static": 0.0, "expand_crate": 62.04}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs", "all": 31.3, "macros": {"expand_crate": 1.59}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep, crates grep src lib.rs, its tests", "all": 143.1, "macros": {"expand_crate": 0.94}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs", "all": 294.2, "macros": {"expand_crate": 4.21}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "grep_cli, crates cli src lib.rs, its tests", "all": 488.1, "macros": {"expand_crate": 11.51}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs", "all": 660.6, "macros": {"expand_crate": 12.34}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "ignore, crates ignore src lib.rs, its tests", "all": 1240.8, "macros": {"expand_crate": 61.59}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "integration, tests tests.rs, its tests", "all": 1349.9, "macros": {"expand_derive_proc_macro_outer": 6.64, "expand_crate": 264.14, "expand_proc_macro": 10.77}, "calls": 10, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs", "all": 1377.7, "macros": {"expand_crate": 66.81}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "rg, crates core main.rs, its tests", "all": 1289.0, "macros": {"expand_crate": 65.84}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "simplegrep, crates grep examples simplegrep.rs", "all": 565.6, "macros": {"expand_crate": 2.35}, "calls": 0, "project": "ripgrep", "setup": "nothing"}
+{"step": "profile", "unit": "walk, crates ignore examples walk.rs", "all": 533.9, "macros": {"expand_crate": 3.19}, "calls": 0, "project": "ripgrep", "setup": "nothing"}

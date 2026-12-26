@@ -3,6 +3,8 @@
 
 Usage: python3 results.py <file.jsonl.gz>...      writes results.json next to this script, and prints the tables
        python3 results.py                         prints them from results.json
+
+With the name of another file first, such as mac.json, it is that one.
 """
 import collections, gzip, json, re, statistics, sys
 from pathlib import Path
@@ -36,6 +38,8 @@ STAGES = {
     "profile": ["self_profile"],
 }
 CHECKS = "checks"
+# What gives one more name to an object that is as it was: out of the folder where rustc remembers it, and back.
+NAMING_AGAIN = ["codegen_copy_artifacts_from_incr_cache", "copy_all_cgu_workproducts_to_incr_comp_cache_dir"]
 OF_CHECK = ["start", "source", "macros", "dependencies", "load", CHECKS, "metadata", "save"]
 OF_TEST = ["source", "macros", "dependencies", "load", CHECKS, "metadata", "save", "choosing", "naming",
            "code", "linking"]
@@ -102,6 +106,9 @@ def of(edits, sample):
             above += 0 if unit["at"] in edited else unit["wall_ms"]
         kept |= {"stages": {name: round(it, 1) for name, it in whole.items()}, "above_ms": round(above, 1),
                  "ran": sum(map(ran, units))}
+        out, back = ([it["labels"].get(name, [0, 0]) for it in units] for name in NAMING_AGAIN)
+        if any(count for _, count, *_ in out):
+            kept["again"] = [sum(count for _, count, *_ in out), round(sum(it[0] for it in out + back), 1)]
     if "functions" in sample:
         kept |= functions(sample["functions"])
     return kept
@@ -188,6 +195,15 @@ def tables(samples):
     heads = ["Project", "Edit", "Builds", "Wait 1", "2", "8", "Processor 1", "2", "8"]
     print("Threads\n", table(heads, rows), sep="\n")
 
+    rows = []
+    for project, edit in edits:
+        for_all = [it for it in kinds.get(("test", project, edit, "edited", None), []) if "again" in it]
+        if for_all:
+            objects, took = (statistics.median(it["again"][at] for it in for_all) for at in (0, 1))
+            whole = statistics.median(map(ms, for_all))
+            rows.append([project, edit, f"{objects:.0f}", f"{took:.0f}", share(took, whole)])
+    print("Objects as they were\n", table(["Project", "Edit", "Objects", "ms", "Of rustc"], rows), sep="\n")
+
     for what in ("bytes", "bytes-check"):
         totals = collections.defaultdict(collections.Counter)
         for it in samples:
@@ -198,10 +214,11 @@ def tables(samples):
 
 
 def main():
-    kept = HERE / "results.json"
-    if sys.argv[1:]:
+    files = sys.argv[1:]
+    kept = HERE / (files.pop(0) if files and files[0].endswith(".json") else "results.json")
+    if files:
         edits, machines, samples = edited_files(), [], []
-        for file in sys.argv[1:]:
+        for file in files:
             with gzip.open(file, "rt") as lines:
                 machines.append(json.loads(next(lines))["machine"])
                 samples += [of(edits, it) for it in map(json.loads, lines) if it["round"] >= 0]

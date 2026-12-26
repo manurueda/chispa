@@ -2,7 +2,7 @@
 
 A few lines for `Cargo.toml` that make `cargo test` faster after an edit, what each one takes away, and how to undo them. You do not need Chispa for this. It is also [what Chispa has to beat](benchmark-protocol.md#what-counts-as-the-baseline): being faster than a Rust that nobody has set up proves little.
 
-**Our figures are [indications](../CONTRIBUTING.md#rules-for-claims-and-numbers), and from Linux.** They are from 24 December 2026, with Rust 1.100.1, in public projects, on machines of GitHub with four cores. [How we measured](#how-we-measured), and [what may be different on a Mac](#on-a-mac).
+**Our figures are [indications](../CONTRIBUTING.md#rules-for-claims-and-numbers), and those of the tables are from Linux.** They are from 24 December 2026, with Rust 1.100.1, in public projects, on machines of GitHub with four cores. [How we measured](#how-we-measured). **[On a Mac](#on-a-mac) they give much less after an edit,** and as much in the first build.
 
 ## The lines
 
@@ -81,11 +81,23 @@ In a library that is almost only types for `serde` an edit took 6 to 8% less. In
 
 **Not 2 or 3.** There [some versions of Rust compile correct code wrongly](supported.md#versions-of-rust), and a macro writes the code of all the other crates. In the one project where we tried 3, it was no faster than 1.
 
+## The linker, on Linux with arm64
+
+rustc uses GNU ld there. With LLD, linking the programs of three projects again took [13 to 20% of the time](../experiments/0010-floors/README.md#larger-programs). Install LLD, and write this in `.cargo/config.toml`:
+
+```toml
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-Clink-arg=-fuse-ld=lld"]
+```
+
+We tried the LLD that comes with Rust, and not one of a distribution. On x86-64 rustc uses it [since 1.90](https://blog.rust-lang.org/2025/09/01/rust-lld-on-1.90.0-stable/), so there is nothing to write.
+
 ## What gave us nothing
 
 - **Fewer groups of functions, or more** (`codegen-units`). With fewer an edit in a large crate took [37 to 55% longer](../experiments/0012-groups-of-functions/README.md), and with more [the same](../experiments/0012-groups-of-functions/README.md#more-than-256-groups). Leave it as it is.
-- **Another directory for what Cargo builds in between** (`build.build-dir`). The same time.
+- **Another directory for what Cargo builds in between** (`build.build-dir`). The same time, on Linux and on a Mac.
 - **Fewer features of your own project.** We tried one project without its default features. The first build has less to do, and an edit took the same or longer.
+- **Only one version of each package.** The older ones took [0 to 4%](../experiments/0014-settings-of-stock-rust/README.md#result) of the processor time of the first build in four projects, and nothing after an edit.
 - **Large pages for the memory of rustc**, on Linux only (`MALLOC_CONF=thp:always,metadata_thp:always`). It gave 4 to 7% less processor time in two projects, and less waiting that we can tell from chance only in one. It is a variable that your tests would see too, so it is not among the lines.
 
 There is one that costs much and that nobody sees: **if the variable `CI` exists, Cargo compiles nothing incrementally** since 1.99 (*code*), and it is enough that it is there, without a value. If your edits are slow only in a container or in the sandbox of an agent, type `env | grep '^CI='` there.
@@ -96,9 +108,14 @@ Delete the lines. What was built before is still in `target`, so if nothing has 
 
 ## On a Mac
 
-We have not measured these lines on one yet. What we know that is different:
+*Indications*, from an M3 Max with macOS 27 where [others were at work](../experiments/0014-settings-of-stock-rust/README.md#on-a-mac):
 
-- **The linker does not copy the debug information.** The program says [in which object files it is](architecture/back-end.md#debugging). So what it costs to link may be less, and our percentages do not count for a Mac.
+- **After a small edit the lines gave nothing** in two projects of 9 and 14 crates: 1 or 2% less processor time. The linker does not copy the debug information there. The program says [in which object files it is](architecture/back-end.md#debugging).
+- **After larger changes in a large crate they did give something.** What people had changed in 20 commits took [about a third less processor time](../experiments/0005-cranelift-after-an-edit/README.md#after-the-changes-of-people) with only the lines.
+- **The first build has less to do,** and so has each new worktree without a cache: 10 and 20% less processor time with both lines, and 23 and 35% less room in `target`.
+- **Macros at level 1** gave nothing that we can tell in the library for `serde`, and its first build took 44% more processor time.
+- **`-no_deduplicate` for Apple's linker,** which Xcode uses in its own debug builds, gave nothing either.
+- **LLD instead of Apple's linker** took [54 to 56% of its processor time](../experiments/0010-floors/README.md#larger-programs) in the links of three programs, and people waited 11 to 32% longer. So we do not recommend it.
 - **With `debug = false` everywhere, Cargo also strips each program** (*code*), which is one more step after each link. That is why the first two lines say `"line-tables-only"` for your own crates.
 - **What macOS does with each new program** is not a setting of Cargo. [The first launch](architecture/image.md#the-first-launch) says what it costs, how [our cache](architecture/image.md#macos-can-look-before) avoids most of it, and how to [exempt your terminal](architecture/image.md#a-terminal-that-is-exempt).
 

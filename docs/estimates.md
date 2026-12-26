@@ -63,20 +63,20 @@ In the stock setup, rustc's front end (the three rows from starting rustc to che
 
 ### What the system takes at least
 
-The same stages with nothing in them: an empty library, the smallest program. *[Indications](../experiments/0010-floors/README.md)* from two virtual machines with Linux, the middle of 100 samples. They are not for a medium project and not from a Mac, so they replace nothing in the table above. They say what no design can go below if it does things in this way.
+The same stages with nothing in them: an empty library, the smallest program. *[Indications](../experiments/0010-floors/README.md)* from two virtual machines with Linux and from an M3 Max where others were at work, the middle of 100 samples. They are not for a medium project, so they replace nothing in the table above. They say what no design can go below if it does things in this way.
 
-| Stage | x86-64 | arm64 | Likely above, for A |
-|---|---:|---:|---|
-| Notice the change, with events | 0.03 ms | 0.03 ms | |
-| Cargo with nothing to do, 18 packages, through rustup | 64 ms | 74 ms | 200 ms |
-| rustup's part of that | 17 ms | 21 ms | |
-| Start rustc and end | 4.7 ms | 6.4 ms | part of 1070 ms |
-| An empty library, to object code | 10 ms | 16 ms | |
-| Link, with the linker that comes by default | 20 ms | 89 ms | 700 ms |
-| Sign | | | 30 ms: only on a Mac |
-| First launch | 0.5 ms | 0.9 ms | 250 ms: a Mac looks at the program first, and Linux does not |
+| Stage | Linux, x86-64 | Linux, arm64 | Mac | Likely above, for A |
+|---|---:|---:|---:|---|
+| Notice the change, with events | 0.03 ms | 0.03 ms | 11 ms | |
+| Cargo with nothing to do, 18 packages, through rustup | 64 ms | 74 ms | 73 ms | 200 ms |
+| rustup's part of that | 17 ms | 21 ms | 8 ms | |
+| Start rustc and end | 4.7 ms | 6.4 ms | 24 ms | part of 1070 ms |
+| An empty library, to object code | 10 ms | 16 ms | 31 ms | |
+| Link, with the linker that comes by default | 20 ms | 89 ms | 46 ms, with the signature | 700 ms |
+| Sign | | | | 30 ms: only on a Mac |
+| First launch | 0.5 ms | 0.9 ms | 134 ms | 250 ms: a Mac looks at the program first, and Linux does not |
 
-Cargo, the smallest program and its launch add up to 99 and 188 ms (*modelled*). So an answer in 100 ms needs [a way without Cargo](rfcs/0000-engine-interface.md#when-quick-does-without-cargo), few crates in a row and a fast linker, before anybody talks of compiling faster. [What each floor means for us](../experiments/0010-floors/README.md#what-we-conclude).
+Cargo, the smallest program and its launch add up to 99 and 188 ms on Linux, and to 290 on the Mac (*modelled*). So an answer in 100 ms needs [a way without Cargo](rfcs/0000-engine-interface.md#when-quick-does-without-cargo), a program that [macOS has looked through before](architecture/image.md#macos-can-look-before), few crates in a row and a fast linker, before anybody talks of compiling faster. [What each floor means for us](../experiments/0010-floors/README.md#what-we-conclude).
 
 ### Against what Linux says
 
@@ -105,7 +105,7 @@ If a stage takes a share *s* of the wait and becomes free, the whole gets at mos
 | First launch | 6% | 1.06 times |
 | All of the front end | 54% | 2.2 times |
 
-*Our first [indications](roadmap.md#what-the-gate-says-so-far) say that it depends on the edit. If no line moves, generating code is 0.3 to 5.5% of rustc's time, and linking 32 to 43%. With one more line in the file, LLVM is at work during 1 to 15% of the wait. All that is without debug information. They are a few edits, so the table stays as it is.*
+*Our first [indications](roadmap.md#what-the-gate-says-so-far) say that it depends on the edit. If no line moves, generating code is 0.3 to 5.5% of rustc's time, and linking 32 to 43%. After changes like those of people, LLVM is at work during 1 to 6% of the wait in three projects, and 13 to 16% in the largest crate of a fourth. All that is without debug information. They are a few places, so the table stays as it is.*
 
 No single stage gets us from seconds to tenths of a second. That is why engines that remember are so interesting, and why this project does not start by writing a back end.
 
@@ -134,11 +134,21 @@ Medium project.
 | Fresh worktree, with it | 4 / **10** / 35 s | Published: 14 s, same source |
 | Work done in an ordinary hour, against tuned | 1.3 / **2.4** / 4.5 times | Assumes 17 edits, 2 branch updates and half a cold build per agent and hour |
 
+**With what we have measured** the last row is too high. *Modelled* for ripgrep, which is smaller than our medium project, from [its times on a Mac](../experiments/0021-baselines/README.md#on-a-mac) and [those of its edits](../experiments/0014-settings-of-stock-rust/mac/ripgrep.json). In an hour, one agent makes the processor work for:
+
+| Seconds of processor | Tuned | With our cache |
+|---|---:|---:|
+| 17 edits, 7.9 each | 134 | 134 |
+| 2 branch updates, 5.4 each, and half a build from nothing, of 47 | 34 | 5, [84% less](../experiments/0019-shared-work/README.md#on-a-mac) |
+| All the tests each time, 8.3 | 162 | 162 |
+
+So with the tests it is 1.1 times the work, and 1.2 without them. Sharing gives nothing in an edit, and we had thought that edits were a smaller part of the hour. What people do can be another thing: more agents, more worktrees, and tests that [do not run again](architecture/sharing.md) because nothing that they look at has changed.
+
 A warning from elsewhere: in one test on a Mac, sccache cut the processor time [from 20.3 to 8.0 hours, and the waiting time only from 76 to 73 minutes](https://github.com/alex09x/mitts#performance). Mitts, the tool of the person who ran the test, got 2.7 hours and 13 minutes. Saving work is not the same as saving time, and how it is saved matters.
 
 ### What a fresh worktree repeats
 
-*[Indications](../experiments/0019-shared-work/README.md)* from three public projects on Linux, one build each. They are not our medium project, and not from a Mac.
+*[Indications](../experiments/0019-shared-work/README.md)* from three public projects on Linux, one build each. They are not our medium project. [On a Mac](../experiments/0019-shared-work/README.md#on-a-mac) our cache saves more.
 
 | The other worktree has | The same without paths | What our cache saves |
 |---|---:|---:|
@@ -163,6 +173,8 @@ Processor seconds per edit on the medium project, with a fast engine that answer
 | Every 10th | 0.9 / **2.2** / 7.6 |
 
 It assumes 0.8 processor seconds for the engine, 6 for a confirmation, growing as more edits pile up, and 5 of every 100 edits rejected later by rustc. All of that is guessed. The conclusion is robust, though: confirming every edit costs more than today, and confirming one in five costs about half.
+
+**With what we have measured** it is not as good. [On a Mac](../experiments/0022-the-first-launch/README.md#after-an-edit) the processor worked 1.5 to 2.1 times as long as with Cargo in hexyl if every edit was confirmed, and 0.8 to 1.4 in ripgrep. Without one confirmation the engine by itself is up to 1.1 of Cargo, and up to 0.4. So with one in five it would be 0.7 to 1.3 in hexyl, and at most 0.6 in ripgrep (*modelled*), and [the gate asks for 0.6](roadmap.md#phase-2-answer-fast-confirm-behind).
 
 Confirm more rarely and more edits are built on something that may be wrong. With the same guess, a confirmation would find a problem 5% of the time if it covers one edit, 14% with three, 23% with five and 40% with ten. We would choose three to five, and always before a commit.
 
@@ -201,7 +213,7 @@ Some of the comparisons behind it: Apple support in LLD was [planned in February
 
 The verdict layer (Phase 2) has nothing similar to compare with. We guess 4 / **9** / 18.
 
-Coding agents wrote a first version of the harness, the referee, the cache and the verdict layer in two days, on 23 and 24 December 2026. That does not replace these figures. They are for something that has been tried on real projects and measured. The cache and the verdict layer have, in [three projects](figures.md) and [eight more](../experiments/0017-projects-nobody-had-tried/README.md), and hardly on a Mac.
+Coding agents wrote a first version of the harness, the referee, the cache and the verdict layer in two days, on 23 and 24 December 2026. That does not replace these figures. They are for something that has been tried on real projects and measured. The cache and the verdict layer have, in [three projects](figures.md) and [eight more](../experiments/0017-projects-nobody-had-tried/README.md), and on a Mac only while others were at work on it.
 
 ## The ones most likely to be wrong
 

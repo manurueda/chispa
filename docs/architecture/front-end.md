@@ -10,14 +10,14 @@ rustc already has incremental compilation. It records which results depend on wh
 
 | Work | After a one-line edit |
 |---|---|
-| Start the process, load the compiler | Again, always: [some 4 ms](../../experiments/0008-a-compiler-that-waits/) on Linux (*indication*) |
+| Start the process, load the compiler | Again, always: [some 4 ms](../../experiments/0008-a-compiler-that-waits/) on Linux and [23 on a Mac](../../experiments/0008-a-compiler-that-waits/#on-a-mac) (*indications*) |
 | Read the metadata of dependencies | Again, on demand |
 | Read, parse, expand macros, resolve names | [Again, for the whole crate](https://rustc-dev-guide.rust-lang.org/overview.html#queries) |
 | Type and borrow checking | Only what depends on the change |
 | Save the state for next time | Again, [all of it](https://rustc-dev-guide.rust-lang.org/queries/incremental-compilation-in-detail.html) |
 | Crates that depend on this one | Again, even if nothing they can see changed |
 
-**How much that is.** We made [nine kinds of edits in three projects](../../experiments/0016-what-rustc-repeats/), on Linux. In `cargo check`, between 39 and 90% of what rustc did it had done already, and the largest part of that is reading the source again. Of the queries that ran, 1 to 8% gave another answer that we can see (*indications*). A Mac is missing.
+**How much that is.** We made [nine kinds of edits in three projects](../../experiments/0016-what-rustc-repeats/), on Linux. In `cargo check`, between 39 and 90% of what rustc did it had done already, and the largest part of that is reading the source again. Of the queries that ran, 1 to 8% gave another answer that we can see (*indications*). [On a Mac](../../experiments/0016-what-rustc-repeats/#on-a-mac) it is much the same, but starting rustc is 16 to 75% of a check, and when there is code to keep, a quarter goes into hard links.
 
 ## The ladder
 
@@ -126,7 +126,7 @@ It changes our plan in two ways:
 
 On 15 December 2026 [a daemon was proposed](https://github.com/rust-lang/compiler-team/issues/1059) as an experiment, and ten days later it was accepted: a process for each crate, which keeps in memory what rustc now writes to disk. Its author estimates 25% less for checking ripgrep after an edit, and 23% for Cargo. All of that is loading and saving, which the experiment above does with files. Keeping the metadata of other crates in memory too would add 5%.
 
-We do not build one. A project of fifty crates in eight worktrees would be four hundred processes, and somebody has to decide which ones leave when memory runs out. What we have is [what the start costs on Linux](../../experiments/0008-a-compiler-that-waits/). What we can still give the proposal is measurements on a Mac: [WP-503](../../DELEGATION.md#wp-503-a-compiler-that-is-already-warm).
+We do not build one. A project of fifty crates in eight worktrees would be four hundred processes, and somebody has to decide which ones leave when memory runs out. What we have for the proposal is what the start costs: [4 to 5 ms on Linux](../../experiments/0008-a-compiler-that-waits/), and [20 to 23 on a Mac](../../experiments/0008-a-compiler-that-waits/#on-a-mac), so there it may give more than its author estimates.
 
 ## More threads
 

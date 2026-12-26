@@ -82,16 +82,18 @@ def processor():
     return used.ru_utime + used.ru_stime
 
 
-def build(place, library, back_end, work):
-    """Builds the tests of a package, and says how long it took."""
+def build(place, library, back_end, work, debug="0", is_counted=True):
+    """Builds the tests of a package, and says how long it took. If that counts, there has to be something to compile."""
     config = work / f"{back_end}.toml"
     config.write_text(CONFIG.format(back_end))
     started, used = time.time(), processor()
     said = run(["cargo", "test", "--no-run", "--offline", "--locked", "-v", "-p", library.package, "--config", config],
-               cwd=place, env=environment({"CARGO_TARGET_DIR": f"{work}/target-{library.project}"})).stderr
+               cwd=place, env=environment({"CARGO_TARGET_DIR": f"{work}/target-{library.project}",
+                                           "CARGO_PROFILE_DEV_DEBUG": debug})).stderr
     row = {"package": library.package, "back_end": back_end, "wait": round(time.time() - started, 3),
            "processor": round(processor() - used, 3), "compiled": said.count("Running `")}
-    if ("codegen-backend=cranelift" in said) != (back_end == "cranelift") or "-C incremental=" not in said:
+    is_right = ("codegen-backend=cranelift" in said) == (back_end == "cranelift") and "-C incremental=" in said
+    if is_counted and not is_right:
         raise Failed(f"this is not what was asked for: {row}\n{said[-3000:]}")
     return row
 

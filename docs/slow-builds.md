@@ -114,7 +114,7 @@ If only the first time is slow, that is [macOS looking at it](architecture/image
 
 ## What you can change
 
-Two lines in `Cargo.toml` make an edit cheaper with stock Rust, and you lose little: [Stock Rust, with better settings](tuned-stock.md). Try them before you send us anything, and say in your report if you have them.
+Two lines in `Cargo.toml` make an edit cheaper with stock Rust on Linux, and the first build everywhere, and you lose little: [Stock Rust, with better settings](tuned-stock.md). Try them before you send us anything, and say in your report if you have them.
 
 ## What to send
 

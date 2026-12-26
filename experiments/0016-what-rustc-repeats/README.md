@@ -1,6 +1,6 @@
 # 0016: How much of what rustc does after an edit has it done before?
 
-**Label:** measured on 24 and 25 December 2026, on machines of GitHub with Linux (x86-64, 4 cores) and stock Rust 1.100.1. Such a machine is shared, and each part ran on another one, so the times are [indications](../../CONTRIBUTING.md#rules-for-claims-and-numbers). It is about how the time of one program divides, and compares no two setups. Nothing here comes from a Mac.
+**Label:** measured on 24 and 25 December 2026, on machines of GitHub with Linux (x86-64, 4 cores) and stock Rust 1.100.1. Such a machine is shared, and each part ran on another one, so the times are [indications](../../CONTRIBUTING.md#rules-for-claims-and-numbers). It is about how the time of one program divides, and compares no two setups. [What a Mac says](#on-a-mac) is from the 26th, while others were working on it.
 
 ## Why it matters
 
@@ -158,6 +158,33 @@ Which ones use vector instructions already:
 | Hashing answers | No. They are many small pieces, one after another in the same hash. |
 | Emptying pages | It is the system that does it, for memory that somebody asks for |
 
+### On a Mac
+
+An M3 Max with 16 processors and macOS 27.0, on 26 December 2026, with the lowest priority. Others were at work: the load average was between 23 and 61. Each edit 2 to 5 times in `check`, and once or twice in `test`. We did not ask for threads, answers or bytes there.
+
+What each stage takes of the time of rustc, from the edit where it is least to the one where it is most:
+
+| `check` | hexyl, Linux | hexyl, Mac | ripgrep, Linux | ripgrep, Mac | wasm-tools, Linux | wasm-tools, Mac |
+|---|---:|---:|---:|---:|---:|---:|
+| **Start and end** | 12 to 18% | **40 to 75%** | 4 to 8% | **16 to 40%** | 6 to 13% | **16 to 48%** |
+| Dependencies | 8 to 10% | 4 to 8% | 2 to 4% | 2 to 4% | 4 to 10% | 5 to 13% |
+| Source | 12 to 22% | 7 to 11% | 28 to 48% | 24 to 37% | 19 to 39% | 14 to 32% |
+| Macros | 0 to 1% | 0 to 1% | 1 to 2% | 1% | 2 to 18% | 2 to 14% |
+| Load | 3 to 6% | 1 to 3% | 6 to 10% | 4 to 5% | 5 to 10% | 3 to 9% |
+| Checks | 39 to 59% | 10 to 33% | 21 to 52% | 10 to 43% | 21 to 46% | 15 to 33% |
+| Save | 4 to 7% | 2 to 4% | 6 to 9% | 4 to 7% | 6 to 10% | 4 to 8% |
+
+| `cargo test --no-run` | hexyl, Mac | ripgrep, Mac | wasm-tools, Linux | wasm-tools, Mac |
+|---|---:|---:|---:|---:|
+| Linking | 25 to 51% | 16 to 33% | 14 to 50% | 17 to 36% |
+| **Save** | **15 to 40%** | **16 to 40%** | 5 to 13% | **16 to 37%** |
+| Code | 5 to 12% | 5 to 25% | 1 to 39% | 1 to 34% |
+| Choosing | 1 to 2% | 3 to 5% | 4 to 7% | 3 to 5% |
+
+- **To start rustc is the first cost of a small check there.** It takes 33 to 112 ms each time, and 8 to 26 on these machines with Linux. With less going on [it was some 32](../0008-a-compiler-that-waits/#on-a-mac), which is still much more.
+- **What has not changed takes a quarter of rustc's time when it builds the tests:** 27% of all of it in hexyl, and 28 in the other two. For each object that is as it was, rustc makes a hard link out of the folder where it remembers them, and another one back. That is some 200 objects in hexyl and up to 5,200 in wasm-tools, and to bring each one took a millisecond. rustc's authors [have known since 2019](https://github.com/rust-lang/rust/issues/64291) that those links are slow on a Mac.
+- **The rest divides as on Linux.** Reading the source again is the largest part of what is left. If the files are only touched, the same compiles take 47 to 111% of the time in hexyl, 53 to 94 in ripgrep and 67 to 99 in wasm-tools. More than 100 only says how much the others disturbed.
+
 ## What we conclude
 
 - **Between 39 and 90% of what rustc does in `check` after these edits it had done already.** In hexyl, the smallest one, it is 39 to 65%, in ripgrep 53 to 90 and in wasm-tools 55 to 86.
@@ -166,12 +193,13 @@ Which ones use vector instructions already:
 - **Not compiling the crates above is worth the most, and only in some edits.** In E3, a private function more, it could be 54% in ripgrep and 98 in wasm-tools. In a project of one crate, and for an edit at the top, it is nothing.
 - **To load and save less could give up to 7 to 20%, and a warm process up to 12 to 33%.** Both have the loading in them. These are ceilings: nobody makes any of it free.
 - **To remember macros is worth it where there are many:** 13 and 18% in two edits of wasm-tools that only touch the program, 5% or less in the rest, and 2% or less in the other projects.
+- **On a Mac there are two more things to win:** starting rustc, in `check`, and the hard links, when there is code.
 - **More threads do not help much after an edit.** Eight make it from 19% shorter to 9% longer, and take 15 to 59% more processor time. With several agents that time is somebody else's.
 - **Vector instructions have little to win here, and nothing above 1%.** Copying, comparing and looking for bytes use them already, and emptying pages is the system. Tables in memory are 1.2 to 1.8% of `check`, but that is the sum of 47 to 200 tables that grow, none above 0.3%, and what would help there is to know their size before. What is left without vector instructions, hashing answers, splitting source and hashing for the linker, is under 1% each, also if it cost nothing. So [WP-602](../../DELEGATION.md#wp-602-flat-data-and-vector-instructions) ends here.
 
 ## What it does not show
 
-- **What happens on a Mac.** Another processor, another system and another linker. Its C library has other functions, and it starts processes in another way. We do not guess.
+- **What a Mac does that has nothing else to do.** Starting a process and making a link wait for the system, and it had much to do for others. So those two shares are probably too large.
 - **What somebody waits for.** With one job, the times of all the rustc add up. With several, some run at the same time. Our wrapper is a script in Python that starts with each compile, so we give no waits for `check`.
 - **How much time the queries with the same answer take.** We counted them. *Repeated* is the time, and it is the least: what an edit makes run again in vain counts there as needed.
 - **The time without a profile.** [In 0003](../0003-rustc-after-an-edit/#what-it-does-not-show) the profile costs 4 to 13% more processor time.
@@ -193,3 +221,5 @@ experiments/0016-what-rustc-repeats/job.sh 'bytes-check hexyl 0.6' 'bytes-check 
 ```
 
 `python3 results.py out/*.jsonl.gz` makes [`results.json`](results.json) from what they leave, and prints all the tables. Without files it prints them from there. [`queries.txt`](queries.txt) has the names of the queries of Rust 1.100.1.
+
+On a Mac there is nothing to install but `summarize` of [measureme](https://github.com/rust-lang/measureme), so there it is `repeats.py` by itself, with `check` and `test` for each project. `python3 results.py mac.json` prints the tables of [`mac.json`](mac.json).

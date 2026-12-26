@@ -97,6 +97,18 @@ And the best of it, after an edit inside a function: 0.91 to 0.94 times the wait
 
 In helix, with five blocks, the first edit in a second worktree takes 51.6 s and not 43.1 (1.20 times), and a test that fails says so after 14.4 s and not 11.1 (1.30 times). The other edits take 0.43 to 0.61 times as long, and the first build 0.90. At the end the disk has 28.9 GB and not 12.7.
 
+### Does it agree with itself?
+
+[`halves.py`](halves.py) cuts the blocks of a run into two halves, in every way there is, and compares the middle one of each half. What the same setup says twice should be the same:
+
+| | Blocks | The step in the middle | The worst step, plain Cargo | The worst step, `chispa test` |
+|---|---:|---:|---:|---:|
+| hexyl | 10 | 0.5 to 1.0% apart | 2.1% | 3.7% |
+| ripgrep | 10 | 0.6 to 1.0% | 2.0% | 6.3% |
+| helix | 5 | 1.4 to 2.6% | 2.9% | 6.0% |
+
+So a difference below some 3% is none here. A whole run has twice the blocks of a half, and should say it better.
+
 ### With the next Rust
 
 Before Rust 1.102, on Linux, the first edit in a new worktree [makes all the objects of a program again](https://github.com/rust-lang/rust/pull/166074), whatever rustc remembers. Is that all that is lost there? We asked in ripgrep on 25 December 2026, with both versions in each block, on one machine (AMD EPYC 9V74). It is an [indication](../../CONTRIBUTING.md#rules-for-claims-and-numbers), with five blocks. Each ratio is against plain Cargo with the same version.

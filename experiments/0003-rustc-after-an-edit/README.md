@@ -1,6 +1,6 @@
 # 0003: What does rustc do with its time after a small edit?
 
-**Label:** measured, on 24 December 2026, on a machine of GitHub. It is about how the time of one program divides, and not about which of two programs is faster, so not all of the [benchmark protocol](../../docs/benchmark-protocol.md) fits. [What is not as it says](#what-is-not-as-the-protocol-says) is below.
+**Label:** measured, on 24 December 2026, on a machine of GitHub with Linux. It is about how the time of one program divides, and not about which of two programs is faster, so not all of the [benchmark protocol](../../docs/benchmark-protocol.md) fits. [What is not as it says](#what-is-not-as-the-protocol-says) is below. [What a Mac does](#on-a-mac) and [the changes of people in a large crate](#after-the-changes-of-people-in-a-large-crate) are from two days later, and what comes from the Mac are indications, because others were at work there.
 
 ## Why it matters
 
@@ -42,7 +42,7 @@ The profiler says how long each thing took without the others that it asked for.
 - **There is no baseline,** because no two setups are compared, and so there are no blocks and nothing at random.
 - **Three profiles for each edit,** and not ten. What all the compiles of a build took together is at most 3.1% away from the middle one, and the wait at most 3.3%. For a library alone it is at most 3.6%, except for one profile of `grep-cli`, with 16% of 0.1 seconds. The edit without a profile was built only once.
 - **The machine is virtual.** Nothing else of ours ran in it, and what its neighbours do we cannot see. `results.json` says which one it was and how busy it was before.
-- **It is Linux.** What a Mac does with the same edits is not here yet.
+- **The Mac was busy.** It is an M3 Max with 16 cores, and the work of others gave it load averages of 13 to 98. We ran this below it, with four jobs for what does not count.
 
 ## Result
 
@@ -146,13 +146,59 @@ The [pinned workloads](../../workloads/README.md) have edits that are like those
 | ripgrep | E8 | 2 | 3 | 3043 | 8% | 21% | 60% | 3145 | 5% |
 | ripgrep | E9 | 2 | 3 | 3396 | 10% | 26% | 54% | 3488 | 7% |
 
-LLVM is at work in 2 to 10% of the wait without debug information, and in 3 to 11% with it. None of them gets to 15%.
+LLVM is at work in 2 to 10% of the wait without debug information, and in 3 to 11% with it. None of them gets to 15%. In wasm-tools, which is larger, the nine edits give 1 to 7% and 1 to 12% ([`pinned-wasm-tools.json`](pinned-wasm-tools.json), two days later).
+
+### After the changes of people in a large crate
+
+The edit in `helix-term` is one that we made up, in the one crate where LLVM has much to do. So [`people.py`](people.py) takes the last 20 commits of helix that change that crate and only files of Rust, 40 lines at most. All of them repair something, and 18 leave more or fewer lines than there were. What was there before each one is built, then the commit comes, and rustc says where the time went. There is one profile of each.
+
+| LLVM at work, of the wait | Debug | The middle commit | Lowest and highest | At 15% or more |
+|---|---|---:|---:|---:|
+| Linux, 4 cores and nobody else | 0 | 13% | 2 to 21% | 1 of 20 |
+| Mac, load average of 29 when it began | 0 | 14% | 3 to 28% | 8 of 20 |
+| The same Mac, half an hour later, with 13 | 0 | **16%** | 5 to 23% | 12 of 20 |
+| Linux | 2 | 23% | 2 to 47% | 14 of 20 |
+| Mac, load average of 29 | 2 | 32% | 5 to 59% | 16 of 20 |
+
+*From [`people.json`](people.json) and [`mac/people.json`](mac/people.json).*
+
+### On a Mac
+
+The first table of the results again, for three of the four libraries:
+
+| Library | Edit | Debug | Work | Front end | Choosing | **Code** | Linking | Wait | LLVM at work |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| grep-cli | number | 0 | 620 | 16% | 3% | 2% | 22% | 716 | 7% |
+| grep-cli | line | 0 | 661 | 15% | 2% | 3% | 18% | 663 | 7% |
+| globset | number | 0 | 914 | 24% | 3% | 4% | 14% | 922 | 8% |
+| globset | line | 0 | 1459 | 43% | 3% | 16% | 10% | 1453 | 11% |
+| helix-term | number | 0 | 5418 | 22% | 21% | 3% | 23% | 5737 | 6% |
+| helix-term | line | 0 | 9066 | 24% | 22% | 22% | 12% | 9158 | **24%** |
+| grep-cli | number | 2 | 640 | 14% | 2% | 2% | 22% | 753 | 9% |
+| grep-cli | line | 2 | 601 | 16% | 3% | 4% | 18% | 679 | 9% |
+| globset | number | 2 | 1087 | 20% | 3% | 5% | 10% | 904 | 10% |
+| globset | line | 2 | 1696 | 30% | 2% | 18% | 6% | 1300 | 18% |
+| helix-term | number | 2 | 4992 | 21% | 24% | 5% | 21% | 5184 | 7% |
+| helix-term | line | 2 | 29259 | 18% | 6% | 62% | 7% | 22395 | **48%** |
+
+After the edits of the workloads, nine in each project, LLVM is at work in this part of the wait: the middle one, and in brackets the lowest and the highest.
+
+| | Without debug information | With all of it |
+|---|---:|---:|
+| hexyl | 5% (2 to 6) | 4% (1 to 8) |
+| ripgrep | 5% (3 to 13) | 11% (4 to 20) |
+| wasm-tools | 6% (1 to 10) | 7% (4 to 21) |
+
+Linking takes much less of rustc's time than with GNU `ld`, 6 to 23% and not 18 to 75%, so what is left counts for more.
+
+*From [`mac/results.json`](mac/results.json) and [`mac/pinned.json`](mac/pinned.json).*
 
 ## What we conclude
 
-- **It is not decided.** When only a number changes, code is at most 8% of the work, and LLVM is at work in at most 7% of the wait. With one more line it is up to 19% and 15% without debug information, and up to 44% and 29% with it. Without debug information, one library of four reaches the limit.
+- **One project of four reaches the limit, and by little.** After changes like those of people, without debug information, LLVM is at work in 5 or 6% of the wait on a Mac in hexyl, ripgrep and wasm-tools. In the largest crate of helix it is 14 to 16%. The limit is 15. What a back end that exists would save there is in [experiment 0005](../0005-cranelift-after-an-edit/README.md).
+- **It depends on the edit.** When only a number changes, code is at most 8% of the work on Linux, and LLVM is at work in at most 7% of the wait. With one more line it is up to 19% and 15% without debug information, and up to 44% and 29% with it.
 - **An edit that only changes a number is the best case, and no more than that.** The first edits that we looked at were all like that, and from them these documents concluded that nobody should write a code generator. That was too soon. People add and take away lines: from 78 to 87% of the commits of four projects do.
-- **In small projects it does not get there.** After 18 edits like those of people in hexyl and ripgrep, LLVM is at work in at most 10% of the wait without debug information, and 11% with it. The only place where we have seen more is a crate of 27,000 lines.
+- **The other three are far from it.** After 27 edits like those of people, LLVM is at work in at most 13% of the wait without debug information, and 21% with it, on both systems. The only place where we have seen more is a crate of 27,000 lines.
 - **Two crates of one project can say the opposite.** In `helix-core` code is never more than 1% of the work, and in `helix-term` it goes up to 44%.
 - **To leave out the debug information saves as much as any code generator could, or more.** After an edit that adds a line, the wait is 15 to 49% shorter with `debug = 0`, and LLVM is at work in 1 to 29% of it with `debug = 2`. That is only a setting.
 - **Linking is more than code in 13 of the 16 rows.** In `globset` with one more line they are about the same, and in `helix-term` with one more line and debug information code is more. This is with GNU `ld`.
@@ -160,10 +206,9 @@ LLVM is at work in 2 to 10% of the wait without debug information, and in 3 to 1
 
 ## What it does not show
 
-- **What happens on a Mac.** It has another linker, another processor and another way to keep debug information. That is what decides.
+- **What happens on a Mac that does nothing else.** With less work of others the share went up, from 14 to 16%, and we do not know where it ends. `helix-core` was not measured there.
 - **How much another code generator would save.** It also needs time, and what it makes can take longer to link and to run.
-- **What the usual edit is.** There is one place in each of four libraries, two kinds of edits there, and nine edits in each of two small projects. The commits say how often lines move, but not how many are below them, and comments and tests count as everything else.
-- **A large project with edits like those of people.** We have not measured E1 to E9 in the third workload, wasm-tools.
+- **What the usual edit is.** There is one place in each of four libraries, two kinds of edits there, nine edits in each of three projects, and 20 commits of another one. The commits say how often lines move, but not how many are below them, and comments and tests count as everything else.
 - **What somebody waits for with all the cores.** Cargo had one job at a time. With several, the parts of a build overlap in another way.
 - **The time without a profile.** The profile costs 4 to 13% more processor time, and it is in all these figures.
 - **A clean line between code and the rest.** What rustc has to find out because the code generator asks for it, such as how a type is laid out, counts as front end. In `helix-term` with one more line and no debug information that is some 0.4 seconds of 17.8. What LLVM gets built counts as code, and which functions it gets counts as choosing.
@@ -178,9 +223,13 @@ python3 run.py /path/to/an/empty/folder
 
 It needs `rustup`, the network for two small clones and what they depend on, and about 14 minutes. It prints the two tables. [`results.json`](results.json) has a line for each build, the ones that warm up included.
 
-The other two take 3 minutes and less than one, each in another empty folder, and their results are in [`pinned.json`](pinned.json) and [`moves.json`](moves.json):
+The others take 3 minutes, 20, half an hour and less than one, each in another empty folder, and their results are in [`pinned.json`](pinned.json), [`pinned-wasm-tools.json`](pinned-wasm-tools.json), [`people.json`](people.json) and [`moves.json`](moves.json):
 
 ```console
 python3 pinned.py /path/to/an/empty/folder ../../workloads hexyl ripgrep
+python3 pinned.py /path/to/an/empty/folder ../../workloads wasm-tools
+python3 people.py /path/to/an/empty/folder
 python3 moves.py /path/to/an/empty/folder
 ```
+
+What they left on the Mac is in [`mac`](mac/). To keep the files small, those of 26 December only have LLVM's own time with its name, and all the rest in the sums.

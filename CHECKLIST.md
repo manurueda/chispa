@@ -19,7 +19,7 @@ Everything there is to do, in small steps. For what each package is for, when it
 | [Phase 0: Measure](#phase-0-measure) | Know where the time goes and what already exists, before writing anything big. | 12 |
 | [Phase 1: Share](#phase-1-share) | Several agents on one Mac without fighting: a shared cache, proof that it is right, and what it still lacks. | 7 |
 | [Phase 2: Answer fast, confirm behind](#phase-2-answer-fast-confirm-behind) | The heart of the project: a provisional answer from a fast engine, confirmed by stock rustc. | 12 |
-| [Phase 3: Generate](#phase-3-generate) | Generate code faster, by helping Cranelift and TPDE on Apple silicon. *It has not started.* | 9 |
+| [Phase 3: Generate](#phase-3-generate) | Generate code faster, by helping Cranelift and TPDE on Apple silicon. *It does not start.* | 9 |
 | [Phase 4: Patch](#phase-4-patch) | Link less and link faster. In spite of its name, nobody patches a program. | 7 |
 | [Phase 5: Remember](#phase-5-remember) | Less repeated work in rustc's front end, together with the people who own it. | 7 |
 | [Phase 6: Research](#phase-6-research) | The rest of the chip. Nothing waits for this. | 3 |
@@ -84,50 +84,50 @@ Know where the time goes and what already exists, before writing anything big.
 
 ### WP-004 Tuned stock recipe
 
-- [ ] **004.1** Measure debug information levels: full, line tables only, none *[On Linux](experiments/0014-settings-of-stock-rust/README.md). A Mac is missing.*
-- [ ] **004.2** Measure the linkers that work on arm64 macOS, with their versions
+- [x] **004.1** Measure debug information levels: full, line tables only, none *[On Linux](experiments/0014-settings-of-stock-rust/README.md) they matter after each edit, and [on a Mac](experiments/0014-settings-of-stock-rust/README.md#on-a-mac) mostly in the first build.*
+- [x] **004.2** Measure the linkers that work on arm64 macOS, with their versions *The two that people have already, [Apple's and LLD](experiments/0010-floors/README.md#larger-programs). Wild and mold are for 402.2.*
 - [ ] **004.3** Measure the parallel front end at 1, 2, 4 and 8 threads
-- [ ] **004.4** Measure Cranelift for development builds, with aborting panics in tests
+- [x] **004.4** Measure Cranelift for development builds, with aborting panics in tests *[After the changes of people](experiments/0005-cranelift-after-an-edit/README.md#after-the-changes-of-people) 5% less waiting on Linux, and 10% with only the lines. [What tests say](experiments/0004-panics-with-cranelift/README.md) if a panic ends the program. It is [not in the recipe](docs/engines.md#rustc-with-cranelift), because it needs a nightly.*
 - [ ] **004.5** Measure the effect of exempting the terminal under *Developer Tools*
-- [ ] **004.6** Measure an optimised `build-override` for macro-heavy projects, with [`opt-level = 1`](docs/architecture/front-end.md#macros) only *[On Linux](experiments/0014-settings-of-stock-rust/README.md): 6 to 8% less waiting in one project, nothing in the other. A Mac is missing.*
-- [ ] **004.7** Measure separating the build directory from the target directory *[On Linux](experiments/0014-settings-of-stock-rust/README.md), one project: no difference. A Mac is missing.*
+- [x] **004.6** Measure an optimised `build-override` for macro-heavy projects, with [`opt-level = 1`](docs/architecture/front-end.md#macros) only *[On Linux](experiments/0014-settings-of-stock-rust/README.md): 6 to 8% less waiting in one project, nothing in the other. [On a Mac](experiments/0014-settings-of-stock-rust/README.md#on-a-mac) nothing in the first one either.*
+- [x] **004.7** Measure separating the build directory from the target directory *[On Linux](experiments/0014-settings-of-stock-rust/README.md), and [on a Mac](experiments/0014-settings-of-stock-rust/README.md#what-we-conclude): in one project, no difference.*
 - [ ] **004.8** Measure the shared caches on fresh worktrees, and list what each one refuses to cache
-- [ ] **004.9** Measure stripping unused features and duplicate dependency versions *[One project without its default features, on Linux](experiments/0014-settings-of-stock-rust/README.md): nothing after an edit. Duplicate versions are not measured.*
-- [ ] **004.10** Try combinations, because the effects do not add up *[One combination, on Linux](experiments/0014-settings-of-stock-rust/README.md). A Mac is missing.*
+- [x] **004.9** Measure stripping unused features and duplicate dependency versions *[On Linux](experiments/0014-settings-of-stock-rust/README.md#result): one project without its default features gains nothing after an edit, and older versions of packages are 0 to 4% of the first build of four.*
+- [x] **004.10** Try combinations, because the effects do not add up *[Lines, none below and macros at 1](experiments/0014-settings-of-stock-rust/README.md), on Linux and on a Mac.*
 - [x] **004.11** Write the recipe as copy-and-paste configuration with a rollback *[The page](docs/tuned-stock.md)*
 - [ ] **004.12** Publish it, and offer the findings to the Cargo build performance guide. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
 
 ### WP-005 Floors of the operating system
 
-- [ ] **005.1** Start and exit a trivial process
-- [ ] **005.2** First and second launch of a freshly linked binary, with and without the *Developer Tools* exemption
-- [ ] **005.3** Start rustc and exit, directly and through the rustup proxy
-- [ ] **005.4** Compile an empty library to metadata, and to object code
-- [ ] **005.5** Compile and link the smallest program
-- [ ] **005.6** Run the linker alone on small, medium and large inputs
-- [ ] **005.7** Hash with SHA-256 and with BLAKE3, one thread and several, on small and large buffers
-- [ ] **005.8** Clone a file, clone a tree file by file, and copy the same bytes
-- [ ] **005.9** Publish a small file with no sync, `fsync`, a write barrier and a full flush
-- [ ] **005.10** Round trip over a Unix socket, idle and under load
-- [ ] **005.11** Time from saving a file to the file event arriving, with several watchers
-- [ ] **005.12** Load an extra dynamic library into a running process and call it
-- [ ] **005.13** Submit an empty GPU command and wait for it
-- [ ] **005.14** No-op `cargo build` on each workload, split into Cargo's own phases
-- [ ] **005.15** Write the conclusions: which floors are fixed, which can be avoided and how
+- [x] **005.1** Start and exit a trivial process *[On Linux and on a Mac](experiments/0010-floors/README.md#result), like the ones below, where others were at work*
+- [ ] **005.2** First and second launch of a freshly linked binary, with and without the *Developer Tools* exemption *[Without it](experiments/0010-floors/README.md#on-a-mac), 134 and 2 ms. Only the owner of a Mac can turn it on.*
+- [x] **005.3** Start rustc and exit, directly and through the rustup proxy
+- [x] **005.4** Compile an empty library to metadata, and to object code
+- [x] **005.5** Compile and link the smallest program
+- [x] **005.6** Run the linker alone on small, medium and large inputs *[The smallest](experiments/0010-floors/README.md#result), and [three larger ones](experiments/0010-floors/README.md#larger-programs), on Linux and on a Mac.*
+- [x] **005.7** Hash with SHA-256 and with BLAKE3, one thread and several, on small and large buffers
+- [x] **005.8** Clone a file, clone a tree file by file, and copy the same bytes
+- [x] **005.9** Publish a small file with no sync, `fsync`, a write barrier and a full flush
+- [x] **005.10** Round trip over a Unix socket, idle and under load *Under load only on Linux: on the Mac the other processors were not ours.*
+- [x] **005.11** Time from saving a file to the file event arriving, with several watchers
+- [x] **005.12** Load an extra dynamic library into a running process and call it
+- [x] **005.13** Submit an empty GPU command and wait for it
+- [x] **005.14** No-op `cargo build` on each workload, split into Cargo's own phases *[On Linux and on a Mac](experiments/0010-floors/README.md#what-cargo-does-when-there-is-nothing-to-do): most of it is finding out what there is to build.*
+- [x] **005.15** Write the conclusions: which floors are fixed, which can be avoided and how *[Here](experiments/0010-floors/README.md#what-we-conclude), and [in the estimates](docs/estimates.md#what-the-system-takes-at-least)*
 
 ### WP-006 Baselines of the public workloads
 
-- [ ] **006.1** Run cold, no-op and release modes for all workloads *[On Linux](experiments/0021-baselines/README.md#result). A Mac is missing.*
-- [ ] **006.2** Run edits E1 to E12 for all workloads *On Linux: [E1 to E9](experiments/0017-projects-nobody-had-tried/tests.md) and [E10 to E12](experiments/0021-baselines/README.md#result). A Mac is missing.*
-- [ ] **006.3** Break small edits down with Cargo timings and rustc self-profiling *On Linux: [`test`](experiments/0003-rustc-after-an-edit/README.md#after-the-edits-of-our-workloads) in two of the three and [`check`](experiments/0016-what-rustc-repeats/README.md#where-the-time-of-check-goes) in all. A Mac is missing.*
-- [ ] **006.4** Separate Cargo's own time from rustc's and the linker's *On Linux: Cargo by itself is [0.04 to 0.18 s](experiments/0021-baselines/README.md#result), and linking [47 to 72% of rustc's work](experiments/0003-rustc-after-an-edit/README.md#after-the-edits-of-our-workloads) after E1 to E9 in hexyl and ripgrep, with debug information. A Mac is missing.*
+- [x] **006.1** Run cold, no-op and release modes for all workloads *[On Linux](experiments/0021-baselines/README.md#result), and [on a Mac](experiments/0021-baselines/README.md#on-a-mac) that was busy.*
+- [x] **006.2** Run edits E1 to E12 for all workloads *On Linux: [E1 to E9](experiments/0017-projects-nobody-had-tried/tests.md) and [E10 to E12](experiments/0021-baselines/README.md#result). On a Mac: [E1 to E9](experiments/0016-what-rustc-repeats/README.md#on-a-mac), by what rustc does, and [E10 to E12](experiments/0021-baselines/README.md#on-a-mac).*
+- [x] **006.3** Break small edits down with Cargo timings and rustc self-profiling *On Linux: [`test`](experiments/0003-rustc-after-an-edit/README.md#after-the-edits-of-our-workloads) in two of the three and [`check`](experiments/0016-what-rustc-repeats/README.md#where-the-time-of-check-goes) in all. [On a Mac](experiments/0016-what-rustc-repeats/README.md#on-a-mac), both in all three.*
+- [x] **006.4** Separate Cargo's own time from rustc's and the linker's *On Linux: Cargo by itself is [0.04 to 0.18 s](experiments/0021-baselines/README.md#result), and linking [47 to 72% of rustc's work](experiments/0003-rustc-after-an-edit/README.md#after-the-edits-of-our-workloads) after E1 to E9 in hexyl and ripgrep, with debug information. [On a Mac](experiments/0021-baselines/README.md#on-a-mac) Cargo by itself is 0.06 to 0.18 s, and [linking](experiments/0016-what-rustc-repeats/README.md#on-a-mac) 16 to 51%.*
 - [x] **006.5** Separate building the tests from running them, because no compiler helps with the second *[Here](experiments/0017-projects-nobody-had-tried/tests.md), on Linux and as an indication.*
-- [ ] **006.6** Measure the peak footprint of the largest rustc and the largest link *[On Linux](experiments/0021-baselines/README.md#memory): 1.7 and 1.3 GiB in wasm-tools. A Mac is missing.*
+- [x] **006.6** Measure the peak footprint of the largest rustc and the largest link *In wasm-tools, 1.7 and 1.3 GiB [on Linux](experiments/0021-baselines/README.md#memory), and 1.2 and 0.6 [on a Mac](experiments/0021-baselines/README.md#on-a-mac).*
 - [ ] **006.7** Measure 1, 2, 4 and 8 concurrent clients on separate worktrees *[On Linux](experiments/0013-several-agents/README.md#result), only in ripgrep. [On a Mac](experiments/0022-the-first-launch/README.md#after-an-edit) only two and four, with an edit each (an indication).*
 - [ ] **006.8** Measure a fresh worktree with a warm registry and an empty target directory *[On Linux](docs/figures.md), in hexyl, ripgrep and helix: as long as from nothing. [On a Mac](experiments/0022-the-first-launch/README.md#after-an-edit) it is so too, in the first two (an indication).*
-- [ ] **006.9** Find the critical path of a cold build and what limits it *[On Linux](experiments/0021-baselines/README.md#what-a-build-from-nothing-waits-for): with 4 processors, the processors. A Mac is missing.*
-- [ ] **006.10** Compare our estimates with the results and explain the gaps *[With what Linux says](docs/estimates.md#against-what-linux-says). A Mac is missing.*
-- [ ] **006.11** Publish the report and the raw data *[For Linux](experiments/0021-baselines/README.md). A Mac is missing.*
+- [x] **006.9** Find the critical path of a cold build and what limits it *With 4 processors, [the processors](experiments/0021-baselines/README.md#what-a-build-from-nothing-waits-for). On a Mac with 16, [the path itself](experiments/0021-baselines/README.md#on-a-mac).*
+- [x] **006.10** Compare our estimates with the results and explain the gaps *[With what Linux says](docs/estimates.md#against-what-linux-says), and for [an hour of work](docs/estimates.md#eight-agents-at-once) and [confirming](docs/estimates.md#what-confirming-costs) with what a Mac does.*
+- [x] **006.11** Publish the report and the raw data *[For Linux and for a Mac](experiments/0021-baselines/README.md) that was busy.*
 - [ ] **006.12** Repeat the headline numbers on a second Apple chip *A Mac is missing.*
 
 ### WP-007 How much work do worktrees share?
@@ -137,8 +137,8 @@ Know where the time goes and what already exists, before writing anything big.
 - [x] **007.3** Record builds of worktrees that differ by one real pull request. *16 of them, on Linux.*
 - [x] **007.4** Record builds of worktrees that differ by a week of history. *Nine pairs, on Linux.*
 - [x] **007.5** Compute the shareable fraction by CPU time under three keys: as they come, path-neutral, ideal. *[On Linux](experiments/0019-shared-work/README.md#how-much-is-the-same).*
-- [ ] **007.6** List every reason two equal compiles got different keys, with its weight. *`chispa cache --json` lists them, with their processor time. On Linux, 78 of the 84 compiles and scripts of ripgrep were there for a second worktree. Of the rest, two crates were not because on Linux we cannot see what macros do, and four short runs because something did not say what it writes. [The three workloads, on Linux](experiments/0019-shared-work/README.md#what-breaks-the-rest). A Mac is missing.*
-- [ ] **007.7** Repeat experiment 0001 on crates with native code, assembly and unusual build scripts. *[Done on Linux](experiments/0019-shared-work/README.md#experiment-0001-again-with-c-and-assembly). Experiment 0001 was on a Mac, whose linker writes other paths, and there it is missing.*
+- [x] **007.6** List every reason two equal compiles got different keys, with its weight. *`chispa cache --json` lists them, with their processor time. On Linux, 78 of the 84 compiles and scripts of ripgrep were there for a second worktree. Of the rest, two crates were not because on Linux we cannot see what macros do, and four short runs because something did not say what it writes. [The three workloads, on Linux](experiments/0019-shared-work/README.md#what-breaks-the-rest) and [on a Mac](experiments/0019-shared-work/README.md#on-a-mac).*
+- [x] **007.7** Repeat experiment 0001 on crates with native code, assembly and unusual build scripts. *[On Linux](experiments/0019-shared-work/README.md#experiment-0001-again-with-c-and-assembly) and [on a Mac](experiments/0019-shared-work/README.md#on-a-mac), whose linker writes other paths.*
 - [x] **007.8** List the registry crates whose macros or build scripts read undeclared inputs. *[Popular ones, on a Mac](experiments/0023-what-macros-read/README.md#result). One more that we know: the macro of wasmtime until version 50 [keeps the path of its `OUT_DIR`](experiments/0019-shared-work/README.md#what-breaks-the-rest).*
 - [x] **007.9** Estimate the store size after a week of work on each workload. *[0.4, 6.8 and 8.7 GB](experiments/0019-shared-work/README.md#how-large-the-store-gets), on Linux, with the busiest week of each history.*
 - [x] **007.10** Write the conclusion, with the overhead per compile at which sharing stops paying. *[For Linux](experiments/0019-shared-work/README.md#what-it-costs-and-when-it-stops-paying).*
@@ -171,11 +171,11 @@ Know where the time goes and what already exists, before writing anything big.
 
 ### WP-010 Phase 0 report and decision
 
-- [ ] **010.1** Fill in the gate table with measured values
-- [ ] **010.2** Recalculate what sharing and fast answers can save, with the measured shares. *A [recording](docs/recording.md) says how often somebody asks after an edit, and [real commits](experiments/0015-edits-that-stop-at-the-edge/README.md) how often one stays in its crate.*
-- [ ] **010.3** Compare what the tuned recipe achieves alone with what each later phase could add
-- [ ] **010.4** List the assumptions that turned out wrong. *[These have](docs/evidence.md#what-we-have-got-wrong-since-then), so far. Nobody has tested [the four that everything rests on](docs/risks.md#the-four-assumptions-that-hold-everything-up).*
-- [ ] **010.5** Propose go, change or stop, with the reason
+- [x] **010.1** Fill in the gate table with measured values *[Here](docs/roadmap.md#what-the-gates-say).*
+- [x] **010.2** Recalculate what sharing and fast answers can save, with the measured shares. *[Here](docs/estimates.md#eight-agents-at-once), as a model. A [recording](docs/recording.md) says how often somebody asks after an edit, and [real commits](experiments/0015-edits-that-stop-at-the-edge/README.md) how often one stays in its crate.*
+- [x] **010.3** Compare what the tuned recipe achieves alone with what each later phase could add *[Part by part](docs/roadmap.md#what-the-gates-say).*
+- [x] **010.4** List the assumptions that turned out wrong. *[These have](docs/evidence.md#what-we-have-got-wrong-since-then), and this is how it stands with [the four that everything rests on](docs/risks.md#the-four-assumptions-that-hold-everything-up).*
+- [x] **010.5** Propose go, change or stop, with the reason *[Go on with phases 1 and 2, and not with 3](docs/roadmap.md#what-the-gates-say).*
 - [ ] **010.6** Open it for comments and answer every one
 - [ ] **010.7** Record the decision and update the roadmap
 - [ ] **010.8** Rewrite the Phase 1 packages with what was learned
@@ -268,7 +268,7 @@ Several agents on one Mac without fighting: a shared cache, proof that it is rig
 - [x] **103.8** Compare what was observed with what dep-info says, on real projects. *[With 47 popular macros and 41 build scripts](experiments/0023-what-macros-read/README.md), one by one, and the 331 crates below them that can use a macro.*
 - [x] **103.9** Publish the list of popular crates that read undeclared inputs. *[Here](experiments/0023-what-macros-read/README.md#result)*
 - [ ] **103.10** Measure the overhead per compile
-- [ ] **103.11** Prototype denying undeclared reads to build scripts with a sandbox profile
+- [x] **103.11** Prototype denying undeclared reads to build scripts with a sandbox profile. *[Here](experiments/0025-scripts-in-a-sandbox/README.md). It breaks one of 67 packages.*
 - [x] **103.12** Decide what to do when something cannot be observed: do not share, or share only in the same worktree
 - [ ] **103.13** Write the proposal and discuss it with the cache projects. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
 - [ ] **103.14** Offer the finding upstream as an argument for declared macro inputs. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
@@ -288,7 +288,7 @@ Several agents on one Mac without fighting: a shared cache, proof that it is rig
 - [x] **104.11** Run it against our shared cache. *It finds [four differences, all of them in the bytes and all known](crates/chispa-referee/README.md#what).*
 - [ ] **104.12** Automate nightly runs in CI. *[It is written](.github/workflows/referee.yml), and [one command](scripts/hunt.sh) does the same anywhere. It has not run at night yet.*
 - [x] **104.13** Write how to add a new system to the referee
-- [ ] **104.14** Put the wrong results that a reviewer found by hand back into our cache, one at a time, and measure how long the referee takes to find each. *It finds [nine of the ten](crates/chispa-referee/README.md#what-it-finds-and-how-fast) with one step each, and seven of them by chance too, in 3 seconds to 6 minutes. Two only show on a Mac, and nobody has hunted them there: a disk that writes whole seconds, and something that comes back to a folder that is gone. Nobody has seen it find the tenth, two toolchains with the same version and other sources.*
+- [x] **104.14** Put the wrong results that a reviewer found by hand back into our cache, one at a time, and measure how long the referee takes to find each. *It finds [all ten](crates/chispa-referee/README.md#what-it-finds-and-how-fast) with one step each, and nine of them by chance too, in 3 seconds to 10 minutes. The other one needs a disk that writes whole seconds, and luck.*
 
 ### WP-105 One pool of threads for the whole Mac
 
@@ -382,7 +382,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 - [x] **204.9** Add `chispa doctor`: tools found, versions, exemptions, disk, a linker or SDK that is not Apple's, a version of Rust known to compile wrongly, common problems
 - [x] **204.10** Pass through arguments for test filters, features, packages and targets
 - [x] **204.11** Measure what the command adds to a build that has nothing to do. *[16 to 18 ms](docs/rfcs/0000-command-line.md#evidence) with ten small crates on the Linux of GitHub, and nobody has measured it on a Mac.*
-- [ ] **204.12** Write install and uninstall instructions, and test both. *They are in the [README](README.md#try-it). [A test](crates/chispa/tests/leaving.rs) follows those for removing it. `cargo install` is tested [on Linux](.github/workflows/referee.yml), and so was [a release](docs/releasing.md#what-nobody-has-tried), once. Nobody has done either on a Mac.*
+- [x] **204.12** Write install and uninstall instructions, and test both. *They are in the [README](README.md#try-it). [A test](crates/chispa/tests/leaving.rs) follows those for removing it. `cargo install` is tested [on Linux](.github/workflows/referee.yml). On 26 December 2026 we followed all of it by hand on a Mac, and nothing was left that the README does not name. [A release](docs/releasing.md#what-nobody-has-tried) was only tried on Linux.*
 
 ### WP-205 Confirm at the right moment
 
@@ -415,7 +415,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 - [x] **207.1** Write down which versions of Rust each engine supports, and what to do when the project pins another. *[Here](docs/engines.md#which-rust-answers)*
 - [x] **207.2** Ask each engine which version it really used, and record that one: Forge may ignore `rust-toolchain.toml`. *It does, so we tell it which Rust to use.*
-- [ ] **207.3** Check on Apple silicon that a build with nothing changed rebuilds nothing, also with crates that contain assembly
+- [ ] **207.3** Check on Apple silicon that a build with nothing changed rebuilds nothing, also with crates that contain assembly. *Stock Rust, our cache and `quick` rebuild none of 45 packages, with ring, blake3, psm and zstd among them. The engines of others are missing.*
 - [x] **207.4** Start with Ohm: select it, run it, and map its messages
 - [x] **207.5** Compare it with its own optimisations turned off, to know which part was wrong when something is. *Dropped: it went with 206.8. [By hand](docs/engines.md#ohm) it is one option.*
 - [x] **207.6** Do the same with Forge. *Only for `check`, until there is a release without [its wrong code](docs/engines.md#forge).*
@@ -494,19 +494,19 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 Generate code faster, by helping Cranelift and TPDE on Apple silicon.
 
-**This phase has not started, because [its gate is not decided yet](docs/roadmap.md#what-the-gate-says-so-far).** [Which of its tasks stay, and what the others wait for](docs/roadmap.md#what-happens-to-its-81-tasks).
+**This phase does not start:** [the back end that exists saves too little](docs/roadmap.md#what-the-gate-says-so-far). [Which of its tasks stay, and why the others go](docs/roadmap.md#what-happens-to-its-81-tasks).
 
 ### WP-301 Back ends compared on Apple silicon
 
-- [ ] **301.1** Fix versions: nightly toolchain, Cranelift component, Forge, TPDE branch
-- [ ] **301.2** Measure what share of each edit is code generation, with LLVM *[On Linux](experiments/0003-rustc-after-an-edit/README.md#result). A Mac is missing.*
-- [ ] **301.3** Compute the ceiling: the same edit with code generation at zero cost *[On Linux](docs/roadmap.md#what-the-gate-says-so-far), 1 to 15% less waiting without debug information. A Mac is missing.*
-- [ ] **301.4** Measure Cranelift with debug information off, line tables and full *[Without any, on Linux](experiments/0005-cranelift-after-an-edit/README.md#result). The other two and a Mac are missing.*
-- [ ] **301.5** Measure Forge in the same way, with its cache off, and list the wrong results its own issues mention
+- [x] **301.1** Fix versions: nightly toolchain, Cranelift component, Forge, TPDE branch. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **301.2** Measure what share of each edit is code generation, with LLVM. *After changes like those of people it is [5 or 6% of the wait](experiments/0003-rustc-after-an-edit/README.md#on-a-mac) in three projects on a Mac, and 14 to 16% in the largest crate of a fourth, without debug information*
+- [x] **301.3** Compute the ceiling: the same edit with code generation at zero cost. *[The same shares](docs/roadmap.md#what-the-gate-says-so-far) are the most that anybody could save*
+- [x] **301.4** Measure Cranelift with debug information off, line tables and full. *[After 20 commits](experiments/0005-cranelift-after-an-edit/README.md#after-the-changes-of-people) in the largest crate of helix, on Linux and on a Mac*
+- [x] **301.5** Measure Forge in the same way, with its cache off, and list the wrong results its own issues mention. *Dropped: here [it only checks](docs/engines.md#forge), which generates no code. Its wrong results are there.*
 - [x] **301.6** Build the experimental macOS branch of TPDE and record what works. *Dropped: LingoDB's branch [says what works](https://github.com/lingo-db/tpde/blob/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d/docs/macos.md?plain=1).*
-- [ ] **301.7** Measure code generation with one core and with all of them
-- [ ] **301.8** Measure how slower code affects the time the tests take
-- [ ] **301.9** List refused crates, missing intrinsics and wrong results
+- [x] **301.7** Measure code generation with one core and with all of them. *Dropped: with several jobs the runs of rustc overlap, and what counts is how much less one waits. [Experiment 0005](experiments/0005-cranelift-after-an-edit/README.md) measures that.*
+- [x] **301.8** Measure how slower code affects the time the tests take. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **301.9** List refused crates, missing intrinsics and wrong results. *Dropped: what each one lacks [is written down](docs/architecture/back-end.md#the-candidates), and nobody is going to use another one.*
 - [ ] **301.10** Publish, and send each project its own results first. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
 - [x] **301.11** Measure an edit with 16, 64 and 256 groups of functions per crate (`codegen-units`) on a Mac: there it costs time to copy the ones that did not change. *[On Linux](experiments/0012-groups-of-functions/README.md): fewer cost far more than a Mac could win back in the largest crate.*
 
@@ -519,11 +519,11 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon.
 - [x] **302.5** Emit unwind tables in the form that macOS expects. *Dropped: [a fix that waits for an answer](https://github.com/rust-lang/rustc_codegen_cranelift/pull/1716) does it.*
 - [x] **302.6** Register or link them so that the system's unwinder finds them. *Dropped: [a fix that waits for an answer](https://github.com/rust-lang/rustc_codegen_cranelift/pull/1716) does it.*
 - [x] **302.7** Generate cleanup code for destructors. *Dropped: Cranelift has it, [behind a switch](https://github.com/rust-lang/rustc_codegen_cranelift/blob/c9046282d12adf36e04cd9f820eafe9582185fca/src/abi/mod.rs#L860).*
-- [ ] **302.8** Test panics that cross functions compiled by LLVM and by Cranelift, in both directions
-- [ ] **302.9** Test panics inside destructors, across threads and through foreign functions
-- [ ] **302.10** Enable the tests that upstream skips on macOS
-- [ ] **302.11** Measure what the tables cost in time and size
-- [ ] **302.12** Update the documentation upstream. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
+- [x] **302.8** Test panics that cross functions compiled by LLVM and by Cranelift, in both directions. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **302.9** Test panics inside destructors, across threads and through foreign functions. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **302.10** Enable the tests that upstream skips on macOS. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **302.11** Measure what the tables cost in time and size. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **302.12** Update the documentation upstream. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
 
 ### WP-303 TPDE on Mach-O
 
@@ -531,42 +531,42 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon.
 - [x] **303.2** Rebase the branch and list what fails. *Dropped: [LingoDB's branch](https://github.com/lingo-db/tpde/tree/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d) is that.*
 - [x] **303.3** Write Mach-O objects: sections, symbols, relocations. *Dropped: [LingoDB's branch](https://github.com/lingo-db/tpde/blob/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d/tpde/src/AssemblerMachO.cpp) has it.*
 - [x] **303.4** Follow Apple's calling convention where it differs from the standard one. *Dropped: [LingoDB's branch](https://github.com/lingo-db/tpde/blob/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d/tpde/include/tpde/arm64/PlatformConfigDarwin.hpp#L12) has it.*
-- [ ] **303.5** Access thread-local variables the way macOS does
+- [x] **303.5** Access thread-local variables the way macOS does. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
 - [x] **303.6** Emit unwind information that the linker accepts. *Dropped: [LingoDB's branch](https://github.com/lingo-db/tpde/blob/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d/tpde/src/AssemblerMachO.cpp#L47) has it.*
 - [x] **303.7** Avoid the reserved register `x18` and keep the frame pointer valid. *Dropped: [LingoDB's branch](https://github.com/lingo-db/tpde/blob/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d/tpde/include/tpde/arm64/PlatformConfigDarwin.hpp#L17) has it.*
 - [x] **303.8** Run the project's own tests on Apple silicon in its continuous integration. *Dropped: [LingoDB's branch](https://github.com/lingo-db/tpde/blob/5b0ee531e6c789fd7cfd9746f6ec0c54644a818d/.github/workflows/ci.yml#L9) does it.*
-- [ ] **303.9** Enable the rustc flag on macOS, with fallback to LLVM
-- [ ] **303.10** Add line tables, or document that there are none
-- [ ] **303.11** Measure against LLVM and Cranelift on the workloads
+- [x] **303.9** Enable the rustc flag on macOS, with fallback to LLVM. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **303.10** Add line tables, or document that there are none. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **303.11** Measure against LLVM and Cranelift on the workloads. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
 
 ### WP-304 Two back ends in one program
 
 - [x] **304.1** Read what ABI Cafe already covers on arm64 macOS. *[Here](docs/architecture/back-end.md#mixing-back-ends)*
 - [x] **304.2** List what is not covered: Rust convention, closures, trait objects, async, variadics. *[Here](docs/architecture/back-end.md#mixing-back-ends). The Rust convention is covered.*
-- [ ] **304.3** Test arguments and results of every size and alignment, including those on the stack
-- [ ] **304.4** Test small integers, which Apple's convention extends in the caller
-- [ ] **304.5** Test panics that cross the boundary, in both directions
-- [ ] **304.6** Test thread-local variables shared between both sides
-- [ ] **304.7** Test stack depth, alignment and probes
-- [ ] **304.8** Test vector types, and record which ones are refused
-- [ ] **304.9** Generate random signatures and compare
-- [ ] **304.10** Offer the suite upstream. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
+- [x] **304.3** Test arguments and results of every size and alignment, including those on the stack. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **304.4** Test small integers, which Apple's convention extends in the caller. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **304.5** Test panics that cross the boundary, in both directions. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **304.6** Test thread-local variables shared between both sides. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **304.7** Test stack depth, alignment and probes. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **304.8** Test vector types, and record which ones are refused. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **304.9** Generate random signatures and compare. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **304.10** Offer the suite upstream. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
 
 ### WP-305 Random programs against every back end
 
-- [ ] **305.1** Run Rustlantis on Apple silicon and fix what does not work
-- [ ] **305.2** Compare optimisation levels and back ends
-- [ ] **305.3** Add programs that panic at every possible step, to test cleanup
-- [ ] **305.4** Filter with Miri everything that has undefined behaviour
-- [ ] **305.5** Reduce failures automatically
-- [ ] **305.6** Group failures that have the same cause
-- [ ] **305.7** Run rustc's own suite for Cranelift on arm64 macOS, which upstream does only on Linux
-- [ ] **305.8** Automate nightly runs and publish a summary
-- [ ] **305.9** Agree with each project on how to report. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
+- [x] **305.1** Run Rustlantis on Apple silicon and fix what does not work. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **305.2** Compare optimisation levels and back ends. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **305.3** Add programs that panic at every possible step, to test cleanup. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **305.4** Filter with Miri everything that has undefined behaviour. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **305.5** Reduce failures automatically. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **305.6** Group failures that have the same cause. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **305.7** Run rustc's own suite for Cranelift on arm64 macOS, which upstream does only on Linux. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **305.8** Automate nightly runs and publish a summary. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **305.9** Agree with each project on how to report. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
 
 ### WP-306 Debug information you can use
 
-- [ ] **306.1** Write a session script for `lldb` that checks lines, steps, traces and variables
+- [x] **306.1** Write a session script for `lldb` that checks lines, steps, traces and variables. *[In a program that comes from the cache](crates/chispa-cache/tests/cargo/linked.rs), on Linux, and on a Mac in developer mode*
 - [x] **306.2** Run it on each back end and record what works. *Dropped: [only stock Rust builds where `cargo` does](docs/rfcs/0000-command-line.md#where-it-keeps-things), and that is the program to debug.*
 - [x] **306.3** Fix or report missing line numbers. *Dropped: [only stock Rust builds where `cargo` does](docs/rfcs/0000-command-line.md#where-it-keeps-things), and that is the program to debug.*
 - [x] **306.4** Describe variables that live on the stack. *Dropped: [only stock Rust builds where `cargo` does](docs/rfcs/0000-command-line.md#where-it-keeps-things), and that is the program to debug.*
@@ -579,7 +579,7 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon.
 
 - [ ] **307.1** Read the upstream experiment and talk to its author. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes. Read, and [what it says is here](docs/architecture/back-end.md#below-the-crate).*
 - [x] **307.2** Reproduce it with one core and with all of them. *Dropped: [upstream has measured it](https://github.com/rust-lang/goals/issues/639#issuecomment-6270355648), and says why it does not pay.*
-- [ ] **307.3** Measure how many functions really change per edit, from recorded traces. *It needs the edits themselves, which [a recording](docs/recording.md) does not have.*
+- [x] **307.3** Measure how many functions really change per edit, from recorded traces. *Dropped: [the answer is no](docs/architecture/back-end.md#below-the-crate) without it.*
 - [x] **307.4** Measure the cost to hash, look up, load and place one function. *Dropped: [upstream has measured it](https://github.com/rust-lang/goals/issues/639#issuecomment-6270355648), and says why it does not pay.*
 - [x] **307.5** Compare with the cost of compiling it again with each back end. *Dropped: [upstream has measured it](https://github.com/rust-lang/goals/issues/639#issuecomment-6270355648), and says why it does not pay.*
 - [x] **307.6** Find what does not scale: locks, memory, input and output, or lost parallelism. *Dropped: [upstream has measured it](https://github.com/rust-lang/goals/issues/639#issuecomment-6270355648), and says why it does not pay.*
@@ -588,22 +588,22 @@ Generate code faster, by helping Cranelift and TPDE on Apple silicon.
 
 ### WP-308 Study: straight from MIR to ARM64
 
-- [ ] **308.1** Compute what is left to save after the best existing back end
+- [x] **308.1** Compute what is left to save after the best existing back end. *Some 8% of the wait: in the largest crate of helix [LLVM is at work in 13% of it on Linux, and Cranelift saves 5](docs/roadmap.md#what-the-gate-says-so-far). In the others less.*
 - [ ] **308.2** Read the student project that connects MIR to TPDE, and talk to its author. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes. Read, and [what it does is here](docs/architecture/back-end.md#a-back-end-of-our-own).*
 - [x] **308.3** List what a first version must support to build one real project. *[Here](docs/architecture/back-end.md#a-back-end-of-our-own)*
 - [x] **308.4** List what it would inherit from rustc and what it would have to write. *[Here](docs/architecture/back-end.md#a-back-end-of-our-own)*
 - [x] **308.5** Estimate cost with three comparable projects. *Dropped: [the estimate](docs/estimates.md#what-each-thing-would-cost) is there, with what it was compared to.*
 - [x] **308.6** Describe how it would be tested and who would maintain it. *[Here](docs/architecture/back-end.md#a-back-end-of-our-own). Nobody has offered to maintain it.*
-- [ ] **308.7** Recommend, hold the comment period and record the decision
+- [ ] **308.7** Recommend, hold the comment period and record the decision. *We recommend [not to write one](docs/architecture/back-end.md#a-back-end-of-our-own), and [not to start the phase](docs/roadmap.md#what-the-gate-says-so-far). Nobody has commented on it yet.*
 
 ### WP-309 Phase 3 decision
 
-- [ ] **309.1** List every contribution and its state
-- [ ] **309.2** Measure the workloads again with released versions, not our branches
-- [ ] **309.3** Fill in the gates
-- [ ] **309.4** Ask the upstream maintainers what they would like next. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
-- [ ] **309.5** Update the tuned recipe with what is now worth using
-- [ ] **309.6** Record the decision and rewrite the next phase
+- [x] **309.1** List every contribution and its state. *Dropped: we have contributed nothing.*
+- [x] **309.2** Measure the workloads again with released versions, not our branches. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **309.3** Fill in the gates. *[Here](docs/roadmap.md#what-the-gate-says-so-far)*
+- [x] **309.4** Ask the upstream maintainers what they would like next. *Dropped: [the phase does not start](docs/roadmap.md#what-the-gate-says-so-far).*
+- [x] **309.5** Update the tuned recipe with what is now worth using. *Dropped: there is nothing new to use. What saves as much is [a setting](docs/tuned-stock.md#debug-information) that it has already.*
+- [x] **309.6** Record the decision and rewrite the next phase. *[D29](docs/decisions.md). No other phase waits for this one, so none changes.*
 
 ## Phase 4: Patch
 
@@ -662,7 +662,7 @@ Link less and link faster. In spite of its name, [nobody patches a program](docs
 - [x] **404.9** Start from a copy-on-write clone and replace the old file with a rename. *Dropped: nothing is cloned. That a new file takes the place of the old one is [a rule for all that we write](docs/architecture/image.md#rules-for-whoever-writes-one-of-these-files).*
 - [x] **404.10** Detect every case that needs a full link. *Dropped: for programs in two parts, [`chispa-link`](crates/chispa-link/src/lib.rs) does it.*
 - [x] **404.11** Decide when to do a full link anyway, to clean up. *Never: [nothing wears out](docs/architecture/image.md#two-parts-instead).*
-- [ ] **404.12** Replay histories, checking each result against a full link. *Of programs in two parts. The [script](experiments/0024-real-commits/) is there, and a Mac has to run it*
+- [x] **404.12** Replay histories, checking each result against a full link. *Of programs in two parts: [1,346, on one Mac](experiments/0024-real-commits/README.md#on-a-mac). None was wrong.*
 
 ### WP-405 Unwinding, debugging and signing a patched image
 
@@ -705,16 +705,16 @@ Less repeated work in rustc's front end, together with the people who own it.
 
 ### WP-501 Where the front end spends an edit
 
-- [ ] **501.1** Profile `check` with no change, to know the fixed cost. *[On Linux](experiments/0016-what-rustc-repeats/#where-the-time-of-check-goes), Cargo takes 29 to 171 ms and starts no rustc.* *A Mac is missing.*
-- [ ] **501.2** Profile edits E1 to E9. *[On Linux](experiments/0016-what-rustc-repeats/#where-the-time-of-check-goes), in the three projects.* *A Mac is missing.*
-- [ ] **501.3** Measure starting the process, reading metadata and loading the previous state. *[On Linux](experiments/0016-what-rustc-repeats/#where-the-time-of-check-goes), 12 to 33% of rustc's time in `check`.* *A Mac is missing.*
-- [ ] **501.4** Measure parsing, macro expansion and name resolution, which always cover the whole crate. *[On Linux](experiments/0016-what-rustc-repeats/#where-the-time-of-check-goes), 13 to 50% of rustc's time in `check`.* *A Mac is missing.*
+- [x] **501.1** Profile `check` with no change, to know the fixed cost. *[On Linux](experiments/0016-what-rustc-repeats/#where-the-time-of-check-goes), Cargo takes 29 to 171 ms and starts no rustc.* *[On a Mac](experiments/0021-baselines/README.md#on-a-mac) 60 to 180 ms.*
+- [x] **501.2** Profile edits E1 to E9. *[On Linux](experiments/0016-what-rustc-repeats/#where-the-time-of-check-goes), in the three projects.* *[On a Mac](experiments/0016-what-rustc-repeats/#on-a-mac) too.*
+- [x] **501.3** Measure starting the process, reading metadata and loading the previous state. *[On Linux](experiments/0016-what-rustc-repeats/#where-the-time-of-check-goes), 12 to 33% of rustc's time in `check`.* *[On a Mac](experiments/0016-what-rustc-repeats/#on-a-mac), 23 to 80%.*
+- [x] **501.4** Measure parsing, macro expansion and name resolution, which always cover the whole crate. *[On Linux](experiments/0016-what-rustc-repeats/#where-the-time-of-check-goes), 13 to 50% of rustc's time in `check`.* *[On a Mac](experiments/0016-what-rustc-repeats/#on-a-mac), 7 to 45%.*
 - [x] **501.5** Count queries that ran again and gave the same result. *[Here](experiments/0016-what-rustc-repeats/#the-most-that-each-idea-could-save). At least 61 to 90% of those that ran in each edit, and at most 92 to 99%.*
-- [ ] **501.6** Measure saving the state at the end. *[On Linux](experiments/0016-what-rustc-repeats/#where-the-time-of-check-goes), 4 to 10% of rustc's time in `check`.* *A Mac is missing.*
+- [x] **501.6** Measure saving the state at the end. *[On Linux](experiments/0016-what-rustc-repeats/#where-the-time-of-check-goes), 4 to 10% of rustc's time in `check`.* *[On a Mac](experiments/0016-what-rustc-repeats/#on-a-mac), 2 to 8%.*
 - [ ] **501.7** Repeat with one, two and eight threads. *[On Linux, with 4 cores](experiments/0016-what-rustc-repeats/#one-two-and-eight-threads), eight threads are from 19% faster to 9% slower.* *A Mac is missing.*
 - [x] **501.8** Estimate the ceiling of each idea in the architecture page. *[In that page](docs/architecture/front-end.md#the-ladder), with what we measured on Linux.*
 - [ ] **501.9** Review the conclusions with the compiler team. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
-- [ ] **501.10** Measure how long rustc takes to choose which functions to generate and to name them. *[On Linux](experiments/0016-what-rustc-repeats/#choosing-which-functions-to-generate-and-naming-them), 2 to 7% of the work of building the tests, linking included. It was [a fifth of rustc's time](docs/roadmap.md#what-the-gate-says-so-far) in two edits on a Mac.*
+- [x] **501.10** Measure how long rustc takes to choose which functions to generate and to name them. *[On Linux](experiments/0016-what-rustc-repeats/#choosing-which-functions-to-generate-and-naming-them), 2 to 7% of the work of building the tests, linking included. [On a Mac](experiments/0016-what-rustc-repeats/#on-a-mac) it is 1 to 5%, though it was [a fifth of rustc's time](docs/roadmap.md#what-the-gate-says-so-far) in two edits there.*
 
 ### WP-502 Help finish “relink, don't rebuild”
 
@@ -732,14 +732,14 @@ Less repeated work in rustc's front end, together with the people who own it.
 ### WP-503 A compiler that is already warm
 
 - [ ] **503.1** Read the upstream proposal and offer our measurements. *[A person writes it](CONTRIBUTING.md#when-you-write-to-another-project), from our notes.*
-- [ ] **503.2** Measure an empty compile, to know the fixed cost of a process. *[On Linux, some 9 ms](experiments/0008-a-compiler-that-waits/)*. *A Mac is missing.*
+- [x] **503.2** Measure an empty compile, to know the fixed cost of a process. *[On Linux, some 9 ms](experiments/0008-a-compiler-that-waits/), and [on a Mac 32](experiments/0008-a-compiler-that-waits/#on-a-mac).*
 - [x] **503.3** Prototype a process that loads the compiler and waits. *[It saves 4 to 5 ms for each compile, on Linux](experiments/0008-a-compiler-that-waits/)*
 - [x] **503.4** Prototype one that has also read the metadata of the dependencies. *Dropped: a stock rustc has no place to wait there, and it would save [2 ms more at most](experiments/0008-a-compiler-that-waits/), modelled.*
 - [x] **503.5** Study whether copying a process is safe on macOS once it has threads or frameworks. *[It is not](docs/architecture/rustc-state.md#can-a-process-be-copied)*
-- [ ] **503.6** Measure memory with one, four and eight worktrees. *[On Linux, 5 MB for each one that waits and 78 for the first](experiments/0008-a-compiler-that-waits/)*. *A Mac is missing.*
+- [x] **503.6** Measure memory with one, four and eight worktrees. *For each one that waits, [5 MB on Linux and 78 for the first](experiments/0008-a-compiler-that-waits/), and [8 on a Mac](experiments/0008-a-compiler-that-waits/#on-a-mac).*
 - [x] **503.7** List global state in rustc that would leak between compiles. *[Here](docs/architecture/rustc-state.md#for-the-whole-process), from its code. Nobody has tried it.*
 - [ ] **503.8** Compare results with normal rustc, using the referee. *None of ours waits ([D34](docs/decisions.md)). This is for [the one that upstream has accepted](docs/architecture/front-end.md#a-process-that-stays), when there is one to try.*
-- [ ] **503.9** Write the conclusion for each step of the ladder
+- [x] **503.9** Write the conclusion for each step of the ladder *For [one that starts before, and one that has read the metadata](experiments/0008-a-compiler-that-waits/#what-we-conclude), and for [one that stays](docs/architecture/front-end.md#a-process-that-stays).*
 - [x] **503.10** Try our edits and the referee on [the experiment that writes only what changed](docs/architecture/front-end.md#load-and-save-less), which wants the same without a process that stays. *Done on Linux on 24 December 2026: the edits of ripgrep, some more in helix, another worktree that begins from what the first one remembers, and the referee. What came out is first for its author, and [a person writes it](CONTRIBUTING.md#when-you-write-to-another-project). A Mac is missing, because its compiler is only there for Linux.*
 
 ### WP-504 Remember what macros produced
@@ -827,7 +827,7 @@ Work that never belongs to one phase.
 - [x] **901.5** Test that a stored verdict cannot be forged or moved to another snapshot unnoticed
 - [x] **901.6** Test that secrets in the environment never reach a stored verdict, a log or a report
 - [x] **901.7** Fuzz everything that reads data from outside: stored verdicts, answers of engines, what is in the store and next to the programs, and what Cargo, rustc and Git say. *Each reader has a test with [damaged files](crates/chispa-vandal/src/lib.rs)*
-- [ ] **901.8** Try to escape the build-script sandbox: files, network, child processes, the shared store
+- [x] **901.8** Try to escape the build-script sandbox: files, network, child processes, the shared store *Only [our prototype](experiments/0025-scripts-in-a-sandbox/README.md#can-a-script-get-out) is there. Of nineteen ways four got out, and three rules more shut them.*
 - [x] **901.9** Test symbolic links, hard links and path tricks inside a worktree. *[What happens with each one](docs/architecture/untrusted-code.md#links-and-odd-names-in-a-worktree)*
 - [x] **901.10** Write the procedure for a security release. *[From the report to the version that everybody has](docs/releasing.md#a-release-for-security). Nobody has followed it yet.*
 - [ ] **901.11** Turn on private reporting, secret scanning and dependency alerts in the repository. *Only the alerts are missing.*

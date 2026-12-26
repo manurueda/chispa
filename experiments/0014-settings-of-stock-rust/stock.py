@@ -88,11 +88,12 @@ if sys.platform == "darwin":
         "ripgrep": ["nothing", "nothing, again", "lines", "none", "lines, and none below", "equal functions kept",
                     "no memory given back", "addresses kept", "four arenas"],
         "octocrab": ["nothing", "nothing, again", "macros at 1"],
+        "helix": ["nothing", "nothing, again", "lines", "none", "lines, and none below", "together"],
     }.items():
         PROJECTS[name] = PROJECTS[name]._replace(setups=setups)
 
 OUT = Path("out").resolve()
-KEPT = ["PATH", "HOME", "TMPDIR", "USER"]
+KEPT = ["PATH", "HOME", "TMPDIR", "USER", "RUSTUP_HOME", "CARGO_HOME", "CARGO_BUILD_JOBS"]
 
 
 def environment(more):

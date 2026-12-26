@@ -1,6 +1,6 @@
 # 0014: Which settings of stock Rust make an edit faster?
 
-**Label:** measured on 24 December 2026, on machines of GitHub with Linux (x86-64, 4 cores) and stock Rust 1.100.1. Such a machine is shared and there are 5 to 7 rounds, so the times are [indications](../../CONTRIBUTING.md#rules-for-claims-and-numbers). Nothing here comes from a Mac.
+**Label:** measured on 24 December 2026, on machines of GitHub with Linux (x86-64, 4 cores) and stock Rust 1.100.1. Such a machine is shared and there are 5 to 7 rounds, so the times are [indications](../../CONTRIBUTING.md#rules-for-claims-and-numbers). [What a Mac says](#on-a-mac) is from two days later, while others were working on it.
 
 ## Why it matters
 
@@ -109,12 +109,64 @@ Against `nothing`, in the same round: the middle one, and in brackets the lowest
 
 **A backtrace** says the same files and lines with `line-tables-only`. With `false` it has only names. The program of `levels.sh` inlines nothing. In another one we saw that functions that were inlined have shorter names with `line-tables-only`, and are missing with `false`.
 
+**Packages that are there in several versions.** [`duplicates.py`](duplicates.py) builds the tests from nothing and writes down what each rustc takes. What the older versions take is the most that somebody could save by getting rid of them (26 December, on Linux):
+
+| Project | Packages | Names with several versions | Processor for all, s | For the older versions |
+|---|---:|---:|---:|---:|
+| ripgrep | 55 | 0 | 87 | 0% |
+| octocrab | 201 | 7 | 256 | 4% |
+| starship | 281 | 9 | 356 | 4% |
+| helix | 254 | 8 | 453 | 0.5% |
+
+The largest is `syn`, which macros use. After an edit none of them is compiled.
+
+### On a Mac
+
+An M3 Max with macOS 27, in the night and in the morning of 26 December, with other work going on. Only the edit that adds a line, seven rounds, and in helix and octocrab four jobs at a time:
+
+| Project | Setting | Wait | Processor |
+|---|---|---:|---:|
+| ripgrep | nothing, again | 0.93 (0.76 to 1.68) | 0.99 (0.83 to 1.10) |
+| ripgrep | lines | 0.97 (0.59 to 1.34) | 0.99 (0.89 to 1.00) |
+| ripgrep | lines, and none below | 0.86 (0.69 to 2.06) | 0.98 (0.78 to 1.08) |
+| ripgrep | none | 0.88 (0.67 to 2.28) | 1.04 (0.94 to 1.11) |
+| ripgrep | equal functions kept | 0.94 (0.66 to 1.15) | 1.01 (0.87 to 1.10) |
+| helix | nothing, again | 1.04 (0.89 to 1.16) | 1.01 (1.00 to 1.05) |
+| helix | lines | 1.01 (0.90 to 1.90) | 0.99 (0.96 to 1.00) |
+| helix | lines, and none below | 1.04 (0.83 to 1.49) | 0.99 (0.96 to 1.03) |
+| helix | none | 1.06 (0.83 to 3.00) | 1.02 (0.99 to 1.05) |
+| helix | together | 0.97 (0.77 to 1.23) | 0.99 (0.96 to 1.02) |
+| octocrab | nothing, again | 1.28 (0.67 to 1.87) | 1.05 (0.88 to 1.12) |
+| octocrab | macros at 1 | 0.95 (0.58 to 1.60) | 0.98 (0.81 to 1.07) |
+
+*Equal functions kept* tells Apple's linker not to look for functions that are the same, as Xcode does in its own debug builds. Three settings for the memory of rustc itself gave nothing in ripgrep either: 1 to 3% more processor time.
+
+Everything from nothing, one build of each. The waits say more about who else was at work:
+
+| Project | Setting | Wait, s | Processor, s | In `target`, MB |
+|---|---|---:|---:|---:|
+| ripgrep | nothing | 9 | 48 | 691 |
+| ripgrep | lines | 8 | 43 | 585 |
+| ripgrep | none | 7 | 41 | 481 |
+| ripgrep | lines, and none below | 6 | 43 | 532 |
+| helix | nothing | 72 | 224 | 3,923 |
+| helix | lines | 48 | 171 | 2,836 |
+| helix | none | 52 | 158 | 2,154 |
+| helix | lines, and none below | 63 | 178 | 2,553 |
+| helix | together | 68 | 228 | 2,599 |
+| octocrab | nothing | 101 | 170 | 1,945 |
+| octocrab | macros at 1 | 108 | 246 | 1,922 |
+
+The largest process after an edit in helix took 809 MB with nothing set, 754 with only the lines and 729 with none below.
+
 ## What we conclude
 
-- **Less debug information is worth it everywhere,** in processor time. In waiting it is clear in ripgrep and helix, and in starship it is hardly more than what the machine changes by itself.
-- **Macros at 1 are for few projects.** octocrab saves 1.2 seconds in each edit and pays 33 more in the first build. starship pays 44 and saves nothing. So Chispa does not set it by itself.
+- **On Linux less debug information is worth it everywhere,** in processor time. In waiting it is clear in ripgrep and helix, and in starship it is hardly more than what the machine changes by itself.
+- **On a Mac it is not, after a small edit.** In the same two projects nothing changed that we can see. There the linker [does not copy](../../docs/architecture/back-end.md#debugging) that information into each program. It does pay for the first build, with 10 and 24% less processor time, and for the disk. And after [the changes of people](../0005-cranelift-after-an-edit/README.md#after-the-changes-of-people) in a large crate LLVM had about a third less to do.
+- **Macros at 1 are for few projects.** octocrab saves 1.2 seconds in each edit and pays 33 more in the first build. starship pays 44 and saves nothing. On the Mac octocrab saves nothing that we can tell, and pays 44% more processor time. So Chispa does not set it by itself.
 - **3 is no better than 1,** and [some versions of Rust compile wrongly there](../../docs/supported.md#versions-of-rust).
-- **Another build directory and fewer features** change nothing that we can see after an edit.
+- **Another build directory and fewer features** change nothing that we can see after an edit. For the first one that is so on a Mac too: 1.01 times the wait and 0.99 the processor time in ripgrep, where the same settings twice were 1.06 and 0.98 apart ([`build-directory.json`](mac/build-directory.json)).
+- **Several versions of a package** are 0 to 4% of the first build. That is not worth a day of anybody.
 
 ## What was wrong with our first runs
 
@@ -124,10 +176,10 @@ The runs of ripgrep and starship are from before that. For starship we count onl
 
 ## What it does not show
 
-- **What a Mac does.** There the linker does not copy debug information, and a new program has to be looked at.
+- **What a Mac does that nobody else uses.** There differences of less than some 15% in the waits would show.
 - **What a debugger can still do.** We have tried none.
 - **A new worktree,** except for what its first build takes without a cache.
-- **Macros together with less debug information in octocrab,** and duplicate versions of a dependency.
+- **Macros together with less debug information in octocrab.**
 - **How long macros themselves take.** The script asks rustc, and in the two projects with many macros there was no time left for it.
 
 ## Run it
@@ -137,4 +189,4 @@ cargo install --git https://github.com/rust-lang/measureme summarize
 RUNNER_TEMP=/path/to/an/empty/folder python3 stock.py 26 helix
 ```
 
-It needs Rust 1.100.1, the network, and some 20 GB of disk (estimated). After 26 minutes it begins nothing else. It leaves its tables in the folder `out`. [`results.json`](results.json) has a line for each build of the four projects.
+It needs Rust 1.100.1, the network, and some 20 GB of disk (estimated). After 26 minutes it begins nothing else. It leaves its tables in the folder `out`, and so does `duplicates.py PROJECT...`. [`results.json`](results.json) has a line for each build of the four projects, and [`mac`](mac/) those of the Mac.

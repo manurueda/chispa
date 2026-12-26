@@ -208,17 +208,22 @@ other work (load averages of 12 to 83). The steps of a seed are the same on any 
 | Cargo dies alone, and its compilers write over what the next build made | `plain` | `abandoned` | 12 | seed 1, step 23, 3 min |
 | A file that only the assembler reads can be that of another worktree | `plain` | `edit` of `assembled` | 14 | seed 1, step 26, 5 min |
 | A library in C with the size and the date of the last one is taken for it | `plain` | `edit` of `native` | 14 | seed 1, step 20, 4 min |
-| On a disk that writes whole seconds, a change in the same second is not seen | `old-disk` | `during-build` | 18 | nobody has measured it |
+| On a disk that writes whole seconds, a change in the same second is not seen | `old-disk` | `during-build` | 18 | it needs luck, below |
 | Behind a link everything is taken for a download, and nobody asks what its macros read | `linked` | `edit` of `quiet-file` | 9 | on Linux, below |
-| Something comes back to a target directory that somebody has removed | `plain` | `gone` | 13 | nobody has measured it |
+| Something comes back to a target directory that somebody has removed | `plain` | `gone` | 13 | seed 45001, step 36, 10 min |
 | A warning in generated code names the folder of another profile | `plain` | `errand`, another profile | 14 | on Linux, below |
 | A package that is not in the workspace says how another worktree gets to it | `nested` | `switch` | 6 | on Linux, below |
 | A warning sends people to a file that is not there | `plain` | `clean` | 9 | on Linux, below |
+| Two toolchains with the same version, and other sources of the standard library, are taken for one | `plain` | `edit` of `toolchain` | 10 | seed 45000, step 36, 5 min |
 
 The one of the link was made as on a machine where nobody sees what macros read, and the one of `gone` in
-incremental builds.
+incremental builds. The last one only shows with `--other-rust`. It is from 26 December, and so is `gone` by chance. Both
+seeds are of a hunt with incremental builds. Next to it went another one without them. It found the last one after 20
+minutes, and nothing in 27 with `gone`, which does not show there.
 
-Two toolchains with the same version and other sources of the standard library only show with `--other-rust`.
+The disk that writes whole seconds needs luck. The second edit has to come in the same second in which that compile
+began. On 26 December the Mac had load averages of 20 to 50, and the same steps showed nothing in six runs. So nobody
+has hunted it by chance: a hunt would wait for that luck again and again.
 
 Then we put them back on machines of GitHub with Linux, 4 cores and Rust 1.100.1, and hunted each with two seeds at once,
 one of them incremental, for 4 minutes at most the first time and for 20 the second. These are the seconds of the steps
@@ -240,7 +245,7 @@ these.
 Three more do not show on Linux with the steps that should show them, so there is nothing to hunt. When compilers go on
 without Cargo, the step only takes 370 seconds more. Two toolchains with other sources give what they should also if our
 cache does not look at the sources. And nothing comes back to a target directory that somebody has removed. Nobody knows
-yet why, so on Linux only the tests of the cache look at those three. The disk that writes whole seconds is only there on
+yet why. All three show on a Mac, and on Linux only the tests of the cache look at them. The disk that writes whole seconds is only there on
 a Mac.
 
 We also broke some things of our own:

@@ -1,6 +1,6 @@
 # 0008: What would it save to have a rustc before one needs it?
 
-**Label:** measured on 24 December 2026, on a machine of GitHub with Linux (x86_64, 4 cores) and rustc 1.100.1. Such a machine is shared, so the times are [indications](../../CONTRIBUTING.md#rules-for-claims-and-numbers). Nothing here comes from a Mac.
+**Label:** measured on 24 December 2026, on a machine of GitHub with Linux (x86_64, 4 cores) and rustc 1.100.1. Such a machine is shared, so the times are [indications](../../CONTRIBUTING.md#rules-for-claims-and-numbers). [What a Mac says](#on-a-mac) is from two days later, while others were working on it.
 
 ## Why it matters
 
@@ -68,17 +68,39 @@ rustc says when a file is linked, and then it still has things to do: 1 to 2 ms 
 
 It is 1% or so, and every range includes nothing at all. The change is not in the repository, so `job.sh` does not repeat this table.
 
+### On a Mac
+
+An M3 Max with macOS 27.0, on 26 December, with others at work (load average 18 to 27). The two workspaces that are made up, 25 runs of each:
+
+| Edited crate | Cold | Loaded | Less |
+|---|---:|---:|---:|
+| Library, 3 packages | 44.4 (43.2 to 49.9) | 21.9 (20.6 to 24.3) | **22.5** |
+| Its tests | 108 (105 to 115) | 87 (81 to 92) | **22** |
+| Library, 60 packages | 93.6 (82.8 to 128) | 70.4 (59.8 to 86.0) | **23** |
+| Its tests | 147 (127 to 273) | 127 (107 to 156) | **20** |
+
+There it is five times as much. From its start until it reads its arguments a rustc takes 23.0 ms (22.5 to 23.7), nearly all of it processor time, and with an empty library it ends 9 ms later. That is macOS getting ready the library in which nearly all of the compiler is.
+
+One that waits has cost 21.8 ms of processor, and it holds 8 MB that are only its own. With 2, 4 and 8 of them it is the same for each. What a loaded one leaves differs from what a cold one leaves, and two cold ones differ just as much: on a Mac the names of the object files have a part that is new each time.
+
+Another thing came out: each time that rustc links, it spends 5 to 6 ms asking `xcrun` where the SDK is. If the variable `SDKROOT` says it, it does not ask.
+
+**Is it 10% of what somebody waits,** which would change [our decision](../../docs/decisions.md)? *Modelled:* after an edit in hexyl two rustcs come one after the other, so it would be 45 of the 650 ms that [`chispa test` takes there](../0022-the-first-launch/README.md#after-an-edit), or 7%. In ripgrep five do, and it is 115 of 2,300, or 5%. In a project as small as our made-up ones it is more than 10.
+
+**In `cargo check` it is more,** because there is no program to link and no test to run. The nine edits of [0016](../0016-what-rustc-repeats/#on-a-mac) start 1 to 44 rustcs. Without 21.5 ms of each one they would take 13 to 20% less in hexyl, 6 to 16 in ripgrep and 5 to 17 in wasm-tools: 17, 8 and 12% in the middle edit (*modelled*, with the time of rustc there and that of Cargo by itself, as if all of it came one after another).
+
 ## What we conclude
 
-- It saves the 4 to 5 ms of the start and nothing else. That is a third of the smallest compile, less than a tenth of any test program, and nothing that one can notice in a large crate.
+- On Linux it saves the 4 to 5 ms of the start and nothing else. That is a third of the smallest compile, less than a tenth of any test program, and nothing that one can notice in a large crate.
 - Not waiting for its end gives even less, and then a test would run while our wrapper still stores its program.
+- On a Mac it saves 20 to 23 ms for each compile. That can be seen in small crates. In the projects that we know it is less than a tenth of the wait for the tests, and about a tenth of a check.
 - We build neither: [D34](../../docs/decisions.md).
 - In a small crate the linker is half of what its tests take. In a large one it is a quarter, and what rustc does with the whole crate is most of the rest.
 - One that has also read the metadata of the libraries could save 2 ms more at most (*modelled*, from the passes in `results.json`). A stock rustc has no place to wait there.
 
 ## What it does not show
 
-- **Nothing about a Mac.** Starting a process and loading a library of more than 100 MB cost something else there. The same program is written for one too, and has not run there.
+- **What it gives in a real project on a Mac.** That is modelled, and helix was not measured there.
 - `Cold` is a rustc started by a small program, without Cargo and without a cache in its place.
 - The test that starts a real project early never got as far as that, because Cargo had to build there. That a library or a test does start sooner was only seen in tests with made-up compilers.
 - The made-up workspaces have small crates, which is where the start counts most.

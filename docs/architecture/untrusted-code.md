@@ -97,7 +97,7 @@ The realistic combination has three parts, and two of them exist:
 
 - **Insert a library** into stock rustc to record what its macros touch, since macros run inside it and cannot be refused things separately. rustc comes from rustup without the protections that would block this. Our [shared cache](sharing.md) does it on Macs with Apple processors: files read, folders listed, files that were not there, links and variables. [Tried on 47 popular macros and 41 build scripts](../../experiments/0023-what-macros-read/README.md), it saw all of them.
 - **Write down the blind spots,** and refuse to share when a task falls into one. The cache does not share what a macro makes after it runs a program, changes a file, uses the network, asks for the time or about the machine, reads all the variables, or calls a function that we do not know. It looks for calls to the kernel in the code of the macro too, and does not notice them in code that a macro makes while it runs. For build scripts it goes further, and does not share what one does if its program *could* call a function that we do not know, or the kernel without any.
-- **Run build scripts in a sandbox** that forbids what they did not declare, starting in a mode that only reports. Blaze's profile is the starting point. This is still a plan, for WP-103.
+- **Run build scripts in a sandbox** that forbids what they did not declare, starting in a mode that only reports. Blaze's profile is the starting point. There is only [a prototype](../../experiments/0025-scripts-in-a-sandbox/README.md), with a small one of ours. It has to refuse the services of macOS too: with only files and network refused, a script [writes an app and macOS opens it](../../experiments/0025-scripts-in-a-sandbox/README.md#can-a-script-get-out) outside of the sandbox.
 
 ### What refusing costs, in Corgi
 
@@ -119,7 +119,7 @@ The realistic combination has three parts, and two of them exist:
 What follows for us:
 
 - **Watching first is right.** The list that Zed wrote by hand is what our library writes down by itself. Forbidding comes after that, with that list.
-- **A refusal has to end the build.** Whoever is refused may go on as if there were nothing. So a sandbox of ours must notice each refusal, and not leave it to the macro to complain.
+- **A refusal has to end the build.** Whoever is refused may go on as if there were nothing. So a sandbox of ours must notice each refusal, and not leave it to the macro to complain. For the scripts that start tools that [is too much](../../experiments/0025-scripts-in-a-sandbox/README.md#result): cmake, `configure` and `dsymutil` ask for things that they do not need.
 - **Whether a file exists is an input.** We count it for macros. A profile that lets everybody ask has to count it too.
 
 Declared inputs would be better than watching. Rust has had an unstable interface for macros to declare what they read [for years](https://github.com/rust-lang/rust/issues/99515). A list of popular crates that read things silently is a good argument for finishing it, and [we have one](../../experiments/0023-what-macros-read/README.md#result): 20 of 47 macros do.
@@ -134,7 +134,7 @@ Declared inputs would be better than watching. Rust has had an unstable interfac
 
 What a build script *does* is shared only if it came with a downloaded package, only on Macs with Apple processors, and only if we can follow all of it. [What we answer for](sharing.md#what-build-scripts-do) has the list. For Apple's compiler that is an exception to rule 4: we go by what the script tells it and by the headers that it writes down, because nobody can look inside.
 
-Restricting by default would break real packages that look for system libraries or download binaries. The report level tells us which ones, and how many people it would affect, before anybody proposes a default. Cargo's nightly `host.runner` setting is the natural place to plug this in.
+Restricting by default would break real packages that look for system libraries or download binaries. [Tried on a Mac](../../experiments/0025-scripts-in-a-sandbox/README.md), the scripts of 45 popular packages did the same, and of 22 with C one broke: `openssl-sys` (*measured*). None of those looks for a library that somebody has installed, or is of a project of somebody. The report level tells us about them before anybody proposes a default. Cargo's nightly `host.runner` setting is the natural place to plug this in.
 
 ## Macros
 

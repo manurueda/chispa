@@ -1,0 +1,1334 @@
+[
+ {
+  "after": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+  "after_journal": {
+   "middle_took": 9,
+   "outcomes": {
+    "Alone": 2,
+    "Reused": 373,
+    "Tied": 1
+   },
+   "resumed": 1,
+   "saved": 239264,
+   "spent": 504,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     450,
+     1
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     50,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     4,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "it has its own directory inside",
+     450,
+     1
+    ]
+   ]
+  },
+  "after_store": 3396.9,
+  "after_took": {
+   "cpu": 5.38,
+   "wall": 7.85
+  },
+  "before": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 4,
+    "Kept": 373,
+    "Tied": 1
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 240703,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     912,
+     1
+    ],
+    [
+     "it does not say what it writes",
+     214,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     149,
+     4
+    ],
+    [
+     "unknown option -o",
+     110,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     50,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     4,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     234743,
+     334
+    ],
+    [
+     "nobody had run it like this yet",
+     5424,
+     39
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_DEFAULT and others changed",
+     31,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_STD and others changed",
+     29,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_ANYHOW and others changed",
+     3,
+     1
+    ]
+   ]
+  },
+  "before_store": 3388.9,
+  "before_took": {
+   "cpu": 251.93,
+   "wall": 211.97
+  },
+  "kind": "the same"
+ },
+ {
+  "after": "a99a7e15066b310988f7bfcf780b6b20e78bc6d9",
+  "after_journal": {
+   "middle_took": 11,
+   "outcomes": {
+    "Alone": 2,
+    "Kept": 48,
+    "Reused": 295,
+    "Tied": 3
+   },
+   "resumed": 39,
+   "saved": 102583,
+   "spent": 51719,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     13652,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     267,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     3,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     38243,
+     49
+    ],
+    [
+     "it has its own directory inside",
+     13206,
+     2
+    ]
+   ]
+  },
+  "after_store": 4153.2,
+  "after_took": {
+   "cpu": 63.75,
+   "wall": 71.41
+  },
+  "at": "2026-08-10",
+  "before": "114be5245f143a8acf858aa236f6fd8ba7496dc2",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 4,
+    "Kept": 343,
+    "Tied": 3
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 207446,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     13531,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     267,
+     1
+    ],
+    [
+     "it does not say what it writes",
+     196,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     142,
+     4
+    ],
+    [
+     "unknown option -o",
+     92,
+     3
+    ],
+    [
+     "it looks at all the variables",
+     3,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     202487,
+     310
+    ],
+    [
+     "nobody had run it like this yet",
+     4470,
+     36
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_SERDE and others changed",
+     30,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_DEFAULT and others changed",
+     29,
+     1
+    ]
+   ]
+  },
+  "before_store": 3091.8,
+  "before_took": {
+   "cpu": 217.67,
+   "wall": 145.9
+  },
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 4
+ },
+ {
+  "after": "3505209492e7ded0b4fc1580beb35cf655868bfc",
+  "after_journal": {
+   "middle_took": 5,
+   "outcomes": {
+    "Alone": 2,
+    "Kept": 21,
+    "Reused": 350,
+    "Tied": 2
+   },
+   "resumed": 19,
+   "saved": 193617,
+   "spent": 26221,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     1486,
+     2
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     45,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     5,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     25088,
+     22
+    ],
+    [
+     "it has its own directory inside",
+     1083,
+     1
+    ]
+   ]
+  },
+  "after_store": 4082.9,
+  "after_took": {
+   "cpu": 34.52,
+   "wall": 28.09
+  },
+  "at": "2026-10-09",
+  "before": "1c27a832234b13ee566d18e5b87aaa1078862bb0",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 4,
+    "Kept": 371,
+    "Tied": 2
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 246731,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     1939,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     212,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     130,
+     4
+    ],
+    [
+     "unknown option -o",
+     118,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     45,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     5,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     241329,
+     333
+    ],
+    [
+     "nobody had run it like this yet",
+     4880,
+     39
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_STD and others changed",
+     32,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_DEFAULT and others changed",
+     25,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_ANYHOW and others changed",
+     5,
+     1
+    ]
+   ]
+  },
+  "before_store": 3342.3,
+  "before_took": {
+   "cpu": 258.29,
+   "wall": 309.51
+  },
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 19
+ },
+ {
+  "after": "085e7fe89e1f183db9475bfc46d5f6d1a220dcf5",
+  "after_journal": {
+   "middle_took": 7,
+   "outcomes": {
+    "Alone": 2,
+    "Kept": 14,
+    "Reused": 357,
+    "Tied": 2
+   },
+   "resumed": 13,
+   "saved": 203296,
+   "spent": 22005,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     1387,
+     2
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     49,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     4,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     20992,
+     15
+    ],
+    [
+     "it has its own directory inside",
+     960,
+     1
+    ]
+   ]
+  },
+  "after_store": 3909.4,
+  "after_took": {
+   "cpu": 28.61,
+   "wall": 35.71
+  },
+  "at": "2026-10-12",
+  "before": "e3623d998bfc2a35506892e0714c9f5d06ad1d98",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 4,
+    "Kept": 371,
+    "Tied": 2
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 236239,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     1773,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     214,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     131,
+     4
+    ],
+    [
+     "unknown option -o",
+     97,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     49,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     4,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     231032,
+     333
+    ],
+    [
+     "nobody had run it like this yet",
+     4697,
+     39
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_STD and others changed",
+     31,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_DEFAULT and others changed",
+     31,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_ANYHOW and others changed",
+     6,
+     1
+    ]
+   ]
+  },
+  "before_store": 3336.2,
+  "before_took": {
+   "cpu": 247.27,
+   "wall": 192.49
+  },
+  "files": 1,
+  "kind": "a pull request",
+  "rust_lines": 53
+ },
+ {
+  "after": "e987387a72e59e5f474b658ccf2ef45a31535f96",
+  "after_journal": {
+   "middle_took": 5,
+   "outcomes": {
+    "Alone": 2,
+    "Kept": 22,
+    "Reused": 349,
+    "Tied": 2
+   },
+   "resumed": 19,
+   "saved": 186974,
+   "spent": 30224,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     1482,
+     2
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     48,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     4,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     29102,
+     22
+    ],
+    [
+     "it has its own directory inside",
+     1062,
+     1
+    ],
+    [
+     "nobody had run it like this yet",
+     8,
+     1
+    ]
+   ]
+  },
+  "after_store": 4114.3,
+  "after_took": {
+   "cpu": 38.55,
+   "wall": 25.05
+  },
+  "at": "2026-11-12",
+  "before": "3738acc554512a656a326bfb5519d05e4be6d917",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 12,
+    "Failed": 4,
+    "Kept": 370,
+    "Tied": 2
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 237304,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     1887,
+     2
+    ],
+    [
+     "it does not say what it writes",
+     224,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     128,
+     4
+    ],
+    [
+     "unknown option -o",
+     104,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     48,
+     1
+    ],
+    [
+     "something that it started is still there",
+     32,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     4,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     231982,
+     333
+    ],
+    [
+     "nobody had run it like this yet",
+     4805,
+     39
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_DEFAULT and others changed",
+     32,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_STD and others changed",
+     26,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_ANYHOW and others changed",
+     3,
+     1
+    ]
+   ]
+  },
+  "before_store": 3367.4,
+  "before_took": {
+   "cpu": 248.17,
+   "wall": 210.15
+  },
+  "files": 15,
+  "kind": "a pull request",
+  "rust_lines": 142
+ },
+ {
+  "after": "5032b710add3dd703625dae637986ad2a10b607f",
+  "after_journal": {
+   "middle_took": 17,
+   "outcomes": {
+    "Alone": 4,
+    "Kept": 24,
+    "Reused": 307,
+    "Tied": 3
+   },
+   "resumed": 0,
+   "saved": 134411,
+   "spent": 55987,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     12250,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     92,
+     1
+    ],
+    [
+     "it writes in -",
+     44,
+     1
+    ],
+    [
+     "unknown option -o",
+     31,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     4,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     45284,
+     26
+    ],
+    [
+     "it has its own directory inside",
+     10532,
+     1
+    ]
+   ]
+  },
+  "after_store": 4062.8,
+  "after_took": {
+   "cpu": 61.44,
+   "wall": 39.85
+  },
+  "at": "2026-01-15",
+  "before": "d4e317f22c3bace76cb3205003bcc34b4929037d",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 8,
+    "Failed": 3,
+    "Kept": 330,
+    "Tied": 3
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 188336,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     11719,
+     3
+    ],
+    [
+     "the source comes from standard input",
+     118,
+     4
+    ],
+    [
+     "it does not say what it writes",
+     107,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     92,
+     1
+    ],
+    [
+     "it writes in -",
+     44,
+     1
+    ],
+    [
+     "unknown option -o",
+     31,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     4,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     183991,
+     301
+    ],
+    [
+     "nobody had run it like this yet",
+     4008,
+     32
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_DEFAULT and others changed",
+     54,
+     2
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_SERDE and others changed",
+     27,
+     1
+    ]
+   ]
+  },
+  "before_store": 2959.4,
+  "before_took": {
+   "cpu": 198.19,
+   "wall": 135.77
+  },
+  "files": 23,
+  "kind": "a pull request",
+  "rust_lines": 553
+ },
+ {
+  "after": "2a2236b67cc0fcdc7573476fd09a15748877ec92",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 2,
+    "Kept": 37,
+    "Reused": 337,
+    "Tied": 2
+   },
+   "resumed": 27,
+   "saved": 154775,
+   "spent": 64730,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     1369,
+     2
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     342,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     3,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     63469,
+     38
+    ],
+    [
+     "it has its own directory inside",
+     916,
+     1
+    ]
+   ]
+  },
+  "after_store": 4308.5,
+  "after_took": {
+   "cpu": 74.39,
+   "wall": 47.17
+  },
+  "at": "2026-09-28",
+  "before": "cd232f104fc56953029fe8937f6664c790d226db",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 4,
+    "Kept": 374,
+    "Tied": 2
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 227056,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     1684,
+     2
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     342,
+     1
+    ],
+    [
+     "it does not say what it writes",
+     194,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     125,
+     4
+    ],
+    [
+     "unknown option -o",
+     100,
+     3
+    ],
+    [
+     "it looks at all the variables",
+     3,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     221297,
+     335
+    ],
+    [
+     "nobody had run it like this yet",
+     5275,
+     40
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_STD and others changed",
+     32,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_DEFAULT and others changed",
+     28,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_ANYHOW and others changed",
+     5,
+     1
+    ]
+   ]
+  },
+  "before_store": 3343.1,
+  "before_took": {
+   "cpu": 237.92,
+   "wall": 152.09
+  },
+  "files": 6,
+  "kind": "a pull request",
+  "rust_lines": 2589
+ },
+ {
+  "after": "165430b58081113ea288cd438aa57bdf09de50da",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 4,
+    "Kept": 46,
+    "Reused": 284,
+    "Tied": 3
+   },
+   "resumed": 36,
+   "saved": 100630,
+   "spent": 86719,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     11854,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     109,
+     1
+    ],
+    [
+     "it writes in -",
+     47,
+     1
+    ],
+    [
+     "unknown option -o",
+     29,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     3,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     75079,
+     47
+    ],
+    [
+     "it has its own directory inside",
+     11452,
+     2
+    ]
+   ]
+  },
+  "after_store": 3964.3,
+  "after_took": {
+   "cpu": 97.76,
+   "wall": 55.34
+  },
+  "at": "2025-12-22",
+  "before": "ba826b896e2d13999d955cab6ccedf9e9ed88829",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 8,
+    "Failed": 3,
+    "Kept": 330,
+    "Tied": 3
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 206121,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     12425,
+     3
+    ],
+    [
+     "the source comes from standard input",
+     151,
+     4
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     109,
+     1
+    ],
+    [
+     "it does not say what it writes",
+     96,
+     3
+    ],
+    [
+     "it writes in -",
+     47,
+     1
+    ],
+    [
+     "unknown option -o",
+     35,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     3,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     201932,
+     301
+    ],
+    [
+     "nobody had run it like this yet",
+     3831,
+     32
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_DEFAULT and others changed",
+     51,
+     2
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_SERDE and others changed",
+     25,
+     1
+    ]
+   ]
+  },
+  "before_store": 2952.5,
+  "before_took": {
+   "cpu": 216.14,
+   "wall": 150.24
+  },
+  "files": 118,
+  "kind": "a week",
+  "rust_lines": 1620
+ },
+ {
+  "after": "626a870acd81cd71173cd78c6804d900de5072cb",
+  "after_journal": {
+   "middle_took": 5,
+   "outcomes": {
+    "Alone": 2,
+    "Failed": 1,
+    "Kept": 151,
+    "Reused": 218,
+    "Tied": 2
+   },
+   "resumed": 4,
+   "saved": 56043,
+   "spent": 179875,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     2052,
+     2
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     389,
+     1
+    ],
+    [
+     "it does not say what it writes",
+     35,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     5,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     162418,
+     133
+    ],
+    [
+     "it had only been compiled from other files or libraries",
+     13660,
+     5
+    ],
+    [
+     "nobody had run it like this yet",
+     3688,
+     13
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_WRITE and others changed",
+     34,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_STD and others changed",
+     31,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_ANYHOW and others changed",
+     4,
+     1
+    ]
+   ]
+  },
+  "after_store": 5747.2,
+  "after_took": {
+   "cpu": 190.08,
+   "wall": 112.44
+  },
+  "at": "2026-09-01",
+  "before": "5c6d31c78f8bd503f558441ef9c732950a141d1a",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 4,
+    "Kept": 350,
+    "Tied": 3
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 220464,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     14395,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     217,
+     1
+    ],
+    [
+     "it does not say what it writes",
+     204,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     118,
+     4
+    ],
+    [
+     "unknown option -o",
+     98,
+     3
+    ],
+    [
+     "it looks at all the variables",
+     5,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     215393,
+     317
+    ],
+    [
+     "nobody had run it like this yet",
+     4587,
+     36
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_DEFAULT and others changed",
+     34,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_SERDE and others changed",
+     30,
+     1
+    ]
+   ]
+  },
+  "before_store": 3118.2,
+  "before_took": {
+   "cpu": 231.26,
+   "wall": 196.83
+  },
+  "files": 682,
+  "kind": "a week",
+  "rust_lines": 2928
+ },
+ {
+  "after": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+  "after_journal": {
+   "middle_took": 5,
+   "outcomes": {
+    "Alone": 2,
+    "Kept": 68,
+    "Reused": 305,
+    "Tied": 1
+   },
+   "resumed": 0,
+   "saved": 97031,
+   "spent": 156875,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     758,
+     1
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     45,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     4,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     156826,
+     69
+    ]
+   ]
+  },
+  "after_store": 6078.0,
+  "after_took": {
+   "cpu": 166.56,
+   "wall": 105.86
+  },
+  "at": "2026-12-18",
+  "before": "eb221e8f91677ae78f6ca29b83c258794b5905bf",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 11,
+    "Failed": 4,
+    "Kept": 373,
+    "Tied": 1
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 245809,
+   "unshared": [
+    [
+     "it has its own directory inside",
+     896,
+     1
+    ],
+    [
+     "it does not say what it writes",
+     197,
+     6
+    ],
+    [
+     "the source comes from standard input",
+     138,
+     4
+    ],
+    [
+     "unknown option -o",
+     92,
+     3
+    ],
+    [
+     "generated-files.rs has its own directory inside",
+     45,
+     1
+    ],
+    [
+     "it looks at all the variables",
+     4,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     240232,
+     334
+    ],
+    [
+     "nobody had run it like this yet",
+     5088,
+     39
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_DEFAULT and others changed",
+     29,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_STD and others changed",
+     28,
+     1
+    ],
+    [
+     "the script, the variable CARGO_CFG_FEATURE, the variable CARGO_FEATURE_ANYHOW and others changed",
+     5,
+     1
+    ]
+   ]
+  },
+  "before_store": 3390.4,
+  "before_took": {
+   "cpu": 257.3,
+   "wall": 164.33
+  },
+  "files": 113,
+  "kind": "a week",
+  "rust_lines": 779
+ }
+]

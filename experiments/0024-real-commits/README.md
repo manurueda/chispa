@@ -1,6 +1,6 @@
 # 0024: In real projects, does the first answer ever say something else than stock Rust?
 
-**Label:** an *indication*, taken on 25 December 2026 on machines of GitHub with Linux (x86-64, 4 processors) and Rust 1.100.1. **Nothing here comes from a Mac,** and only there does `quick` link programs in two parts, so that column says 0.
+**Label:** an *indication*, taken on 25 December 2026 on machines of GitHub with Linux (x86-64, 4 processors), and on the 26th on one Mac (M3 Max, macOS 27.0), with Rust 1.100.1. Only on a Mac does `quick` link programs in two parts, so on Linux that column says 0.
 
 ## Why it matters
 
@@ -42,11 +42,28 @@ In all, 573 steps and 352,000 tests. A test failed in 281 of the steps, and 15 d
 
 **66 steps were not compared.** In 58 the dice had chosen the same edit once more, so the final answer was already known. In 8 the edit made a test go on for ever, and nobody answered in ten minutes.
 
+### On a Mac
+
+Four of the projects, for at most 25 minutes each, while others were working on that Mac:
+
+| Project | Steps | Of them, a test fails | Do not compile | Tests, in all of them | Known from before | Programs linked in two parts | Not compared | **Wrong first answers** |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| bat, commits | 30 | 0 | 0 | 16,055 | 1% | 435 | 0 | **0** |
+| bat, edits | 11 | 8 | 0 | 4,514 | 2% | 182 | 0 | **0** |
+| fd, commits | 30 | 30 | 0 | 8,588 | 13% | 75 | 0 | **0** |
+| fd, edits | 30 | 30 | 0 | 7,704 | 29% | 58 | 2 | **1** |
+| hexyl, commits | 30 | 0 | 0 | 1,341 | 19% | 107 | 0 | **0** |
+| hexyl, edits | 16 | 11 | 0 | 291 | 5% | 75 | 6 | **0** |
+| ripgrep, commits | 30 | 0 | 0 | 37,769 | 57% | 217 | 0 | **0** |
+| ripgrep, edits | 30 | 12 | 1 | 30,930 | 68% | 197 | 2 | **0** |
+
+In 207 steps, 1,346 programs were linked in two parts, and 43% of the tests did not run again, because nothing that they reach had changed. In `fd` one test fails on that Mac whatever the source is, with stock Rust too.
+
+**The one that differs is the same as on Linux:** the dice chose the same edit, `b'0'` for `b'1'`, and the name of the temporary folder decides again.
+
 ## What we conclude
 
-**On Linux, none of the 507 first answers that we could compare was wrong because `quick` had left something out.** So nothing goes off, and nothing has to be mended.
-
-What is left is the same on a Mac, where a program is linked in two parts and a test does not run again if nothing that it reaches has changed.
+**None of the 704 first answers that we could compare was wrong because `quick` had left something out,** neither on Linux nor on a Mac, where it leaves out more. So nothing goes off, and nothing has to be mended.
 
 ## What it does not show
 

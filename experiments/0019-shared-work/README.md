@@ -1,6 +1,6 @@
 # 0019: How much compile work do worktrees share?
 
-**Label:** the shares are measured. The times are [indications](../../CONTRIBUTING.md#rules-for-claims-and-numbers), nearly all from one build each. All of it is from 25 December 2026, with stock Rust 1.100.1 on Linux (x86-64), on machines of GitHub with 4 cores. Nothing here comes from a Mac.
+**Label:** the shares are measured. The times are [indications](../../CONTRIBUTING.md#rules-for-claims-and-numbers), nearly all from one build each. It is from 25 December 2026, with stock Rust 1.100.1 on Linux (x86-64), on machines of GitHub with 4 cores. Only [one part](#on-a-mac) comes from a Mac, on the 26th.
 
 ## Why it matters
 
@@ -130,17 +130,49 @@ For [linking it only once](../../docs/architecture/image.md#link-less). By histo
 
 It was never only a feature. The shared part would also be made again with each new Rust, and there is a stable one every six weeks. For the first two that is more often than their dependencies change.
 
+### On a Mac
+
+The same pairs, one build each, on an M3 Max with macOS 27.0. Others were at work there, and Cargo only started two compilers at the same time, so the seconds say little. What counts is how much less processor time the second build took than the first one, both with our cache:
+
+| | Pairs | On a Mac | The middle one | On Linux | The middle one |
+|---|---:|---:|---:|---:|---:|
+| The same commit | 3 | 96 to 98% | **98%** | 68 to 92% | 88% |
+| A pull request | 16 | 52 to 94% | **84%** | 57 to 87% | 68% |
+| A week | 9 | 6 to 92% | **55%** | -6 to 87% | 48% |
+
+- **It saves more than on Linux** because there it sees [what macros and build scripts look at](../../docs/architecture/sharing.md#what-build-scripts-do). In wasm-tools, the largest one, that is 98% instead of 68 for the same commit, and 69 to 88 instead of 57 to 68 after a pull request.
+- **What it did not share,** by its own journal: what had changed, or was above something that had changed, is nearly all. The rest is crates with the path of their worktree inside, at most 14 s of 217 in wasm-tools. In the same commit nothing else was left.
+- **What our cache does once a build is over** is not in these figures. macOS only counts for us what we have waited for.
+
+**C is another matter.** In `native`, the second worktree got 18% of the work, and took 15% less. A script that starts a program of the system that we cannot follow runs in every worktree. Here is what that cost, of 218 s:
+
+| Why | Seconds | Whose |
+|---|---:|---|
+| It runs `perl` | 135 | openssl-sys |
+| It runs `sh` | 48 | tikv-jemalloc-sys |
+| It links something with `cc` | 23 | aws-lc-sys 0.32. The script of 0.48 does not, and [is shared](../0023-what-macros-read/README.md#what-our-cache-does-with-it). |
+| It runs `cmake` | 8 | libz-ng-sys |
+
+**[Experiment 0001](../0001-worktree-artifacts/README.md) again, on its own kind of machine.** Units of `native` with the same bytes in two worktrees:
+
+| | Compiles | Build scripts |
+|---|---:|---:|
+| As they come | 57 of 83 | 19 of 24 |
+| With the three options of 0001 | 77 of 83 | 19 of 24 |
+
+Its options are enough for all that rustc and Apple's linker write. What is left is a crate of ours that keeps its directory on purpose, and four that have objects of C inside: libgit2-sys, libz-ng-sys, openssl-sys and tikv-jemalloc-sys, whose scripts leave other bytes in each worktree. Of aws-lc-sys only a small program that it tries and throws away was another.
+
 ## What we conclude
 
-- **Worktrees do repeat each other's work.** After a pull request, each of the 16 pairs shares more than half, without paths. The [gate of Phase 0](../../docs/roadmap.md#phase-0-measure) asks for that of a new worktree, and on Linux these three projects pass it. Nobody has looked on a Mac.
-- **What to assume instead of 50 or 80%:** three quarters after a pull request, and two thirds with our cache on Linux. After a week it can be anything from nothing to all.
+- **Worktrees do repeat each other's work.** After a pull request, each of the 16 pairs shares more than half, without paths. The [gate of Phase 0](../../docs/roadmap.md#phase-0-measure) asks for that of a new worktree, and these three projects pass it on Linux. On a Mac we have not counted what is the same, but our cache alone saved more than half in all of them.
+- **What to assume instead of 50 or 80%:** three quarters after a pull request, and with our cache two thirds on Linux and more than four fifths on a Mac. After a week it can be anything from nothing to all.
 - **A key with paths is not enough** for large projects. It gets a quarter to a half of the two larger ones.
 - **A better key is hardly worth looking for.** To see what macros and build scripts do on Linux would save more.
 - **What others wrote can be linked once.** It changes every three weeks in the project that changes most, and every three months in the other two.
 
 ## What it does not say
 
-- Nothing about a Mac. There our cache sees macros and build scripts, so it should share more, and nobody has measured it.
+- How much is the same without paths on a Mac, except in `native`. Our cache cannot save more than that.
 - Nothing about how agents work. These are commits that somebody merged, not what is in a worktree between them.
 - The two first keys believe what rustc says that it has read. What a macro or a script reads without saying so is not in them, so they can say *the same* where it is not safe.
 - hexyl's last year is 2023: the workload is that old.
@@ -150,7 +182,7 @@ It was never only a feature. The shared part would also be made again with each 
 
 ## Run it
 
-With Linux, Git, Python 3, rustup, a C compiler, cmake, make and Perl:
+With Linux or a Mac, Git, Python 3, rustup, a C compiler, cmake, make and Perl:
 
 ```sh
 cargo build --release -p chispa

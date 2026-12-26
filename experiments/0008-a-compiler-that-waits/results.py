@@ -1,11 +1,12 @@
-"""results.py OUT RESULTS: what job.sh has written, as one JSON file with only the figures. `gain.txt` is there if somebody has
-measured what it gives to go on before rustc has ended."""
+"""results.py OUT RESULTS [WHERE]: what job.sh has written, as one JSON file with only the figures. `gain.txt` is there
+if somebody has measured what it gives to go on before rustc has ended. WHERE says on which machine, and when."""
 import json
 import os
 import re
 import sys
 
-out, to = sys.argv[1:]
+out, to = sys.argv[1:3]
+WHERE = ' '.join(sys.argv[3:]) or 'ubuntu-latest of GitHub Actions, x86_64, 4 cores, 24 December 2026'
 FIGURE = r'(-?[\d.]+) \((-?[\d.]+) to (-?[\d.]+)\)'
 
 
@@ -89,7 +90,7 @@ for part in re.split(r'^(?=\S+, edit)', same, flags=re.M):
             different[head[1]][kind] += 1
 json.dump({
     'unit': 'milliseconds, unless the name says another one; the median and the 10th and 90th percentiles',
-    'rustc': 'rustc 1.100.1', 'where': 'ubuntu-latest of GitHub Actions, x86_64, 4 cores, 24 December 2026',
+    'rustc': 'rustc 1.100.1', 'where': WHERE,
     'life': life, 'waiting': waiting, 'edits': edits, 'passes': passes,
     'whole chispa test, waiting for the end of rustc or not': going_on,
     'same': {'compared (loaded before: how many)': kinds, 'what was different, and in how many': different,

@@ -1,0 +1,26 @@
+{"project": "ripgrep", "setup": "nothing", "step": "first", "wait": 13.803, "processor": 46.574, "largest": 363, "compiled": 54, "programs": 14, "disk": 685}
+{"project": "ripgrep", "setup": "another build directory", "step": "first", "wait": 12.837, "processor": 47.319, "largest": 356, "compiled": 54, "programs": 14, "disk": 685}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.519, "processor": 7.398, "largest": 250, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.654, "processor": 7.595, "largest": 250, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.466, "processor": 7.277, "largest": 249, "compiled": 5, "programs": 14, "round": 0}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.905, "processor": 6.861, "largest": 249, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.874, "processor": 7.049, "largest": 249, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.742, "processor": 7.009, "largest": 249, "compiled": 5, "programs": 14, "round": 1}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.83, "processor": 7.148, "largest": 249, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.929, "processor": 6.379, "largest": 249, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.673, "processor": 6.767, "largest": 249, "compiled": 5, "programs": 14, "round": 2}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.699, "processor": 7.325, "largest": 250, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.666, "processor": 7.194, "largest": 249, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.192, "processor": 6.89, "largest": 249, "compiled": 5, "programs": 14, "round": 3}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.215, "processor": 6.989, "largest": 249, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.158, "processor": 7.232, "largest": 255, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.29, "processor": 7.256, "largest": 249, "compiled": 5, "programs": 14, "round": 4}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.729, "processor": 7.169, "largest": 249, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 2.165, "processor": 6.906, "largest": 255, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 2.054, "processor": 7.05, "largest": 249, "compiled": 5, "programs": 14, "round": 5}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.782, "processor": 7.164, "largest": 249, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.584, "processor": 7.139, "largest": 254, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.777, "processor": 6.969, "largest": 249, "compiled": 5, "programs": 14, "round": 6}
+{"project": "ripgrep", "setup": "another build directory", "step": "a line more", "wait": 1.915, "processor": 6.883, "largest": 249, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "nothing, again", "step": "a line more", "wait": 1.701, "processor": 7.17, "largest": 249, "compiled": 5, "programs": 14, "round": 7}
+{"project": "ripgrep", "setup": "nothing", "step": "a line more", "wait": 1.888, "processor": 7.405, "largest": 249, "compiled": 5, "programs": 14, "round": 7}

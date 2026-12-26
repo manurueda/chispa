@@ -178,7 +178,7 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Why.** It is the baseline everything else has to beat, and the first thing we can give to people. If it turns out to be good enough, most of this project is unnecessary, and we want to know that first.
 
-**So far.** [The recipe](docs/tuned-stock.md) is written, with [what some of the settings give on Linux](experiments/0014-settings-of-stock-rust/README.md) (*indications*). A Mac is missing, and so are the linkers, the parallel front end and Cranelift.
+**So far.** [The recipe](docs/tuned-stock.md) is written, with [what some of the settings give](experiments/0014-settings-of-stock-rust/README.md) on Linux and on a Mac, and [two linkers](experiments/0010-floors/README.md#larger-programs) (*indications*). The parallel front end is missing.
 
 **Deliver.** A page and a ready-made configuration that make stock Rust builds on Apple silicon as fast as they get, with the measured effect of each setting.
 
@@ -198,7 +198,7 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Why.** A target of 100 ms means nothing if starting a process, linking and launching a new binary already take longer. These floors decide which architectures can work at all.
 
-**So far.** [Experiment 0010](experiments/0010-floors/README.md) measures nearly all of them, and has run on two virtual machines with Linux. What it says there are indications. Missing are a quiet Mac, with the exemption and without it ([the two commands](experiments/0010-floors/README.md#run-it)), the linker with medium and large inputs, and Cargo with nothing to do on the public workloads. On a Mac nobody has run it yet, and the parts for events, write barriers and the GPU are only for a Mac.
+**So far.** [Experiment 0010](experiments/0010-floors/README.md) measures them on two virtual machines with Linux and on a Mac where others were at work. So what it says are indications, and [what each floor means](experiments/0010-floors/README.md#what-we-conclude) is written down. Missing are a quiet Mac, and one whose terminal is exempt ([the command](experiments/0010-floors/README.md#run-it)).
 
 **Deliver.** An experiment that measures the primitives every design depends on, on a quiet machine.
 
@@ -218,7 +218,7 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Why.** It answers the question the whole plan rests on: where does the time go?
 
-**So far.** [Experiment 0021](experiments/0021-baselines/README.md) has it for Linux, with links to the experiments that had answered a part. A Mac is missing, but for [the first times of two projects](experiments/0022-the-first-launch/README.md#after-an-edit).
+**So far.** [Experiment 0021](experiments/0021-baselines/README.md) has it for Linux and [for a Mac](experiments/0021-baselines/README.md#on-a-mac) that was busy, with links to the experiments that had answered a part. A second Mac is missing, and four and eight agents at once on one.
 
 **Deliver.** A baseline report for the three public workloads: every edit, every mode, S0 and S1, with a breakdown by phase.
 
@@ -239,7 +239,7 @@ Know where the time goes and what already exists, before writing anything big. [
 
 **Why.** Sharing between worktrees pays only if the work in them is really the same. The model assumed 50% or 80%, and nobody had measured it.
 
-**So far.** [Experiment 0019](experiments/0019-shared-work/README.md) has done it on Linux, with the three workloads. After a pull request, 54 to 97% of the work is the same without paths, and our cache saves 57 to 87% (*indications*). A Mac is missing, where our cache sees more. `chispa cache --json` says how much processor time nobody spent again (`saved_ms`), the rest (`spent_ms`) and each reason. On Linux it does not count build scripts, so there measure the machine too.
+**So far.** [Experiment 0019](experiments/0019-shared-work/README.md) has done it with the three workloads. After a pull request, 54 to 97% of the work is the same without paths, and our cache saves 57 to 87% on Linux and 52 to 94% on a Mac, where it sees more (*indications*). `chispa cache --json` says how much processor time nobody spent again (`saved_ms`), the rest (`spent_ms`) and each reason. On Linux it does not count build scripts, so there measure the machine too.
 
 **Deliver.** A census of repeated compilation across worktrees, from recorded command lines and hashes, with no timing needed.
 
@@ -734,7 +734,7 @@ The heart of the project: a provisional answer from a fast engine, confirmed by 
 
 Generate code faster, by helping Cranelift and TPDE on Apple silicon. [Gates and stop conditions](docs/roadmap.md#phase-3-generate).
 
-**This phase has not started, because [its gate is not decided yet](docs/roadmap.md#what-the-gate-says-so-far).** Before you take one of its packages, look at [which of its tasks stay](docs/roadmap.md#what-happens-to-its-81-tasks).
+**This phase does not start:** [the back end that exists saves too little](docs/roadmap.md#what-the-gate-says-so-far). Before you take one of its packages, look at [which of its tasks stay](docs/roadmap.md#what-happens-to-its-81-tasks). They are described here for whoever wants to do them upstream.
 
 ### WP-301 Back ends compared on Apple silicon
 
@@ -1057,7 +1057,7 @@ Less repeated work in rustc's front end, together with the people who own it. [G
 
 **Why.** For a small edit in a large crate, much of the wait is work that rustc does again although nothing relevant changed. Before proposing anything we need to know which part.
 
-**So far.** [Experiment 0016](experiments/0016-what-rustc-repeats/README.md) has it for Linux. A Mac is missing, and nobody of the compiler team has read it.
+**So far.** [Experiment 0016](experiments/0016-what-rustc-repeats/README.md) has it for Linux and [for a Mac](experiments/0016-what-rustc-repeats/README.md#on-a-mac). Nobody of the compiler team has read it.
 
 **Deliver.** A profile of `check` after each kind of edit on the three workloads, split into work that was needed and work that was repeated.
 
@@ -1097,7 +1097,7 @@ Less repeated work in rustc's front end, together with the people who own it. [G
 
 **Why.** Each rustc starts from nothing: it loads libraries, reads metadata and builds tables that the previous one has just thrown away. A proposal for a compiler daemon was opened upstream in December 2026.
 
-**So far.** From the code we know [what must not survive](docs/architecture/rustc-state.md#for-the-whole-process) from one compile to the next, and that a rustc [cannot be copied safely](docs/architecture/rustc-state.md#can-a-process-be-copied) on macOS. We write no daemon: [an experiment upstream](docs/architecture/front-end.md#load-and-save-less) saves the same with files, which all the worktrees can use.
+**So far.** From the code we know [what must not survive](docs/architecture/rustc-state.md#for-the-whole-process) from one compile to the next, and that a rustc [cannot be copied safely](docs/architecture/rustc-state.md#can-a-process-be-copied) on macOS. One that is started before saves [4 to 5 ms for each compile on Linux, and 20 to 23 on a Mac](experiments/0008-a-compiler-that-waits/README.md#what-we-conclude). We write no daemon: [an experiment upstream](docs/architecture/front-end.md#load-and-save-less) saves the same with files, which all the worktrees can use.
 
 **Deliver.** A measurement of what a warm process can save at each step of the ladder, and of what that experiment saves, on the same edits.
 

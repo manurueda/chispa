@@ -1,0 +1,657 @@
+[
+ {
+  "after": "c4f91959efc0b67f6b944fb6e7212073ed091d3b",
+  "after_journal": {
+   "middle_took": 21,
+   "outcomes": {
+    "Alone": 1,
+    "Reused": 81
+   },
+   "resumed": 0,
+   "saved": 21295,
+   "spent": 38,
+   "unshared": [
+    [
+     "it runs rustc",
+     38,
+     1
+    ]
+   ],
+   "why": []
+  },
+  "after_store": 153.1,
+  "after_took": {
+   "cpu": 0.97,
+   "wall": 3.26
+  },
+  "before": "c4f91959efc0b67f6b944fb6e7212073ed091d3b",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 4,
+    "Kept": 81
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 21588,
+   "unshared": [
+    [
+     "the source comes from standard input",
+     173,
+     5
+    ],
+    [
+     "it does not say what it reads",
+     82,
+     2
+    ],
+    [
+     "it runs rustc",
+     38,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     20526,
+     72
+    ],
+    [
+     "nobody had run it like this yet",
+     807,
+     10
+    ]
+   ]
+  },
+  "before_store": 153.1,
+  "before_took": {
+   "cpu": 23.57,
+   "wall": 19.8
+  },
+  "kind": "the same"
+ },
+ {
+  "after": "f8601e5bc9a16e9c09dc6d87241ebf2a34aa8026",
+  "after_journal": {
+   "middle_took": 17,
+   "outcomes": {
+    "Alone": 1,
+    "Kept": 27,
+    "Reused": 47
+   },
+   "resumed": 0,
+   "saved": 8850,
+   "spent": 8637,
+   "unshared": [
+    [
+     "it runs rustc",
+     36,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     8404,
+     23
+    ],
+    [
+     "nobody had run it like this yet",
+     197,
+     4
+    ]
+   ]
+  },
+  "after_store": 198.8,
+  "after_took": {
+   "cpu": 9.64,
+   "wall": 8.1
+  },
+  "at": "2022-12-05",
+  "before": "9770b89cf4ba8d42b226b73e9d2771de4b131b70",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 1,
+    "Failed": 2,
+    "Kept": 81
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 18210,
+   "unshared": [
+    [
+     "it does not say what it reads",
+     85,
+     2
+    ],
+    [
+     "it runs rustc",
+     36,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     17272,
+     69
+    ],
+    [
+     "nobody had run it like this yet",
+     853,
+     13
+    ]
+   ]
+  },
+  "before_store": 128.1,
+  "before_took": {
+   "cpu": 20.18,
+   "wall": 20.65
+  },
+  "files": 4,
+  "kind": "a pull request",
+  "rust_lines": 9
+ },
+ {
+  "after": "4833c2afe4085a520c4505c33375a371917f39f7",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 1,
+    "Kept": 16,
+    "Reused": 61
+   },
+   "resumed": 0,
+   "saved": 11996,
+   "spent": 6322,
+   "unshared": [
+    [
+     "it runs rustc",
+     39,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     6238,
+     15
+    ],
+    [
+     "nobody had run it like this yet",
+     45,
+     1
+    ]
+   ]
+  },
+  "after_store": 181.1,
+  "after_took": {
+   "cpu": 7.34,
+   "wall": 9.72
+  },
+  "at": "2022-12-07",
+  "before": "1df35eeb6312ff642922ca2185b53fd2f06d3ef7",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 1,
+    "Failed": 2,
+    "Kept": 74
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 17514,
+   "unshared": [
+    [
+     "it does not say what it reads",
+     83,
+     2
+    ],
+    [
+     "it runs rustc",
+     39,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     16765,
+     64
+    ],
+    [
+     "nobody had run it like this yet",
+     666,
+     11
+    ]
+   ]
+  },
+  "before_store": 127.4,
+  "before_took": {
+   "cpu": 19.29,
+   "wall": 17.92
+  },
+  "files": 4,
+  "kind": "a pull request",
+  "rust_lines": 121
+ },
+ {
+  "after": "ce70246f8060cc73ae1c34822de08a799b8ae8f2",
+  "after_journal": {
+   "middle_took": 7,
+   "outcomes": {
+    "Alone": 1,
+    "Kept": 2,
+    "Reused": 80
+   },
+   "resumed": 0,
+   "saved": 20747,
+   "spent": 1376,
+   "unshared": [
+    [
+     "it runs rustc",
+     39,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     1337,
+     2
+    ]
+   ]
+  },
+  "after_store": 173.6,
+  "after_took": {
+   "cpu": 2.36,
+   "wall": 4.73
+  },
+  "at": "2023-08-21",
+  "before": "a306c820248f3bb0bd4a9155e3923c95999bb839",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 3,
+    "Failed": 5,
+    "Kept": 82
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 22409,
+   "unshared": [
+    [
+     "the source comes from standard input",
+     172,
+     5
+    ],
+    [
+     "it does not say what it reads",
+     109,
+     2
+    ],
+    [
+     "it runs rustc",
+     39,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     21277,
+     73
+    ],
+    [
+     "nobody had run it like this yet",
+     851,
+     10
+    ]
+   ]
+  },
+  "before_store": 157.5,
+  "before_took": {
+   "cpu": 24.41,
+   "wall": 23.81
+  },
+  "files": 2,
+  "kind": "a pull request",
+  "rust_lines": 156
+ },
+ {
+  "after": "9770b89cf4ba8d42b226b73e9d2771de4b131b70",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 1,
+    "Kept": 6,
+    "Reused": 75
+   },
+   "resumed": 4,
+   "saved": 16466,
+   "spent": 2389,
+   "unshared": [
+    [
+     "it runs rustc",
+     46,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     2343,
+     6
+    ]
+   ]
+  },
+  "after_store": 153.5,
+  "after_took": {
+   "cpu": 3.78,
+   "wall": 7.97
+  },
+  "at": "2022-12-05",
+  "before": "8d3aa651340b3dec294c3ec49647af17a02c4bf2",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 1,
+    "Failed": 2,
+    "Kept": 81
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 19787,
+   "unshared": [
+    [
+     "it does not say what it reads",
+     92,
+     2
+    ],
+    [
+     "it runs rustc",
+     46,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     18795,
+     69
+    ],
+    [
+     "nobody had run it like this yet",
+     900,
+     13
+    ]
+   ]
+  },
+  "before_store": 136.9,
+  "before_took": {
+   "cpu": 21.89,
+   "wall": 22.96
+  },
+  "files": 3,
+  "kind": "a pull request",
+  "rust_lines": 181
+ },
+ {
+  "after": "c24280620a5bac5a32e7676410ba6bbd605496ae",
+  "after_journal": {
+   "middle_took": 4,
+   "outcomes": {
+    "Alone": 1,
+    "Kept": 6,
+    "Reused": 71
+   },
+   "resumed": 0,
+   "saved": 16625,
+   "spent": 2707,
+   "unshared": [
+    [
+     "it runs rustc",
+     36,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     2671,
+     6
+    ]
+   ]
+  },
+  "after_store": 151.2,
+  "after_took": {
+   "cpu": 3.75,
+   "wall": 8.46
+  },
+  "at": "2023-04-21",
+  "before": "d6af23269128cc6544385954d08a0034b64b5915",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 1,
+    "Failed": 2,
+    "Kept": 77
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 19880,
+   "unshared": [
+    [
+     "it does not say what it reads",
+     81,
+     2
+    ],
+    [
+     "it runs rustc",
+     36,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     19023,
+     67
+    ],
+    [
+     "nobody had run it like this yet",
+     776,
+     11
+    ]
+   ]
+  },
+  "before_store": 131.0,
+  "before_took": {
+   "cpu": 22.05,
+   "wall": 20.46
+  },
+  "files": 2,
+  "kind": "a week",
+  "rust_lines": 0
+ },
+ {
+  "after": "5981fc87250ed4fe4d95c5c9dc8bc8c8e92e309c",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 3,
+    "Failed": 5,
+    "Kept": 67,
+    "Reused": 15
+   },
+   "resumed": 0,
+   "saved": 1993,
+   "spent": 18050,
+   "unshared": [
+    [
+     "the source comes from standard input",
+     162,
+     5
+    ],
+    [
+     "it does not say what it reads",
+     83,
+     2
+    ],
+    [
+     "it runs rustc",
+     38,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     17086,
+     59
+    ],
+    [
+     "nobody had run it like this yet",
+     681,
+     8
+    ]
+   ]
+  },
+  "after_store": 271.5,
+  "after_took": {
+   "cpu": 19.09,
+   "wall": 21.67
+  },
+  "at": "2023-07-26",
+  "before": "2a534483c8b186622d85cd79bde0edf3d98b862c",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 1,
+    "Failed": 2,
+    "Kept": 77
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 18255,
+   "unshared": [
+    [
+     "it does not say what it reads",
+     88,
+     2
+    ],
+    [
+     "it runs rustc",
+     38,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     17425,
+     67
+    ],
+    [
+     "nobody had run it like this yet",
+     742,
+     11
+    ]
+   ]
+  },
+  "before_store": 131.9,
+  "before_took": {
+   "cpu": 20.24,
+   "wall": 16.36
+  },
+  "files": 7,
+  "kind": "a week",
+  "rust_lines": 22
+ },
+ {
+  "after": "c4f91959efc0b67f6b944fb6e7212073ed091d3b",
+  "after_journal": {
+   "middle_took": 3,
+   "outcomes": {
+    "Alone": 1,
+    "Kept": 6,
+    "Reused": 75
+   },
+   "resumed": 3,
+   "saved": 16973,
+   "spent": 2557,
+   "unshared": [
+    [
+     "it runs rustc",
+     37,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "it had only been compiled from other files or libraries",
+     2520,
+     6
+    ]
+   ]
+  },
+  "after_store": 172.4,
+  "after_took": {
+   "cpu": 3.83,
+   "wall": 4.59
+  },
+  "at": "2023-12-10",
+  "before": "663e4c19ffb79ff12f5e336cda1d064d0e8fb623",
+  "before_journal": {
+   "middle_took": null,
+   "outcomes": {
+    "Alone": 4,
+    "Failed": 4,
+    "Kept": 81
+   },
+   "resumed": 0,
+   "saved": 0,
+   "spent": 20473,
+   "unshared": [
+    [
+     "the source comes from standard input",
+     154,
+     5
+    ],
+    [
+     "it does not say what it reads",
+     74,
+     2
+    ],
+    [
+     "it runs rustc",
+     37,
+     1
+    ]
+   ],
+   "why": [
+    [
+     "nobody had compiled this yet",
+     19513,
+     72
+    ],
+    [
+     "nobody had run it like this yet",
+     732,
+     10
+    ]
+   ]
+  },
+  "before_store": 155.5,
+  "before_took": {
+   "cpu": 22.37,
+   "wall": 20.8
+  },
+  "files": 4,
+  "kind": "a week",
+  "rust_lines": 106
+ }
+]

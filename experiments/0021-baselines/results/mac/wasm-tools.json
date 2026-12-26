@@ -1,0 +1,884 @@
+{
+ "project": "wasm-tools",
+ "commit": "c42b6f1e79b4aa64cc5fa570d4bcaba3139a5f2c",
+ "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-apple-darwin\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+ "cores": 16,
+ "memory": {
+  "rustc": [
+   {
+    "kind": "rustc",
+    "name": "cranelift_codegen",
+    "mib": 1276
+   },
+   {
+    "kind": "rustc",
+    "name": "wasmtime",
+    "mib": 774
+   },
+   {
+    "kind": "rustc",
+    "name": "wasmtime_environ",
+    "mib": 704
+   }
+  ],
+  "link": [
+   {
+    "kind": "cc",
+    "name": "linking-cb3563a0f1cdaed1",
+    "mib": 621
+   },
+   {
+    "kind": "cc",
+    "name": "wasm_tools",
+    "mib": 534
+   },
+   {
+    "kind": "cc",
+    "name": "wasm_tools-7e4113f801bcfa2f",
+    "mib": 381
+   }
+  ]
+ },
+ "rows": [
+  {
+   "what": "From nothing",
+   "round": 0,
+   "wall": 38.632,
+   "cpu": 236.942,
+   "units": 377,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.32,
+     "took": 0.27
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.01,
+     "took": 0.19
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.2
+    },
+    {
+     "name": "quote",
+     "waited": 0.0,
+     "took": 0.16
+    },
+    {
+     "name": "syn",
+     "waited": 0.02,
+     "took": 2.73
+    },
+    {
+     "name": "pulley-macros",
+     "waited": 0.06,
+     "took": 0.46
+    },
+    {
+     "name": "pulley-interpreter",
+     "waited": 0.0,
+     "took": 0.96
+    },
+    {
+     "name": "cranelift-codegen-meta",
+     "waited": 0.0,
+     "took": 1.78
+    },
+    {
+     "name": "cranelift-codegen build-script",
+     "waited": 0.0,
+     "took": 0.45
+    },
+    {
+     "name": "cranelift-codegen build-script (run)",
+     "waited": 0.0,
+     "took": 4.18
+    },
+    {
+     "name": "cranelift-codegen",
+     "waited": 0.0,
+     "took": 15.17
+    },
+    {
+     "name": "cranelift-frontend",
+     "waited": 0.0,
+     "took": 0.72
+    },
+    {
+     "name": "wasmtime-internal-cranelift",
+     "waited": 0.01,
+     "took": 4.0
+    },
+    {
+     "name": "wasmtime",
+     "waited": 0.0,
+     "took": 5.06
+    },
+    {
+     "name": "wit-component wit_component \"lib\" (test)",
+     "waited": 0.0,
+     "took": 1.84
+    }
+   ],
+   "path took": 38.17,
+   "path waited": 0.42
+  },
+  {
+   "what": "Nothing to do",
+   "round": 0,
+   "wall": 0.165,
+   "cpu": 0.159
+  },
+  {
+   "what": "Running the tests",
+   "round": 0,
+   "wall": 17.736,
+   "cpu": 35.428
+  },
+  {
+   "what": "E10",
+   "round": 0,
+   "wall": 14.16,
+   "cpu": 85.82
+  },
+  {
+   "what": "E10, and back",
+   "round": 0,
+   "wall": 0.175,
+   "cpu": 0.169
+  },
+  {
+   "what": "E11",
+   "round": 0,
+   "wall": 2.398,
+   "cpu": 15.234
+  },
+  {
+   "what": "E11, and back",
+   "round": 0,
+   "wall": 2.871,
+   "cpu": 14.726
+  },
+  {
+   "what": "E12",
+   "round": 0,
+   "wall": 27.373,
+   "cpu": 152.63
+  },
+  {
+   "what": "E12, and back",
+   "round": 0,
+   "wall": 0.713,
+   "cpu": 0.179
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 0,
+   "wall": 33.437,
+   "cpu": 260.168,
+   "units": 229,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.3,
+     "took": 0.24
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.0,
+     "took": 0.28
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0,
+     "took": 0.22
+    },
+    {
+     "name": "quote",
+     "waited": 0.01,
+     "took": 0.12
+    },
+    {
+     "name": "syn",
+     "waited": 0.01,
+     "took": 3.3
+    },
+    {
+     "name": "serde_derive",
+     "waited": 0.0,
+     "took": 3.25
+    },
+    {
+     "name": "serde",
+     "waited": 0.0,
+     "took": 0.65
+    },
+    {
+     "name": "wasmparser",
+     "waited": 0.06,
+     "took": 4.57
+    },
+    {
+     "name": "wasm-encoder",
+     "waited": 0.0,
+     "took": 0.95
+    },
+    {
+     "name": "wast",
+     "waited": 0.0,
+     "took": 4.61
+    },
+    {
+     "name": "wat",
+     "waited": 0.0,
+     "took": 0.07
+    },
+    {
+     "name": "wasm-smith",
+     "waited": 0.0,
+     "took": 10.7
+    },
+    {
+     "name": "wasm-tools wasm-tools \"bin\"",
+     "waited": 0.01,
+     "took": 4.04
+    }
+   ],
+   "path took": 33.0,
+   "path waited": 0.39
+  },
+  {
+   "what": "From nothing",
+   "round": 1,
+   "wall": 36.939,
+   "cpu": 241.326,
+   "units": 377,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.35,
+     "took": 0.23
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.0,
+     "took": 0.2
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.21
+    },
+    {
+     "name": "quote",
+     "waited": 0.01,
+     "took": 0.09
+    },
+    {
+     "name": "syn",
+     "waited": 0.03,
+     "took": 2.64
+    },
+    {
+     "name": "pulley-macros",
+     "waited": 0.79,
+     "took": 0.28
+    },
+    {
+     "name": "pulley-interpreter",
+     "waited": 0.0,
+     "took": 1.99
+    },
+    {
+     "name": "cranelift-codegen-meta",
+     "waited": 0.05,
+     "took": 2.4
+    },
+    {
+     "name": "cranelift-codegen build-script",
+     "waited": 0.01,
+     "took": 0.4
+    },
+    {
+     "name": "cranelift-codegen build-script (run)",
+     "waited": 0,
+     "took": 7.51
+    },
+    {
+     "name": "cranelift-codegen",
+     "waited": 0.0,
+     "took": 10.33
+    },
+    {
+     "name": "cranelift-frontend",
+     "waited": 0.0,
+     "took": 0.24
+    },
+    {
+     "name": "wasmtime-internal-cranelift",
+     "waited": 0.01,
+     "took": 1.39
+    },
+    {
+     "name": "wasmtime",
+     "waited": 0,
+     "took": 5.65
+    },
+    {
+     "name": "wit-component wit_component \"lib\" (test)",
+     "waited": 0.0,
+     "took": 2.1
+    }
+   ],
+   "path took": 35.66,
+   "path waited": 1.25
+  },
+  {
+   "what": "Nothing to do",
+   "round": 1,
+   "wall": 0.169,
+   "cpu": 0.163
+  },
+  {
+   "what": "Running the tests",
+   "round": 1,
+   "wall": 17.798,
+   "cpu": 35.051
+  },
+  {
+   "what": "E10",
+   "round": 1,
+   "wall": 15.107,
+   "cpu": 85.288
+  },
+  {
+   "what": "E10, and back",
+   "round": 1,
+   "wall": 0.204,
+   "cpu": 0.18
+  },
+  {
+   "what": "E11",
+   "round": 1,
+   "wall": 3.224,
+   "cpu": 14.188
+  },
+  {
+   "what": "E11, and back",
+   "round": 1,
+   "wall": 2.779,
+   "cpu": 15.116
+  },
+  {
+   "what": "E12",
+   "round": 1,
+   "wall": 45.862,
+   "cpu": 156.232
+  },
+  {
+   "what": "E12, and back",
+   "round": 1,
+   "wall": 0.235,
+   "cpu": 0.203
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 1,
+   "wall": 34.366,
+   "cpu": 264.81,
+   "units": 229,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.31,
+     "took": 0.41
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.0,
+     "took": 0.91
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0,
+     "took": 0.34
+    },
+    {
+     "name": "quote",
+     "waited": 0.04,
+     "took": 0.09
+    },
+    {
+     "name": "syn",
+     "waited": 0.03,
+     "took": 4.02
+    },
+    {
+     "name": "serde_derive",
+     "waited": 0,
+     "took": 2.25
+    },
+    {
+     "name": "serde",
+     "waited": 0.0,
+     "took": 1.06
+    },
+    {
+     "name": "wasmparser",
+     "waited": 0.03,
+     "took": 5.94
+    },
+    {
+     "name": "wasm-encoder",
+     "waited": 0.0,
+     "took": 1.01
+    },
+    {
+     "name": "wast",
+     "waited": 0.0,
+     "took": 4.69
+    },
+    {
+     "name": "wat",
+     "waited": 0,
+     "took": 0.08
+    },
+    {
+     "name": "wasm-smith",
+     "waited": 0.01,
+     "took": 8.89
+    },
+    {
+     "name": "wasm-tools wasm-tools \"bin\"",
+     "waited": 0.0,
+     "took": 4.24
+    }
+   ],
+   "path took": 33.93,
+   "path waited": 0.42
+  },
+  {
+   "what": "From nothing",
+   "round": 2,
+   "wall": 30.676,
+   "cpu": 242.338,
+   "units": 377,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.34,
+     "took": 0.21
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.0,
+     "took": 0.3
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0,
+     "took": 0.28
+    },
+    {
+     "name": "quote",
+     "waited": 0.01,
+     "took": 0.16
+    },
+    {
+     "name": "syn",
+     "waited": 0.0,
+     "took": 2.76
+    },
+    {
+     "name": "pulley-macros",
+     "waited": 0.52,
+     "took": 0.21
+    },
+    {
+     "name": "pulley-interpreter",
+     "waited": 0.0,
+     "took": 1.24
+    },
+    {
+     "name": "cranelift-codegen-meta",
+     "waited": 0.0,
+     "took": 1.54
+    },
+    {
+     "name": "cranelift-codegen build-script",
+     "waited": 0.0,
+     "took": 0.44
+    },
+    {
+     "name": "cranelift-codegen build-script (run)",
+     "waited": 0.0,
+     "took": 4.46
+    },
+    {
+     "name": "cranelift-codegen",
+     "waited": 0.0,
+     "took": 8.24
+    },
+    {
+     "name": "cranelift-frontend",
+     "waited": 0.0,
+     "took": 0.22
+    },
+    {
+     "name": "wasmtime-internal-cranelift",
+     "waited": 0.0,
+     "took": 1.41
+    },
+    {
+     "name": "wasmtime",
+     "waited": 0.0,
+     "took": 5.31
+    },
+    {
+     "name": "wit-component wit_component \"lib\" (test)",
+     "waited": 0.0,
+     "took": 2.98
+    }
+   ],
+   "path took": 29.76,
+   "path waited": 0.87
+  },
+  {
+   "what": "Nothing to do",
+   "round": 2,
+   "wall": 0.222,
+   "cpu": 0.198
+  },
+  {
+   "what": "Running the tests",
+   "round": 2,
+   "wall": 18.569,
+   "cpu": 35.418
+  },
+  {
+   "what": "E10",
+   "round": 2,
+   "wall": 13.216,
+   "cpu": 84.656
+  },
+  {
+   "what": "E10, and back",
+   "round": 2,
+   "wall": 0.169,
+   "cpu": 0.164
+  },
+  {
+   "what": "E11",
+   "round": 2,
+   "wall": 2.187,
+   "cpu": 15.286
+  },
+  {
+   "what": "E11, and back",
+   "round": 2,
+   "wall": 2.294,
+   "cpu": 15.652
+  },
+  {
+   "what": "E12",
+   "round": 2,
+   "wall": 22.733,
+   "cpu": 149.322
+  },
+  {
+   "what": "E12, and back",
+   "round": 2,
+   "wall": 0.174,
+   "cpu": 0.167
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 2,
+   "wall": 28.608,
+   "cpu": 261.261,
+   "units": 229,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.27,
+     "took": 0.33
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0,
+     "took": 0.23
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.22
+    },
+    {
+     "name": "quote",
+     "waited": 0.03,
+     "took": 0.16
+    },
+    {
+     "name": "syn",
+     "waited": 0.01,
+     "took": 2.74
+    },
+    {
+     "name": "serde_derive",
+     "waited": 0.0,
+     "took": 2.51
+    },
+    {
+     "name": "serde",
+     "waited": 0.0,
+     "took": 0.36
+    },
+    {
+     "name": "wasmparser",
+     "waited": 0.03,
+     "took": 4.53
+    },
+    {
+     "name": "wasm-encoder",
+     "waited": 0.01,
+     "took": 0.9
+    },
+    {
+     "name": "wast",
+     "waited": 0.0,
+     "took": 4.09
+    },
+    {
+     "name": "wat",
+     "waited": 0.0,
+     "took": 0.07
+    },
+    {
+     "name": "wasm-smith",
+     "waited": 0,
+     "took": 8.1
+    },
+    {
+     "name": "wasm-tools wasm-tools \"bin\"",
+     "waited": 0.0,
+     "took": 3.99
+    }
+   ],
+   "path took": 28.23,
+   "path waited": 0.35
+  },
+  {
+   "what": "From nothing",
+   "round": 3,
+   "wall": 30.093,
+   "cpu": 241.618,
+   "units": 377,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.33,
+     "took": 0.23
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.0,
+     "took": 0.2
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.3
+    },
+    {
+     "name": "quote",
+     "waited": 0.02,
+     "took": 0.23
+    },
+    {
+     "name": "syn",
+     "waited": 0.03,
+     "took": 2.79
+    },
+    {
+     "name": "pulley-macros",
+     "waited": 0.69,
+     "took": 0.35
+    },
+    {
+     "name": "pulley-interpreter",
+     "waited": 0.0,
+     "took": 0.89
+    },
+    {
+     "name": "cranelift-codegen-meta",
+     "waited": 0.01,
+     "took": 1.45
+    },
+    {
+     "name": "cranelift-codegen build-script",
+     "waited": 0,
+     "took": 0.56
+    },
+    {
+     "name": "cranelift-codegen build-script (run)",
+     "waited": 0.0,
+     "took": 3.91
+    },
+    {
+     "name": "cranelift-codegen",
+     "waited": 0.0,
+     "took": 8.06
+    },
+    {
+     "name": "cranelift-frontend",
+     "waited": 0.01,
+     "took": 0.33
+    },
+    {
+     "name": "wasmtime-internal-cranelift",
+     "waited": 0.0,
+     "took": 2.35
+    },
+    {
+     "name": "wasmtime",
+     "waited": 0,
+     "took": 5.42
+    },
+    {
+     "name": "wit-component wit_component \"lib\" (test)",
+     "waited": 0.0,
+     "took": 1.89
+    }
+   ],
+   "path took": 28.96,
+   "path waited": 1.09
+  },
+  {
+   "what": "Nothing to do",
+   "round": 3,
+   "wall": 0.177,
+   "cpu": 0.172
+  },
+  {
+   "what": "Running the tests",
+   "round": 3,
+   "wall": 19.043,
+   "cpu": 35.042
+  },
+  {
+   "what": "E10",
+   "round": 3,
+   "wall": 19.762,
+   "cpu": 88.645
+  },
+  {
+   "what": "E10, and back",
+   "round": 3,
+   "wall": 0.259,
+   "cpu": 0.21
+  },
+  {
+   "what": "E11",
+   "round": 3,
+   "wall": 3.854,
+   "cpu": 15.222
+  },
+  {
+   "what": "E11, and back",
+   "round": 3,
+   "wall": 3.764,
+   "cpu": 15.202
+  },
+  {
+   "what": "E12",
+   "round": 3,
+   "wall": 33.508,
+   "cpu": 161.748
+  },
+  {
+   "what": "E12, and back",
+   "round": 3,
+   "wall": 0.171,
+   "cpu": 0.165
+  },
+  {
+   "what": "From nothing, --release",
+   "round": 3,
+   "wall": 46.722,
+   "cpu": 261.197,
+   "units": 229,
+   "path": [
+    {
+     "name": "proc-macro2 build-script",
+     "waited": 0.3,
+     "took": 0.76
+    },
+    {
+     "name": "proc-macro2 build-script (run)",
+     "waited": 0.0,
+     "took": 0.29
+    },
+    {
+     "name": "proc-macro2",
+     "waited": 0.0,
+     "took": 0.2
+    },
+    {
+     "name": "quote",
+     "waited": 0.11,
+     "took": 0.25
+    },
+    {
+     "name": "syn",
+     "waited": 0.13,
+     "took": 4.13
+    },
+    {
+     "name": "serde_derive",
+     "waited": 0.0,
+     "took": 3.13
+    },
+    {
+     "name": "serde",
+     "waited": 0.0,
+     "took": 1.04
+    },
+    {
+     "name": "wasmparser",
+     "waited": 0.1,
+     "took": 7.38
+    },
+    {
+     "name": "wasm-encoder",
+     "waited": 0.0,
+     "took": 1.92
+    },
+    {
+     "name": "wast",
+     "waited": 0,
+     "took": 7.43
+    },
+    {
+     "name": "wat",
+     "waited": 0.0,
+     "took": 0.12
+    },
+    {
+     "name": "wasm-smith",
+     "waited": 0,
+     "took": 12.82
+    },
+    {
+     "name": "wasm-tools wasm-tools \"bin\"",
+     "waited": 0.0,
+     "took": 6.56
+    }
+   ],
+   "path took": 46.03,
+   "path waited": 0.64
+  }
+ ]
+}

@@ -22,9 +22,9 @@ What could make this project fail, how we would notice, and what we would do. Or
 
 ## The four assumptions that hold everything up
 
-If one of these is false, the plan changes completely, so Phase 0 tests them first:
+If one of these is false, the plan changes completely, so Phase 0 tests them first. [What its gates say](roadmap.md#what-the-gates-say), all together:
 
 1. **Agents and people make several edits for each one that matters.** If every edit had to be confirmed, there would be nothing to save. *Nobody has measured it.* WP-008.
-2. **A fast engine is right most of the time on real code, on a Mac.** WP-011.
-3. **Worktrees repeat each other's work.** Published reports support it, and so do [three public projects on Linux](../experiments/0019-shared-work/README.md). On a Mac we have only tried [the same commit](../README.md#what-works-today-before-and-after). WP-007.
-4. **Building is most of what people wait for,** and not running the tests. It depends on the project: on Linux it is false after an edit in [two of three](../experiments/0021-baselines/README.md#where-the-time-goes) (*an indication*).
+2. **A fast engine is right most of the time on real code, on a Mac.** Ours was: in four public projects none of [197 first answers](../experiments/0024-real-commits/README.md#on-a-mac) was wrong because of what it leaves out (*an indication*). WP-011 is about those of others.
+3. **Worktrees repeat each other's work.** Published reports support it, and so do three public projects, [on Linux and on a Mac](../experiments/0019-shared-work/README.md) (*an indication*). WP-007.
+4. **Building is most of what people wait for,** and not running the tests. It depends on the project: after an edit it is false in two of three, [on Linux](../experiments/0021-baselines/README.md#where-the-time-goes) and [on a Mac](../experiments/0021-baselines/README.md#on-a-mac) (*indications*).

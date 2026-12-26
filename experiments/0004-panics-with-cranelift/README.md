@@ -1,6 +1,6 @@
 # 0004: What does a panic do in code from Cranelift?
 
-**Label:** measured, on 24 December 2026, on Linux. It looks at what happens and not at times, so a busy machine does not affect it. It has not run on a Mac yet.
+**Label:** measured, on 24 December 2026 on Linux, and on the 26th on a Mac. It looks at what happens and not at times, so a busy machine does not affect it.
 
 ## Why it matters
 
@@ -25,6 +25,8 @@ The machine was GitHub's, with Ubuntu 26.04 on x86-64. [The run](https://github.
 | The panic goes through the standard library, which LLVM has compiled, and back | Right | The program ends with code 101 |
 | A panic in another thread | Right | The system ends the program (`SIGABRT`) |
 
+On an M3 Max with macOS 27.0, and with the same nightly for both, each of the five did what it had done on Linux.
+
 ## What we conclude
 
 - As rustup gives it, Cranelift cleans up after no panic. The documentation lists this for macOS and Windows, and it is the same on Linux.
@@ -32,7 +34,6 @@ The machine was GitHub's, with Ubuntu 26.04 on x86-64. [The run](https://github.
 
 ## What it does not show
 
-- What happens on a Mac. [A report](https://github.com/rust-lang/rustc_codegen_cranelift/issues/1721) says that there, too, no destructor runs and nothing is caught.
 - What it does if somebody builds that back end with `--panic-unwind-support`, or with [the change that waits](https://github.com/rust-lang/rustc_codegen_cranelift/pull/1716) for Apple processors.
 - Panics inside of destructors, and those that go through functions of C.
 

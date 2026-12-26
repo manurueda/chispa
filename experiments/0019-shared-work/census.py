@@ -17,6 +17,7 @@ import datetime
 import json
 import os
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -124,15 +125,20 @@ def build(name, at, env):
 
 
 def processor():
-    """Seconds that the processors of this machine have worked, for anybody. Nobody else is here."""
+    """Seconds that the processors of this machine have worked, for anybody. Nobody else is here. A Mac does not say it
+    like this, so there it is only what we have started."""
+    if sys.platform == 'darwin':
+        spent = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return spent.ru_utime + spent.ru_stime
     fields = [int(it) for it in Path('/proc/stat').read_text().split('\n')[0].split()[1:]]
     return (fields[0] + fields[1] + fields[2] + fields[5] + fields[6]) / os.sysconf('SC_CLK_TCK')
 
 
 def settle():
-    """Until what a build left behind has ended."""
+    """Until what a build left behind has ended. Only our cache leaves anything."""
+    ours = os.environ.get('CHISPA')
     for _ in range(600):
-        if subprocess.run(['pgrep', '-x', 'chispa|rustc'], stdout=subprocess.DEVNULL, check=False).returncode:
+        if not ours or subprocess.run(['pgrep', '-f', ours], stdout=subprocess.DEVNULL, check=False).returncode:
             return
         time.sleep(0.2)
 
@@ -325,7 +331,9 @@ def told(entry, tree):
 
 def cache(work, name):
     found = []
-    pairs = known(name, 'history')['pairs'] if name != 'native' else [pair('the same', *[pinned(work, name)] * 2, None)]
+    # Without a history, one commit in two worktrees.
+    has_history = (RESULTS / f'{name}-history.json').exists()
+    pairs = known(name, 'history')['pairs'] if has_history else [pair('the same', *[pinned(work, name)] * 2, None)]
     for it in pairs:
         store, row = work / 'store', dict(it)
         shutil.rmtree(store, ignore_errors=True)

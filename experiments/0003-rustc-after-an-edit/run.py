@@ -86,8 +86,9 @@ def rustc(command):
         # Only a question.
         os.execvp(command[0], command)
     unit = crate + (" (tests)" if "--test" in command else "")
-    if "CARGO_PRIMARY_PACKAGE" in os.environ:
-        # Always the same for these, so that asking for a profile does not change anything else.
+    if "/registry/src/" not in os.environ.get("CARGO_MANIFEST_DIR", ""):
+        # Always the same for these, so that asking for a profile does not change anything else. An edit only has crates
+        # of the project compiled again, also some that nobody asks for by name.
         os.environ["RUSTC_BOOTSTRAP"] = "1"
     said = {"unit": unit}
     if "EXP_PROFILES" in os.environ:
@@ -153,7 +154,7 @@ def build(place, args, debug, work, profiles=None, jobs=1):
     run(["cargo", "test", "--no-run", "--offline", "--locked", *args], cwd=place, env=environment(more))
     took = time.time() - started
     units = [json.loads(it) for it in log.read_text().splitlines()]
-    assert units and all(it["incremental"] for it in units if jobs == 1), (args, units)
+    assert jobs > 1 or units and all(it["incremental"] for it in units), (args, units)
     return round(took, 3), units
 
 

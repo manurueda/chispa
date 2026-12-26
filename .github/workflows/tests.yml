@@ -68,6 +68,10 @@ jobs:
         # Without it, crates/chispa/tests/costs.rs compares nothing.
         if: matrix.part == 'the rest' && runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y strace
+      - name: What stops a program and looks inside
+        # Without it, a test of the cache about debuggers does nothing. Some of these machines have it already.
+        if: matrix.part == 'cache' && runner.os == 'Linux'
+        run: command -v lldb-18 || { sudo apt-get update && sudo apt-get install -y --no-install-recommends lldb-18; }
       - name: Compile
         run: cargo --config .github/cargo.toml test ${{ matrix.of }} --locked --no-run
       - name: Tests

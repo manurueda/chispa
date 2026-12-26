@@ -124,6 +124,15 @@ def package():
             'own': folder.startswith(TREE + '/') or folder == TREE}
 
 
+def for_apple(crate, options):
+    """The linker of a Mac writes where it found each object, and where a library is going to be (experiment 0001)."""
+    if sys.platform != 'darwin':
+        return []
+    is_library = {('--crate-type', it) for it in ('proc-macro', 'cdylib', 'dylib')} & set(options)
+    name = [f'-Clink-arg=-Wl,-install_name,@rpath/lib{crate}.dylib'] if is_library else []
+    return [f'-Clink-arg=-Wl,-oso_prefix,{TREE}/', *name]
+
+
 def compile(rustc, args):
     options = pairs(args)
     out_dir, crate = value_of(options, '--out-dir'), value_of(options, '--crate-name')
@@ -135,7 +144,7 @@ def compile(rustc, args):
         if name == '--extern' and '=' in value:
             called, _, path = value.partition('=')
             externs[called] = sum_of(path)
-    more = [f'--remap-path-prefix={TREE}=.'] if 'CENSUS_NEUTRAL' in os.environ else []
+    more = [f'--remap-path-prefix={TREE}=.', *for_apple(crate, options)] if 'CENSUS_NEUTRAL' in os.environ else []
     status, _, cost = run([rustc, *args, *more])
     if status:
         write({**package(), 'crate': crate, 'failed': True, 'cost': cost})

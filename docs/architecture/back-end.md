@@ -2,7 +2,7 @@
 
 The back end turns checked Rust into machine code. rustc normally uses LLVM, which is built to produce excellent programs and takes its time. During development we want an acceptable program soon.
 
-Faster back ends exist. This page explains why swapping them gains less than people expect, what each one lacks on a Mac, and what somebody could contribute. That would be Phase 3, which [does not start before its gate is decided](../roadmap.md#what-the-gate-says-so-far), and it would happen in other people's projects. What this page says of them was read on 24 December 2026.
+Faster back ends exist. This page explains why swapping them gains less than people expect, what each one lacks on a Mac, and what somebody could contribute. That would be Phase 3, which [does not start](../roadmap.md#what-the-gate-says-so-far), and it would happen in other people's projects. What this page says of them was read on 24 December 2026.
 
 ## Why a faster back end saves so little
 
@@ -18,7 +18,7 @@ The best public comparison we have compiles one crate with everything else equal
 
 TPDE by itself is [8 to 24 times faster](https://arxiv.org/abs/2505.22610) than LLVM without optimisations. Yet the whole build gains a tenth, because code generation was only part of it. If a stage takes a share *s* of the wait, making it free gives at most 1 / (1 − *s*). With *s* = 0.2 that is 1.25 times faster, and no back end can do better.
 
-So the first task, [WP-301](../../DELEGATION.md#wp-301-back-ends-compared-on-apple-silicon), measures *s* on a Mac for real edits. Everything else on this page depends on that number. [Our first indications](../roadmap.md#what-the-gate-says-so-far), from Linux: after an edit that adds a line, LLVM is at work during 1 to 15% of the wait without debug information, and up to 29% with all of it.
+So the first task, [WP-301](../../DELEGATION.md#wp-301-back-ends-compared-on-apple-silicon), measured *s* for changes like those of people. [On a Mac, without debug information](../roadmap.md#what-the-gate-says-so-far), it is 0.05 or 0.06 in three projects, and 0.14 to 0.16 in the largest crate of a fourth (*indications*). That is why nobody here writes one.
 
 ## The candidates
 
@@ -39,7 +39,7 @@ What stops people is panics. rustup gives it [without the code that cleans up](h
 
 | How you use it today | What happens |
 |---|---|
-| As rustup gives it | No destructor runs, and nothing is caught. [Measured on Linux](../../experiments/0004-panics-with-cranelift/README.md), and [claimed for a Mac](https://github.com/rust-lang/rustc_codegen_cranelift/issues/1721). |
+| As rustup gives it | No destructor runs, and nothing is caught. [Measured](../../experiments/0004-panics-with-cranelift/README.md) on Linux and on a Mac. |
 | With `panic = "abort"`, and a process for each test | Tests that expect a panic work. A program that has to catch one does not. |
 | Built by yourself with [`--panic-unwind-support`](https://github.com/rust-lang/rustc_codegen_cranelift/blob/c9046282d12adf36e04cd9f820eafe9582185fca/build_system/usage.txt#L34) | It cleans up on Linux. On a Mac the linker [refuses the program](https://github.com/rust-lang/rustc_codegen_cranelift/pull/1716). *Claimed.* |
 
@@ -47,7 +47,7 @@ What stops people is panics. rustup gives it [without the code that cleans up](h
 
 [brrrlift](https://github.com/tinkworks/brrrlift) already hands out Cranelift with panics working on Apple silicon, for stable Rust 1.99.1 and 1.100.1, under a licence that is not open source.
 
-So [WP-302](../../DELEGATION.md#wp-302-cranelift-panics-that-clean-up-on-apple-silicon) starts by helping these two changes in. What would protect people at once is smaller: a compiler that refuses, with a message, what it cannot clean up. The report proposes that too.
+So what is left of [WP-302](../../DELEGATION.md#wp-302-cranelift-panics-that-clean-up-on-apple-silicon) is to help these two changes in. What would protect people at once is smaller: a compiler that refuses, with a message, what it cannot clean up. The report proposes that too.
 
 ### TPDE
 
@@ -65,7 +65,7 @@ It is new. We have only [asked it to check](../engines.md#forge), which generate
 
 Two warnings. Version 0.2.3 can generate [wrong code on Apple silicon](https://github.com/0xtlt/forge/pull/1746), also from [safe Rust in a debug build](https://github.com/0xtlt/forge/pull/1687); both are fixed and not released. And it [does not speed up a debug edit](https://github.com/0xtlt/forge/blob/f5d90ad3ef52f108c407f0822528f3aba1004685/docs/benchmarks.md?plain=1#L181): 0.423 and 0.420 seconds in ripgrep. The gain is in builds from nothing and with `--release`, where the same edit goes from 3.021 to 0.809.
 
-If that improves, it covers on a Mac what we wanted from TPDE, so [WP-301](../../DELEGATION.md#wp-301-back-ends-compared-on-apple-silicon) compares it with the others before anybody starts a port.
+If that improves, it covers on a Mac what we wanted from TPDE.
 
 ### A back end of our own
 
@@ -95,7 +95,7 @@ So 12% less processor time, and 1% less waiting. It has no debug information, [i
 
 **Who would maintain it?** Nobody has offered. RustcTpde needs [the nightly of one day](https://github.com/jonastahl/RustcTpde/blob/863bb9b72173c19b381cff675ee4b44e278dd860/rust-toolchain.toml), because that interface has no stable version. Cranelift and Forge have one main author each. How it would be tested is [below](#how-it-earns-trust), all of it.
 
-The answer for now is no. [WP-308](../../DELEGATION.md#wp-308-study-straight-from-mir-to-arm64) writes down what evidence would change it.
+The answer is no. What would change it is in [D29](../decisions.md).
 
 ## Slower programs are fine, up to a point
 
@@ -116,7 +116,7 @@ A fast build mixes code: your crate from the fast back end, the standard library
 - how a panic crosses from one side to the other;
 - thread-local variables.
 
-Rust's own calling convention is not stable, so tests have to check these rules again with each version of the compiler ([WP-304](../../DELEGATION.md#wp-304-two-back-ends-in-one-program)).
+Rust's own calling convention is not stable, so tests have to check these rules again with each version of the compiler. That would be [WP-304](../../DELEGATION.md#wp-304-two-back-ends-in-one-program), and nobody does it while Phase 3 does not start.
 
 **Some of those tests exist.** [ABI Cafe](https://github.com/Gankra/abi-cafe) writes small programs in which the code of two compilers calls each other. Cranelift's project [runs it on an Apple processor](https://github.com/rust-lang/rustc_codegen_cranelift/blob/c9046282d12adf36e04cd9f820eafe9582185fca/.github/workflows/abi-cafe.yml#L39), [in both directions](https://github.com/rust-lang/rustc_codegen_cranelift/blob/c9046282d12adf36e04cd9f820eafe9582185fca/build_system/abi_cafe.rs#L45) with LLVM, for the [conventions of C and of Rust](https://github.com/rust-lang/rustc_codegen_cranelift/blob/c9046282d12adf36e04cd9f820eafe9582185fca/build_system/abi_cafe.rs#L56). It takes any other back end for rustc [as an argument](https://github.com/rust-lang/rustc_codegen_cranelift/blob/c9046282d12adf36e04cd9f820eafe9582185fca/build_system/abi_cafe.rs#L62). *Code.*
 
@@ -127,7 +127,7 @@ Rust's own calling convention is not stable, so tests have to check these rules 
 | Each of them as argument and as result, by reference, up to 16 at once, and in structs of up to 16 fields [next to a byte and a float](https://github.com/Gankra/abi-cafe/blob/94d38030419eb00a1ba80e5e2b4d763dcee58db4/src/harness/read/procgen.rs#L133) | Closures, trait objects, `async`, generics |
 | | A panic that crosses from one side to the other, thread-local variables, the size of the stack |
 
-So whoever takes WP-304 begins with the right column. The left one uses always the same values, unless you ask for [random ones](https://github.com/Gankra/abi-cafe/blob/94d38030419eb00a1ba80e5e2b4d763dcee58db4/docs/src/harness/combos/values.md?plain=1#L8).
+So whoever does that begins with the right column. The left one uses always the same values, unless you ask for [random ones](https://github.com/Gankra/abi-cafe/blob/94d38030419eb00a1ba80e5e2b4d763dcee58db4/docs/src/harness/combos/values.md?plain=1#L8).
 
 ## Below the crate
 

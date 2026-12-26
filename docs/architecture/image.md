@@ -37,6 +37,8 @@ Extra time compared with Wild 0.11.0, on an M4 Mac mini, in three programs. **Pu
 | Apple `ld` | What everybody uses | +109% to +161% |
 | LLD | Not the default for Rust on macOS | +203% to +320% |
 
+On an M3 Max that was busy, LLD made people wait [11 to 32% longer](../../experiments/0010-floors/README.md#larger-programs) than Apple's linker, with a bit over half of its processor time (*an indication*).
+
 None of them links incrementally on a Mac. Wild has begun an incremental mode, [only for Linux on x86-64](https://github.com/wild-linker/wild/blob/7481fb03ad2b580ef04fe8ae261018a8f324ee85/libwild/src/incremental.rs#L17). Since Wild is written in Rust, welcomes contributions and is already the fastest there, it is where our work goes ([WP-402](../../DELEGATION.md#wp-402-linkers-that-work-on-a-mac)). Our own is not one more in this table: it only knows [one case](#link-less).
 
 ## What must stay true
@@ -190,7 +192,7 @@ What helps every project is already there or on its way: [linking less](#link-le
 
 ## How it earns trust
 
-All of this is for programs in two parts. The first four have begun, in [the tests of `chispa-link`](../../crates/chispa-link/tests/cargo/boundaries.rs) and in [four projects on one Mac](../../experiments/0018-our-own-linker/README.md#are-they-the-same-programs), where nobody has started a program from a debugger yet. The fifth has [a script](../../experiments/0024-real-commits/), which has only run on Linux, where no program is cut in two.
+All of this is for programs in two parts. The first four have begun, in [the tests of `chispa-link`](../../crates/chispa-link/tests/cargo/boundaries.rs) and in [four projects on one Mac](../../experiments/0018-our-own-linker/README.md#are-they-the-same-programs), where nobody has started a program from a debugger yet. The fifth has run on one Mac: [207 commits and small edits of four projects](../../experiments/0024-real-commits/README.md#on-a-mac), with 1,346 programs in two parts, and nothing was wrong because of them (*an indication*).
 
 1. **The checker,** on every image, against the table above.
 2. **Comparison** with a full link of the same objects: same functions, same code in each one, references to the same targets.

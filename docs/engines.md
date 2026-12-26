@@ -73,7 +73,7 @@ What counts while you work is how long the first answer takes after an edit. The
 |---|---|---|
 | **Ohm** | It [leaves alone](https://github.com/astral-experiments/ohm/blob/d2b25302af10a66c0edc8bac3bfaf6282693db18/docs/optimizations.md?plain=1#L7-L20) the crates that cannot see the edit too, and only links them again. In what it does compile, its front end [uses several cores](https://github.com/astral-experiments/ohm/blob/d2b25302af10a66c0edc8bac3bfaf6282693db18/docs/optimizations.md?plain=1#L559). On Linux, and not on a Mac, it brings [a faster linker](https://github.com/astral-experiments/ohm/blob/d2b25302af10a66c0edc8bac3bfaf6282693db18/docs/optimizations.md?plain=1#L428-L437) too. | It runs all the tests again |
 | **Forge** | Nothing that we have seen. What it does faster is to generate code, and `check` generates none. With a stable Rust, its `check` has one thread, as that of Cargo. | You check everything twice, in two directories |
-| **Cranelift** | Less time to generate code. After an edit, and without debug information, that was [between 1 and 15%](roadmap.md#what-the-gate-says-so-far) of the wait in two projects on Linux. | It runs all the tests again, with a process for each. And if one fails, you wait for stock Rust too. |
+| **Cranelift** | Less time to generate code. Without debug information, LLVM is at work during [1 to 6% of the wait](roadmap.md#what-the-gate-says-so-far) after edits in three projects, and 13 to 16% in the largest crate of a fourth. There Cranelift saves 5% of the wait on Linux. | It runs all the tests again, with a process for each. And if one fails, you wait for stock Rust too. |
 
 And this is so for the three:
 

@@ -1,0 +1,169 @@
+{"project": "octocrab", "setup": "nothing", "step": "first", "wait": 101.124, "processor": 170.263, "largest": 2550, "compiled": 204, "programs": 1, "disk": 1945}
+{"project": "octocrab", "setup": "macros at 1", "step": "first", "wait": 107.854, "processor": 245.816, "largest": 2525, "compiled": 204, "programs": 1, "disk": 1922}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 22.571, "processor": 16.869, "largest": 2095, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 25.042, "processor": 15.374, "largest": 2100, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 35.062, "processor": 16.726, "largest": 2099, "compiled": 1, "programs": 1, "round": 0}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 44.241, "processor": 16.698, "largest": 2078, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 23.664, "processor": 17.844, "largest": 2040, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 26.636, "processor": 16.9, "largest": 2075, "compiled": 1, "programs": 1, "round": 1}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 31.164, "processor": 16.085, "largest": 2098, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 20.879, "processor": 16.579, "largest": 2100, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 17.95, "processor": 16.37, "largest": 2093, "compiled": 1, "programs": 1, "round": 2}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 23.088, "processor": 16.928, "largest": 1936, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 24.415, "processor": 17.717, "largest": 1976, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 14.475, "processor": 15.827, "largest": 2092, "compiled": 1, "programs": 1, "round": 3}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 13.431, "processor": 14.677, "largest": 2102, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 14.982, "processor": 14.702, "largest": 2104, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 13.156, "processor": 15.409, "largest": 2091, "compiled": 1, "programs": 1, "round": 4}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 11.789, "processor": 13.594, "largest": 2103, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 11.085, "processor": 13.308, "largest": 2099, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 15.116, "processor": 14.727, "largest": 2099, "compiled": 1, "programs": 1, "round": 5}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 11.311, "processor": 12.422, "largest": 2095, "compiled": 1, "programs": 1, "round": 6}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 11.853, "processor": 13.718, "largest": 2099, "compiled": 1, "programs": 1, "round": 6}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 16.069, "processor": 14.542, "largest": 2088, "compiled": 1, "programs": 1, "round": 6}
+{"project": "octocrab", "setup": "macros at 1", "step": "a line more", "wait": 10.786, "processor": 12.637, "largest": 2098, "compiled": 1, "programs": 1, "round": 7}
+{"project": "octocrab", "setup": "nothing, again", "step": "a line more", "wait": 11.799, "processor": 13.714, "largest": 2091, "compiled": 1, "programs": 1, "round": 7}
+{"project": "octocrab", "setup": "nothing", "step": "a line more", "wait": 13.755, "processor": 15.626, "largest": 2095, "compiled": 1, "programs": 1, "round": 7}
+{"step": "profile", "unit": "octocrab, src lib.rs", "all": 9183.7, "macros": {"expand_derive_proc_macro_outer": 182.05, "proc_macro_decls_static": 0.0, "expand_crate": 376.94, "expand_proc_macro": 838.99}, "calls": 2388, "project": "octocrab", "setup": "nothing"}
+{"step": "profile", "unit": "octocrab, src lib.rs, its tests", "all": 6914.3, "macros": {"expand_derive_proc_macro_outer": 192.16, "proc_macro_decls_static": 0.0, "expand_crate": 440.03, "expand_proc_macro": 878.66}, "calls": 2422, "project": "octocrab", "setup": "nothing"}
+{"step": "profile", "unit": "octocrab, src lib.rs", "all": 9006.7, "macros": {"expand_derive_proc_macro_outer": 179.16, "proc_macro_decls_static": 0.0, "expand_crate": 367.11, "expand_proc_macro": 835.27}, "calls": 2388, "project": "octocrab", "setup": "nothing"}
+{"step": "profile", "unit": "octocrab, src lib.rs, its tests", "all": 6767.7, "macros": {"expand_derive_proc_macro_outer": 183.51, "proc_macro_decls_static": 0.0, "expand_crate": 400.32, "expand_proc_macro": 845.45}, "calls": 2422, "project": "octocrab", "setup": "nothing"}
+{"step": "profile", "unit": "octocrab, src lib.rs", "all": 9489.3, "macros": {"expand_derive_proc_macro_outer": 182.86, "proc_macro_decls_static": 0.0, "expand_crate": 366.39, "expand_proc_macro": 842.16}, "calls": 2388, "project": "octocrab", "setup": "nothing"}
+{"step": "profile", "unit": "octocrab, src lib.rs, its tests", "all": 6978.3, "macros": {"expand_derive_proc_macro_outer": 186.9, "proc_macro_decls_static": 0.0, "expand_crate": 464.87, "expand_proc_macro": 863.37}, "calls": 2422, "project": "octocrab", "setup": "nothing"}
+{"step": "profile", "unit": "octocrab, src lib.rs", "all": 32024.1, "macros": {"expand_derive_proc_macro_outer": 570.21, "proc_macro_decls_static": 0.0, "expand_crate": 1414.95, "expand_proc_macro": 2069.43}, "calls": 2388, "project": "octocrab", "setup": "macros at 1"}
+{"step": "profile", "unit": "octocrab, src lib.rs, its tests", "all": 18136.9, "macros": {"expand_derive_proc_macro_outer": 669.78, "proc_macro_decls_static": 0.0, "expand_crate": 1464.87, "expand_proc_macro": 1556.38}, "calls": 2422, "project": "octocrab", "setup": "macros at 1"}
+{"step": "profile", "unit": "octocrab, src lib.rs", "all": 18008.4, "macros": {"expand_derive_proc_macro_outer": 531.71, "proc_macro_decls_static": 0.0, "expand_crate": 933.27, "expand_proc_macro": 1099.27}, "calls": 2388, "project": "octocrab", "setup": "macros at 1"}
+{"step": "profile", "unit": "octocrab, src lib.rs, its tests", "all": 12683.1, "macros": {"expand_derive_proc_macro_outer": 332.86, "proc_macro_decls_static": 0.0, "expand_crate": 903.37, "expand_proc_macro": 1071.67}, "calls": 2422, "project": "octocrab", "setup": "macros at 1"}
+{"step": "profile", "unit": "octocrab, src lib.rs", "all": 8747.1, "macros": {"expand_derive_proc_macro_outer": 197.41, "proc_macro_decls_static": 0.0, "expand_crate": 416.72, "expand_proc_macro": 509.71}, "calls": 2388, "project": "octocrab", "setup": "macros at 1"}
+{"step": "profile", "unit": "octocrab, src lib.rs, its tests", "all": 10373.1, "macros": {"expand_derive_proc_macro_outer": 278.21, "proc_macro_decls_static": 0.0, "expand_crate": 688.02, "expand_proc_macro": 793.25}, "calls": 2422, "project": "octocrab", "setup": "macros at 1"}
+{"project": "helix", "setup": "nothing", "step": "first", "wait": 72.139, "processor": 224.263, "largest": 1114, "compiled": 252, "programs": 26, "disk": 3923}
+{"project": "helix", "setup": "lines", "step": "first", "wait": 48.348, "processor": 170.63, "largest": 999, "compiled": 252, "programs": 26, "disk": 2836}
+{"project": "helix", "setup": "none", "step": "first", "wait": 52.089, "processor": 157.619, "largest": 944, "compiled": 252, "programs": 26, "disk": 2154}
+{"project": "helix", "setup": "lines, and none below", "step": "first", "wait": 63.436, "processor": 178.488, "largest": 999, "compiled": 252, "programs": 26, "disk": 2553}
+{"project": "helix", "setup": "together", "step": "first", "wait": 68.275, "processor": 227.952, "largest": 998, "compiled": 252, "programs": 26, "disk": 2599}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 15.176, "processor": 19.373, "largest": 809, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 11.173, "processor": 19.427, "largest": 811, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 10.374, "processor": 19.13, "largest": 742, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 6.633, "processor": 18.937, "largest": 751, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 4.007, "processor": 18.686, "largest": 741, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 6.38, "processor": 19.93, "largest": 716, "compiled": 8, "programs": 26, "round": 0}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 3.952, "processor": 18.616, "largest": 809, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 4.287, "processor": 19.482, "largest": 713, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 3.997, "processor": 18.407, "largest": 749, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 4.128, "processor": 18.365, "largest": 729, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 4.292, "processor": 18.893, "largest": 809, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 4.163, "processor": 18.978, "largest": 728, "compiled": 8, "programs": 26, "round": 1}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 4.342, "processor": 18.878, "largest": 808, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 4.405, "processor": 18.799, "largest": 728, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 4.441, "processor": 19.956, "largest": 713, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 4.181, "processor": 18.96, "largest": 808, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 4.395, "processor": 18.778, "largest": 757, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 5.467, "processor": 19.566, "largest": 729, "compiled": 8, "programs": 26, "round": 2}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 5.904, "processor": 19.608, "largest": 729, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 3.9, "processor": 18.955, "largest": 751, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 3.955, "processor": 19.234, "largest": 810, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 3.834, "processor": 18.454, "largest": 727, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 4.207, "processor": 19.886, "largest": 713, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 4.259, "processor": 20.222, "largest": 809, "compiled": 8, "programs": 26, "round": 3}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 4.435, "processor": 20.626, "largest": 811, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 4.386, "processor": 20.42, "largest": 809, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 4.735, "processor": 20.218, "largest": 728, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 5.386, "processor": 20.536, "largest": 728, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 8.32, "processor": 19.619, "largest": 755, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 13.172, "processor": 20.225, "largest": 714, "compiled": 8, "programs": 26, "round": 4}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 9.67, "processor": 18.9, "largest": 754, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 5.431, "processor": 19.556, "largest": 810, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 4.982, "processor": 19.888, "largest": 811, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 4.865, "processor": 19.233, "largest": 729, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 4.164, "processor": 18.988, "largest": 728, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 4.49, "processor": 19.969, "largest": 712, "compiled": 8, "programs": 26, "round": 5}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 4.214, "processor": 19.397, "largest": 729, "compiled": 8, "programs": 26, "round": 6}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 5.624, "processor": 20.115, "largest": 810, "compiled": 8, "programs": 26, "round": 6}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 4.659, "processor": 19.007, "largest": 728, "compiled": 8, "programs": 26, "round": 6}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 4.559, "processor": 18.932, "largest": 754, "compiled": 8, "programs": 26, "round": 6}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 4.841, "processor": 19.758, "largest": 810, "compiled": 8, "programs": 26, "round": 6}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 4.857, "processor": 20.159, "largest": 713, "compiled": 8, "programs": 26, "round": 6}
+{"project": "helix", "setup": "lines, and none below", "step": "a line more", "wait": 4.387, "processor": 18.973, "largest": 729, "compiled": 8, "programs": 26, "round": 7}
+{"project": "helix", "setup": "nothing, again", "step": "a line more", "wait": 4.701, "processor": 19.916, "largest": 809, "compiled": 8, "programs": 26, "round": 7}
+{"project": "helix", "setup": "lines", "step": "a line more", "wait": 4.746, "processor": 19.666, "largest": 751, "compiled": 8, "programs": 26, "round": 7}
+{"project": "helix", "setup": "together", "step": "a line more", "wait": 4.681, "processor": 19.405, "largest": 728, "compiled": 8, "programs": 26, "round": 7}
+{"project": "helix", "setup": "none", "step": "a line more", "wait": 4.592, "processor": 20.081, "largest": 713, "compiled": 8, "programs": 26, "round": 7}
+{"project": "helix", "setup": "nothing", "step": "a line more", "wait": 5.29, "processor": 19.696, "largest": 809, "compiled": 8, "programs": 26, "round": 7}
+{"step": "profile", "unit": "helix_core, helix-core src lib.rs", "all": 804.9, "macros": {"expand_derive_proc_macro_outer": 3.01, "expand_crate": 33.42, "expand_proc_macro": 14.37}, "calls": 40, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_core, helix-core src lib.rs, its tests", "all": 1693.3, "macros": {"expand_derive_proc_macro_outer": 3.05, "proc_macro_decls_static": 0.0, "expand_crate": 63.4, "expand_proc_macro": 14.49}, "calls": 40, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_dap, helix-dap src lib.rs", "all": 511.8, "macros": {"expand_derive_proc_macro_outer": 0.55, "expand_crate": 6.22, "expand_proc_macro": 2.8}, "calls": 9, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_dap, helix-dap src lib.rs, its tests", "all": 173.9, "macros": {"expand_derive_proc_macro_outer": 0.61, "expand_crate": 6.39, "expand_proc_macro": 2.87}, "calls": 9, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_lsp, helix-lsp src lib.rs", "all": 775.4, "macros": {"expand_derive_proc_macro_outer": 1.19, "expand_crate": 12.97, "expand_proc_macro": 5.89}, "calls": 29, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_lsp, helix-lsp src lib.rs, its tests", "all": 539.9, "macros": {"expand_derive_proc_macro_outer": 1.12, "expand_crate": 14.5, "expand_proc_macro": 5.64}, "calls": 29, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_term, helix-term src lib.rs", "all": 1810.6, "macros": {"expand_derive_proc_macro_outer": 0.31, "expand_crate": 73.28, "expand_proc_macro": 1.77}, "calls": 10, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_term, helix-term src lib.rs, its tests", "all": 1732.1, "macros": {"expand_derive_proc_macro_outer": 0.35, "expand_crate": 80.99, "expand_proc_macro": 1.89}, "calls": 10, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_tui, helix-tui src lib.rs", "all": 336.0, "macros": {"expand_crate": 12.1}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_tui, helix-tui src lib.rs, its tests", "all": 564.9, "macros": {"expand_crate": 19.76}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_vcs, helix-vcs src lib.rs", "all": 435.5, "macros": {"expand_crate": 4.42}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_vcs, helix-vcs src lib.rs, its tests", "all": 523.1, "macros": {"expand_crate": 7.12, "expand_proc_macro": 0.68}, "calls": 8, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_view, helix-view src lib.rs", "all": 1001.9, "macros": {"expand_derive_proc_macro_outer": 5.76, "expand_crate": 43.48, "expand_proc_macro": 27.11}, "calls": 81, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_view, helix-view src lib.rs, its tests", "all": 1083.5, "macros": {"expand_derive_proc_macro_outer": 5.76, "expand_crate": 62.28, "expand_proc_macro": 27.36}, "calls": 81, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "hx, helix-term src main.rs", "all": 1013.1, "macros": {"expand_crate": 1.6, "expand_proc_macro": 0.42}, "calls": 1, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "hx, helix-term src main.rs, its tests", "all": 364.8, "macros": {"expand_crate": 2.89, "expand_proc_macro": 0.43}, "calls": 1, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "indent, helix-core tests indent.rs, its tests", "all": 427.7, "macros": {"expand_crate": 2.93}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "integration, helix-term tests integration.rs, its tests", "all": 88.6, "macros": {"expand_crate": 0.62}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "terminal, helix-tui tests terminal.rs, its tests", "all": 249.3, "macros": {"expand_crate": 0.98}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "text, helix-tui tests text.rs, its tests", "all": 247.1, "macros": {"expand_crate": 1.93}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "visual_annotations, helix-core tests visual_annotations.rs, its tests", "all": 145.9, "macros": {"expand_crate": 0.92}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_block, helix-tui tests widgets_block.rs, its tests", "all": 72.8, "macros": {"expand_crate": 0.47}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_list, helix-tui tests widgets_list.rs, its tests", "all": 71.9, "macros": {"expand_crate": 0.6}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_paragraph, helix-tui tests widgets_paragraph.rs, its tests", "all": 67.5, "macros": {"expand_crate": 0.69}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_table, helix-tui tests widgets_table.rs, its tests", "all": 73.8, "macros": {"expand_crate": 0.58}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "xtask, xtask src main.rs, its tests", "all": 333.7, "macros": {"expand_crate": 4.49}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_core, helix-core src lib.rs", "all": 791.6, "macros": {"expand_derive_proc_macro_outer": 2.96, "expand_crate": 32.41, "expand_proc_macro": 14.43}, "calls": 40, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_core, helix-core src lib.rs, its tests", "all": 1361.9, "macros": {"expand_derive_proc_macro_outer": 2.96, "proc_macro_decls_static": 0.0, "expand_crate": 63.67, "expand_proc_macro": 14.22}, "calls": 40, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_dap, helix-dap src lib.rs", "all": 534.4, "macros": {"expand_derive_proc_macro_outer": 0.58, "expand_crate": 6.07, "expand_proc_macro": 2.83}, "calls": 9, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_dap, helix-dap src lib.rs, its tests", "all": 187.9, "macros": {"expand_derive_proc_macro_outer": 0.66, "expand_crate": 6.09, "expand_proc_macro": 2.92}, "calls": 9, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_lsp, helix-lsp src lib.rs", "all": 779.6, "macros": {"expand_derive_proc_macro_outer": 1.14, "expand_crate": 13.01, "expand_proc_macro": 5.67}, "calls": 29, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_lsp, helix-lsp src lib.rs, its tests", "all": 470.3, "macros": {"expand_derive_proc_macro_outer": 1.17, "expand_crate": 16.66, "expand_proc_macro": 5.76}, "calls": 29, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_term, helix-term src lib.rs", "all": 1935.8, "macros": {"expand_derive_proc_macro_outer": 0.29, "expand_crate": 72.47, "expand_proc_macro": 1.66}, "calls": 10, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_term, helix-term src lib.rs, its tests", "all": 1994.5, "macros": {"expand_derive_proc_macro_outer": 0.34, "expand_crate": 80.56, "expand_proc_macro": 1.84}, "calls": 10, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_tui, helix-tui src lib.rs", "all": 364.8, "macros": {"expand_crate": 12.09}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_tui, helix-tui src lib.rs, its tests", "all": 506.8, "macros": {"expand_crate": 20.51}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_vcs, helix-vcs src lib.rs", "all": 431.4, "macros": {"expand_crate": 4.05}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_vcs, helix-vcs src lib.rs, its tests", "all": 476.2, "macros": {"expand_crate": 7.04, "expand_proc_macro": 0.66}, "calls": 8, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_view, helix-view src lib.rs", "all": 900.0, "macros": {"expand_derive_proc_macro_outer": 5.81, "expand_crate": 43.32, "expand_proc_macro": 26.87}, "calls": 81, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_view, helix-view src lib.rs, its tests", "all": 1169.7, "macros": {"expand_derive_proc_macro_outer": 5.82, "expand_crate": 79.98, "expand_proc_macro": 27.57}, "calls": 81, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "hx, helix-term src main.rs", "all": 1000.6, "macros": {"expand_crate": 1.78, "expand_proc_macro": 0.41}, "calls": 1, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "hx, helix-term src main.rs, its tests", "all": 267.1, "macros": {"expand_crate": 1.94, "expand_proc_macro": 0.42}, "calls": 1, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "indent, helix-core tests indent.rs, its tests", "all": 389.5, "macros": {"expand_crate": 2.64}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "integration, helix-term tests integration.rs, its tests", "all": 69.6, "macros": {"expand_crate": 0.64}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "terminal, helix-tui tests terminal.rs, its tests", "all": 240.2, "macros": {"expand_crate": 1.2}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "text, helix-tui tests text.rs, its tests", "all": 265.4, "macros": {"expand_crate": 2.0}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "visual_annotations, helix-core tests visual_annotations.rs, its tests", "all": 157.9, "macros": {"expand_crate": 1.27}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_block, helix-tui tests widgets_block.rs, its tests", "all": 68.8, "macros": {"expand_crate": 0.65}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_list, helix-tui tests widgets_list.rs, its tests", "all": 67.4, "macros": {"expand_crate": 0.56}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_paragraph, helix-tui tests widgets_paragraph.rs, its tests", "all": 72.5, "macros": {"expand_crate": 0.62}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_table, helix-tui tests widgets_table.rs, its tests", "all": 72.7, "macros": {"expand_crate": 0.61}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "xtask, xtask src main.rs, its tests", "all": 296.8, "macros": {"expand_crate": 4.44}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_core, helix-core src lib.rs", "all": 818.1, "macros": {"expand_derive_proc_macro_outer": 3.03, "expand_crate": 33.68, "expand_proc_macro": 14.44}, "calls": 40, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_core, helix-core src lib.rs, its tests", "all": 1708.2, "macros": {"expand_derive_proc_macro_outer": 3.03, "proc_macro_decls_static": 0.0, "expand_crate": 64.57, "expand_proc_macro": 14.35}, "calls": 40, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_dap, helix-dap src lib.rs", "all": 567.4, "macros": {"expand_derive_proc_macro_outer": 0.57, "expand_crate": 5.91, "expand_proc_macro": 2.77}, "calls": 9, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_dap, helix-dap src lib.rs, its tests", "all": 199.6, "macros": {"expand_derive_proc_macro_outer": 0.6, "expand_crate": 5.81, "expand_proc_macro": 2.85}, "calls": 9, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_lsp, helix-lsp src lib.rs", "all": 720.9, "macros": {"expand_derive_proc_macro_outer": 1.16, "expand_crate": 12.88, "expand_proc_macro": 5.85}, "calls": 29, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_lsp, helix-lsp src lib.rs, its tests", "all": 478.2, "macros": {"expand_derive_proc_macro_outer": 1.18, "expand_crate": 16.2, "expand_proc_macro": 5.77}, "calls": 29, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_term, helix-term src lib.rs", "all": 1911.1, "macros": {"expand_derive_proc_macro_outer": 0.32, "expand_crate": 71.99, "expand_proc_macro": 1.71}, "calls": 10, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_term, helix-term src lib.rs, its tests", "all": 1847.3, "macros": {"expand_derive_proc_macro_outer": 0.35, "expand_crate": 99.96, "expand_proc_macro": 2.32}, "calls": 10, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_tui, helix-tui src lib.rs", "all": 443.6, "macros": {"expand_crate": 12.36}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_tui, helix-tui src lib.rs, its tests", "all": 535.4, "macros": {"expand_crate": 20.45}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_vcs, helix-vcs src lib.rs", "all": 413.3, "macros": {"expand_crate": 4.0}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_vcs, helix-vcs src lib.rs, its tests", "all": 476.8, "macros": {"expand_crate": 7.12, "expand_proc_macro": 0.69}, "calls": 8, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_view, helix-view src lib.rs", "all": 1035.8, "macros": {"expand_derive_proc_macro_outer": 5.95, "expand_crate": 48.17, "expand_proc_macro": 28.0}, "calls": 81, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "helix_view, helix-view src lib.rs, its tests", "all": 1148.5, "macros": {"expand_derive_proc_macro_outer": 5.77, "expand_crate": 62.53, "expand_proc_macro": 27.66}, "calls": 81, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "hx, helix-term src main.rs", "all": 905.7, "macros": {"expand_crate": 1.88, "expand_proc_macro": 0.45}, "calls": 1, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "hx, helix-term src main.rs, its tests", "all": 278.8, "macros": {"expand_crate": 1.87, "expand_proc_macro": 0.44}, "calls": 1, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "indent, helix-core tests indent.rs, its tests", "all": 442.8, "macros": {"expand_crate": 2.6}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "integration, helix-term tests integration.rs, its tests", "all": 69.7, "macros": {"expand_crate": 0.54}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "terminal, helix-tui tests terminal.rs, its tests", "all": 218.3, "macros": {"expand_crate": 1.12}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "text, helix-tui tests text.rs, its tests", "all": 306.5, "macros": {"expand_crate": 1.86}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "visual_annotations, helix-core tests visual_annotations.rs, its tests", "all": 150.7, "macros": {"expand_crate": 1.31}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_block, helix-tui tests widgets_block.rs, its tests", "all": 66.4, "macros": {"expand_crate": 0.57}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_list, helix-tui tests widgets_list.rs, its tests", "all": 64.4, "macros": {"expand_crate": 0.54}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_paragraph, helix-tui tests widgets_paragraph.rs, its tests", "all": 101.5, "macros": {"expand_crate": 0.53}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "widgets_table, helix-tui tests widgets_table.rs, its tests", "all": 66.7, "macros": {"expand_crate": 0.52}, "calls": 0, "project": "helix", "setup": "nothing"}
+{"step": "profile", "unit": "xtask, xtask src main.rs, its tests", "all": 351.2, "macros": {"expand_crate": 4.48}, "calls": 0, "project": "helix", "setup": "nothing"}

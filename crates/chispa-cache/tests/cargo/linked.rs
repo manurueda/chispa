@@ -110,6 +110,39 @@ fn a_debugger_shows_the_sources_of_the_worktree_where_it_starts() {
     assert!(elsewhere.contains("overflow in the second one"), "{elsewhere}");
 }
 
+/// What can debug here, if anything. A Mac that is not in developer mode asks for a password before it lets anybody.
+fn debugger() -> Option<&'static str> {
+    let said =
+        |program: &str, word: &str| Command::new(program).arg(word).output().ok().filter(|it| it.status.success());
+    if cfg!(target_os = "macos") {
+        let mode = said("/usr/sbin/DevToolsSecurity", "-status")?;
+        return String::from_utf8_lossy(&mode.stdout).contains("enabled").then_some("lldb");
+    }
+    ["lldb", "lldb-20", "lldb-19", "lldb-18", "lldb-17"].into_iter().find(|it| said(it, "--version").is_some())
+}
+
+/// Lines, steps, traces and variables, in a program that nobody has compiled in this worktree.
+#[test]
+fn a_debugger_stops_steps_and_names_things_in_a_program_from_another_worktree() {
+    let Some(debugger) = debugger() else { return eprintln!("nothing here can debug") };
+    let desk = Desk::with(PLAIN);
+    let (one, two) = (desk.worktree("one"), desk.worktree("two"));
+    one.build("build -p plain");
+    assert_eq!(two.build("build -p plain").has("plain"), !shares_programs());
+    let commands =
+        ["breakpoint set --file lib.rs --line 5", "run", "bt", "frame variable", "next", "finish", "continue"];
+    let mut session = Command::new(debugger);
+    session.args(["--no-lldbinit", "--batch"]).args(commands.iter().flat_map(|it| ["-o", it]));
+    let output = session.arg("target/debug/plain").current_dir(&two.path).output().unwrap();
+    let said = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+    // Each one after the one before: where it stops, who called, with what, one step, back in the caller, and its end.
+    let expected = ["lib.rs:5", "main.rs:2", "a = 1", "b = 2", "lib.rs:6", "main.rs:2", "3 [1, 2] leaf/src/lib.rs"];
+    let mut rest = &*said;
+    for it in expected {
+        rest = rest.split_once(it).unwrap_or_else(|| panic!("{it} is not there, or too soon: {said}")).1;
+    }
+}
+
 /// What the compiler remembers of a program is kept too, once we know what links it.
 #[test]
 fn the_first_edit_of_a_program_starts_from_another_worktree() {
