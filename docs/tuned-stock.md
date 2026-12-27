@@ -100,7 +100,7 @@ We tried the LLD that comes with Rust, and not one of a distribution. On x86-64 
 - **Only one version of each package.** The older ones took [0 to 4%](../experiments/0014-settings-of-stock-rust/README.md#result) of the processor time of the first build in four projects, and nothing after an edit.
 - **Large pages for the memory of rustc**, on Linux only (`MALLOC_CONF=thp:always,metadata_thp:always`). It gave 4 to 7% less processor time in two projects, and less waiting that we can tell from chance only in one. It is a variable that your tests would see too, so it is not among the lines.
 
-There is one that costs much and that nobody sees: **if the variable `CI` exists, Cargo compiles nothing incrementally** since 1.99 (*code*), and it is enough that it is there, without a value. If your edits are slow only in a container or in the sandbox of an agent, type `env | grep '^CI='` there.
+There is one that costs much and that nobody sees: **if the variable `CI` exists, Cargo compiles nothing incrementally** since 1.99 (*code*), and it is enough that it is there, without a value. If your edits are slow only in a container or in the sandbox of an agent, type `env | grep '^CI='` there. If you cannot take it away, `incremental = true` under `[build]` in `.cargo/config.toml` counts for more than it, for `--release` too. In a profile it does not. We tried it with Cargo 1.100.1.
 
 ## Undo them
 

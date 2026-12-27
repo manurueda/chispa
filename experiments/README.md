@@ -28,6 +28,7 @@ Each folder answers one question and holds everything needed to check the answer
 | [0023](0023-what-macros-read/) | What do popular macros and build scripts look at without saying so? | A list, no timing, on a Mac | 20 of 47 macros and 13 of 41 build scripts do. Eleven macros read files or folders of your project, and Cargo does not see when those change |
 | [0024](0024-real-commits/) | In real projects, does the first answer ever say something else than stock Rust? | Answers compared, no timing, on Linux and on a Mac | In 704 real commits and small edits of seven projects none was wrong. One was another than the last on both, because of the name of a temporary folder |
 | [0025](0025-scripts-in-a-sandbox/) | What breaks if build scripts may only look at what is theirs? | What they leave behind, no timing, on a Mac | The scripts of 45 popular packages do the same in a sandbox. Of 22 with C, `openssl-sys` breaks. To refuse files and the network is not enough to keep one in. |
+| [0026](0026-copies-instead-of-names/) | What does it save on a Mac if rustc gets a clone where it asks for a hard link? | Times, an indication, on a Mac | A quarter of the processor time after an edit, and 13% of the wait, in the middle of 27 edits. A hard link takes twice as long there as a clone |
 
 [`fast-compilers`](fast-compilers/) asks the compilers of others about twenty popular crates. It has no results here, because their authors see them first.
 

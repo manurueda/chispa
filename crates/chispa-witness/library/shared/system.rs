@@ -17,6 +17,7 @@ unsafe extern "C" {
     pub fn _dyld_image_count() -> u32;
     pub fn _dyld_register_func_for_add_image(tell: extern "C" fn(*const c_void, isize));
     pub fn abort() -> !;
+    pub fn clonefileat(from: c_int, file: *const c_char, to: c_int, name: *const c_char, flags: c_int) -> c_int;
     pub fn close(file: c_int) -> c_int;
     pub fn dlsym(library: *const c_void, name: *const c_char) -> *const c_void;
     pub fn dyld_image_header_containing_address(address: *const c_void) -> *const c_void;
@@ -32,6 +33,7 @@ unsafe extern "C" {
     pub fn getcwd(folder: *mut c_char, size: usize) -> *mut c_char;
     pub fn getpid() -> c_int;
     pub fn getsockname(socket: c_int, address: *mut c_void, size: *mut u32) -> c_int;
+    pub fn linkat(from: c_int, file: *const c_char, to: c_int, name: *const c_char, flags: c_int) -> c_int;
     pub fn mmap(at: *mut c_void, size: usize, access: c_int, how: c_int, file: c_int, from: i64) -> *mut c_void;
     pub fn mprotect(start: *mut c_void, size: usize, access: c_int) -> c_int;
     pub fn open(path: *const c_char, flags: c_int, ...) -> c_int;

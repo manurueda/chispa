@@ -158,7 +158,8 @@ mod tests {
         let (_, busy) = memory.seen_during(|| sh(&format!("{} wait", works.repeat(many))));
         let (_, asleep) = memory.seen_during(|| sh("sleep 0.5"));
         let (busy, asleep) = (busy.unwrap(), asleep.unwrap());
-        assert!(busy.most_threads >= many as u64 && busy.threads() > many as f64 / 2.0, "{busy:?}");
+        // Where others are at work too, some of them begin when the first ones have ended.
+        assert!(busy.most_threads >= many as u64 && busy.threads() > many as f64 / 4.0, "{busy:?}");
         assert!(asleep.threads() < busy.threads() / 2.0, "{asleep:?}");
     }
 

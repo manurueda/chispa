@@ -19,11 +19,13 @@ It changes nothing. Mend what it calls a problem before you go on. The project h
 `chispa test` uses [the shared cache](architecture/sharing.md#how-ours-works) by itself. Plain `cargo`, your editor and [other tools](supported.md#tools-that-call-cargo) use it if this variable is there:
 
 ```sh
-echo 'export RUSTC_WRAPPER=chispa' >> ~/.zshenv
+echo 'export RUSTC_WRAPPER="${RUSTC_WRAPPER-chispa}"' >> ~/.zshenv
 ```
 
 - **In `.zshenv` and not in `.zshrc`,** because zsh reads the second one only for a terminal where somebody types. An agent often starts its commands in another way. With another shell, look for the file that it always reads.
 - **An agent that was already running does not have it.** Start it again, and have it run `chispa doctor`. That has to say `The shared cache of Chispa is on for every Cargo.`
+- **If another program starts your agents,** it may give them only some variables, and not this one. Then say it in a file: `rustc-wrapper = "/the/path/to/chispa"` under `[build]`, in a `.cargo/config.toml` above all the worktrees. If that program sets `CI`, put `incremental = true` there too, or Cargo [compiles nothing incrementally](tuned-stock.md#what-gave-us-nothing).
+- **For one command without the cache,** type `RUSTC_WRAPPER= cargo build`. The line above leaves that as it is, also in the scripts that it starts.
 - **What was in a target directory before the cache came** [is not shared](architecture/sharing.md#what-ours-does-not-share), nor what is compiled on top of it. One `cargo clean` in each worktree that you had puts that right.
 - **If your agent works in a sandbox,** it has to let Chispa write in [its two directories](architecture/README.md#where-things-live). If it does not, `chispa test` says so and is plain Cargo.
 

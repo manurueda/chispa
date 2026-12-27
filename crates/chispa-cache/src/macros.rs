@@ -1,8 +1,9 @@
 //! Sees what the macros of a crate look at, which rustc does not know and Cargo does not ask.
 //!
-//! The library that goes into test programs goes into the compiler too (`chispa-witness`). There it only writes down
-//! what the macros do, which programs the compiler starts and which libraries it opens. Today we only have it for Macs
-//! with Apple processors. Where we cannot see, what a macro may have touched is not shared.
+//! The library that goes into test programs goes into the compiler too (`chispa-witness`). There it writes down what
+//! the macros do, which programs the compiler starts and which libraries it opens. It also gives the compiler a clone
+//! where it asks for a hard link. Today we only have it for Macs with Apple processors. Where we cannot see, what a
+//! macro may have touched is not shared.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

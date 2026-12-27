@@ -6,6 +6,7 @@ mod watched;
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -276,7 +277,9 @@ fn a_program_that_a_macro_runs_and_somebody_knows() {
 fn what_a_compiler_does_to_link() {
     let desk = Desk::with_macros();
     let mut compiler = Command::new(desk.rustc());
-    let compiled = desk.watch(compiler.args(desk.words(&[], "--emit=link")), &|_| None).unwrap();
+    // It only asks `xcrun` if nobody says where the SDK is, and Apple's `git` says so to its hooks.
+    compiler.args(desk.words(&[], "--emit=link")).env_remove("SDKROOT");
+    let compiled = desk.watch(&mut compiler, &|_| None).unwrap();
     assert_eq!(compiled.started, set(["cc", "xcrun"]));
     let is_std = |it: &PathBuf| it.file_name().unwrap().to_str().unwrap().starts_with("libstd-");
     assert!(compiled.opened.iter().any(|it| is_std(it) && it.extension().unwrap() == "rlib"), "{:?}", compiled.opened);
@@ -302,6 +305,52 @@ fn a_library_only_gets_the_metadata_of_the_others() {
     assert!(compiled.opened.contains(&leaf), "{:?}", compiled.opened);
     // It also opens its own ones, and for a moment they are somewhere else, under a name that no crate has.
     assert!(compiled.opened.iter().all(|it| it.exists()), "{:?}", compiled.opened);
+}
+
+/// It gives one more name to each piece of code that is as it was, and a copy is much faster here.
+#[test]
+fn a_compiler_gets_copies_where_it_asks_for_more_names() {
+    let desk = Desk::new();
+    // What it remembers and what it makes, each file with how many names it has.
+    let compile = |folder: &str, is_watched: bool, answer: u32| {
+        let source = format!("fn one() -> u32 {{ {answer} }}\nmod other {{ pub fn two() -> u32 {{ 2 }} }}\n");
+        fs::write(desk.path("main.rs"), source + "fn main() { std::process::exit((one() + other::two()) as i32) }")
+            .unwrap();
+        let (remembered, made) = (desk.path(folder).join("remembered"), desk.path(folder).join("made"));
+        let mut rustc = Command::new(desk.rustc());
+        rustc.args(["--edition=2024", "-Cdebuginfo=2", "-Csplit-debuginfo=unpacked", "--out-dir"]).arg(&made);
+        rustc.arg(format!("-Cincremental={}", remembered.display())).arg(desk.path("main.rs"));
+        if is_watched {
+            desk.watch(&mut rustc, &|_| None).unwrap();
+        } else {
+            succeeds(&mut rustc);
+        }
+        assert_eq!(Command::new(made.join("main")).status().unwrap().code(), Some(answer as i32 + 2));
+        [objects(&remembered), objects(&made)]
+    };
+    let most_names = |[remembered, made]: [Vec<PathBuf>; 2]| {
+        assert!(remembered.len() > 1 && made.len() > 1, "{remembered:?} {made:?}");
+        remembered.iter().chain(&made).map(|it| fs::metadata(it).unwrap().nlink()).max().unwrap()
+    };
+    for answer in [1, 2] {
+        assert!(most_names(compile("alone", false, answer)) > 1, "it does not do that any more, and nobody needs us");
+        assert_eq!(most_names(compile("watched", true, answer)), 1);
+    }
+    // Debuggers only take an object that has the date in the program, and nobody has to compile anything again.
+    let [remembered, made] = compile("watched", true, 2);
+    let same = |one: &PathBuf, other: &PathBuf| {
+        let date = |it: &PathBuf| fs::metadata(it).unwrap().modified().unwrap();
+        date(one) == date(other) && fs::read(one).unwrap() == fs::read(other).unwrap()
+    };
+    assert!(remembered.iter().all(|it| made.iter().any(|other| same(it, other))), "{remembered:?} {made:?}");
+}
+
+/// The object files below a folder.
+fn objects(folder: &Path) -> Vec<PathBuf> {
+    let inside = fs::read_dir(folder).unwrap().map(|it| it.unwrap().path());
+    let (folders, files): (Vec<_>, Vec<_>) = inside.partition(|it| it.is_dir());
+    let is_object = |it: &PathBuf| it.extension().is_some_and(|it| it == "o");
+    folders.iter().flat_map(|it| objects(it)).chain(files.into_iter().filter(is_object)).collect()
 }
 
 /// The compiler that a program of a test has to start.

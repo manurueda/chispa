@@ -289,6 +289,7 @@ dependencies = [
 name = "chispa-witness"
 version = "0.0.0"
 dependencies = [
+ "chispa-process",
  "chispa-vandal",
  "libc",
  "tempfile",

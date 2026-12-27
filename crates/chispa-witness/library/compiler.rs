@@ -3,8 +3,10 @@
 //! They are libraries that come once the compiler has started, and each one gets what the libraries of any program get.
 //! The compiler says by itself which sources it reads. So of what it does we only write down which programs it starts,
 //! and which libraries it opens: for those it has whole folders, and nobody hears which ones it needs.
+//!
+//! While we are there, it also gets a copy of a file wherever it asks for one more name of it ([`linkat`]).
 
-use core::ffi::{CStr, c_void};
+use core::ffi::{CStr, c_char, c_int, c_void};
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::libraries::{self, brought};
@@ -49,13 +51,21 @@ pub extern "C" fn loaded(header: *const c_void, slide: isize) {
     }
 }
 
-fn changes() -> [Change; 6] {
+fn changes() -> [Change; 7] {
     macro_rules! change {
         ($name:ident) => {
             Change::new(stringify!($name), system::$name as *const c_void, const { place_of(by_a_compiler!($name)) })
         };
     }
-    [change!(open), change!(posix_spawn), change!(posix_spawnp), change!(execv), change!(execve), change!(execvp)]
+    [
+        change!(open),
+        change!(posix_spawn),
+        change!(posix_spawnp),
+        change!(execv),
+        change!(execve),
+        change!(execvp),
+        change!(linkat),
+    ]
 }
 
 /// Whether the compiler has a library that is called like this one. If a macro wants it too, the system gives it the
@@ -104,5 +114,32 @@ pub fn before_exec(call: &mut Call) {
 pub fn after_asking_for_words(_: &mut Call) {
     if ITS_OWN.load(Ordering::Acquire) > 0 {
         log::lose("looks at how its program was started");
+    }
+}
+
+/// Gives the compiler a copy of a file where it asks for one more name. After an edit it does that with each piece of
+/// code that is as it was, from the folder where it remembers them and back, and there can be a thousand. Here a copy
+/// that shares all that is inside takes half the time of a name (experiment 0026), and has the same date.
+///
+/// Where the system has no such copies, the file gets the name.
+pub unsafe extern "C" fn linkat(
+    from: c_int,
+    file: *const c_char,
+    to: c_int,
+    name: *const c_char,
+    flags: c_int,
+) -> c_int {
+    /// If the file is a link, that is what gets a name when there are no other flags. So it is what gets copied.
+    const NOT_FURTHER: c_int = 1;
+    // SAFETY: both take the same, and it is what the compiler gave.
+    unsafe {
+        if flags == 0 {
+            let said = system::clonefileat(from, file, to, name, NOT_FURTHER);
+            // Often there is an older one in its place. The compiler takes that away and asks again, as with a name.
+            if said == 0 || system::last_error() == system::error::ALREADY_THERE {
+                return said;
+            }
+        }
+        system::linkat(from, file, to, name, flags)
     }
 }

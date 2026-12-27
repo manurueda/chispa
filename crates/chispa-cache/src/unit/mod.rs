@@ -164,6 +164,11 @@ impl Fresh {
     fn is_our_fault(&self) -> bool {
         self.seen == Err(Blind::Outside) && !self.status().success()
     }
+
+    /// Whether the compiler failed because it has lost an object that it remembers, and not because of the code.
+    fn lacks_an_object(&self) -> bool {
+        !self.status().success() && self.messages.iter().any(Message::lacks_an_object)
+    }
 }
 
 /// The compiler of a crate, and the linker if it starts one. `eyes` are for the [linker](linker::identity).
@@ -292,7 +297,12 @@ impl<'a> Unit<'a> {
             fresh = self.compile_once(args, build, turn.as_ref(), &mut audience)?;
         }
         (fresh.resumed, fresh.from_nothing) = (brought.is_some(), from_nothing);
-        if let Some(session) = brought.filter(|_| has_crashed(fresh.status())) {
+        let at_fault = match brought {
+            Some(session) if has_crashed(fresh.status()) => Some(session),
+            _ if fresh.lacks_an_object() => self.own_session(args),
+            _ => None,
+        };
+        if let Some(session) = at_fault {
             self.forget_session(&session);
             audience.start_again();
             fresh = self.compile_once(args, build, turn.as_ref(), &mut audience)?;

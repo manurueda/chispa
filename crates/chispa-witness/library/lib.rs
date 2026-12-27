@@ -301,6 +301,7 @@ static WATCHED: &[Watched] = &[
     watch(by_a_compiler!(execv), Around(compiler::before_exec, nothing_after)),
     watch(by_a_compiler!(execve), Around(compiler::before_exec, nothing_after)),
     watch(by_a_compiler!(execvp), Around(compiler::before_exec, nothing_after)),
+    watch(by_a_compiler!(linkat), Instead(compiler::linkat as *const c_void)),
 ];
 
 /// Nothing here can panic, but the language wants an answer. A program that stops is better than one that hangs.

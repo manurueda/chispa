@@ -4,6 +4,7 @@
 from nothing waits for.
 
   baselines.py NAME DIRECTORY [--rounds 5] [--out out]
+  baselines.py NAME DIRECTORY --worktree     from nothing, there and in a new worktree
   baselines.py tables FILE...
 
 DIRECTORY is where scripts/workloads.py has fetched NAME. Nothing of Chispa is in use. It empties the `target` of the
@@ -164,6 +165,27 @@ def measure(options):
     (options.out / f'{options.name}.json').write_text(json.dumps(result, indent=1) + '\n')
 
 
+def compare_worktree(options):
+    """The tests from nothing, in the project and in a new worktree of it, in turns. Round 0 does not count."""
+    project, at = workloads.PROJECTS[options.name], options.directory.resolve() / options.name
+    build = workloads.cargo(project, 'test', '--no-run', *project['args'], *workloads.QUIET)
+    there, rows = at.with_name(f'{at.name}-worktree'), []
+    for number in range(options.rounds + 1):
+        shutil.rmtree(at / 'target', ignore_errors=True)
+        here = timed(build, at)
+        timed(['git', 'worktree', 'add', '--detach', str(there)], at)
+        rows.append({'round': number, 'here': here, 'worktree': timed(build, there)})
+        timed(['git', 'worktree', 'remove', '--force', str(there)], at)
+        print(json.dumps(rows[-1]), flush=True)
+    shutil.rmtree(at / 'target')
+    options.out.mkdir(parents=True, exist_ok=True)
+    lines = json.dumps({'project': options.name, 'rows': rows}).replace('{"round"', '\n{"round"')
+    (options.out / f'{options.name}-worktree.json').write_text(lines + '\n')
+    for at, what in enumerate(('Wait', 'Processor')):
+        cells = [spread([row[key][at] for row in rows[1:]]) for key in ('here', 'worktree')]
+        print(f'{options.name}. {what}, s: {" and in a new worktree ".join(cells)}')
+
+
 def tables(files):
     for file in files:
         result = json.loads(Path(file).read_text())
@@ -201,7 +223,9 @@ def main():
     parser.add_argument('directory', type=Path)
     parser.add_argument('--rounds', type=int, default=5)
     parser.add_argument('--out', type=Path, default=Path('out'))
-    measure(parser.parse_args())
+    parser.add_argument('--worktree', action='store_true')
+    options = parser.parse_args()
+    compare_worktree(options) if options.worktree else measure(options)
 
 
 if __name__ == '__main__':
