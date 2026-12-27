@@ -221,6 +221,44 @@ fn what_the_compiler_says_does_not_change_when_it_crashes_because_of_us() {
     assert!(!last(&desk, "leaf").resumed && last(&desk, "mid").resumed, "nobody else tries with that one");
 }
 
+/// Has the compiler remember the parts of a crate, and not where their objects are. That is what it leaves if somebody
+/// deletes the target directory while it is writing there.
+fn lose_objects(target: &Path, name: &str) {
+    // How a part ends that has one file, before the name of that file. If it has none, there is only a zero.
+    const WITH_OBJECT: &[u8] = b"\x01\x01o\xc1";
+    let list = remembered(target, name).into_iter().find(|it| it.ends_with("work-products.bin")).unwrap();
+    let all = fs::read(&list).unwrap();
+    let (mut rest, mut without) = (&all[..], Vec::new());
+    while let Some(at) = rest.windows(WITH_OBJECT.len()).position(|it| it == WITH_OBJECT) {
+        without.extend_from_slice(&rest[..at]);
+        without.push(0);
+        // Before the name there is its length, and after it a mark.
+        let name = &rest[at + WITH_OBJECT.len()..];
+        rest = &name[usize::from(name[0]) + 2..];
+    }
+    assert!(!without.is_empty(), "this compiler writes it in another way");
+    without.extend_from_slice(rest);
+    fs::remove_file(&list).unwrap();
+    fs::write(list, without).unwrap();
+}
+
+#[test]
+fn whoever_deletes_the_target_directory_during_a_compile_does_not_break_the_next_one() {
+    let desk = Desk::new();
+    let one = desk.worktree("one");
+    one.build("build -p tool");
+    lose_objects(&one.path.join("target"), "leaf");
+    one.edit("leaf/src/lib.rs", "a.checked_add(b)", "let unused = 1;\n    a.checked_add(b + 40)");
+    let built = one.run(one.cargo("build -p tool"));
+    assert!(built.success && !built.said.contains("object file"), "{}", built.said);
+    assert_eq!(built.said.matches("unused variable").count(), 1, "{}", built.said);
+    assert_eq!(built.compiled, ["leaf", "leaf", "mid", "tool"]);
+    assert!(one.output("tool").starts_with("43 "));
+
+    one.edit("leaf/src/lib.rs", "b + 40", "b + 50");
+    assert_eq!(one.build("build -p tool"), ["leaf", "mid", "tool"]);
+}
+
 #[test]
 fn nothing_appears_in_a_target_directory_after_cargo_is_over() {
     if is_before(88) {

@@ -5,7 +5,9 @@
 //! writes a line in a log for everything that they look at or change. When they are over, [`read`] makes sense of
 //! the log: what a program made by itself is not something that it looked at, wherever it is.
 //!
-//! The same library sees what the macros of a compiler do ([`Witness::enter_compiler`], [`read_compiler`]).
+//! The same library sees what the macros of a compiler do ([`Witness::enter_compiler`], [`read_compiler`]). There it
+//! also changes one thing: where the compiler asks for a hard link to a file, it gets a clone, which takes a Mac less
+//! time.
 //!
 //! What we cannot see is never left out in silence: then the answer is [`Blind`], and the program has to run again.
 //! The exceptions are few, and `library/lib.rs` has the list. What we know about each function of the system is in

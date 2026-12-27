@@ -81,6 +81,17 @@ It counts all that is in these tables as part of the question, so another worktr
 
 One goes wrong by design: `const-random` gives the second worktree the number of the first one. [Nobody can see chance from outside](../../docs/architecture/sharing.md#where-it-could-still-be-wrong), and without a cache Cargo does not change it either until something else has to be compiled again.
 
+### What it costs to look
+
+[`cost.py`](cost.py) compiles each crate of a build from nothing five times with our library inside of rustc and five times without it, in turns. In milliseconds, the crate in the middle, and how much more it takes with us. In brackets, without the tenth at each end (*an indication*, on an M3 Max with macOS 27.0 on 27 December 2026, with others at work):
+
+| | Crates | Wait | More with us | Processor | More with us | Of all the processor time |
+|---|---:|---:|---:|---:|---:|---:|
+| hexyl | 72 | 110 | 1.0 (−3.5 to 2.8) | 134 | 0.5 (−3.4 to 3.3) | 0.2% |
+| ripgrep | 80 | 166 | 1.2 (−2.8 to 5.5) | 191 | 0.8 (−3.6 to 5.8) | 0.2% |
+
+So it is about a millisecond for each crate, which is less than what one compile differs from the next. The data are in [`results`](results/).
+
 ## What it cannot show
 
 - **What our library does not see.** [The cache has the list](../../docs/architecture/sharing.md#where-it-could-still-be-wrong): among others, who calls the kernel with code that it makes while it runs, and what a program of the system does once a macro or a script has started it. We only see that it started.
@@ -88,7 +99,7 @@ One goes wrong by design: `const-random` gives the second worktree the number of
 - **What a script does on another system,** or when a variable that it knows is there. It runs with hardly any variables on purpose, so that none of a person is in the list.
 - **Two scripts of the same package** in two versions or with two sets of features are joined in one line.
 - **How often it happens in real projects.** This is a list of who does it, and not of who suffers from it.
-- **Times.** Each folder is built once, and debug information is off.
+- **Times,** but for [the cost of looking](#what-it-costs-to-look). Each folder is built once, and debug information is off.
 
 ## Run it
 

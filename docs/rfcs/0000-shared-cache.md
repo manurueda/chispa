@@ -190,6 +190,8 @@ In the same way we change the number that rustc has for where the outputs go, if
 
 Everything else that is different is an edit for rustc, which finds it by itself. If rustc crashes with a session of ours, the session is forgotten and the crate is compiled from nothing. Cargo does not hear of it.
 
+So it is with a session of its own in which rustc has lost an object. It leaves one like that if somebody deletes the target directory while it writes there. After that, plain Cargo refuses each edit of that crate with `cached cgu … should have an object file, but doesn't`, until somebody deletes the session too.
+
 ### What an edit does not change for others
 
 Almost any edit gives a crate new metadata, because the metadata say in which line everything is. Then Cargo compiles everything above it again, and usually gets the same.

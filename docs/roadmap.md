@@ -286,6 +286,7 @@ The smallest first. [A person writes it](../CONTRIBUTING.md#when-you-write-to-an
 | 3 | When rustc remembers what a derive made, it [forgets what the derive declared](architecture/front-end.md#macros) | [rust#151364](https://github.com/rust-lang/rust/issues/151364) | To see it happen. We have only read that rustc says [two kinds of things](https://github.com/rust-lang/rust/blob/33686a574337fa6c456e59b2b2acad2fc35d68c5/compiler/rustc_middle/src/dep_graph/graph.rs#L44) again, and that this is neither. |
 | 4 | Edits that look private and are not, as tests. [We make them](../crates/chispa-edge/tests/judge/main.rs), also at random, and ask rustc whether the crate above notices. | *Relink, don't rebuild*, whose reviewer wants [the tests to go in first](https://github.com/rust-lang/rust/pull/156940#issuecomment-7387284297) | Nothing: they [try rustc's hash](../crates/chispa-edge/tests/judge/theirs.rs) too |
 | 5 | Our edits and our referee, on the experiment that writes only what changed | [rust#167948](https://github.com/rust-lang/rust/pull/167948) | Nothing. We have done it, and a person has to write what came out. |
+| 6 | On APFS a hard link takes [twice as long](../experiments/0026-copies-instead-of-names/#result) as a clone, and rustc makes two for each piece of code that is as it was. With clones, stock Cargo takes 23% less processor time in the middle of 27 edits. Cargo makes clones there already. | [rust#64291](https://github.com/rust-lang/rust/issues/64291), open since 2019. It says that hard links are slow, and nobody has said there that a clone is not. | Nothing. A person has to write what came out. |
 
 ### What happens to its tasks
 
@@ -294,12 +295,12 @@ The smallest first. [A person writes it](../CONTRIBUTING.md#when-you-write-to-an
 | | Tasks | Why |
 |---|---|---|
 | 1 | Try what upstream has: 502.6. *Done: 502.3, 502.5, 502.10 and 503.10.* | Nobody else tries it with edits like ours, or looks for wrong results in it. |
-| 2 | Where an edit waits in rustc: WP-501. *Done on Linux and [on a Mac](../experiments/0016-what-rustc-repeats/#on-a-mac), but for the threads.* | Somebody of the compiler team has to read it |
+| 2 | Where an edit waits in rustc: WP-501. *Done on Linux and [on a Mac](../experiments/0016-what-rustc-repeats/#on-a-mac).* | Somebody of the compiler team has to read it |
 | 3 | What it costs to start a rustc: 503.2, 503.6 and 503.9, on a Mac | On Linux [it is little](../experiments/0008-a-compiler-that-waits/), and they end there. On a Mac it is [about a tenth of a check](../experiments/0008-a-compiler-that-waits/#on-a-mac) (*modelled*). |
 | 4 | Macros: 504.2. *Done: 504.1.* | The list is good for us, for upstream and for every other cache |
 | 5 | rust-analyzer next to the agents: WP-506 | It understands the same code once more, and its checks take cores |
 
-What asks somebody for something is [for a person](../CONTRIBUTING.md#when-you-write-to-another-project), who can begin with [these five](#what-we-can-offer-now).
+What asks somebody for something is [for a person](../CONTRIBUTING.md#when-you-write-to-another-project), who can begin with [these six](#what-we-can-offer-now).
 
 **Two wait:** 502.8 until the authors of a part ask for it, and 503.8 until upstream's process that stays can be tried.
 

@@ -794,6 +794,9 @@ class Twice(Cell):
         return sum((root / it).exists() for it in self.PLACES) == 1  # A link that leads nowhere is none for rustc.
 
     def make(self, lane, root, good):
+        for it in self.PLACES:
+            if not (root / it).exists():
+                remove(root / it)  # A link that leads nowhere.
         there = [root / it for it in self.PLACES if exists(root / it)]
         if good:
             if len(there) == 2:
@@ -1684,9 +1687,12 @@ class Lane:
             # Somebody else asks at the same time, here or in the other worktree.
             there = self.dice.choice(self.trees)
             their_dir, their_args, theirs = self.question(there)
-            their_args = self.typed(there, their_dir, their_args)
-            before = self.expected(there, theirs), self.marks_in(there), self.source(there)
-            other = self.start([self.options.chispa, 'test', '--json', *their_args], there / their_dir)
+            if there == root and {LEAVES} in (programs, theirs):
+                there = None  # What one leaves would count as if the other one had left it (`verdicts.md`).
+            else:
+                their_args = self.typed(there, their_dir, their_args)
+                before = self.expected(there, theirs), self.marks_in(there), self.source(there)
+                other = self.start([self.options.chispa, 'test', '--json', *their_args], there / their_dir)
         try:
             self.judge(root, ['test', '--json', *args], dir, programs, is_alone=there != root)
         finally:
@@ -1760,13 +1766,13 @@ class Lane:
             pass
         elif code == 'it hangs' or word in ('error', 'nothing', 'no JSON'):
             why = f'{word}, {code}'
-        elif word != 'unanswered' and code not in (0, 2, 101):
-            why = f'{word}, {code}'  # Without an answer it ends as plain Cargo, which has more codes: rustdoc has 1.
+        elif word not in ('unanswered', 'confirmed_fail') and code not in (0, 2, 101):
+            why = f'{word}, {code}'  # Those end as plain Cargo, which has more codes: rustdoc has 1.
         elif bad is None or args[0] in ('test', *VERBS) and word == 'unanswered':
             is_known = False  # Nobody knows, or plain Cargo has answered, with all that it does not see.
         elif bad and (word.endswith('_pass') if args[0] == 'status' else code == 0):
             why = f'{word}, {code}, and it should fail: {bad}'
-        elif not bad and (word.endswith('_fail') if args[0] == 'status' else code == 101):
+        elif not bad and (word.endswith('_fail') if args[0] == 'status' else code not in (0, 2)):
             why = f'{word}, {code}, and it should pass'
         if said.get('may_commit') and self.lacks_files(root):
             why = why or 'they may commit it, and a commit has something else'
@@ -2079,8 +2085,11 @@ class Lane:
                 return bad
             # What was not there has made one fail. Then it was, and `quick` tries again what fails next to others.
         else:
-            seen = self.ahead | {(where, it[0]) for where, it in self.told}
-            is_new = all(it is None for it in self.told_now(root, source).values()) and (root, source[0]) in seen
+            # Cargo may write other versions in its `Cargo.lock` as soon as it runs.
+            seen = [*self.ahead, *((where, it[0]) for where, it in self.told)]
+            is_seen = any(there == root and {it for it, _ in files ^ source[0]} <= {'Cargo.lock'}
+                          for there, files in seen)
+            is_new = is_seen and all(it is None for it in self.told_now(root, source).values())
             if args[0] == 'status' and is_new and said.get('verdict') != 'confirmed_pass':
                 # While an answer waits, it says what was known when somebody asked, or when it was answered ahead,
                 # although something around the files has changed since. But never that they can commit

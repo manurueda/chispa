@@ -101,6 +101,15 @@ To go back from E10 and E12 takes about as long there as nothing to do, and 0.57
 
 With `--release` it is 98 and 99%. So a build that is alone on such a Mac is a chain of crates, one after another, and half of the processors have nothing to do.
 
+**A new worktree** takes as long as from nothing, though all the packages are there. On 27 December, with 4 jobs and three rounds in turns, in seconds. The load average was 9 when it began and 11 when it ended ([the data](results/mac-worktree/)):
+
+| | hexyl | ripgrep | wasm-tools |
+|---|---:|---:|---:|
+| From nothing | 4.63 | 9.45 | 53.0 |
+| In a new worktree | 4.66 | 9.47 | 53.0 |
+
+The processor works for as long too: 18, 40 and 218 to 220 seconds in both.
+
 **Memory:** the largest rustc had 218, 249 and 1,276 MiB, and the largest link 91, 165 and 621. The links take about half of what they do on Linux: Apple's linker does not copy the debug information.
 
 ## Where the time goes
@@ -120,7 +129,7 @@ So the three largest are running the tests, linking and the front end. In ripgre
 | E1 to E9 in the three workloads, building and running | [0017](../0017-projects-nobody-had-tried/tests.md) |
 | What rustc does after each edit | [0003](../0003-rustc-after-an-edit/README.md#after-the-edits-of-our-workloads) for `test`, [0016](../0016-what-rustc-repeats/README.md#where-the-time-of-check-goes) for `check` |
 | What Cargo takes by itself | "Nothing to do", above. What the system takes at least: [0010](../0010-floors/README.md#result) |
-| A new worktree, with stock Rust and with ours | [0002](../0002-first-figures/README.md#result): as long as from nothing with stock Rust |
+| A new worktree, with stock Rust and with ours | [0002](../0002-first-figures/README.md#result): as long as from nothing with stock Rust, and [on a Mac](#on-a-mac) too |
 | Several at once | [0013](../0013-several-agents/README.md#result), 1, 2, 4 and 8 in ripgrep |
 | The same with better settings | [0014](../0014-settings-of-stock-rust/README.md#result) |
 

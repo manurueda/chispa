@@ -159,7 +159,14 @@ impl Unit<'_> {
         if there == here { Ok(()) } else { session::replace(to, there, here) }
     }
 
-    /// Forgets what made rustc crash, here and for everybody. After a while, somebody will keep it again.
+    /// The folder where rustc remembers this crate.
+    pub(super) fn own_session(&self, args: &[String]) -> Option<PathBuf> {
+        let folder = self.compile.incremental.as_deref()?;
+        let (name, _) = self.ask(args).and_then(|mut it| it.session()).ok()?;
+        Some(folder.join(name))
+    }
+
+    /// Forgets what made rustc fail, here and for everybody. After a while, somebody will keep it again.
     pub(super) fn forget_session(&self, folder: &Path) {
         let _ = fs::remove_dir_all(folder);
         let nothing = Kept { at: now(), ..Kept::default() };
@@ -222,14 +229,20 @@ struct Asked {
 }
 
 impl Asked {
-    /// What it calls the crate, and how the sessions of these options start. It does not matter how it ends, because it
-    /// leaves the session before it links.
+    /// What it calls the crate, and how the sessions of these options start.
     fn answer(&mut self) -> io::Result<(String, Start)> {
+        let (name, session) = self.session()?;
+        Ok((name, Start::read(&session)?))
+    }
+
+    /// What it calls the crate, and where its session is. It does not matter how it ends, because it leaves that before
+    /// it links.
+    fn session(&mut self) -> io::Result<(String, PathBuf)> {
         self.rustc.wait()?;
         for entry in fs::read_dir(&self.folder)? {
             let entry = entry?;
             if let (Some(session), Ok(name)) = (session::newest(&entry.path()), entry.file_name().into_string()) {
-                return Ok((name, Start::read(&session)?));
+                return Ok((name, session));
             }
         }
         Err(io::Error::other("rustc did not say what it calls this"))

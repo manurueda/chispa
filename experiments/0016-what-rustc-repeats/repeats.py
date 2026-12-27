@@ -9,7 +9,7 @@ Usage: python3 repeats.py <work dir> <directory with workloads.json> <what> <pro
   check     `cargo check --tests` with the profile of rustc, touched and edited, again and again until the time is over
   same      the same as check, and how many answers of rustc are others than before
   test      `cargo test --no-run` with the profile of rustc, only edited
-  threads   how long `cargo check --tests` takes if rustc has one, two and eight threads, without a profile
+  threads   how long `cargo check --tests` takes if rustc has one, two, four and eight threads, without a profile
   bytes     which functions the processor is in during `cargo test --no-run`, with perf
   bytes-check   the same during `cargo check --tests`
 
@@ -27,7 +27,7 @@ EDITS = [f"E{number}" for number in range(1, 10)]
 CHECK, TEST = ["check", "--tests"], ["test", "--no-run"]
 # The number that the patches write. Each time it is another one with as many digits.
 NUMBER = 4242
-THREADS = [1, 2, 8]
+THREADS = [1, 2, 4, 8]
 # A clock and not the counters of the processor, which a virtual machine does not have.
 PERF = ["perf", "record", "-q", "-e", "cpu-clock", "-F", "1999"]
 

@@ -261,6 +261,7 @@ APFS can clone a file: both copies share their blocks until one is written. It i
 - Clone **files, one by one**. The system's own manual says that cloning directories this way is *strongly discouraged*.
 - **Never hard links.** A tool that writes in place would change the stored original, and with it every other worktree.
 - A clone only works inside one volume. On another one, copy.
+- **The compiler gets clones too.** After an edit rustc gives a second name to each object that is as it was, out of the folder where it remembers them, and another one back. APFS takes [twice as long](../../experiments/0026-copies-instead-of-names/#result) for a hard link as for a clone. [Our library](front-end.md#macros) is inside rustc already, to see what macros do, so there it gives a clone wherever rustc asks for a hard link. What is in the files is the same, and so is their date.
 - Publish with a new file and a rename, which leaves either the old version or the new one, never half. That survives a crash of our process. Surviving a power cut needs a full flush, which is slow and, for a cache, not worth it: a damaged entry is detected and rebuilt.
 - To make room, what was used longest ago goes first, and nothing that somebody has used in the last two minutes. What some worktree has a clone of stays too: the disk would get nothing back. It does not count for the limit until they delete theirs, and macOS says for each file whether that is so.
 

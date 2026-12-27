@@ -186,13 +186,15 @@ def tables(samples):
     print("Answers\n", table(heads, rows), sep="\n")
 
     rows = []
+    counts = sorted({it["threads"] for it in samples if it["what"] == "threads"})
     for project, edit in edits:
-        keys = [("threads", project, edit, "edited", count) for count in (1, 2, 8)]
-        if keys[0] in kinds:
+        keys = [("threads", project, edit, "edited", count) for count in counts]
+        if counts and keys[0] in kinds:
             waits = [middle(key, lambda it: it["wall_ms"]) for key in keys]
             took = [middle(key, lambda it: it["cpu_ms"]) for key in keys]
-            rows.append([project, edit, len(kinds[keys[2]]), *(f"{it:.0f}" for it in waits + took)])
-    heads = ["Project", "Edit", "Builds", "Wait 1", "2", "8", "Processor 1", "2", "8"]
+            rows.append([project, edit, len(kinds[keys[-1]]), *(f"{it:.0f}" for it in waits + took)])
+    more = [str(it) for it in counts[1:]]
+    heads = ["Project", "Edit", "Builds", "Wait 1", *more, "Processor 1", *more]
     print("Threads\n", table(heads, rows), sep="\n")
 
     rows = []

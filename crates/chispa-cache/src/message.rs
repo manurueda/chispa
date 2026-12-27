@@ -95,6 +95,11 @@ impl Message {
                 .is_ok_and(|it| ["jobserver", "incremental compilation"].iter().any(|what| it.message.contains(what)))
     }
 
+    /// Whether it says that the compiler [has lost an object](lacks_an_object).
+    pub fn lacks_an_object(&self) -> bool {
+        matches!(self, Self::Text(line) if lacks_an_object(line))
+    }
+
     /// Whether it is an error with a place in the code, and not one of the linker or of the machine.
     pub fn is_error_in_code(&self) -> bool {
         #[derive(Deserialize)]
@@ -105,6 +110,13 @@ impl Message {
         let Self::Text(line) = self else { return false };
         serde_json::from_str::<Diagnostic>(line).is_ok_and(|it| it.level == "error" && !it.spans.is_empty())
     }
+}
+
+/// Whether the compiler says in this line that it remembers a part of a crate, and not where its object is. It leaves
+/// that if somebody deletes the target directory while it is writing there. Then it refuses each edit until somebody
+/// deletes what it remembers too.
+pub(crate) fn lacks_an_object(line: &str) -> bool {
+    line.contains("should have an object file, but doesn't")
 }
 
 /// A diagnostic with the paths that it would have without us. We made rustc write relative ones.
